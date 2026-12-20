@@ -139,7 +139,7 @@ function render(
       },
       { provide: OutlineService, useValue: { topLine: signal(null) } },
       { provide: FoldStateService, useValue: { peek: () => [], set: () => undefined } },
-      { provide: LinkPreviewService, useValue: {} },
+      { provide: LinkPreviewService, useValue: { close: () => undefined } },
       { provide: ShellService, useValue: {} },
       { provide: SearchService, useValue: {} },
       { provide: VaultOpsService, useValue: {} },

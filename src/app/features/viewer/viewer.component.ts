@@ -65,6 +65,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { SettingsService } from "../../core/settings/settings.service";
+import { blockId } from "./block-id";
 import { LINK_HIGHLIGHT_MESSAGES, LinkHighlights } from "./link-highlights";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
@@ -191,6 +192,8 @@ export class ViewerComponent {
       this.bases.dispose();
       // A render that is still pending does not run the processors any more.
       ++this.renderToken;
+      document.removeEventListener("keydown", this.onDialogKeydown);
+      this.preview.close();
       // The children of plugins (timers, listeners, charts) stop with the view.
       if (this.noteRoot) this.pluginMarkdown.clear(this.noteRoot);
     });
@@ -788,7 +791,7 @@ export class ViewerComponent {
         break;
       case "external":
         if (isRemoteEpubUrl(href.url)) await this.openReader(href.url);
-        else await openUrl(href.url);
+        else await this.openExternal(href.url);
         break;
       case "local": {
         const currentFile = this.doc.path();
@@ -814,6 +817,14 @@ export class ViewerComponent {
         }
         break;
       }
+    }
+  }
+
+  private async openExternal(url: string): Promise<void> {
+    try {
+      await openUrl(url);
+    } catch (err) {
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -996,16 +1007,4 @@ export class ViewerComponent {
     }
     return false;
   }
-}
-
-const BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, div, dt, dd, summary";
-const blockIds = new WeakMap<Element, number>();
-let nextBlockId = 0;
-
-/** A number that is the same for all text nodes of the nearest block element. */
-function blockId(node: Node, root: HTMLElement): number {
-  const block = node.parentElement?.closest(BLOCKS) ?? root;
-  let id = blockIds.get(block);
-  if (id === undefined) blockIds.set(block, (id = nextBlockId++));
-  return id;
 }
