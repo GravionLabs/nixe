@@ -39,8 +39,12 @@ pub fn init_vault(
         ));
     }
     let gitignore = root.join(".gitignore");
-    if !gitignore.exists() {
-        std::fs::write(&gitignore, GITIGNORE).map_err(write_failed(Path::new(".gitignore")))?;
+    // Only a new file: whatever has that name already, a link included, stays as it is.
+    match std::fs::File::create_new(&gitignore) {
+        Ok(mut file) => std::io::Write::write_all(&mut file, GITIGNORE.as_bytes())
+            .map_err(write_failed(Path::new(".gitignore")))?,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(write_failed(Path::new(".gitignore"))(e)),
     }
     // Always `main`, whatever `init.defaultBranch` says: the first sync pushes this branch.
     let repo = Repository::init_opts(root, RepositoryInitOptions::new().initial_head("main"))

@@ -249,10 +249,7 @@ fn keep_both(
         for (rel_path, id) in [(Path::new(&rel), kept), (copy_rel.as_path(), copy)] {
             let blob = repo.find_blob(id)?;
             let file = workdir.join(rel_path);
-            if let Some(dir) = file.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| git2::Error::from_str(&e.to_string()))?;
-            }
-            std::fs::write(&file, blob.content())
+            crate::write::write_in_root(&workdir, &file, blob.content())
                 .map_err(|e| git2::Error::from_str(&e.to_string()))?;
             index.add_path(rel_path)?;
         }

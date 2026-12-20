@@ -259,7 +259,7 @@ pub fn export_site(opts: &SiteOptions) -> Result<SiteSummary, String> {
             ),
             &tree_entries,
         );
-        write(&opts.out.join(&note.page), page.as_bytes())?;
+        write(&opts.out, &opts.out.join(&note.page), page.as_bytes())?;
     }
     if !has_home {
         let list: String = tree_entries
@@ -277,22 +277,20 @@ pub fn export_site(opts: &SiteOptions) -> Result<SiteSummary, String> {
             escape(&site_name)
         );
         let page = layout(&site_name, &site_name, "index.html", &body, &tree_entries);
-        write(&opts.out.join("index.html"), page.as_bytes())?;
+        write(&opts.out, &opts.out.join("index.html"), page.as_bytes())?;
     }
 
     // Files shown or linked by a page.
     let mut copied = 0;
     for vault in &files {
         let target = opts.out.join(asset_path(&prefix, vault));
-        if let Some(dir) = target.parent() {
-            fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        }
-        fs::copy(root.join(vault), &target).map_err(|e| format!("{vault}: {e}"))?;
+        let bytes = fs::read(root.join(vault)).map_err(|e| format!("{vault}: {e}"))?;
+        write(&opts.out, &target, &bytes)?;
         copied += 1;
     }
 
     for (path, bytes) in generated {
-        write(&opts.out.join(path), bytes)?;
+        write(&opts.out, &opts.out.join(path), bytes)?;
     }
 
     Ok(SiteSummary {
@@ -332,11 +330,10 @@ pub(crate) fn in_excluded(exclude: &[String], prefix: &str, vault: &str) -> bool
     })
 }
 
-fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    }
-    fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+/// Writes `path` of the output folder `out`; no link that `out` already holds is written through.
+fn write(out: &Path, path: &Path, bytes: &[u8]) -> Result<(), String> {
+    fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    crate::write::write_in_root(out, path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn is_false(v: &Value) -> bool {

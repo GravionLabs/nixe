@@ -136,7 +136,17 @@ pub(crate) fn write_export(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, bytes)
+    replace_file(path, bytes)
+}
+
+/// Replaces the file the user named for an export. A link at that name is replaced, not followed.
+pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    // A device such as `/dev/stdout` (`nixe export --out`) is written to, not replaced.
+    #[cfg(unix)]
+    if path.starts_with("/dev") || path.starts_with("/proc") {
+        return std::fs::write(path, bytes);
+    }
+    crate::write::write_atomic(path, bytes)
 }
 
 #[cfg(test)]

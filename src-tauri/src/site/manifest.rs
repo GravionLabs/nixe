@@ -62,7 +62,7 @@ fn read(out: &Path) -> Result<Option<BTreeSet<String>>, String> {
 fn write(out: &Path, files: &BTreeSet<String>) -> Result<(), String> {
     let json = serde_json::json!({ "version": VERSION, "files": files });
     let text = serde_json::to_string_pretty(&json).map_err(|e| e.to_string())? + "\n";
-    super::write(&out.join(MANIFEST), text.as_bytes())
+    super::write(out, &out.join(MANIFEST), text.as_bytes())
 }
 
 /// Removes every file of `old` that `new` does not name, then the folders that removal left empty,

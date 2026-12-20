@@ -585,8 +585,10 @@ fn export_links(
     let exported = crate::links::export::netscape(&conn, &root, &name, p.folder.as_deref())
         .map_err(CliError::Failed)?;
     match &p.out {
-        Some(file) => std::fs::write(cwd.join(file), &exported.html)
-            .map_err(|e| CliError::Failed(format!("{file}: {e}")))?,
+        Some(file) => {
+            crate::commands::export::replace_file(&cwd.join(file), exported.html.as_bytes())
+                .map_err(|e| CliError::Failed(format!("{file}: {e}")))?
+        }
         None => out
             .write_all(exported.html.as_bytes())
             .map_err(|e| CliError::Failed(e.to_string()))?,

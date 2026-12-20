@@ -207,6 +207,54 @@ pub(crate) fn write_atomic(target: &Path, content: &[u8]) -> std::io::Result<()>
     })
 }
 
+/// [`write_atomic`] for a file at `path` inside `root` (a vault, a worktree, an export folder),
+/// whose content another person may have prepared: the missing folders are created, a folder link
+/// that leads out of `root` is refused, and a link at the file itself is replaced, not followed.
+pub(crate) fn write_in_root(root: &Path, path: &Path, content: &[u8]) -> std::io::Result<()> {
+    write_atomic(&create_parents_in_root(root, path)?, content)
+}
+
+/// The path to write for `path` inside `root`, with its folders created; an error when a folder
+/// of it resolves to a place outside `root`.
+pub(crate) fn create_parents_in_root(root: &Path, path: &Path) -> std::io::Result<PathBuf> {
+    use std::path::Component;
+
+    let outside = || {
+        std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("outside {}: {}", root.display(), path.display()),
+        )
+    };
+    let relative = path.strip_prefix(root).map_err(|_| outside())?;
+    let mut parts: Vec<_> = relative.components().collect();
+    let name = match parts.pop() {
+        Some(Component::Normal(name)) => name,
+        _ => return Err(outside()),
+    };
+    let real_root = dunce::canonicalize(root)?;
+    let mut dir = real_root.clone();
+    for part in parts {
+        let Component::Normal(part) = part else {
+            return Err(outside());
+        };
+        dir.push(part);
+        match fs::symlink_metadata(&dir) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                dir = dunce::canonicalize(&dir)?;
+                if !dir.starts_with(&real_root) {
+                    return Err(outside());
+                }
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::create_dir(&dir)?,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(dir.join(name))
+}
+
+#[cfg(all(test, unix))]
+mod planted_link_tests;
 #[cfg(all(test, unix))]
 mod symlink_tests;
 

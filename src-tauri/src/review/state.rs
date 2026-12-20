@@ -33,12 +33,8 @@ pub fn review_state_save(root: &Path, name: &str, state: Option<&str>) -> Result
     let repo = Repository::open(root).map_err(|_| "the vault is not a Git repository")?;
     let file = state_file(&repo, name);
     match state {
-        Some(text) => {
-            if let Some(dir) = file.parent() {
-                fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-            }
-            fs::write(&file, text).map_err(|err| err.to_string())
-        }
+        Some(text) => crate::write::write_in_root(repo.path(), &file, text.as_bytes())
+            .map_err(|err| err.to_string()),
         None => {
             clear_state(&repo, name);
             Ok(())

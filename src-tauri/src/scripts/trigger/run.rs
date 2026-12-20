@@ -172,10 +172,9 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
                 .map_err(|e| format!("the worktree of the run: {}", e.message()))?;
             let wt = Repository::open(&wt_dir).map_err(|e| e.message().to_owned())?;
             let target = wt_dir.join(file);
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent).map_err(|e| format!("{file}: {e}"))?;
-            }
-            fs::write(&target, &input).map_err(|e| format!("{file}: {e}"))?;
+            // The branch may hold a link at or above the file.
+            crate::write::write_in_root(&wt_dir, &target, &input)
+                .map_err(|e| format!("{file}: {e}"))?;
             let message = format!(
                 "script input: {file}\n\n{}: {file}\n",
                 crate::git::SCRIPT_INPUT_TRAILER

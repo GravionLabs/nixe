@@ -37,7 +37,8 @@ pub fn write_file(
     only: Option<&str>,
 ) -> Result<Exported, String> {
     let exported = netscape(conn, root, &vault_name(root), only)?;
-    std::fs::write(file, &exported.html).map_err(|e| format!("{}: {e}", file.display()))?;
+    crate::commands::export::replace_file(file, exported.html.as_bytes())
+        .map_err(|e| format!("{}: {e}", file.display()))?;
     Ok(exported)
 }
 
