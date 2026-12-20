@@ -37,6 +37,7 @@ import {
   bookLayout,
   keepBackgroundImages,
   rangesOverlap,
+  singleTransformListener,
   textBounds,
   tocPath,
   tocTree,
@@ -177,8 +178,7 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
         }
       });
     });
-    // A tab that becomes active takes the keys, unless the focus is inside it already (a click or
-    // the Tab key into the other pane of a split).
+    // A tab that becomes active takes the keys, unless a click or Tab put the focus inside it.
     afterRenderEffect(() => {
       if (!this.active()) return;
       untracked(() => {
@@ -682,7 +682,7 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
       this.bookPath = path;
       this.source = this.epub.locate(path);
       this.stage = stage;
-      await view.open(book);
+      await view.open(singleTransformListener(book));
       if (run !== this.generation) return;
       this.resized();
       this.resizes?.observe(stage);

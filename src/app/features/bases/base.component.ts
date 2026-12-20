@@ -820,9 +820,9 @@ export class BaseComponent {
       ? inject(CloseCoordinatorService).register(() => this.settle(source))
       : undefined;
     inject(DestroyRef).onDestroy(() => {
-      // An answer that arrives after the component is gone is dropped.
-      this.request++;
+      this.request++; // An answer that arrives after the component is gone is dropped.
       unlistenClose?.();
+      this.cancelColumnDrag();
       // The tab closes or another one is shown: the typed YAML is written.
       if (this.source) void this.settle(this.source);
     });

@@ -190,6 +190,27 @@ const BOOK_COLORS: Record<"light" | "dark", BookColors> = {
 /** Marks an element of the book that has a background image: `bookCss` leaves its colors alone. */
 const KEEP_COLORS = "data-nixe-keep-colors";
 
+/** The books whose transform target is guarded by `singleTransformListener`. */
+const guardedBooks = new WeakSet<FoliateBook>();
+
+/**
+ * Lets `book` take one `data` listener on its transform target and returns it. Every paginator of
+ * foliate-js adds one when it opens the book and removes none, and the book outlives its views.
+ */
+export function singleTransformListener(book: FoliateBook): FoliateBook {
+  const target = book.transformTarget;
+  if (!target || guardedBooks.has(book)) return book;
+  guardedBooks.add(book);
+  const add = target.addEventListener.bind(target);
+  let listening = false;
+  target.addEventListener = (type: string, ...rest: [EventListenerOrEventListenerObject]) => {
+    if (type === "data" && listening) return;
+    listening ||= type === "data";
+    add(type, ...rest);
+  };
+  return book;
+}
+
 /**
  * Marks the elements of a chapter that have a background image, from an inline style or a `<style>`
  * of the chapter: CSS cannot select them, so the reader calls this for every chapter that loads.
