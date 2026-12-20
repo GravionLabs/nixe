@@ -10,7 +10,8 @@ function files(dir: string, found: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) files(path, found);
-    else if (/\.(html|css|scss|ts)$/.test(name) && !/\.(spec|testing)\.ts$/.test(name)) found.push(path);
+    else if (/\.(html|css|scss|ts)$/.test(name) && !/\.(spec|testing)\.ts$/.test(name))
+      found.push(path);
   }
   return found;
 }
