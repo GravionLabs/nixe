@@ -395,6 +395,8 @@ export class TerminalPanelComponent {
           if (generation !== run.generation) return;
           this.releaseListeners(run);
           run.session = null;
+          // The core reaps an exited session itself; closing one that is gone is refused.
+          void this.backend.close(id).catch(() => undefined);
           term.write("\r\n[process ended – press a key to start a new shell]\r\n");
           this.terminal.ended(run.key);
         }),

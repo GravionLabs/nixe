@@ -74,7 +74,7 @@ panel and ends the session.
 - **Skill tab:** `TerminalService.openSkill({ agent, skill, args })` ([Run a skill](#run-a-skill)) opens a tab titled with the skill name whose first session is `terminal_open_skill`; when it has ended, a key starts the default shell, not the skill again.
 - **Session:** a tab's session starts when the tab is first shown, in the vault root, with the size of the
   terminal. Input goes to `terminal_write`; the panel and the window resize the PTY through the fit
-  addon. When the shell ends, a key starts a new one. A session belongs to its vault: opening another
+  addon. When the shell ends, the core reaps it, the panel closes the session and a key starts a new one. A session belongs to its vault: opening another
   vault ends it, and the next one starts there. Closing the app closes all sessions (Rust).
 - **iOS:** there is no process spawning. `TerminalService.supported` is false, so the command is not
   registered, the setting is not listed and the panel is not rendered.
