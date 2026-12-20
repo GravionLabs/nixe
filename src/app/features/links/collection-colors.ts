@@ -37,3 +37,25 @@ export function nextColor(colors: CollectionColors): CollectionColor {
   const count = (color: string): number => used.filter((value) => value === color).length;
   return COLLECTION_COLORS.reduce((best, color) => (count(color) < count(best) ? color : best));
 }
+
+/** The name of a color of the palette in the UI language. */
+export function colorName(color: CollectionColor): string {
+  switch (color) {
+    case "red":
+      return $localize`:@@links.color.red:Red`;
+    case "orange":
+      return $localize`:@@links.color.orange:Orange`;
+    case "amber":
+      return $localize`:@@links.color.amber:Amber`;
+    case "green":
+      return $localize`:@@links.color.green:Green`;
+    case "teal":
+      return $localize`:@@links.color.teal:Teal`;
+    case "blue":
+      return $localize`:@@links.color.blue:Blue`;
+    case "violet":
+      return $localize`:@@links.color.violet:Violet`;
+    case "pink":
+      return $localize`:@@links.color.pink:Pink`;
+  }
+}

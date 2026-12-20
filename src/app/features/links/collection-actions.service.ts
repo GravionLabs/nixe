@@ -25,11 +25,12 @@ const INVALID = /[\\/:*?"<>|#^[\]\p{Cc}]/u;
 /** The name of a folder that can be a collection, trimmed; throws with what is wrong. */
 export function collectionName(typed: string): string {
   const name = typed.trim();
-  if (!name) throw new Error("A collection needs a name.");
+  if (!name)
+    throw new Error($localize`:@@links.collection.nameRequired:A collection needs a name.`);
   // A folder that starts with a dot is hidden; Windows drops a dot at the end.
   if (INVALID.test(name) || name.startsWith(".") || name.endsWith(".")) {
     throw new Error(
-      'Not a valid name: no \\ / : * ? " < > | # ^ [ ] and no dot at the start or the end.',
+      $localize`:@@links.collection.nameInvalid:Not a valid name: no \\ / : * ? " < > | # ^ [ ] and no dot at the start or the end.`,
     );
   }
   return name;
@@ -135,11 +136,14 @@ export class CollectionActionsService {
 
   /** Stores the color of a collection; null stands for the default color. */
   async setColor(collection: string, color: CollectionColor | null): Promise<void> {
-    await this.attempt(`The color of “${collection}” was not stored`, async () => {
-      const request = ++this.request;
-      const colors = await backend.setLinkColor(collection, color);
-      if (request === this.request) this.colors.set(colors);
-    });
+    await this.attempt(
+      $localize`:@@links.collection.colorFailed:The color of “${collection}:name:” was not stored`,
+      async () => {
+        const request = ++this.request;
+        const colors = await backend.setLinkColor(collection, color);
+        if (request === this.request) this.colors.set(colors);
+      },
+    );
   }
 
   /**
@@ -219,31 +223,39 @@ export class CollectionActionsService {
    */
   async delete(collection: string): Promise<void> {
     const root = this.workspace.vaultRoot();
-    await this.attempt(`“${collection}” was not deleted`, async () => {
-      const path = this.absolute(collection);
-      const parent = parentOf(collection);
-      const into = parent || this.newLink.linksFolder();
-      const { empty, clashes } = await backend.collectionContents(collection);
-      let warning: string | null = null;
-      if (empty) {
-        warning = await this.ops.trash(path);
-      } else {
-        if (clashes.length) {
-          throw new Error(`${clashes.join(", ")} already in “${into}”. Nothing was moved.`);
+    await this.attempt(
+      $localize`:@@links.collection.deleteFailed:“${collection}:name:” was not deleted`,
+      async () => {
+        const path = this.absolute(collection);
+        const parent = parentOf(collection);
+        const into = parent || this.newLink.linksFolder();
+        const { empty, clashes } = await backend.collectionContents(collection);
+        let warning: string | null = null;
+        if (empty) {
+          warning = await this.ops.trash(path);
+        } else {
+          if (clashes.length) {
+            throw new Error(
+              $localize`:@@links.collection.deleteClash:${clashes.join(", ")}:names: already in “${into}:folder:”. Nothing was moved.`,
+            );
+          }
+          const confirmed = await ask(
+            $localize`:@@links.collection.deleteConfirm:Delete the collection “${collection}:name:”? Everything in it moves into “${into}:folder:”, and the links to the moved notes are updated.`,
+            {
+              title: $localize`:@@links.collection.deleteTitle:Delete collection`,
+              okLabel: $localize`:@@links.collection.deleteOk:Delete`,
+              kind: "warning",
+            },
+          );
+          // Another vault may be open meanwhile: the path means another folder there.
+          if (!confirmed || this.workspace.vaultRoot() !== root) return;
+          await this.ops.dissolveCollection(collection);
         }
-        const confirmed = await ask(
-          `Delete the collection “${collection}”? Everything in it moves into “${into}”, and the ` +
-            "links to the moved notes are updated.",
-          { title: "Delete collection", okLabel: "Delete", kind: "warning" },
-        );
-        // Another vault may be open meanwhile: the path means another folder there.
-        if (!confirmed || this.workspace.vaultRoot() !== root) return;
-        await this.ops.dissolveCollection(collection);
-      }
-      this.view.relocate(collection, parent);
-      await this.loadColors();
-      if (warning) this.tabs.notice.set(warning);
-    });
+        this.view.relocate(collection, parent);
+        await this.loadColors();
+        if (warning) this.tabs.notice.set(warning);
+      },
+    );
   }
 
   /**
@@ -253,7 +265,10 @@ export class CollectionActionsService {
   async drop(path: string, collection: string): Promise<void> {
     const folder = below(this.newLink.linksFolder(), collection).replace(/\/$/, "");
     if (parentOf(path) === folder) return;
-    await this.attempt(`${basename(path)} was not moved`, () => this.links.save(path, {}, folder));
+    await this.attempt(
+      $localize`:@@links.collection.dropFailed:${basename(path)}:name: was not moved`,
+      () => this.links.save(path, {}, folder),
+    );
   }
 
   /** Writes the links of a collection as a bookmark file the user chooses. */
@@ -264,7 +279,7 @@ export class CollectionActionsService {
   /** The folder of a collection; the links folder itself for `""`. */
   private absolute(collection: string): string {
     const root = this.workspace.vaultRoot();
-    if (root === null) throw new Error("No vault is open.");
+    if (root === null) throw new Error($localize`:@@links.collection.noVault:No vault is open.`);
     const links = joinPath(root, this.newLink.linksFolder());
     return collection ? joinPath(links, collection) : links;
   }
@@ -277,7 +292,7 @@ export class CollectionActionsService {
       folders.some((folder) => folder.toLowerCase() === lower) ||
       (await backend.pathExists(joinPath(dir, name)))
     ) {
-      throw new Error(`“${name}” exists already.`);
+      throw new Error($localize`:@@links.collection.exists:“${name}:name:” exists already.`);
     }
   }
 

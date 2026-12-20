@@ -4,6 +4,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { backend } from "../../core/file/backend";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { pluralForm } from "../../core/i18n/ui-locale";
 import { joinPath } from "../../core/markdown/paths";
 import type { PropertyChange } from "../../core/markdown/property-change";
 import { TabsService } from "../../core/tabs/tabs.service";
@@ -18,8 +19,9 @@ const plain = (item: unknown): string => String(item).replace(/^#/, "");
 /** The name of a tag, trimmed; throws with what is wrong. */
 export function tagName(typed: string): string {
   const name = typed.trim().replace(/^#/, "");
-  if (!name) throw new Error("A tag needs a name.");
-  if (/[\s,]/.test(name)) throw new Error("A tag has no spaces or commas.");
+  if (!name) throw new Error($localize`:@@links.tag.nameRequired:A tag needs a name.`);
+  if (/[\s,]/.test(name))
+    throw new Error($localize`:@@links.tag.nameInvalid:A tag has no spaces or commas.`);
   return name;
 }
 
@@ -119,8 +121,14 @@ export class TagActionsService {
     const count = links.filter((link) => hasTag(link, tag)).length;
     if (!count) return;
     const confirmed = await ask(
-      `Remove the tag “${tag}” from ${count} ${count === 1 ? "link" : "links"}?`,
-      { title: "Remove tag", okLabel: "Remove", kind: "warning" },
+      pluralForm(count) === "one"
+        ? $localize`:@@links.tag.removeConfirm.one:Remove the tag “${tag}:tag:” from 1 link?`
+        : $localize`:@@links.tag.removeConfirm.other:Remove the tag “${tag}:tag:” from ${count}:count: links?`,
+      {
+        title: $localize`:@@links.tag.removeTitle:Remove tag`,
+        okLabel: $localize`:@@links.tag.removeOk:Remove`,
+        kind: "warning",
+      },
     );
     if (!confirmed) return;
     await this.apply(tag, null, links, `tags: remove ${tag}, ${count} links`);
@@ -157,15 +165,21 @@ export class TagActionsService {
         await backend.gitCommitOperation("tags", summary, written, this.undo.author());
       }
       if (skipped.length) {
-        const message = `Not changed: ${skipped.join("; ")}`;
+        const message = $localize`:@@links.tag.notChanged:Not changed: ${skipped.join("; ")}:files:`;
         console.error(message);
         this.tabs.notice.set(message);
       }
       if (git && written.length) await this.undo.offer();
-      else if (written.length) this.tabs.notice.set(`Changed ${written.length} links.`);
+      else if (written.length) {
+        this.tabs.notice.set(
+          pluralForm(written.length) === "one"
+            ? $localize`:@@links.tag.changed.one:Changed 1 link.`
+            : $localize`:@@links.tag.changed.other:Changed ${written.length}:count: links.`,
+        );
+      }
       return written.length > 0;
     } catch (err) {
-      const message = `The tag “${tag}” was not changed: ${commandErrorMessage(err)}`;
+      const message = $localize`:@@links.tag.failed:The tag “${tag}:tag:” was not changed: ${commandErrorMessage(err)}:reason:`;
       console.error(message);
       this.tabs.notice.set(message);
       return false;

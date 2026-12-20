@@ -52,7 +52,9 @@ export class LinksNavigationComponent {
   /** The entries of the context menu of the collection or tag it was opened on. */
   protected readonly menuItems = signal<HxMenuItem[]>([]);
   /** The accessible name of the shared menu: what it acts on (a collection or a tag). */
-  protected readonly menuLabel = signal("Collection actions");
+  protected readonly menuLabel = signal(
+    $localize`:@@links.nav.collectionActions:Collection actions`,
+  );
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly editInput = viewChild<ElementRef<HTMLInputElement>>("editInput");
 
@@ -86,10 +88,24 @@ export class LinksNavigationComponent {
   @Output() readonly addLink = new EventEmitter<void>();
 
   protected readonly pages: readonly { id: LinksPage; label: string }[] = [
-    { id: "dashboard", label: "Dashboard" },
-    { id: "links", label: "Links" },
-    { id: "pinned", label: "Pinned" },
+    { id: "dashboard", label: $localize`:@@links.nav.dashboard:Dashboard` },
+    { id: "links", label: $localize`:@@links.nav.links:Links` },
+    { id: "pinned", label: $localize`:@@links.nav.pinned:Pinned` },
   ];
+
+  protected toggleLabel(row: { path: string; name: string }): string {
+    return this.view.collapsed().has(row.path)
+      ? $localize`:@@links.nav.expand:Expand ${row.name}:name:`
+      : $localize`:@@links.nav.collapse:Collapse ${row.name}:name:`;
+  }
+
+  protected actionsOf(name: string): string {
+    return $localize`:@@links.nav.actionsOf:Actions of ${name}:name:`;
+  }
+
+  protected actionsForTag(tag: string): string {
+    return $localize`:@@links.nav.actionsForTag:Actions for tag ${tag}:tag:`;
+  }
 
   /** Moves the focus to the first collection or tag, when there is one. */
   focusSection(section: NavigationSection): void {
@@ -155,7 +171,7 @@ export class LinksNavigationComponent {
     menu: HxMenu,
   ): void {
     this.menuItems.set(collectionMenu(row.path, this.actions));
-    this.menuLabel.set("Collection actions");
+    this.menuLabel.set($localize`:@@links.nav.collectionActions:Collection actions`);
     menu.showAt(point, entry);
   }
 
@@ -200,7 +216,7 @@ export class LinksNavigationComponent {
     menu: HxMenu,
   ): void {
     this.menuItems.set(tagMenu(tag, this.tagActions, () => this.links));
-    this.menuLabel.set("Tag actions");
+    this.menuLabel.set($localize`:@@links.nav.tagActions:Tag actions`);
     menu.showAt(point, entry);
   }
 

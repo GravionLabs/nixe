@@ -1,5 +1,5 @@
 <button hx-button type="button" size="small" class="new-link" (click)="addLink.emit()">
-  New Link
+  <ng-container i18n="@@links.nav.newLink">New Link</ng-container>
 </button>
 <p class="paste-hint">
   <ng-container i18n="@@links.paste.hint">or paste a URL with</ng-container>
@@ -10,7 +10,9 @@
   type="search"
   class="search"
   placeholder="Search for Links"
+  i18n-placeholder="@@links.nav.search"
   aria-label="Search for Links"
+  i18n-aria-label="@@links.nav.search"
   [value]="view.search()"
   (input)="view.find($any($event.target).value)"
   (keydown.enter)="enter($event)"
@@ -33,7 +35,7 @@
     </button>
   }
   <div class="section-head" data-drop-top [class.drop-target]="collectionDropTarget === ''">
-    <h2 class="section">Collections</h2>
+    <h2 class="section" i18n="@@links.nav.collections">Collections</h2>
     <button
       hx-button
       variant="text"
@@ -42,7 +44,9 @@
       type="button"
       class="new-collection"
       aria-label="New collection"
+      i18n-aria-label="@@links.collection.newLabel"
       title="New collection"
+      i18n-title="@@links.collection.newLabel"
       (click)="actions.beginNew(collection)"
     >
       +
@@ -59,6 +63,7 @@
         autocomplete="off"
         spellcheck="false"
         aria-label="Collection name"
+        i18n-aria-label="@@links.nav.collectionName"
         [attr.aria-invalid]="actions.editError() ? true : null"
         [value]="editName()"
         (input)="actions.editError.set('')"
@@ -86,9 +91,7 @@
             class="fold"
             tabindex="-1"
             [style.margin-left.px]="row.depth * 12"
-            [attr.aria-label]="
-              (view.collapsed().has(row.path) ? 'Expand ' : 'Collapse ') + row.name
-            "
+            [attr.aria-label]="toggleLabel(row)"
             (click)="toggle(row)"
           >
             {{ view.collapsed().has(row.path) ? "▸" : "▾" }}
@@ -129,7 +132,7 @@
           type="button"
           class="collection-more"
           aria-haspopup="menu"
-          [attr.aria-label]="'Actions of ' + row.name"
+          [attr.aria-label]="actionsOf(row.name)"
           (click)="collectionMore(row, $event, collectionContext)"
         >
           <span class="hx-button-icon" aria-hidden="true">…</span>
@@ -141,13 +144,13 @@
     }
   } @empty {
     @if (!newIn(null)) {
-      <p class="none">No collections</p>
+      <p class="none" i18n="@@links.nav.noCollections">No collections</p>
     }
   }
   @if (newIn(null)) {
     <ng-container *ngTemplateOutlet="nameRow; context: { $implicit: 0 }" />
   }
-  <h2 class="section">Tags</h2>
+  <h2 class="section" i18n="@@links.nav.tags">Tags</h2>
   @for (row of tags; track row.tag) {
     @if (tagActions.editing() === row.tag) {
       <div class="name-row">
@@ -160,6 +163,7 @@
           autocomplete="off"
           spellcheck="false"
           aria-label="Tag name"
+          i18n-aria-label="@@links.nav.tagName"
           [attr.aria-invalid]="tagActions.editError() ? true : null"
           [value]="row.tag"
           (input)="tagActions.editError.set('')"
@@ -197,7 +201,7 @@
           class="tag-more"
           aria-haspopup="menu"
           tabindex="-1"
-          [attr.aria-label]="'Actions for tag ' + row.tag"
+          [attr.aria-label]="actionsForTag(row.tag)"
           (click)="tagMore(row, $event, collectionContext)"
         >
           <span class="hx-button-icon" aria-hidden="true">…</span>
@@ -205,7 +209,7 @@
       </div>
     }
   } @empty {
-    <p class="none">No tags</p>
+    <p class="none" i18n="@@links.nav.noTags">No tags</p>
   }
 </hx-list>
 <hx-menu #collectionContext popup [ariaLabel]="menuLabel()" [model]="menuItems()" />

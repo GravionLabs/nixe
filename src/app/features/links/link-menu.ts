@@ -59,7 +59,7 @@ export function moveMenu(
       collections,
     ),
     {
-      label: "New collection…",
+      label: $localize`:@@links.collection.new:New collection…`,
       command: () => actions.open("move", link.path, true),
     },
   ];
@@ -102,7 +102,7 @@ export function moveChoices(
     choice("", basename(linksFolder) || linksFolder),
     ...collections.map((row) => choice(row.path, row.path.split("/").join(" / "))),
     {
-      label: "New collection…",
+      label: $localize`:@@links.collection.new:New collection…`,
       run: () => actions.open("move", link.path, true),
     },
   ];
@@ -128,17 +128,38 @@ export function linkMenu(
     command: () => void command(),
   });
   return [
-    item("Edit", () => actions.open("edit", link.path), false, "E"),
-    item(link.pinned ? "Unpin" : "Pin", () => actions.setPinned(link, !link.pinned), false, "P"),
-    item(link.status === "read" ? "Mark unread" : "Mark read", () => toggle(link), false, "R"),
+    item($localize`:@@links.menu.edit:Edit`, () => actions.open("edit", link.path), false, "E"),
+    item(
+      link.pinned ? $localize`:@@links.menu.unpin:Unpin` : $localize`:@@links.menu.pin:Pin`,
+      () => actions.setPinned(link, !link.pinned),
+      false,
+      "P",
+    ),
+    item(
+      link.status === "read"
+        ? $localize`:@@links.menu.markUnread:Mark unread`
+        : $localize`:@@links.menu.markRead:Mark read`,
+      () => toggle(link),
+      false,
+      "R",
+    ),
     {
-      label: "Move to collection",
+      label: $localize`:@@links.menu.moveToCollection:Move to collection`,
       badge: "M",
       items: moveMenu(link, actions, linksFolder, collections),
     },
-    item("Open original", () => actions.openOriginal(link), !link.url, "O"),
-    item("Copy URL", () => actions.copyUrl(link), !link.url, "C"),
-    item("Archive again", () => actions.archiveAgain(link), !link.url),
-    item("Delete", () => actions.delete(link), false, "Del"),
+    item(
+      $localize`:@@links.menu.openOriginal:Open original`,
+      () => actions.openOriginal(link),
+      !link.url,
+      "O",
+    ),
+    item($localize`:@@links.menu.copyUrl:Copy URL`, () => actions.copyUrl(link), !link.url, "C"),
+    item(
+      $localize`:@@links.menu.archiveAgain:Archive again`,
+      () => actions.archiveAgain(link),
+      !link.url,
+    ),
+    item($localize`:@@links.menu.delete:Delete`, () => actions.delete(link), false, "Del"),
   ];
 }

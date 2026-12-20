@@ -17,6 +17,7 @@
 <app-panel-resizer
   side="left"
   label="Resize links navigation"
+  i18n-label="@@links.resize"
   [width]="navWidth()"
   [windowWidth]="viewWidth()"
   (widthChange)="settings.linksNavWidth.set($event)"
@@ -31,6 +32,7 @@
           class="status-filter"
           size="small"
           ariaLabel="Status"
+          i18n-ariaLabel="@@links.column.status"
           optionLabel="label"
           optionValue="value"
           [options]="statusOptions"
@@ -40,11 +42,12 @@
         />
       }
       <label for="links-sort">
-        Sort
+        <ng-container i18n="@@links.sort.label">Sort</ng-container>
         <hx-select
           class="sort"
           size="small"
           ariaLabel="Sort"
+          i18n-ariaLabel="@@links.sort.label"
           inputId="links-sort"
           [options]="sortOptions"
           [value]="view.sortBy()"
@@ -59,14 +62,16 @@
         type="button"
         class="direction"
         title="Change the sort direction"
+        i18n-title="@@links.sort.direction"
         (click)="view.ascending.set(!view.ascending())"
       >
-        {{ view.ascending() ? "Ascending" : "Descending" }}
+        {{ texts.direction(view.ascending()) }}
       </button>
       <hx-select-button
         class="layout"
         size="small"
         ariaLabel="Layout"
+        i18n-ariaLabel="@@links.layout.label"
         optionLabel="label"
         optionValue="value"
         [options]="layoutOptions"
@@ -78,7 +83,12 @@
   </header>
 
   @if (chosen().length > 1) {
-    <div class="bulk-bar" role="toolbar" aria-label="Actions on the selected links">
+    <div
+      class="bulk-bar"
+      role="toolbar"
+      aria-label="Actions on the selected links"
+      i18n-aria-label="@@links.bulk.label"
+    >
       <span class="selection-count" role="status" i18n="@@links.selection.count"
         >{{ chosen().length }} selected</span
       >
@@ -90,7 +100,7 @@
         type="button"
         (click)="bulkStatus('read')"
       >
-        Mark read
+        <ng-container i18n="@@links.menu.markRead">Mark read</ng-container>
       </button>
       <button
         hx-button
@@ -100,7 +110,7 @@
         type="button"
         (click)="bulkStatus('unread')"
       >
-        Mark unread
+        <ng-container i18n="@@links.menu.markUnread">Mark unread</ng-container>
       </button>
       <button
         hx-button
@@ -110,7 +120,7 @@
         type="button"
         (click)="bulkPin(true)"
       >
-        Pin
+        <ng-container i18n="@@links.menu.pin">Pin</ng-container>
       </button>
       <button
         hx-button
@@ -120,7 +130,7 @@
         type="button"
         (click)="bulkPin(false)"
       >
-        Unpin
+        <ng-container i18n="@@links.menu.unpin">Unpin</ng-container>
       </button>
       <input
         hx-input
@@ -130,7 +140,9 @@
         autocomplete="off"
         spellcheck="false"
         aria-label="Tag to add"
+        i18n-aria-label="@@links.bulk.tagToAdd"
         placeholder="Tag"
+        i18n-placeholder="@@links.bulk.tag"
         [value]="bulkTags.text()"
         (input)="bulkTags.text.set($any($event.target).value)"
         (keydown.enter)="bulkAddTag(); $event.preventDefault()"
@@ -149,7 +161,7 @@
         [disabled]="!bulkTags.text().trim()"
         (click)="bulkAddTag()"
       >
-        Add tag
+        <ng-container i18n="@@links.bulk.addTag">Add tag</ng-container>
       </button>
       <button
         hx-button
@@ -160,9 +172,15 @@
         aria-haspopup="menu"
         (click)="bulkMoveMenu.toggle($event)"
       >
-        Move to collection
+        <ng-container i18n="@@links.menu.moveToCollection">Move to collection</ng-container>
       </button>
-      <hx-menu #bulkMoveMenu popup ariaLabel="Move the selected links" [model]="bulkMoveItems()" />
+      <hx-menu
+        #bulkMoveMenu
+        popup
+        ariaLabel="Move the selected links"
+        i18n-ariaLabel="@@links.bulk.moveMenu"
+        [model]="bulkMoveItems()"
+      />
       <button
         hx-button
         variant="outlined"
@@ -172,16 +190,16 @@
         class="bulk-delete"
         (click)="bulkDelete()"
       >
-        Delete
+        <ng-container i18n="@@links.menu.delete">Delete</ng-container>
       </button>
     </div>
   }
 
   @if (hiddenCount() > 0 && links()) {
     <p class="hidden-links" role="status">
-      {{ hiddenCount() }} {{ hiddenStatus() }} {{ hiddenCount() === 1 ? "link" : "links" }} hidden
+      {{ texts.hidden(hiddenCount(), hiddenStatus()) }}
       <button hx-button variant="text" size="small" type="button" (click)="view.status.set('all')">
-        Show all
+        <ng-container i18n="@@links.hidden.showAll">Show all</ng-container>
       </button>
     </p>
   }
@@ -189,7 +207,7 @@
   @if (error(); as message) {
     <p class="message error" role="alert">{{ message }}</p>
   } @else if (!links()) {
-    <p class="message" role="status">Loading…</p>
+    <p class="message" role="status" i18n="@@links.loading">Loading…</p>
   } @else if (view.page() === "dashboard") {
     <app-links-dashboard
       [dashboard]="dashboard()"
@@ -201,22 +219,24 @@
       (showSection)="navigation.focusSection($event)"
     />
   } @else if (view.page() === "pinned" && !shown().length) {
-    <p class="message" role="status">No pinned links.</p>
+    <p class="message" role="status" i18n="@@links.noPinned">No pinned links.</p>
   } @else if (!shown().length) {
     <p class="message" role="status">
       @if (!links()!.length) {
-        No links yet. A note with <code>type: link</code> shows here.
+        <ng-container i18n="@@links.noLinks">
+          No links yet. A note with <code>type: link</code> shows here.
+        </ng-container>
         <ng-container i18n="@@links.paste.empty">Or paste a URL with</ng-container>
         <hx-kbd [keys]="pasteKeys" size="sm" />.
       } @else if (onlyInbox()) {
-        No unread links.{{ hiddenCount() > 0 ? " " + hiddenCount() + " read hidden." : "" }}
+        {{ texts.noUnread(hiddenCount()) }}
       } @else {
-        No links match the filters.
+        <ng-container i18n="@@links.noMatch">No links match the filters.</ng-container>
       }
     </p>
   } @else if (view.layout() === "cards") {
     <div class="scroll">
-      <div class="cards" role="region" aria-label="Links">
+      <div class="cards" role="region" aria-label="Links" i18n-aria-label="@@links.nav.links">
         @for (link of shown(); track link.path) {
           <ng-container *ngTemplateOutlet="card; context: { $implicit: link }" />
         }
@@ -229,6 +249,7 @@
         [columns]="columns"
         dataKey="path"
         ariaLabel="Links"
+        i18n-ariaLabel="@@links.nav.links"
         (click)="selectRow($event)"
       >
         <ng-template hxTableBody let-link>
@@ -247,9 +268,7 @@
                 class="note-link"
                 [attr.data-link-path]="link.path"
                 [attr.data-link-title]="link.title"
-                [title]="
-                  link.url ? link.path + ' (Ctrl/Cmd+click opens ' + link.url + ')' : link.path
-                "
+                [title]="texts.titleTip(link)"
                 (click)="clickTitle(link, $event)"
                 (dblclick)="beginEdit(link)"
                 (keydown.f2)="beginEdit(link)"
@@ -269,7 +288,7 @@
             </div>
           </td>
           <td>
-            <span class="status">{{ link.status }}</span>
+            <span class="status">{{ texts.status(link.status) }}</span>
             <button
               hx-button
               variant="outlined"
@@ -277,12 +296,10 @@
               size="small"
               type="button"
               class="mark"
-              [attr.aria-label]="
-                'Mark ' + link.title + (link.status === 'read' ? ' unread' : ' read')
-              "
+              [attr.aria-label]="texts.markLabel(link)"
               (click)="toggle(link)"
             >
-              {{ link.status === "read" ? "Mark unread" : "Mark read" }}
+              {{ texts.markText(link) }}
             </button>
           </td>
           <td>
@@ -294,7 +311,13 @@
   }
 </div>
 
-<hx-menu #cardMenu popup ariaLabel="Link actions" [model]="menuItems()" />
+<hx-menu
+  #cardMenu
+  popup
+  ariaLabel="Link actions"
+  i18n-ariaLabel="@@links.card.menu"
+  [model]="menuItems()"
+/>
 
 @if (collectionActions.moving() !== null) {
   <app-collection-move-dialog />
@@ -308,7 +331,7 @@
     [style.top.px]="link.y + 12"
   >
     @if (link.count > 1) {
-      {{ link.count }} links
+      <ng-container i18n="@@links.drag.count">{{ link.count }} links</ng-container>
     } @else {
       {{ link.title }}
     }
@@ -359,7 +382,12 @@
     </div>
     <div class="heading">
       @if (link.status === "unread") {
-        <hx-badge class="unread-dot" role="img" aria-label="Unread" />
+        <hx-badge
+          class="unread-dot"
+          role="img"
+          aria-label="Unread"
+          i18n-aria-label="@@links.status.unread"
+        />
       }
       @if (link.pinned) {
         <ng-container [ngTemplateOutlet]="pinIcon" />
@@ -372,7 +400,7 @@
           variant="link"
           type="button"
           class="card-title"
-          [title]="link.url ? link.path + ' (Ctrl/Cmd+click opens ' + link.url + ')' : link.path"
+          [title]="texts.titleTip(link)"
           (click)="clickTitle(link, $event)"
           (dblclick)="beginEdit(link)"
           (keydown.f2)="beginEdit(link)"
@@ -390,7 +418,7 @@
         </span>
       }
       @if (link.tags.length) {
-        <ul class="tags" aria-label="Tags">
+        <ul class="tags" aria-label="Tags" i18n-aria-label="@@links.column.tags">
           @for (item of link.tags; track $index) {
             <li>{{ item }}</li>
           }
@@ -427,8 +455,8 @@
     type="button"
     class="more"
     aria-haspopup="menu"
-    [attr.aria-label]="'Actions for ' + link.title"
-    [hx-tooltip]="'Actions for ' + link.title"
+    [attr.aria-label]="texts.actionsFor(link)"
+    [hx-tooltip]="texts.actionsFor(link)"
     (click)="openMenu($event, link, cardMenu)"
   >
     <span class="hx-button-icon" aria-hidden="true">…</span>
@@ -436,7 +464,13 @@
 </ng-template>
 
 <ng-template #pinIcon>
-  <svg class="pin-icon" viewBox="0 0 24 24" role="img" aria-label="Pinned">
+  <svg
+    class="pin-icon"
+    viewBox="0 0 24 24"
+    role="img"
+    aria-label="Pinned"
+    i18n-aria-label="@@links.nav.pinned"
+  >
     <path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" />
   </svg>
 </ng-template>
@@ -458,6 +492,7 @@
       size="small"
       class="title-input"
       aria-label="Title of the link"
+      i18n-aria-label="@@links.card.titleOfLink"
       [attr.aria-invalid]="editError() ? 'true' : null"
       [value]="link.title"
       (keydown.enter)="commitEdit(link, titleInput)"
@@ -485,7 +520,7 @@
       [attr.data-state]="badge.state"
       [disabled]="badge.state !== 'done'"
       [attr.title]="badge.state === 'unavailable' ? badge.reason : null"
-      [attr.aria-label]="badgeLabel(badge, link)"
+      [attr.aria-label]="texts.badge(badge, link)"
       (click)="openFormat(link, badge, $event)"
     >
       {{ badge.label }}
