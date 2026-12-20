@@ -5,6 +5,58 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.58.0] — 2026-12-20
+
+### Bug Fixes
+- **ci**: Every app start of the Linux PDF export waits 25-30 s for D-Bus (#1704) (#1749)
+- **ci**: Android.yml and ios.yml never save their cargo cache (#1608) (#1751)
+- **editor,viewer**: Release the editor view, zoom listener and link preview on destroy (#1656) (#1757)
+- **terminal**: Reap a shell that exits by itself; write input off the main thread (#1650) (#1758)
+- **skills**: One list of standard folder roles for core, schema and skills (#1646) (#1760)
+- **links**: A link click in the rendered diff or a skill page stays in the app (#1652) (#1761)
+- **mobile**: Save the rest of a photo batch and name failures (#1671) (#1762)
+- **pdf,bases,epub**: Destroy a failed pdf.js task, cancel the column drag and the EPUB listener on destroy (#1670) (#1763)
+- **scripts**: Find agent script programs on the login PATH (#1649) (#1765)
+- **ci**: Run Renovate daily and lock files on first Monday (#1607) (#1773)
+- Make the tests pass on macOS (#1784) (#1786)
+- **installer**: Keep the MSI install folder and remove an old MSI from setup.exe (#1782) (#1787)
+- Every temp file gets a new name that is created, never opened
+- **links**: Write the HTML archive from the parsed page
+- **links**: Fetch only public addresses for MCP and browser clips
+- Limit what note HTML can hold and keep app windows on the app
+- **links**: Do not open archived SVG files
+- Core writes into a vault never go through a symlink
+- The core decides which files the webview may read, write and export
+- A link opens only confined documents and asks before anything else
+- Drop asset addresses written into note HTML
+- Keep core writes inside the vault behind linked folders
+- Narrow what one click or one note opens
+- Answer the folder access question in the fake backend and accept the Windows resolver message
+
+
+### Documentation
+- **mobile**: List the desktop-only views in ios.md and android.md (#1669) (#1752)
+- SECURITY.md, CONTRIBUTING.md and a bug template for users (#1639) (#1767)
+- **backend**: Command tables follow handlers.release.txt (#1641) (#1772)
+- **site**: Og:image, sitemap and robots.txt (#1640) (#1774)
+- **site**: Android on the site, download page and README (#1636) (#1778)
+- The roadmap follows GitHub (#1635) (#1777)
+- Architecture, backend README, updater, cutover, workspaces and the docs map follow the code (#1663) (#1781)
+- **adr**: Set the built ADRs to Accepted and supersede ADR 0001 (#1637) (#1764)
+
+
+### Features
+- **mobile**: Tab count in the note bar and a tab overview to switch, close and close all (#1667) (#1754)
+- **health**: Links to a missing heading or block are reported as their own kind (#1678) (#1756)
+- **skills**: Arguments and examples for the teach skills (#1642) (#1775)
+- **settings**: Third-party notices generated at build and shown under About → Licenses (#1662) (#1779)
+
+
+### Refactoring
+- **errors**: Typed error codes at the source; bases errors keep their own message (#1645) (#1753)
+- **errors**: Git, sync and file errors carry their code; classify only for foreign errors (#1676) (#1755)
+
+
 ## [1.57.0] — 2026-12-20
 
 ### Bug Fixes
