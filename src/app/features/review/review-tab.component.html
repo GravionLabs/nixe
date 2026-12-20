@@ -217,6 +217,7 @@
           } @else {
             <app-diff
               class="diff-view"
+              [path]="path"
               [oldText]="diff.oldText"
               [newText]="diff.newText"
               [mode]="mode() === 'source' ? 'source' : 'rendered'"

@@ -13,6 +13,7 @@ import { ScriptsService, type ScriptOutcome } from "../../core/scripts/scripts.s
 import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { ScriptResultComponent } from "./script-result.component";
 
 const outcome = (over: Partial<ScriptOutcome> = {}): ScriptOutcome => ({
@@ -59,6 +60,7 @@ describe("ScriptResultComponent", () => {
           useValue: { vaultRoot: signal("/v"), vaultFiles: signal(["Home.md"]) },
         },
         { provide: TabsService, useValue: { openPreview } },
+        { provide: WorkspacesService, useValue: { resolveLink: async () => undefined } },
       ],
     });
     TestBed.overrideComponent(ScriptResultComponent, { set: { styleUrl: undefined } });
@@ -118,7 +120,7 @@ describe("ScriptResultComponent", () => {
     expect(openUrl).toHaveBeenCalledWith("https://example.com");
     note!.click();
     await fixture.whenStable();
-    expect(openPreview).toHaveBeenCalledWith("/v/Home.md");
+    expect(openPreview).toHaveBeenCalledWith("/v/Home.md", { anchor: null });
   });
 
   it("says when there is no result", async () => {

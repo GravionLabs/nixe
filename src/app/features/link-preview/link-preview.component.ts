@@ -8,22 +8,15 @@ import {
   untracked,
   viewChild,
 } from "@angular/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
-
-import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
-import { classifyHref, resolveLocalLink } from "../../core/markdown/link-resolver";
+import { LinkClickService } from "../../core/links/link-click.service";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { MermaidRenderer } from "../../core/markdown/mermaid-renderer";
-import { isMarkdownPath, joinPath } from "../../core/markdown/paths";
-import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
-import { vaultRelative } from "../../core/terminal/note-reference";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { placePopover } from "../../core/preview/preview-core";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const WIDTH = 440;
 const HEIGHT = 320;
@@ -41,6 +34,7 @@ export class LinkPreviewComponent {
   protected readonly preview = inject(LinkPreviewService);
   private readonly doc = inject(DocumentService);
   private readonly tabs = inject(TabsService);
+  private readonly links = inject(LinkClickService);
   private readonly workspace = inject(WorkspaceService);
   private readonly settings = inject(SettingsService);
   private readonly markdown = inject(MarkdownService);
@@ -87,49 +81,12 @@ export class LinkPreviewComponent {
     if (this.preview.shown()) this.preview.close();
   }
 
-  protected async onClick(event: MouseEvent): Promise<void> {
-    const link = (event.target as Element).closest("a");
-    if (!link) return;
-    event.preventDefault();
-    const newTab = event.metaKey || event.ctrlKey;
-    const shown = this.preview.shown();
-    const wiki = link.classList.contains("wikilink") ? link.getAttribute("data-target") : null;
-    if (wiki !== null) {
-      const root = this.workspace.vaultRoot();
-      const files = this.workspace.vaultFiles();
+  protected onClick(event: MouseEvent): Promise<void> {
+    return this.links.handle(event, {
       // The link resolves from the previewed note that holds it.
-      const source = vaultRelative(root, shown?.path ?? null);
-      const rel =
-        root && files && parseWikilinkTarget(wiki).note
-          ? resolveWikilink(wiki, files, source)
-          : null;
-      if (!root || !rel || !isMarkdownPath(rel)) return;
-      this.preview.close();
-      await this.open(joinPath(root, rel), parseWikilinkTarget(wiki).heading, newTab);
-      return;
-    }
-    const href = classifyHref(link.getAttribute("href"));
-    if (href.kind === "external") {
-      await openUrl(href.url).catch(() => undefined);
-    } else if (href.kind === "local" && shown) {
-      const resolved = await resolveLocalLink(href.path, {
-        currentFile: shown.path,
-        wikiRoot: this.doc.wikiRoot() ?? shown.path,
-        exists: backend.isFile,
-      });
-      if (resolved && isMarkdownPath(resolved)) {
-        this.preview.close();
-        await this.open(resolved, href.anchor, newTab);
-      }
-    }
-  }
-
-  private async open(path: string, anchor: string | null, newTab: boolean): Promise<void> {
-    try {
-      if (newTab) await this.tabs.openInNewTab(path, { anchor });
-      else await this.tabs.openPreview(path, { anchor });
-    } catch (err) {
-      this.tabs.notice.set(commandErrorMessage(err));
-    }
+      from: this.preview.shown()?.path ?? null,
+      notify: (message) => this.tabs.notice.set(message),
+      beforeOpen: () => this.preview.close(),
+    });
   }
 }

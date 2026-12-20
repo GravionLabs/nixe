@@ -690,6 +690,23 @@ entitlements; the queue is the folder `share-queue/` in its container.
   written leaves its entry for the next run.
 - The notes go with the next sync of the vault like any other note.
 
+## Link clicks in rendered Markdown
+
+Every place that shows rendered Markdown (the reading view, the rendered diff of the compare and
+review tabs, the skill page, a script result, the hover preview) handles link clicks with
+`LinkClickService` (`src/app/core/links/link-click.service.ts`). The webview never follows a link.
+
+- A note opens in a tab (Ctrl/Cmd+click: a new one), a PDF or an EPUB in its tab, `http`,
+  `https`, `mailto` and `tel` addresses in the system browser. Other schemes are ignored.
+- A relative link resolves against the file it is written in (the compared note, the `SKILL.md` of a
+  skill). A script result has no file: its relative links open nothing.
+- Only the reading view creates the note of a wikilink that has no target, opens a `.epub` on the
+  web in the reader and opens another local file in the application of the system. Elsewhere a link
+  to such a file does nothing.
+- The diff and the skill page go through Angular's sanitizer, which drops `data-target`;
+  `keepWikiTargets` carries it in the `href`. It also drops heading ids, so a `#heading` link does
+  nothing there.
+
 ## Example notes
 
 `fixtures/vault/Links/` has two link notes that the Rust and TypeScript tests use: `Example
