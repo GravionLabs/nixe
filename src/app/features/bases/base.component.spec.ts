@@ -15,11 +15,11 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), openPath: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { openPath, openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { parse } from "yaml";
 import type { BaseResult, BaseSort, BaseView, IndexStatus } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
@@ -252,7 +252,7 @@ describe("BaseComponent", () => {
     await view.settle();
     expect(view.tabs.openBase).toHaveBeenCalledWith("/vault/Shelf.base");
     expect(view.tabs.openEpub).toHaveBeenCalledWith("/vault/books/Dune.epub");
-    expect(openPath).toHaveBeenCalledWith("/vault/art/photo.png");
+    expect(invokeMock).toHaveBeenCalledWith("open_file", { path: "/vault/art/photo.png" });
     expect(view.tabs.openPreview).not.toHaveBeenCalled();
   });
 

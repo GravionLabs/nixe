@@ -63,7 +63,8 @@ the fallback has ended: it is the one way the values of `.obsidian/` reach Nixe.
 ### Folder roles and file roles
 
 Folder roles: `inbox`, `journal`, `templates`, `attachments`, `projects`, `areas`, `resources`,
-`archive`, `clippings`, `subjects`, `sources`, `exams`, `links`. File roles: `profile`.
+`archive`, `clippings`, `subjects`, `sources`, `exams`,
+`teaching`, `assessments`, `curricula`, `classes`, `links`. File roles: `profile`.
 
 - A role that is missing in `folders` (or `files`) resolves to its English default name (`Inbox`,
   `Templates`, `Exams`, …).

@@ -185,6 +185,7 @@ pub fn trash_archive(root: &Path, note_path: &str, files: &[String]) -> ArchiveT
     }
     let trash = root.join(TRASH_ARCHIVE_DIR);
     if let Err(why) = crate::git::gitignore_ensure(root, TRASH_ARCHIVE_DIR)
+        .map_err(String::from)
         .and_then(|_| fs::create_dir_all(&trash).map_err(|e| format!("{TRASH_ARCHIVE_DIR}: {e}")))
     {
         return ArchiveTrash {

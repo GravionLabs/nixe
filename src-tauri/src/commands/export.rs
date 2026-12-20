@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use tauri::Manager;
 use tauri::State;
 
+use crate::access::Access;
 use crate::*;
 
 #[tauri::command]
@@ -87,6 +88,9 @@ pub(crate) async fn print_export_pdf(
     if !headless.load(std::sync::atomic::Ordering::SeqCst) {
         return Err("only `nixe export` prints into a file".into());
     }
+    if !window.state::<Access>().is_output(Path::new(&path)) {
+        return Err("only the file named by `nixe export` is printed into".into());
+    }
     // The print needs the main thread, so the wait for it does not run there.
     crate::command_error::blocking(move || {
         pdf_print::print_window(&window, Path::new(&path), &page_size)
@@ -97,7 +101,12 @@ pub(crate) async fn print_export_pdf(
 
 /// Writes an exported file where the user chose (save dialog or `--out`).
 #[tauri::command]
-pub(crate) fn write_export_file(path: String, content: String) -> Result<(), CommandError> {
+pub(crate) fn write_export_file(
+    access: State<'_, Access>,
+    path: String,
+    content: String,
+) -> Result<(), CommandError> {
+    access.may_export_to(Path::new(&path))?;
     (write_export(Path::new(&path), content.as_bytes()).map_err(|e| format!("{path}: {e}")))
         .map_err(CommandError::from)
 }
@@ -106,10 +115,16 @@ pub(crate) fn write_export_file(path: String, content: String) -> Result<(), Com
 /// Runs on the blocking pool (#1647).
 #[tauri::command]
 pub(crate) async fn export_site(
+    access: State<'_, Access>,
     folder: String,
     out: String,
     exclude: Vec<String>,
 ) -> Result<usize, CommandError> {
+    access.folder(Path::new(&folder))?;
+    let real_out = access.folder(Path::new(&out))?;
+    if real_out.components().any(|c| c.as_os_str() == ".git") {
+        return Err("a site is not written into a Git directory".into());
+    }
     crate::command_error::blocking(move || {
         let folder = dunce::canonicalize(&folder).map_err(|e| format!("{folder}: {e}"))?;
         let summary = site::export_site(&site::SiteOptions {
@@ -136,7 +151,17 @@ pub(crate) fn write_export(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, bytes)
+    replace_file(path, bytes)
+}
+
+/// Replaces the file the user named for an export. A link at that name is replaced, not followed.
+pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    // A device such as `/dev/stdout` (`nixe export --out`) is written to, not replaced.
+    #[cfg(unix)]
+    if path.starts_with("/dev") || path.starts_with("/proc") {
+        return std::fs::write(path, bytes);
+    }
+    crate::write::write_atomic(path, bytes)
 }
 
 #[cfg(test)]

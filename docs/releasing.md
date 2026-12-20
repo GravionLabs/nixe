@@ -14,6 +14,22 @@ pending run per group: a third run queued behind a running one replaces the pend
 `timeout-minutes` (`release.yml`); `src-tauri/tests/release_workflow.rs` fails when one is missing or the concurrency
 group loses its cancel rule.
 
+## Installer metadata
+
+`bundle` in `tauri.conf.json` names the description, the publisher (GravionLabs), the copyright and the license
+(`MIT OR Apache-2.0`); `src/testing/bundle-metadata.spec.ts` checks them.
+
+The publisher is part of the Windows registry key that keeps the install folder, `Software\<publisher>\Nixe`.
+Releases before #1638 used `Software\nixe\Nixe`. Upgrading from one of them:
+
+- **NSIS (`setup.exe`, also through the updater):** `src-tauri/windows/installer-hooks.nsh` takes the folder over from
+  the old key. Remove the hook only when no such installation is left.
+- **MSI through MSI (also through the updater):** the upgrade code does not depend on the publisher, so the old
+  installation is replaced. `src-tauri/windows/keep-install-dir.wxs` takes a folder the user chose over from the old key.
+  Remove the fragment (and `bundle.windows.wix`) only when no such installation is left.
+- **`setup.exe` run by hand over an MSI installation:** the installer's own search misses an MSI of an older release, so
+  the hook uninstalls it (publisher `nixe`). As for any MSI, a silent install (`/S`) leaves it installed.
+
 ## Order of a release
 
 A push to `main` (the merge of the release pull request) releases in this order (#1600):
@@ -112,12 +128,12 @@ The `android` job of `release.yml` builds the release APK for arm64 (`pnpm tauri
 condition as `extension`; `checksums` and `publish-release` wait for it, so the APK is in `SHA256SUMS` and a release
 is published only with it.
 
-Only a push to `main` signs. The job then fails when one of the secrets `ANDROID_KEYSTORE`,
+Only a push to `main` signs. The job then fails before the build when one of the secrets `ANDROID_KEYSTORE`,
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` or the repository variable
-`ANDROID_CERT_SHA256` is empty. After `pnpm install` it decodes the keystore with `umask 077` into
-`$RUNNER_TEMP/release.jks` and exports `ANDROID_KEYSTORE_PATH` and the three others for `app/build.gradle.kts`. After
-the build, `apksigner verify --print-certs` (build-tools 36.0.0) must show exactly one signer with the SHA-256 of
-`ANDROID_CERT_SHA256`; only then is the APK uploaded to the draft release. An `always()` step removes the keystore.
+`ANDROID_CERT_SHA256` is empty. Gradle always builds the APK unsigned. The step *Sign the APK* then runs `zipalign`
+and `apksigner`, and it alone gets the secrets ([android.md](android.md#signing)). After it,
+`apksigner verify --print-certs` (build-tools 36.0.0) must show exactly one signer with the SHA-256 of
+`ANDROID_CERT_SHA256`; only then is the APK uploaded to the draft release.
 Other runs, among them the release pull request, build the APK unsigned, get no secret and upload nothing. The
 secrets, how they are made and why the key cannot be rotated: [Android signing](#android-signing).
 
@@ -138,6 +154,16 @@ The store upload is manual; no store credentials are in CI:
    the add-on. The background script is bundled, so attach the source code (the release tag) when asked.
 4. After the first upload, enter the extension IDs of the stores in `src-tauri/src/native_host.rs`
    ([links.md](links.md#browser-extension-host)).
+
+## Third-party notices
+
+`pnpm build` runs `scripts/third-party-notices.mts` before `ng build`, so every bundle carries
+`third-party-notices.txt`; *Settings → About → Licenses* shows it. It lists the production npm dependencies and the
+Rust crates that the app links, each with its license and authors, and the license and notice files of the packages
+(with the vendored libgit2, OpenSSL and D-Bus). A package without such a file is named under the standard text of its
+license (`scripts/licenses/`); the script fails for a license without one. A Tauri build lists only the crates of its
+target (`TAURI_ENV_TARGET_TRIPLE`). The script needs `pnpm install` and cargo; the file is not committed. The dev server does not generate it, so
+the dialog says that the build has none; `node scripts/third-party-notices.mts` writes it by hand.
 
 ## macOS signing and notarization
 

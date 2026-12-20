@@ -195,16 +195,32 @@ describe("PhotoInboxComponent", () => {
     expect(r.warned).toHaveBeenCalledWith("1 photo saved to the inbox");
   });
 
-  it("reports a failed save and counts the photos that arrived", async () => {
+  it("saves the rest of a batch and names the photo that failed", async () => {
     saveToInbox
       .mockReset()
       .mockResolvedValueOnce({ paths: ["Inbox/p.jpg"], warning: null })
-      .mockRejectedValueOnce(new Error("disk full"));
+      .mockRejectedValueOnce(new Error("disk full"))
+      .mockResolvedValueOnce({ paths: ["Inbox/q.jpg"], warning: null });
     const r = render();
     r.pick(["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"]);
     await vi.waitFor(() => expect(r.reloadTree).toHaveBeenCalled());
-    expect(r.failed).toHaveBeenCalledWith("Saving the photo failed: disk full");
-    expect(r.warned).toHaveBeenCalledWith("1 photo saved to the inbox");
-    expect(saveToInbox).toHaveBeenCalledTimes(2);
+    expect(
+      saveToInbox.mock.calls.map(([, bytes]) => new TextDecoder().decode(new Uint8Array(bytes))),
+    ).toEqual(["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"]);
+    expect(r.failed.mock.calls).toEqual([["IMG_2.jpg was not saved: disk full"]]);
+    expect(r.warned).toHaveBeenCalledWith("2 photos saved to the inbox");
+  });
+
+  it("names every photo when none could be saved", async () => {
+    saveToInbox.mockReset().mockRejectedValue(new Error("disk full"));
+    const r = render();
+    r.pick(["IMG_1.jpg", "IMG_2.jpg"]);
+    await vi.waitFor(() => expect(r.failed).toHaveBeenCalledTimes(2));
+    expect(r.failed.mock.calls).toEqual([
+      ["IMG_1.jpg was not saved: disk full"],
+      ["IMG_2.jpg was not saved: disk full"],
+    ]);
+    expect(r.warned).not.toHaveBeenCalled();
+    expect(r.reloadTree).not.toHaveBeenCalled();
   });
 });

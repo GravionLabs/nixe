@@ -106,8 +106,9 @@ own indexes in the background (`workspace_index`); the search reads all indexes
 most 50. The quick switcher also lists the PDFs of every root, from its file list
 ([PDF tab](frontend/pdf.md#quick-switcher)). Ten roots with 5000 notes in total answer in well under 150 ms
 (`ten_roots_with_5000_notes_answer_within_150_ms`). A further root is scanned once when the
-workspace opens; its later changes are picked up on the next opening (no file watcher on further
-roots).
+workspace opens. A watcher on the further roots (`watch_roots`) makes the file tree follow files
+and folders that appear, go or are renamed; it does not update their indexes, so search and the
+quick switcher pick the changes up on the next opening.
 
 The command line and the MCP server take several `--vault` arguments or `--workspace <name>`
 ([cli.md](cli.md), [mcp.md](mcp.md)).
@@ -116,5 +117,5 @@ The command line and the MCP server take several `--vault` arguments or `--works
 
 File operations (create, rename, write) and the Git integration still work on the first root, the
 one the window was opened with; the further roots are for browsing and reading. Only the first root
-is watched and in the live index of the window (backlinks); links in notes of a further root
+is in the live index of the window (backlinks); links in notes of a further root
 open through the workspace resolution above.

@@ -10,11 +10,17 @@
 //! - `review`: branches that wait for review and their changes
 //! - `size`: the size of `.git` and the largest attachments (#760)
 //! - `lock`: the lock of a vault that every Git writer takes (#1588)
+//!
+//! Every error carries its code (`CommandError`, #1676): a libgit2 error by its class and code
+//! (`e`), an own sentence by `CommandError::coded` or, without a code of its own,
+//! `CommandError::plain`. No text of it is classified, so a path in it is never read as a code.
 
 use std::path::Path;
 
 use git2::Repository;
 use serde::Serialize;
+
+use crate::command_error::{CommandError, ErrorCode};
 
 mod commit;
 mod history;
@@ -39,7 +45,7 @@ pub use operation::{
     checkpoint, commit_operation, commit_operation_paths, discard_note, last_operation,
     restore_note, undo_operation, Operation,
 };
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) use review::review_base;
 pub(crate) use review::review_range;
 pub use review::{review_branches, review_changes, ReviewBranch, ReviewChanges};
@@ -89,10 +95,14 @@ pub struct Identity {
 }
 
 pub trait GitBackend {
-    fn status(&self) -> Result<GitStatus, String>;
+    fn status(&self) -> Result<GitStatus, CommandError>;
     /// Stages all changes and commits; returns the id of the commit.
     /// `message` defaults to `vault backup: <timestamp>`.
-    fn commit(&self, message: Option<&str>, fallback: Option<&Identity>) -> Result<String, String>;
+    fn commit(
+        &self,
+        message: Option<&str>,
+        fallback: Option<&Identity>,
+    ) -> Result<String, CommandError>;
     /// Commits only the given paths (vault-relative; a changed, new or deleted note); every other
     /// change stays in the working tree. Anything staged before is left out and stays staged.
     fn commit_paths(
@@ -100,7 +110,7 @@ pub trait GitBackend {
         paths: &[String],
         message: Option<&str>,
         fallback: Option<&Identity>,
-    ) -> Result<String, String>;
+    ) -> Result<String, CommandError>;
 }
 
 pub struct Git2Backend {
@@ -113,18 +123,51 @@ impl Git2Backend {
     pub fn open(root: &Path) -> Option<Self> {
         Repository::open(root).ok().map(|repo| Self { repo })
     }
+
+    /// `open`, or the error `not-a-repository`.
+    pub(crate) fn open_vault(root: &Path) -> Result<Self, CommandError> {
+        Self::open(root).ok_or_else(not_a_repository)
+    }
 }
 
-fn e(err: git2::Error) -> String {
-    err.message().to_owned()
+/// The sentence of a vault that is no Git repository.
+pub const NOT_A_REPOSITORY: &str = "the vault is not a Git repository";
+/// The sentence of a commit that would change nothing.
+pub const NOTHING_TO_COMMIT: &str = "nothing to commit";
+
+/// The error `not-a-repository`.
+pub(crate) fn not_a_repository() -> CommandError {
+    CommandError::coded(ErrorCode::NotARepository, NOT_A_REPOSITORY)
+}
+
+/// The error `nothing-to-save`.
+pub(crate) fn nothing_to_commit() -> CommandError {
+    CommandError::coded(ErrorCode::NothingToSave, NOTHING_TO_COMMIT)
+}
+
+/// The result of the topic files: the error carries its code unless another one is named.
+type Result<T, E = CommandError> = std::result::Result<T, E>;
+
+/// A failed write at `path` with its code (`CommandError::io`).
+fn write_failed(path: &Path) -> impl FnOnce(std::io::Error) -> CommandError + '_ {
+    move |err| CommandError::io(path, &err, ErrorCode::WriteFailed)
+}
+
+/// A libgit2 error with its code (`CommandError::git`).
+fn e(err: git2::Error) -> CommandError {
+    CommandError::git(&err)
 }
 
 impl GitBackend for Git2Backend {
-    fn status(&self) -> Result<GitStatus, String> {
+    fn status(&self) -> Result<GitStatus, CommandError> {
         self.read_status()
     }
 
-    fn commit(&self, message: Option<&str>, fallback: Option<&Identity>) -> Result<String, String> {
+    fn commit(
+        &self,
+        message: Option<&str>,
+        fallback: Option<&Identity>,
+    ) -> Result<String, CommandError> {
         self.commit_all(message, fallback)
     }
 
@@ -133,7 +176,7 @@ impl GitBackend for Git2Backend {
         paths: &[String],
         message: Option<&str>,
         fallback: Option<&Identity>,
-    ) -> Result<String, String> {
+    ) -> Result<String, CommandError> {
         self.commit_selected(paths, message, fallback)
     }
 }

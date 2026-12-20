@@ -33,11 +33,15 @@ Point at a folder to see its role. To take a role away, open the same dialog and
 | `subjects` | Notes by school subject | The [school skills](./skills/school) |
 | `sources` | Sources and literature | The school and [teaching skills](./skills/teach) |
 | `exams` | Exams and their preparation | The school skills |
+| `teaching` | Teaching units by subject and year | The [teaching skills](./skills/teach) |
+| `assessments` | Class tests with marking scheme and grade scale | The teaching skills |
+| `curricula` | Curricula | The teaching skills |
+| `classes` | One folder per class | The teaching skills |
 | `links` | The [link library](./web-links) | The Links view |
 
 A role that is not set uses its English name: without a role `templates`, Nixe looks in `Templates`.
 
-Roles of your own work too. The [vault skills](./skills/vault) file into them by their description: `/vault-recipe` wants a role `recipes`, and the inbox skill puts a note into any role whose description fits. The teacher profile brings `teaching`, `assessments`, `curricula` and `classes` this way.
+Roles of your own work too. The [vault skills](./skills/vault) file into them by their description: `/vault-recipe` wants a role `recipes`, and the inbox skill puts a note into any role whose description fits.
 
 ## Edit the whole configuration
 

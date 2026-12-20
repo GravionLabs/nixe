@@ -4,12 +4,11 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Instant;
 
-use agent_scripts::harness::{Harness, Triggered};
-
 use super::*;
 use crate::scripts::{list_with, trust, trust_with, ScriptInfo};
 use crate::test_dir::TestDir;
 
+mod host;
 mod vault_lock;
 
 /// The start of the injected clock: 2027-01-15, ms since the epoch.
@@ -108,7 +107,7 @@ impl Fx {
         fs::write(
             &path,
             format!(
-                "#!/bin/sh\n{{ printf '%s\\n' \"$@\"; pwd; printf -- '--call--\\n'; }} >> '{calls}'\n. '{behavior}'\n",
+                "#!/bin/sh\nPATH=\"$PATH:/usr/bin:/bin\"\n{{ printf '%s\\n' \"$@\"; pwd; printf -- '--call--\\n'; }} >> '{calls}'\n. '{behavior}'\n",
                 calls = self.root.join("calls").display(),
                 behavior = self.root.join("behavior").display(),
             ),
@@ -119,33 +118,6 @@ impl Fx {
 
     fn harness_path(&self) -> PathBuf {
         self.root.join("bin").join("fake-claude")
-    }
-
-    fn host(&self) -> Host {
-        Host {
-            harnesses: vec![Harness {
-                id: "claude".into(),
-                command: vec![self.harness_path().to_string_lossy().into_owned()],
-                model_args: vec!["--model".into(), "{model}".into()],
-                print_args: vec!["-p".into(), "{prompt}".into()],
-                tools_args: vec!["--tools".into(), "{tools}".into()],
-                allow_tool_args: vec!["--allow".into(), "{tool}".into()],
-                isolate_args: vec!["--isolated".into()],
-                triggered: Some(Triggered {
-                    read_tools: vec!["Read".into(), "Grep".into(), "Glob".into()],
-                    write_tools: vec!["Edit".into(), "Write".into()],
-                    args: vec![TRIGGERED_MARK.into()],
-                    settings_args: vec!["--settings".into(), "{settings}".into()],
-                }),
-            }],
-            config_file: None,
-            user_scripts: None,
-            state_dir: Some(self.root.join("state")),
-            replace: true,
-            events: false,
-            events_dir: None,
-            events_run: None,
-        }
     }
 
     fn ctx(&self) -> Context {

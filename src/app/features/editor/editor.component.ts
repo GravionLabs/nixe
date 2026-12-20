@@ -17,7 +17,7 @@ import type { Extension } from "@codemirror/state";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { HxButton, HxMessageService } from "@gravionlabs/helix-ui";
-import { openPath, openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { countText } from "../../core/editor/text-stats";
 import { formatView, formatsAt } from "./format-view";
@@ -35,7 +35,7 @@ import {
   discardedByReload,
   toCrlf,
 } from "../../core/editor/editor-core";
-import { openSession, type Session } from "./editor-session";
+import { openSession, unsavedCopyPath, type Session } from "./editor-session";
 import { blocksOf, headingsOf } from "../../core/editor/completion-core";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { targetOf } from "../../core/preview/preview-core";
@@ -286,11 +286,13 @@ export class EditorComponent implements OnDestroy {
     this.doc.remoteHook = null;
     this.view?.destroy();
     this.bases.dispose();
+    this.preview.close();
   }
 
   /** The note switched: write the old one, then show the new one. */
   private async openNote(path: string | null, host: HTMLElement): Promise<void> {
     await this.settle();
+    if (this.destroyed) return;
     this.conflict.set(null);
     this.comparing.set(null);
     this.dropUndo();
@@ -300,7 +302,9 @@ export class EditorComponent implements OnDestroy {
       if (!current) this.session = null;
       return;
     }
-    if (!(await backend.isUtf8File(current))) {
+    const utf8 = await backend.isUtf8File(current);
+    if (this.destroyed) return;
+    if (!utf8) {
       this.session = null;
       this.failed.emit(
         $localize`:@@editor.component.notUtf8:This note is not valid UTF-8; editing it would damage it.`,
@@ -907,7 +911,7 @@ export class EditorComponent implements OnDestroy {
           if (!resolved) this.failed.emit(fileNotFound(href.path));
           else if (isMarkdownPath(resolved)) await this.openAt(resolved, href.anchor, newTab);
           else if (isReaderPath(resolved)) await this.openReader(resolved, href.anchor);
-          else await openPath(resolved);
+          else await backend.openFile(resolved);
           break;
         }
         default:
@@ -982,12 +986,4 @@ export class EditorComponent implements OnDestroy {
 /** The notice of a link whose file does not exist. */
 function fileNotFound(path: string): string {
   return $localize`:@@editor.link.fileNotFound:File not found: ${path}:path:`;
-}
-
-/** A sibling of `path` for text that must not overwrite the note. */
-function unsavedCopyPath(path: string): string {
-  return path.replace(
-    /(\.[^./]+)?$/,
-    ` (unsaved copy ${new Date().toISOString().replace(/[:.]/g, "-")}).md`,
-  );
 }

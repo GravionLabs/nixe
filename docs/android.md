@@ -21,7 +21,10 @@ vaults. Vault profiles are only listed. A private repository needs a token
 
 ## Views
 
-The drawer and the note bar offer the views as on iOS ([ios.md](ios.md#views)).
+The drawer and the note bar offer the views as on iOS ([ios.md](ios.md#views)). The tab count of the
+note bar opens the tab overview: every open tab with its title and type, a tap shows one, each has a
+close action, and *Close all* closes every tab once its text is written; a tab whose text cannot be
+written stays open ([ios.md](ios.md#tabs), #1667).
 
 ## Sign-in and token
 
@@ -48,6 +51,16 @@ To check it on an emulator: store a token for a host, stop and start the app
 As on iOS ([ios.md](ios.md#sync)): a sync starts when a vault opens or the app becomes visible, and
 when the app is hidden the open notes are saved (always, whatever the sync settings) and one sync
 starts at once (`autoSyncOnQuit`). There is no guaranteed background sync.
+
+## Backup
+
+Android copies nothing of Nixe: no cloud backup and no device-to-device transfer, neither of the
+vaults and the share queue nor of the settings and the token. Git sync is the backup of a vault, so
+push before uninstalling or changing phones; on a new phone, clone the vault and sign in again.
+
+- `android:allowBackup="false"` and `android:fullBackupContent="false"` cover Android 10 and 11.
+- From Android 12 on, `allowBackup` does not stop a device-to-device transfer on every device, so
+  `res/xml/data_extraction_rules.xml` excludes every domain from both.
 
 ## Share to Nixe
 
@@ -117,7 +130,7 @@ The back button and the back gesture do the first of these that applies:
    clone, a vault being created) stays open, and one with unsaved input asks first. The zoom of a
    diagram is such a dialog;
 2. the drawer is open: it closes;
-3. the note sheet, the sync sheet or the sheet of *Photo to inbox* is open: it closes;
+3. the note sheet, the sync sheet, the tab overview or the sheet of *Photo to inbox* is open: it closes;
 4. the settings show: from a page to the list, from the list out of the settings;
 5. a tab other than a note shows (image, base, book, graph, …): it closes, as with its close button, and
    the tab before it shows (the one after it when others follow);
@@ -203,13 +216,27 @@ on the desktop: rename, delete, folder role and the rest (`features/sidebar/long
 A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
 dragging it with a mouse or trackpad.
 
+## Desktop-only views and actions
+
+The phone does not have these; [Views](#views) says where the other views are.
+
+- **Graph and local graph.**
+- **Mind maps**: of a note, a folder's note and a search.
+- **Scripts, Skills and the terminal panel**, with the script commands and buttons.
+- **Related notes.** The note sheet has the outline, the links and the properties of the desktop's right
+  panel only; *Toggle related notes panel* in the command palette shows nothing.
+- **Views of plugins** ([plugins.md](plugins.md#views)).
+- **Splits**: *Split tab to the right*, *Merge the split panes* and *Focus the other pane*.
+- **Move by finger**: a file or folder is moved only by dragging it with a mouse or trackpad
+  ([File tree](#file-tree)).
+
 ## Limits against the desktop app
 
-- No terminal, no agent scripts and no Skills view.
 - No folder picker: vaults live in the app's storage only, and no folder can be added to a workspace.
 - No PDF tab, no app actions and no status bar.
-- No tab bar: the app still keeps up to 50 tabs; at that limit, opening a note or a view closes the
-  tab shown longest ago that has no unsaved text ([state-management.md](frontend/state-management.md), #1622).
+- No tab bar: the tab count of the note bar opens the tab overview ([Views](#views)). The app keeps up
+  to 50 tabs; at that limit, opening a note or a view closes the tab shown longest ago that has no
+  unsaved text ([state-management.md](frontend/state-management.md), #1622).
 - Vault profiles can be listed, not managed.
 - No command line, native menu or single instance ([Desktop-only code](#desktop-only-code)).
 - No guaranteed background sync (see [Sync](#sync)).
@@ -257,16 +284,24 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
 (#1697).
 
 - Only `release/next` (`android.yml`) and `main` (`release.yml`) save the cache. Pull requests only
-  restore it. `android.yml` runs on a push to `release/next` when a Gradle file or the workflow changes;
-  when GitHub has evicted the cache (unused for 7 days, or over the limit of the repository), start it
-  by hand: `gh workflow run android.yml --ref release/next`.
+  restore it. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
+  (#1608), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
+  has evicted the cache (unused for 7 days, or over the limit of the repository), start it by hand:
+  `gh workflow run android.yml --ref release/next`.
 - The key is a hash of the Gradle files (`*.gradle*`, `gradle-wrapper.properties`), so a change to one
   starts with an empty cache until a saving run. A dependency that only comes with a new Tauri plugin
   does not change the key: it is downloaded on every run until a Gradle file changes.
 - The job summary and the log of *Post Run gradle/actions/setup-gradle* show whether an entry was
   restored.
-- The action also checks `gradle-wrapper.jar` against the checksums of Gradle and fails on an unknown
-  one.
+
+## Gradle wrapper
+
+- `gradle-wrapper.properties` pins the distribution with `distributionSha256Sum`; the wrapper refuses a
+  download with another checksum.
+- Both jobs run `gradle/actions/wrapper-validation`, which fails on a `gradle-wrapper.jar` that Gradle did
+  not publish.
+- Renovate updates the wrapper (with its checksum), the Android Gradle plugin, Kotlin and the androidx
+  libraries (`gradle` and `gradle-wrapper` in `.github/renovate.json5`).
 
 ## Debug build
 
@@ -283,23 +318,33 @@ The release APK is built for arm64 only, minified by R8:
 pnpm tauri android build --apk --target aarch64
 ```
 
-It is signed when these four variables are set:
+Gradle never signs: `app/build.gradle.kts` has no signing config, and the result is always
+`app-universal-release-unsigned.apk`, which no device installs.
 
-| Variable | Value |
-|---|---|
-| `ANDROID_KEYSTORE_PATH` | Absolute path of the keystore |
-| `ANDROID_KEYSTORE_PASSWORD` | Password of the keystore |
-| `ANDROID_KEY_ALIAS` | Alias of the signing key |
-| `ANDROID_KEY_PASSWORD` | Password of the key |
+### Signing
 
-Without `ANDROID_KEYSTORE_PATH` the build is unsigned (`app-universal-release-unsigned.apk`), which
-no device installs. Keystore and `key.properties` never go into the repository.
+The `android` job of `release.yml` signs after the build, in the step *Sign the APK*. It alone gets the
+keystore and the passwords, and it runs only tools of the SDK (build-tools 36.0.0), so no install script,
+cargo build script or Gradle plugin sees them:
 
-To try it with a throwaway key: create one outside the repository
-(`keytool -genkeypair -keystore <dir>/release.jks -alias nixe -keyalg RSA -keysize 2048 -validity 30`),
-build with the variables set, then check `outputs/apk/universal/release/app-universal-release.apk`
-with `apksigner verify --print-certs` (in the SDK's `build-tools`). An update installs over the app
-only when it is signed with the same key.
+1. It decodes the keystore into the temporary directory of the runner (and removes it when the step ends).
+2. `zipalign -f -P 16 4` aligns the APK (before signing: a later change breaks the signature).
+3. `apksigner sign` signs it; the passwords are passed as `env:` references, not on the command line.
+
+The next step checks the certificate. Keystore and passwords never go into the repository.
+
+To sign a local build with a throwaway key, outside the repository:
+
+```sh
+keytool -genkeypair -keystore <dir>/release.jks -alias nixe -keyalg RSA -keysize 2048 -validity 30
+tools="$ANDROID_HOME/build-tools/36.0.0"
+"$tools/zipalign" -f -P 16 4 \
+  src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk <dir>/aligned.apk
+"$tools/apksigner" sign --ks <dir>/release.jks --out <dir>/nixe.apk <dir>/aligned.apk
+"$tools/apksigner" verify --print-certs <dir>/nixe.apk
+```
+
+An update installs over the app only when it is signed with the same key.
 
 ### Verify the APK
 
@@ -321,9 +366,9 @@ always has a higher code. `bundle.android.versionCode` stays unset.
 
 `applicationId` is `dev.nixe.app` and `minSdk` 29 (Android 10, also `bundle.android.minSdkVersion`
 in `tauri.conf.json`). `src-tauri/tests/android_project.rs` (`cargo test`, no SDK needed) checks
-both, the release signing and version code ([Release build](#release-build)), and the two changes
-that the build needs on top of what `tauri android init` writes. After a regeneration, set the
-`signingConfigs` of `app/build.gradle.kts` back too.
+both, that Gradle does not sign, the version code ([Release build](#release-build)), the checksum of the
+Gradle distribution and the two changes that the build needs on top of what `tauri android init` writes.
+After a regeneration, check that `distributionSha256Sum` is still set.
 
 - `buildSrc/.../BuildTask.kt` calls `pnpm`. Init writes the name of the pnpm process, which is
   `pnpm-native` with pnpm 12 and is not on the `PATH`; set it back after a regeneration.

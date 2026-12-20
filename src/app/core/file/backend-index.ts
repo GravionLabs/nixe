@@ -119,6 +119,8 @@ export interface DuplicateGroup {
 
 export interface HealthReport {
   brokenLinks: BrokenLink[];
+  /** Links to a note without their heading or block id; `target` is `Note#Heading` or `Note#^id`. */
+  missingAnchors: BrokenLink[];
   orphans: { path: string; title: string }[];
   duplicates: DuplicateGroup[];
   /** Vault-relative paths. */

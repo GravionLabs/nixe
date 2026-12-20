@@ -30,6 +30,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { PhotoInboxService } from "../../core/editor/photo-inbox.service";
 import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
+import { TabOverviewService } from "../tab-overview/tab-overview.service";
 import { MobileShellComponent } from "./mobile-shell.component";
 
 const dir = "src/app/features/mobile-shell";
@@ -321,6 +322,7 @@ describe("MobileShellComponent", () => {
     expect(el.querySelector("app-note-sheet")).not.toBeNull();
     expect(el.querySelector('header app-sync-indicator[slot="end"]')).not.toBeNull();
     expect(el.querySelector("app-sync-sheet")).not.toBeNull();
+    expect(el.querySelector("app-tab-overview")).not.toBeNull();
     // The anchor takes no room, so the bar floats over the end of the note.
     expect(rule(".note-bar-anchor")).toContain("position: relative");
   });
@@ -372,14 +374,16 @@ describe("MobileShellComponent", () => {
     expect(docBack).not.toHaveBeenCalled();
   });
 
-  it("goes back one step per press: drawer, sheets, settings page, settings, note, app (#1531)", async () => {
+  it("goes back one step per press: drawer, sheets, tab overview, settings page, settings, note, app (#1531)", async () => {
     const shell = renderOn(ANDROID);
     const { press, drawer, view, page, closeTab, canGoBack, docBack, flush } = shell;
     const noteSheet = TestBed.inject(NoteSheetService);
     const syncSheet = TestBed.inject(SyncSheetService);
+    const tabOverview = TestBed.inject(TabOverviewService);
     drawer.open();
     noteSheet.open();
     syncSheet.open();
+    tabOverview.open();
     view.set("settings");
     page.set("sync");
     canGoBack.set(true);
@@ -387,36 +391,29 @@ describe("MobileShellComponent", () => {
       drawer: drawer.visible(),
       note: noteSheet.visible(),
       sync: syncSheet.visible(),
+      tabs: tabOverview.visible(),
       page: page(),
       settings: view() === "settings",
     });
 
+    const closed = { drawer: false, note: false, sync: false, tabs: false };
     press();
     expect(state()).toEqual({
-      drawer: false,
+      ...closed,
       note: true,
       sync: true,
+      tabs: true,
       page: "sync",
       settings: true,
     });
     press();
-    expect(state()).toEqual({
-      drawer: false,
-      note: false,
-      sync: true,
-      page: "sync",
-      settings: true,
-    });
+    expect(state()).toEqual({ ...closed, sync: true, tabs: true, page: "sync", settings: true });
     press();
-    expect(state()).toEqual({
-      drawer: false,
-      note: false,
-      sync: false,
-      page: "sync",
-      settings: true,
-    });
+    expect(state()).toEqual({ ...closed, tabs: true, page: "sync", settings: true });
     press();
-    expect(state()).toEqual({ drawer: false, note: false, sync: false, page: "", settings: true });
+    expect(state()).toEqual({ ...closed, page: "sync", settings: true });
+    press();
+    expect(state()).toEqual({ ...closed, page: "", settings: true });
     expect(closeTab).not.toHaveBeenCalled();
     press();
     expect(closeTab).toHaveBeenCalledOnce();

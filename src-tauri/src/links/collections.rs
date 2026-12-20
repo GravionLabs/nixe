@@ -304,9 +304,11 @@ pub struct ExportedLinks {
 pub fn export_links(
     state: State<'_, crate::AppState>,
     index: State<'_, index::commands::IndexState>,
+    access: State<'_, crate::access::Access>,
     file: String,
     collection: Option<String>,
 ) -> Result<ExportedLinks, CommandError> {
+    access.may_export_to(Path::new(&file))?;
     let root = crate::commands::files::vault_root_of(&state)?;
     let conn = index.conn()?;
     let exported =

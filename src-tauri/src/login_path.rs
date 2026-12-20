@@ -83,18 +83,23 @@ pub fn login_path() -> Option<OsString> {
                     }
                 }
             }
-            std::env::var_os("PATH")
+            // none rather than empty: an empty search path finds nothing
+            std::env::var_os("PATH").filter(|path| !path.is_empty())
         })
         .clone()
 }
 
 /// A command for `program` that runs with the login `PATH` (unix); Windows is left as it is.
 pub fn command(program: &str) -> Command {
-    let mut cmd = Command::new(program);
+    let cmd = Command::new(program);
     #[cfg(unix)]
-    if let Some(path) = login_path() {
-        cmd.env("PATH", path);
-    }
+    let cmd = {
+        let mut cmd = cmd;
+        if let Some(path) = login_path() {
+            cmd.env("PATH", path);
+        }
+        cmd
+    };
     cmd
 }
 

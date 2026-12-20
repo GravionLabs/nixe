@@ -17,6 +17,7 @@ import { scriptsSupported } from "../scripts/scripts-platform";
 import { TerminalService } from "../terminal/terminal.service";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { HxUpdateService } from "@gravionlabs/helix-app";
+import { LicensesService } from "./licenses.service";
 import { LocationsService } from "./locations.service";
 import type { SettingRowTemplates } from "./builtin-sections";
 import { RETIRED_PAGES, builtinSettings } from "./builtin-sections";
@@ -56,6 +57,7 @@ export class SettingsPageService {
     const skills = inject(SkillsService);
     const locations = inject(LocationsService);
     this.locations = locations;
+    const licenses = inject(LicensesService);
     const settings = inject(SettingsService);
     const builtin = builtinSettings(
       {
@@ -114,6 +116,7 @@ export class SettingsPageService {
         commands: () => commands.all(),
         restart: () => void relaunch(),
         version: () => updater.version,
+        licenses: () => licenses.visible.set(true),
         logFolder: () => logActions.folder(),
       },
       () => this.rows(),

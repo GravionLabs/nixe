@@ -119,6 +119,8 @@ pub fn open_roots(roots: &[WorkspaceRoot], app_data: &Path) -> Result<VaultServe
         roots: list,
         review_branch: None,
         app_data: app_data.to_path_buf(),
+        #[cfg(desktop)]
+        fetcher: crate::links::fetch::fetch_public,
         tool_router: VaultServer::read_router(),
     })
 }
@@ -135,6 +137,9 @@ pub struct VaultServer {
     /// The review branch the write tools commit to (`--review-branch`), else the working tree.
     pub(crate) review_branch: Option<String>,
     app_data: PathBuf,
+    /// What `clip_link` gets a page with: public addresses only, the address comes from an agent.
+    #[cfg(desktop)]
+    fetcher: fn(&str) -> Result<crate::links::fetch::Page, String>,
     pub(crate) tool_router: ToolRouter<VaultServer>,
 }
 
@@ -530,7 +535,7 @@ impl VaultServer {
                 folder,
                 ..ClipRequest::default()
             },
-            &links::fetch::fetch,
+            &self.fetcher,
         )?;
         let path = result
             .path
@@ -570,6 +575,63 @@ mod tests {
         for good in ["Note", "folder/Deep.md", "./Note.md", "a..b.md"] {
             assert!(refuse_outside(good).is_ok(), "{good}");
         }
+    }
+
+    /// A stand-in for the network: the public rule refuses every server a test can start.
+    #[cfg(desktop)]
+    fn page(_: &str) -> Result<crate::links::fetch::Page, String> {
+        Ok(crate::links::fetch::Page {
+            bytes: b"<html><head><title>Zebrafinch notes</title></head><body><article><p>Quokka \
+                     facts and some more readable words so that the reader keeps this text around.\
+                     </p></article></body></html>"
+                .to_vec(),
+            content_type: Some("text/html; charset=utf-8".into()),
+        })
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn clip_link_creates_a_note_then_returns_it_and_search_sees_it() {
+        let dir = crate::test_dir::TestDir::new("mcp-clip-new-");
+        let vault = dir.join("vault");
+        std::fs::create_dir(&vault).unwrap();
+        let mut server = open(&vault, &dir.join("app-data")).unwrap();
+        server.fetcher = page;
+        let args = |title: Option<&str>| {
+            Parameters(ClipArgs {
+                url: "https://example.com/page".into(),
+                title: title.map(str::to_string),
+                tags: Some(vec!["bird".into()]),
+                folder: None,
+                vault: None,
+            })
+        };
+        let made: serde_json::Value =
+            serde_json::from_str(&server.clip_link(args(None)).unwrap()).unwrap();
+        assert_eq!(made["created"], true);
+        let path = made["path"].as_str().unwrap().to_string();
+        assert!(
+            path.starts_with("Links/") && !Path::new(&path).is_absolute(),
+            "{path}"
+        );
+        let text = std::fs::read_to_string(vault.join(&path)).unwrap();
+        assert!(text.contains("type: link"), "{text}");
+
+        let hits = server
+            .search(Parameters(SearchArgs {
+                query: "Zebrafinch".into(),
+                roots: None,
+            }))
+            .unwrap();
+        assert!(hits.contains(&path), "{hits}");
+
+        // The same URL again returns the note and changes nothing.
+        let again: serde_json::Value =
+            serde_json::from_str(&server.clip_link(args(Some("Other"))).unwrap()).unwrap();
+        assert_eq!(again["created"], false);
+        assert_eq!(again["path"], path.as_str());
+        assert_eq!(std::fs::read_to_string(vault.join(&path)).unwrap(), text);
+        assert_eq!(std::fs::read_dir(vault.join("Links")).unwrap().count(), 1);
     }
 
     #[cfg(desktop)]

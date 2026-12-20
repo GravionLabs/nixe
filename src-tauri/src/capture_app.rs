@@ -32,9 +32,11 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 fn config(app: &AppHandle) -> Result<capture::Config, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    Ok(capture::parse_config(
-        settings::read_settings(&dir)?.as_deref(),
-    ))
+    let mut config = capture::parse_config(settings::read_settings(&dir)?.as_deref());
+    // The setting names the vault; it counts only when the user chose that folder.
+    let access = app.state::<crate::access::Access>();
+    config.vault = config.vault.filter(|vault| access.covers_folder(vault));
+    Ok(config)
 }
 
 /// Shows the capture window (created when missing) and tells it to start empty.

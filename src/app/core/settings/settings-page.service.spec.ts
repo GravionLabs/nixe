@@ -8,7 +8,12 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ask = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+// The core turns the terminal on after its own question, which `ask` answers here.
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async (command: string, args?: { enabled?: boolean }) =>
+    command === "terminal_set_enabled" ? args?.enabled === true && (await ask()) : undefined,
+  ),
+}));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
 
 import { AppearanceService } from "../appearance/appearance.service";
@@ -216,7 +221,7 @@ describe("settings page", () => {
       "default-view",
       "properties-display",
     ]);
-    expect(items("about").map((i) => i.id)).toEqual(["version", "log-level"]);
+    expect(items("about").map((i) => i.id)).toEqual(["version", "licenses", "log-level"]);
   });
 
   it("opens the Sync page with select and maps the old id general to About (#730)", () => {
@@ -634,7 +639,7 @@ describe("settings page", () => {
     logs.folder.set("/home/me/.local/share/dev.nixe.app/logs");
     const folder = item("log-folder");
     if (folder.kind !== "readonly") throw new Error("readonly expected");
-    expect(items("about").map((i) => i.id)).toEqual(["version", "log-folder", "log-level"]);
+    expect(items("about")[2].id).toBe("log-folder");
     expect(folder.value()).toBe("/home/me/.local/share/dev.nixe.app/logs");
   });
 

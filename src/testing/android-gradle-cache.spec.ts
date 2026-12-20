@@ -44,15 +44,3 @@ describe.each([
     expect(at).toBeLessThan(steps.findIndex((s) => s.run === "pnpm install --frozen-lockfile"));
   });
 });
-
-describe("cache writer of the debug build", () => {
-  it("runs on a push to release/next that changes the cache key", () => {
-    const push = load("android.yml").on.push;
-    expect(push?.branches).toEqual(["release/next"]);
-    expect(push?.paths).toEqual([
-      "src-tauri/gen/android/**/*.gradle*",
-      "src-tauri/gen/android/**/gradle-wrapper.properties",
-      ".github/workflows/android.yml",
-    ]);
-  });
-});

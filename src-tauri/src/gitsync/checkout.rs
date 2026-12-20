@@ -104,5 +104,5 @@ pub(super) fn commit_open_changes(dir: &Path) -> Result<(), git2::Error> {
     backend
         .commit(None, Some(&nixe))
         .map(drop)
-        .map_err(|e| git2::Error::from_str(&e))
+        .map_err(|e| git2::Error::from_str(&e.detail))
 }

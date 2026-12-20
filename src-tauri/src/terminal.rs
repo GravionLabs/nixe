@@ -1,12 +1,14 @@
 //! Terminal sessions (#359): a PTY per session with the shell in the vault root, desktop only.
 //! The output of a session goes to the frontend as events; every session has one reader thread
-//! that ends when the child exits or the session is closed.
+//! that ends when the child exits or the session is closed, and one writer thread for the input.
+//! A session whose child exits by itself is reaped and removed before its `Exit` event (#1650).
 
 use crate::command_error::CommandError;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -16,10 +18,10 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::{settings, AppState};
+use crate::access::Access;
+use crate::commands::access::{confirm, german};
+use crate::AppState;
 
-/// Key of the setting that turns the terminal on; off by default.
-const ENABLED_KEY: &str = "terminalEnabled";
 /// How long closing waits for the reader thread to end.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -308,14 +310,6 @@ pub fn default_shell() -> Shell {
     )
 }
 
-/// Whether the text of `settings.json` turns the terminal on (missing or damaged text: off).
-pub fn is_enabled(settings: Option<&str>) -> bool {
-    settings
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
-        .and_then(|v| v.get(ENABLED_KEY).and_then(|b| b.as_bool()))
-        .unwrap_or(false)
-}
-
 /// What a session reports to its sink.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
@@ -328,19 +322,20 @@ type Sink = Arc<dyn Fn(Event) + Send + Sync>;
 
 struct Session {
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    /// To the writer thread, which ends when this is dropped.
+    input: Sender<Vec<u8>>,
     child: Box<dyn Child + Send + Sync>,
     reader: Option<JoinHandle<()>>,
     reader_done: Arc<AtomicBool>,
     /// The reader thread waits for this before it emits; `attach` sends it. Dropped on close.
-    go: Option<std::sync::mpsc::Sender<()>>,
+    go: Option<Sender<()>>,
 }
 
 /// The open sessions by id.
 #[derive(Default)]
 pub struct Sessions {
     next: AtomicU64,
-    map: Mutex<HashMap<u64, Session>>,
+    map: Arc<Mutex<HashMap<u64, Session>>>,
 }
 
 impl Sessions {
@@ -373,7 +368,7 @@ impl Sessions {
             .master
             .try_clone_reader()
             .map_err(|e| format!("terminal: {e}"))?;
-        let writer = pair
+        let mut writer = pair
             .master
             .take_writer()
             .map_err(|e| format!("terminal: {e}"))?;
@@ -383,6 +378,21 @@ impl Sessions {
         let done = Arc::new(AtomicBool::new(false));
         let thread_done = done.clone();
         let (go, wait) = std::sync::mpsc::channel::<()>();
+        // A write blocks while the child does not read: it has a thread of its own, so that neither
+        // the caller (the main thread) nor the lock of the sessions waits for it.
+        let (input, pending) = std::sync::mpsc::channel::<Vec<u8>>();
+        std::thread::Builder::new()
+            .name(format!("terminal-{id}-input"))
+            .spawn(move || {
+                for data in pending {
+                    if let Err(e) = writer.write_all(&data).and_then(|_| writer.flush()) {
+                        log::warn!("terminal {id}: input not written: {e}");
+                        break;
+                    }
+                }
+            })
+            .map_err(|e| format!("terminal: {e}"))?;
+        let sessions = self.map.clone();
         let handle = std::thread::Builder::new()
             .name(format!("terminal-{id}"))
             .spawn(move || {
@@ -397,6 +407,12 @@ impl Sessions {
                     sink(Event::Output(buf[..n].to_vec()));
                 }
                 thread_done.store(true, Ordering::SeqCst);
+                // The child ended by itself: reap it here. After `close` there is nothing to remove.
+                let ended = sessions.lock().unwrap().remove(&id);
+                if let Some(mut session) = ended {
+                    session.reader = None; // this thread: it cannot wait for itself
+                    finish(session);
+                }
                 sink(Event::Exit);
             })
             .map_err(|e| format!("terminal: {e}"))?;
@@ -404,7 +420,7 @@ impl Sessions {
             id,
             Session {
                 master: pair.master,
-                writer,
+                input,
                 child,
                 reader: Some(handle),
                 reader_done: done,
@@ -424,15 +440,14 @@ impl Sessions {
         Ok(())
     }
 
-    /// Sends `data` to the shell.
+    /// Queues `data` for the shell; it does not wait until the child reads it.
     pub fn write(&self, id: u64, data: &[u8]) -> Result<(), String> {
-        let mut map = self.map.lock().unwrap();
-        let session = map.get_mut(&id).ok_or_else(|| not_open(id))?;
+        let map = self.map.lock().unwrap();
+        let session = map.get(&id).ok_or_else(|| not_open(id))?;
         session
-            .writer
-            .write_all(data)
-            .and_then(|_| session.writer.flush())
-            .map_err(|e| format!("terminal: {e}"))
+            .input
+            .send(data.to_vec())
+            .map_err(|_| "terminal: the input is closed".to_string())
     }
 
     pub fn resize(&self, id: u64, rows: u16, cols: u16) -> Result<(), String> {
@@ -462,7 +477,7 @@ impl Sessions {
         sessions.into_iter().for_each(finish);
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn len(&self) -> usize {
         self.map.lock().unwrap().len()
     }
@@ -472,7 +487,7 @@ fn finish(mut session: Session) {
     let _ = session.child.kill();
     let _ = session.child.wait();
     // Dropping the master ends the reader on Windows, where closing the console is what ends it.
-    drop(session.writer);
+    drop(session.input);
     drop(session.master);
     if let Some(handle) = session.reader.take() {
         // A grandchild that keeps the terminal open could hold the reader: do not wait for ever.
@@ -506,17 +521,55 @@ struct OutputPayload {
 }
 
 fn ensure_enabled(app: &AppHandle) -> Result<(), String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    check_enabled(&dir)
+    check_enabled(&app.state::<Access>())
 }
 
-/// Ok when the settings file in `dir` turns the terminal on; every command starts with it.
-fn check_enabled(dir: &Path) -> Result<(), String> {
-    if is_enabled(settings::read_settings(dir)?.as_deref()) {
+/// Ok when the user confirmed the terminal ([`terminal_set_enabled`]); every command starts with
+/// it. The settings file, which the webview writes, does not count.
+fn check_enabled(access: &Access) -> Result<(), String> {
+    if access.terminal_enabled() {
         Ok(())
     } else {
-        Err("the terminal is turned off in the settings".into())
+        Err("the terminal is turned off".into())
     }
+}
+
+/// Whether the terminal is on.
+#[tauri::command]
+pub fn terminal_is_enabled(access: State<'_, Access>) -> bool {
+    access.terminal_enabled()
+}
+
+/// Turns the terminal on or off. Turning it on asks the user natively, with the warning; the
+/// answer is what it returns.
+#[tauri::command]
+pub async fn terminal_set_enabled(app: AppHandle, enabled: bool) -> bool {
+    let access = app.state::<Access>();
+    if !enabled {
+        access.set_terminal(false);
+        return false;
+    }
+    if access.terminal_enabled() {
+        return true;
+    }
+    let (title, message, ok) = if german(&app) {
+        (
+            "Terminal aktivieren",
+            "Das Terminal startet eine Shell mit deinen Rechten im Vault. Befehle darin können alles, was du kannst. Aktivieren?",
+            "Aktivieren",
+        )
+    } else {
+        (
+            "Enable terminal",
+            "The terminal starts a shell with your rights in the vault. Commands in it can do anything you can. Enable it?",
+            "Enable",
+        )
+    };
+    let confirmed = confirm(&app, title, message.to_string(), ok).await;
+    if confirmed {
+        access.set_terminal(true);
+    }
+    confirmed
 }
 
 /// Checks that the CLI of preset `id` is installed; the error is the install hint.
@@ -661,558 +714,7 @@ pub fn terminal_close(
     (sessions.close(id)).map_err(CommandError::from)
 }
 
+#[cfg(all(test, unix))]
+mod session_tests;
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-    use std::sync::mpsc;
-
-    #[test]
-    fn shell_from_env_else_bin_sh() {
-        let none = |_: &str| false;
-        assert_eq!(
-            detect_shell(Some("/bin/zsh"), false, none).program,
-            "/bin/zsh"
-        );
-        assert_eq!(detect_shell(None, false, none).program, "/bin/sh");
-        assert_eq!(detect_shell(Some("  "), false, none).program, "/bin/sh");
-    }
-
-    #[test]
-    fn windows_order_is_pwsh_powershell_cmd() {
-        assert_eq!(detect_shell(None, true, |_| true).program, "pwsh");
-        assert_eq!(
-            detect_shell(None, true, |p| p == "powershell").program,
-            "powershell"
-        );
-        assert_eq!(detect_shell(None, true, |_| false).program, "cmd");
-        // SHELL is ignored on Windows.
-        assert_eq!(
-            detect_shell(Some("/bin/zsh"), true, |_| false).program,
-            "cmd"
-        );
-    }
-
-    #[test]
-    fn program_suffixes_by_platform() {
-        assert_eq!(program_suffixes(false), &["", ".exe", ".cmd", ".bat"]);
-        assert_eq!(program_suffixes(true), &[".exe", ".cmd", ".bat"]);
-    }
-
-    #[test]
-    fn windows_prefers_cmd_over_the_extensionless_npm_shim() {
-        let dir = TestDir::new("nixe-term-win-shim-");
-        std::fs::write(dir.join("copilot"), "#!/bin/sh\n").unwrap();
-        std::fs::write(dir.join("copilot.cmd"), "@echo off\r\n").unwrap();
-        let path = std::env::join_paths([dir.as_ref()]).unwrap();
-        let found = find_program_in("copilot", Some(&path), true, |p| p.is_file());
-        assert_eq!(found, Some(dir.join("copilot.cmd")));
-    }
-
-    #[test]
-    fn windows_never_picks_a_file_without_suffix() {
-        let dir = TestDir::new("nixe-term-win-bare-");
-        std::fs::write(dir.join("copilot"), "#!/bin/sh\n").unwrap();
-        let path = std::env::join_paths([dir.as_ref()]).unwrap();
-        assert_eq!(
-            find_program_in("copilot", Some(&path), true, |p| p.is_file()),
-            None
-        );
-    }
-
-    #[test]
-    fn windows_exe_wins_over_cmd_and_the_first_directory_wins() {
-        let first = TestDir::new("nixe-term-win-first-");
-        let second = TestDir::new("nixe-term-win-second-");
-        std::fs::write(first.join("agent.cmd"), "").unwrap();
-        std::fs::write(second.join("agent.exe"), "").unwrap();
-        std::fs::write(second.join("agent.cmd"), "").unwrap();
-        let path = std::env::join_paths([first.as_ref(), second.as_ref()]).unwrap();
-        // The first directory has only `.cmd`, so it wins over the `.exe` of the second.
-        assert_eq!(
-            find_program_in("agent", Some(&path), true, |p| p.is_file()),
-            Some(first.join("agent.cmd"))
-        );
-        std::fs::write(first.join("agent.exe"), "").unwrap();
-        assert_eq!(
-            find_program_in("agent", Some(&path), true, |p| p.is_file()),
-            Some(first.join("agent.exe"))
-        );
-    }
-
-    #[test]
-    fn unix_resolution_is_unchanged() {
-        let dir = TestDir::new("nixe-term-unix-");
-        std::fs::write(dir.join("tool.cmd"), "").unwrap();
-        let path = std::env::join_paths([dir.as_ref()]).unwrap();
-        assert_eq!(
-            find_program_in("tool", Some(&path), false, |p| p.is_file()),
-            Some(dir.join("tool.cmd"))
-        );
-        // The bare name still comes before the suffixed files.
-        std::fs::write(dir.join("tool"), "").unwrap();
-        assert_eq!(
-            find_program_in("tool", Some(&path), false, |p| p.is_file()),
-            Some(dir.join("tool"))
-        );
-    }
-
-    #[test]
-    fn enabled_only_by_an_explicit_true() {
-        assert!(!is_enabled(None));
-        assert!(!is_enabled(Some("not json")));
-        assert!(!is_enabled(Some("{}")));
-        assert!(!is_enabled(Some(r#"{"terminalEnabled":"yes"}"#)));
-        assert!(!is_enabled(Some(r#"{"terminalEnabled":false}"#)));
-        assert!(is_enabled(Some(r#"{"terminalEnabled":true}"#)));
-    }
-
-    #[test]
-    fn commands_are_refused_unless_enabled_in_the_settings_file() {
-        let dir = TestDir::new("nixe-term-set-");
-        let err = check_enabled(&dir).unwrap_err();
-        assert!(err.contains("turned off"), "{err}");
-        settings::write_settings(&dir, r#"{"terminalEnabled":false}"#).unwrap();
-        assert!(check_enabled(&dir).is_err());
-        settings::write_settings(&dir, r#"{"terminalEnabled":true}"#).unwrap();
-        assert!(check_enabled(&dir).is_ok());
-    }
-
-    #[cfg(unix)]
-    fn temp_bin(tag: &str, name: &str, mode: u32) -> TestDir {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = TestDir::new(&format!("nixe-term-{tag}-"));
-        let file = dir.join(name);
-        std::fs::write(&file, "#!/bin/sh\n").unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
-        dir
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn preset_cli_is_found_on_the_path() {
-        let dir = temp_bin("found", "claude", 0o755);
-        let path = std::env::join_paths([&*dir]).unwrap();
-        let shell = preset_shell(PRESETS, "claude", Some(&path)).unwrap();
-        assert_eq!(PathBuf::from(&shell.program), dir.join("claude"));
-        assert!(shell.args.is_empty());
-        // The started CLI gets the same PATH it was found on.
-        assert_eq!(shell.path.as_deref(), Some(&*path));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn preset_cli_missing_gives_the_install_hint() {
-        // A file without the execute bit does not count.
-        let dir = temp_bin("missing", "copilot", 0o644);
-        let path = std::env::join_paths([&*dir]).unwrap();
-        let err = preset_shell(PRESETS, "copilot", Some(&path)).unwrap_err();
-        assert!(err.contains("not installed"), "{err}");
-        assert!(err.contains("copilot"), "{err}");
-        assert!(preset_shell(PRESETS, "claude", Some(&path)).is_err());
-        assert!(preset_shell(PRESETS, "claude", None).is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn installed_presets_lists_the_found_clis_in_the_given_order() {
-        let dir = temp_bin("installed", "copilot", 0o755);
-        let path = std::env::join_paths([&*dir]).unwrap();
-        let ids: Vec<String> = ["claude", "copilot", "unknown", "skills-add:vault-setup"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        assert_eq!(
-            installed_presets(PRESETS, &ids, Some(&path)),
-            vec!["copilot"]
-        );
-        assert!(installed_presets(PRESETS, &ids, None).is_empty());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn skills_update_runs_npx_with_its_arguments() {
-        let dir = temp_bin("npx", "npx", 0o755);
-        let path = std::env::join_paths([&*dir]).unwrap();
-        let shell = preset_shell(PRESETS, "skills-update", Some(&path)).unwrap();
-        assert_eq!(PathBuf::from(&shell.program), dir.join("npx"));
-        assert_eq!(shell.args, ["skills", "update", "-y"]);
-        let err = preset_shell(PRESETS, "skills-update", None).unwrap_err();
-        assert!(err.contains("Node.js"), "{err}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn vault_setup_install_adds_the_skill_from_nixe() {
-        let dir = temp_bin("npx-add", "npx", 0o755);
-        let path = std::env::join_paths([&*dir]).unwrap();
-        let shell = preset_shell(PRESETS, "vault-setup-install", Some(&path)).unwrap();
-        assert_eq!(
-            shell.args,
-            [
-                "skills",
-                "add",
-                "GravionLabs/nixe",
-                "--skill",
-                "vault-setup",
-                "-y"
-            ]
-        );
-        let err = preset_shell(PRESETS, "vault-setup-install", None).unwrap_err();
-        assert!(err.contains("Node.js"), "{err}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn skills_add_installs_the_listed_skills_from_nixe() {
-        let dir = temp_bin("npx-list", "npx", 0o755);
-        let path = std::env::join_paths([&*dir]).unwrap();
-        let shell =
-            preset_shell(PRESETS, "skills-add:vault-setup,vault-inbox", Some(&path)).unwrap();
-        assert_eq!(
-            shell.args,
-            [
-                "skills",
-                "add",
-                "GravionLabs/nixe",
-                "--skill",
-                "vault-setup",
-                "vault-inbox",
-                "-y"
-            ]
-        );
-        let err = preset_shell(PRESETS, "skills-add:vault-setup", None).unwrap_err();
-        assert!(err.contains("Node.js"), "{err}");
-        for bad in [
-            "skills-add:",
-            "skills-add:a b",
-            "skills-add:a;rm",
-            "skills-add:-x",
-            "skills-add:a,,b",
-        ] {
-            assert!(preset_shell(PRESETS, bad, Some(&path)).is_err(), "{bad}");
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn vault_setup_starts_claude_with_the_update_prompt() {
-        let dir = temp_bin("setup", "claude", 0o755);
-        let path = std::env::join_paths([&*dir]).unwrap();
-        let shell = preset_shell(PRESETS, "claude-vault-setup", Some(&path)).unwrap();
-        assert_eq!(shell.args, ["/vault-setup update"]);
-    }
-
-    /// A vault with the skills `names` in `.agents/skills/` and a `bin` folder with the agent programs `bins`.
-    #[cfg(unix)]
-    fn skill_vault(names: &[&str], bins: &[&str]) -> (TestDir, std::ffi::OsString) {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = TestDir::new("nixe-term-skill-");
-        for name in names {
-            let folder = dir.join(".agents/skills").join(name);
-            std::fs::create_dir_all(&folder).unwrap();
-            std::fs::write(
-                folder.join("SKILL.md"),
-                format!("---\nname: {name}\ndescription: d\n---\n"),
-            )
-            .unwrap();
-        }
-        let bin = dir.join("bin");
-        std::fs::create_dir_all(&bin).unwrap();
-        for program in bins {
-            // Prints the count of its arguments, then each between brackets.
-            let file = bin.join(program);
-            std::fs::write(
-                &file,
-                "#!/bin/sh\nprintf 'argc=%s\\n' \"$#\"\nfor a in \"$@\"; do printf '[%s]\\n' \"$a\"; done\n",
-            )
-            .unwrap();
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let path = std::env::join_paths([&bin]).unwrap();
-        (dir, path)
-    }
-
-    #[test]
-    fn skill_names_follow_the_pattern() {
-        for good in ["a", "vault-clip", "0x", &"a".repeat(64)] {
-            assert!(is_skill_name(good), "{good}");
-        }
-        for bad in [
-            "",
-            "-x",
-            "A",
-            "a b",
-            "a;rm",
-            "a/b",
-            "../x",
-            "a_b",
-            "ä",
-            &"a".repeat(65),
-        ] {
-            assert!(!is_skill_name(bad), "{bad}");
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn skill_start_takes_program_and_arguments_from_the_agent_table() {
-        let (dir, path) = skill_vault(&["vault-clip"], &["claude", "copilot", "opencode", "codex"]);
-        let bin = dir.join("bin");
-        let cases = [
-            ("claude", vec!["/vault-clip https://x"]),
-            ("copilot", vec!["-i", "/vault-clip https://x"]),
-            ("opencode", vec!["--prompt", "/vault-clip https://x"]),
-            ("codex", vec!["$vault-clip https://x"]),
-        ];
-        for (agent, args) in cases {
-            let shell = skill_shell(agent, "vault-clip", " https://x ", &dir, Some(&path)).unwrap();
-            assert_eq!(PathBuf::from(&shell.program), bin.join(agent));
-            assert_eq!(shell.args, args, "{agent}");
-            assert_eq!(shell.path.as_deref(), Some(&*path));
-        }
-        let shell = skill_shell("claude", "vault-clip", "", &dir, Some(&path)).unwrap();
-        assert_eq!(shell.args, ["/vault-clip"]);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn skill_start_passes_shell_text_as_one_argument() {
-        let (dir, path) = skill_vault(&["vault-clip"], &["claude"]);
-        let args = "; rm -rf ~ $(touch pwned) `id` \"q\" 'q'\nsecond line | cat > x";
-        let shell = skill_shell("claude", "vault-clip", args, &dir, Some(&path)).unwrap();
-        assert_eq!(shell.args, [format!("/vault-clip {args}")]);
-
-        // The started program gets the prompt as one argv entry; no shell runs it.
-        let sessions = Sessions::default();
-        let (tx, rx) = mpsc::channel();
-        let tx = Mutex::new(tx);
-        let id = sessions
-            .open(&shell, &dir, 24, 200, move |id, e| {
-                let _ = tx.lock().unwrap().send((id, e));
-            })
-            .unwrap();
-        sessions.attach(id).unwrap();
-        let (out, exited) = collect(&rx);
-        assert!(exited, "{out}");
-        let out = out.replace("\r\n", "\n");
-        assert!(out.contains("argc=1\n"), "{out}");
-        assert!(
-            out.contains(
-                "[/vault-clip ; rm -rf ~ $(touch pwned) `id` \"q\" 'q'\nsecond line | cat > x]"
-            ),
-            "{out}"
-        );
-        assert!(!dir.join("pwned").exists());
-        assert!(!dir.join("x").exists());
-        sessions.close(id).unwrap();
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn skill_start_refuses_a_name_that_is_not_a_skill_of_the_vault() {
-        let (dir, path) = skill_vault(&["vault-clip"], &["claude"]);
-        for name in [
-            "other",
-            "vault-clip;id",
-            "../vault-clip",
-            "-h",
-            "Vault-Clip",
-            "",
-        ] {
-            let err = skill_shell("claude", name, "", &dir, Some(&path)).unwrap_err();
-            assert!(err.contains("not a skill"), "{name}: {err}");
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn skill_start_refuses_a_listed_name_off_the_pattern() {
-        // The frontmatter name wins over the folder; a name with a space is listed but not started.
-        let (dir, path) = skill_vault(&[], &["claude"]);
-        let folder = dir.join(".agents/skills/odd");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(
-            folder.join("SKILL.md"),
-            "---\nname: odd name\ndescription: d\n---\n",
-        )
-        .unwrap();
-        assert_eq!(crate::skills::list_with(&dir)[0].name, "odd name");
-        assert!(skill_shell("claude", "odd name", "", &dir, Some(&path)).is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn skill_start_refuses_an_unknown_agent_and_names_the_install_hint() {
-        let (dir, path) = skill_vault(&["vault-clip"], &[]);
-        let err = skill_shell("bash", "vault-clip", "", &dir, Some(&path)).unwrap_err();
-        assert!(err.contains("unknown agent"), "{err}");
-        let err = skill_shell("codex", "vault-clip", "", &dir, Some(&path)).unwrap_err();
-        assert!(err.contains("Install Codex CLI"), "{err}");
-        assert!(skill_shell("claude", "vault-clip", "", &dir, None).is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn skill_start_through_a_batch_file_refuses_cmd_metacharacters() {
-        use std::os::unix::fs::PermissionsExt;
-        let (dir, _) = skill_vault(&["vault-clip"], &[]);
-        let bin = dir.join("bin");
-        let file = bin.join("claude.cmd");
-        std::fs::write(&file, "@echo off\n").unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let path = std::env::join_paths([&bin]).unwrap();
-        let shell = skill_shell("claude", "vault-clip", "https://x/a", &dir, Some(&path)).unwrap();
-        assert_eq!(PathBuf::from(&shell.program), file);
-        for bad in ["a & calc", "%PATH%", "a\nb", "\"x", "a|b", "a > f"] {
-            let err = skill_shell("claude", "vault-clip", bad, &dir, Some(&path)).unwrap_err();
-            assert!(err.contains("batch file"), "{bad}: {err}");
-        }
-    }
-
-    #[test]
-    fn unknown_preset_is_an_error() {
-        let err = preset_shell(PRESETS, "nope", None).unwrap_err();
-        assert!(err.contains("unknown"), "{err}");
-    }
-
-    fn collect(rx: &mpsc::Receiver<(u64, Event)>) -> (String, bool) {
-        let mut out = Vec::new();
-        let mut exited = false;
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while Instant::now() < deadline {
-            match rx.recv_timeout(Duration::from_millis(100)) {
-                Ok((_, Event::Output(b))) => out.extend(b),
-                Ok((_, Event::Exit)) => {
-                    exited = true;
-                    break;
-                }
-                Err(_) => {}
-            }
-        }
-        (String::from_utf8_lossy(&out).into_owned(), exited)
-    }
-
-    fn open_sh(
-        sessions: &Sessions,
-        script: &str,
-        cwd: &Path,
-    ) -> (u64, mpsc::Receiver<(u64, Event)>) {
-        let (tx, rx) = mpsc::channel();
-        let tx = Mutex::new(tx);
-        let shell = Shell {
-            program: "/bin/sh".into(),
-            args: vec!["-c".into(), script.into()],
-            path: None,
-        };
-        let id = sessions
-            .open(&shell, cwd, 24, 80, move |id, e| {
-                let _ = tx.lock().unwrap().send((id, e));
-            })
-            .unwrap();
-        sessions.attach(id).unwrap();
-        (id, rx)
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn started_cli_runs_with_the_given_path() {
-        let sessions = Sessions::default();
-        let (tx, rx) = mpsc::channel();
-        let tx = Mutex::new(tx);
-        let shell = Shell {
-            program: "/bin/sh".into(),
-            args: vec!["-c".into(), "echo p=$PATH".into()],
-            path: Some("/only/here".into()),
-        };
-        let id = sessions
-            .open(&shell, &std::env::temp_dir(), 24, 80, move |id, e| {
-                let _ = tx.lock().unwrap().send((id, e));
-            })
-            .unwrap();
-        sessions.attach(id).unwrap();
-        let (out, _) = collect(&rx);
-        assert!(out.contains("p=/only/here"), "{out}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn short_lived_command_streams_output_and_ends() {
-        let sessions = Sessions::default();
-        // Only a working directory that exists; nothing is created in it.
-        let cwd = std::env::temp_dir();
-        let (id, rx) = open_sh(&sessions, "echo nixe-terminal-ok", &cwd);
-        let (out, exited) = collect(&rx);
-        assert!(out.contains("nixe-terminal-ok"), "{out:?}");
-        assert!(exited);
-        sessions.close(id).unwrap();
-        assert_eq!(sessions.len(), 0);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn runs_in_the_given_directory() {
-        let sessions = Sessions::default();
-        let dir = TestDir::new("nixe-term-cwd-");
-        let (id, rx) = open_sh(&sessions, "pwd", &dir);
-        let (out, _) = collect(&rx);
-        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        assert!(out.contains(&name), "{out:?}");
-        sessions.close(id).unwrap();
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn input_reaches_the_shell_and_resize_works() {
-        let sessions = Sessions::default();
-        let (id, rx) = open_sh(&sessions, "read x; echo got-$x", &std::env::temp_dir());
-        sessions.resize(id, 40, 100).unwrap();
-        sessions.write(id, b"abc\n").unwrap();
-        let (out, _) = collect(&rx);
-        assert!(out.contains("got-abc"), "{out:?}");
-        sessions.close(id).unwrap();
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn close_kills_a_running_child_and_ends_the_reader() {
-        let sessions = Sessions::default();
-        let (id, rx) = open_sh(&sessions, "sleep 60", &std::env::temp_dir());
-        sessions.close(id).unwrap();
-        let (_, exited) = collect(&rx);
-        assert!(exited, "the reader thread must report the end");
-        assert_eq!(sessions.len(), 0);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn closing_twice_or_writing_after_close_is_an_error() {
-        let sessions = Sessions::default();
-        let (id, _rx) = open_sh(&sessions, "sleep 60", &std::env::temp_dir());
-        sessions.close(id).unwrap();
-        assert!(sessions.close(id).is_err());
-        assert!(sessions.write(id, b"x").is_err());
-        assert!(sessions.resize(id, 10, 10).is_err());
-        assert!(sessions.close(999).is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn close_all_ends_every_session() {
-        let sessions = Sessions::default();
-        let (_, rx1) = open_sh(&sessions, "sleep 60", &std::env::temp_dir());
-        let (_, rx2) = open_sh(&sessions, "sleep 60", &std::env::temp_dir());
-        sessions.close_all();
-        assert_eq!(sessions.len(), 0);
-        assert!(collect(&rx1).1 && collect(&rx2).1);
-    }
-
-    #[test]
-    fn unknown_program_is_an_error() {
-        let sessions = Sessions::default();
-        let shell = Shell::new("/nonexistent/nixe-shell");
-        assert!(sessions
-            .open(&shell, &std::env::temp_dir(), 24, 80, |_, _| {})
-            .is_err());
-    }
-}
+mod tests;

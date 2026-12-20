@@ -65,31 +65,23 @@ describe("android job of the release workflow", () => {
     expect(require.env?.ANDROID_CERT_SHA256).toBe("${{ vars.ANDROID_CERT_SHA256 }}");
   });
 
-  it("writes the keystore after pnpm install and removes it in every run", () => {
-    const install = index((s) => s.run === "pnpm install --frozen-lockfile");
-    const write = index((s) => s.name === "Write the keystore and export the signing variables");
-    const build = index((s) => s.run?.startsWith("pnpm tauri android build") ?? false);
-    expect(install).toBeGreaterThan(-1);
-    expect(write).toBeGreaterThan(install);
-    expect(build).toBeGreaterThan(write);
-    expect(android.steps[write].run).toContain("umask 077");
-    expect(android.steps[write].run).toContain('"$RUNNER_TEMP/release.jks"');
-    const remove = step("Remove the keystore");
-    expect(remove.if).toBe("always()");
-    expect(remove.run).toContain('rm -f "$RUNNER_TEMP/release.jks"');
-    expect(index((s) => s === remove)).toBe(android.steps.length - 1);
+  it("writes the keystore in the signing step and removes it when the step ends", () => {
+    const run = step("Sign the APK").run!;
+    expect(run).toContain("umask 077");
+    expect(run).toContain(
+      `trap 'rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/aligned.apk"' EXIT`,
+    );
+    expect(run.indexOf("trap ")).toBeLessThan(run.indexOf("base64 --decode"));
   });
 
   it("builds an arm64 APK named after the release version", () => {
-    expect(android.steps[index((s) => s.run?.startsWith("pnpm tauri") ?? false)].run).toBe(
-      "pnpm tauri android build --apk --target aarch64 --ci",
+    const build = index((s) => s.run?.startsWith("pnpm tauri") ?? false);
+    expect(android.steps[build].run).toBe("pnpm tauri android build --apk --target aarch64 --ci");
+    expect(step("Take the unsigned APK").run).toContain("app-universal-release-unsigned.apk");
+    expect(step("Sign the APK").run).toContain(
+      '--out "$RUNNER_TEMP/Nixe_${VERSION}_android_arm64.apk"',
     );
-    expect(step("Rename the APK").run).toContain(
-      '"$RUNNER_TEMP/Nixe_${VERSION}_android_arm64.apk"',
-    );
-    expect(index((s) => s.name === "Set release version")).toBeLessThan(
-      index((s) => s.run?.startsWith("pnpm tauri") ?? false),
-    );
+    expect(index((s) => s.name === "Set release version")).toBeLessThan(build);
   });
 
   it("uploads only after apksigner shows the certificate of ANDROID_CERT_SHA256", () => {

@@ -1,6 +1,6 @@
 # ADR 0012: Keep the role suffixes of Angular classes
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-11-26
 - Issues: #657 (follow-ups #658, #659); GravionLabs/skills#1019
 

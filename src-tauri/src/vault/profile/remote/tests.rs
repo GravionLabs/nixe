@@ -76,7 +76,7 @@ impl Origin {
     }
 
     fn url(&self) -> String {
-        format!("file://{}", self.dir.display())
+        crate::test_url::file_url(&self.dir)
     }
 
     /// A commit with exactly `files`.

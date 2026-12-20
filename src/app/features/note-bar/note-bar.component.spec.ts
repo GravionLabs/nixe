@@ -13,6 +13,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { NOTE_BAR_SPACE, noteBarSpace } from "../../core/shell/note-bar-space";
 import { NoteSheetService } from "../note-sheet/note-sheet.service";
+import { TabOverviewService } from "../tab-overview/tab-overview.service";
 import { NoteBarComponent } from "./note-bar.component";
 import { renderNoteBar, scroller } from "./note-bar.testing";
 
@@ -84,6 +85,31 @@ describe("NoteBarComponent", () => {
     box.to(1000);
     box.to(1200);
     expect(r.el.classList).toContain("away");
+  });
+
+  it("shows the number of open tabs of both panes and follows it (#1667)", () => {
+    const r = render({ tabs: [3, 2] });
+    expect(r.q(".tabs .tab-count").textContent!.trim()).toBe("5");
+    expect(r.q(".tabs").getAttribute("aria-label")).toBe("Tabs, 5 open");
+    expect(r.q(".tabs").getAttribute("hx-tooltip")).toBe("Tabs");
+    r.panes.set([{ tabs: [undefined] }]);
+    r.settle();
+    expect(r.q(".tabs .tab-count").textContent!.trim()).toBe("1");
+    expect(r.q(".tabs").getAttribute("aria-label")).toBe("Tabs, 1 open");
+  });
+
+  it("opens the tab overview with the tab count and gets the focus back when it closes (#1667)", async () => {
+    const r = render({ tabs: [4] });
+    const overview = TestBed.inject(TabOverviewService);
+    expect(r.q(".tabs").getAttribute("aria-expanded")).toBe("false");
+    r.click(".tabs");
+    expect(overview.visible()).toBe(true);
+    expect(r.q(".tabs").getAttribute("aria-expanded")).toBe("true");
+    (document.activeElement as HTMLElement).blur();
+    overview.close();
+    r.settle();
+    await r.fixture.whenStable();
+    expect(document.activeElement).toBe(r.q(".tabs"));
   });
 
   it("hides on a scroll again once the focus left the bar after the sheet", () => {
@@ -258,6 +284,8 @@ describe("NoteBarComponent", () => {
       expect(source).toContain("var(--nixe-note-bar-space, 0px)");
     const css = readFileSync(`${dir}/note-bar.component.css`, "utf8");
     expect(css).toContain("flex-wrap: wrap");
+    // No gap between the buttons: all eight fit into one row of a 390 px phone (#1667).
+    expect(css).toContain("gap: var(--h-space-1) 0;");
     expect(css).toContain("env(safe-area-inset-bottom, 0px)");
   });
 
@@ -403,7 +431,7 @@ describe("NoteBarComponent", () => {
       expect(away(r)).toBe(false);
     });
 
-    it("stays while the zoom popover, the more menu, the rename dialog or the drawer is open", async () => {
+    it("stays while the zoom popover, the more menu, the rename dialog, the drawer or the tab overview is open", async () => {
       const r = render();
       const s = scroller(r);
       s.to(0);
@@ -425,6 +453,14 @@ describe("NoteBarComponent", () => {
       r.settle();
       expect(away(r)).toBe(false);
       drawer.close();
+      r.settle();
+      expect(away(r)).toBe(true);
+
+      const overview = TestBed.inject(TabOverviewService);
+      overview.open();
+      r.settle();
+      expect(away(r)).toBe(false);
+      overview.close();
       r.settle();
       expect(away(r)).toBe(true);
     });

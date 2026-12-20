@@ -7,9 +7,9 @@ const adrPath = "docs/adr/0016-i18n-with-angular-localize-and-translations-at-st
 const doc = readFileSync(resolve(root, adrPath), "utf8");
 
 describe("docs/adr/0016 (i18n)", () => {
-  it("is a Proposed ADR", () => {
+  it("is an Accepted ADR", () => {
     expect(doc).toMatch(/^# ADR 0016: /m);
-    expect(doc).toContain("- Status: Proposed");
+    expect(doc).toContain("- Status: Accepted (owner, 2026-12-19)");
   });
 
   it("records the decision: @angular/localize, English source, translations at startup, restart to change", () => {

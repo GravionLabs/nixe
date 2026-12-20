@@ -61,7 +61,8 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
 - [ADR 0016: i18n](adr/0016-i18n-with-angular-localize-and-translations-at-startup.md) — `@angular/localize`, translations loaded at startup, the id scheme and the missing-translation check
 - [ADR 0017: vault skills](adr/0017-the-vault-skills-live-in-this-repository.md) — the groups `vault`, `school` and `teach` in `skills/`, the release channel, their checks, moving a vault from the old source
 - [adr/](adr/) — architecture decisions
-  - [ADR 0001](adr/0001-release-versioning-automation.md) — Automated, GitVersion-driven releases via GravionLabs/ci
+  - [ADR 0024](adr/0024-releases-from-main-with-gitversion-built-and-published-by-release-yml.md) — Releases from main with GitVersion, built and published by release.yml
+  - [ADR 0001](adr/0001-release-versioning-automation.md) — Automated, GitVersion-driven releases via GravionLabs/ci (superseded by ADR 0024)
   - [ADR 0002](adr/0002-nixe-stays-a-lean-markdown-viewer-no-obsidian-rewrite.md) — Nixe stays a lean Markdown viewer; no Obsidian rewrite
   - [ADR 0003](adr/0003-nixe-becomes-a-vault-app-with-editing-and-git-sync.md) — Nixe becomes an Obsidian-compatible vault app with editing and Git sync
   - [ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md) — Tauri on iOS: go, git2 for Git sync, native Swift only for file access outside the sandbox
@@ -69,6 +70,7 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
   - [ADR 0006](adr/0006-terminal-and-agent-panel.md) — Terminal and agent panel
 - [backend/README.md](backend/README.md) — the Rust core (`src-tauri/`)
   - [backend/tauri-commands.md](backend/tauri-commands.md) — the command surface
+  - [backend/access.md](backend/access.md) — what the webview may read and write
   - [backend/logging.md](backend/logging.md) — the log file `nixe.log`
   - [backend/file-watching.md](backend/file-watching.md) — live reload
   - [backend/tests.md](backend/tests.md) — scratch directories in Rust tests, Clippy and cargo-deny
@@ -90,6 +92,7 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
   - [frontend/graph.md](frontend/graph.md) — the Graph tab: the notes and links of the vault, drawn with three.js
   - [frontend/graph-layout.md](frontend/graph-layout.md) — the force layout of a graph and its web worker
   - [frontend/demo.md](frontend/demo.md) — the demo build, e2e tests and screenshots
+- [CONTRIBUTING.md](../CONTRIBUTING.md), [SECURITY.md](../SECURITY.md), [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) — how to contribute, to report a vulnerability and to treat each other; the issue forms are in `.github/ISSUE_TEMPLATE/`
 - [site.md](site.md) — the public site on GitHub Pages (`site/`): pages, screenshots, downloads, build and deployment
 - [theming.md](theming.md) — themes, CSS snippets and the CSS variables
 - [STYLEGUIDE.md](STYLEGUIDE.md) — UI rules of Nixe and its deviations from the Helix base guide
@@ -142,4 +145,4 @@ The full description, with how to add the answer for a new command and a test, i
 
 ### Screenshots
 
-`pnpm screenshots [name...] [--out <dir>]` writes `<name>-light.png` and `<name>-dark.png` for the docs and the site (default folder `site/public/screenshots`). `scripts/browser/playwright.mjs` installs Chromium when it is missing, starts the demo server on port 1422 (or reuses the one that runs) and opens a page per theme with a fixed clock, no animation and a 1280×800 window (the `phone-*` views narrow it to 393×852), so two runs give the same images. `scripts/screenshots/views.mjs` lists the views (`editor`, `backlinks`, `settings-appearance`, `settings-toolbar`, `settings-locations`, `epub-reader`, `epub-highlight-menu`, `link-highlight-menu`, `pdf-reader`, `pdf-highlight-menu`, `clone`, `script-trust`, `script-result`, `links-dashboard`, `links-collection-menu`, `graph`, `search`, `skills`, `tasks`, `new-vault`, `base-table`, `base-cards`, `git`, `git-compare`, `git-review`, `history`, `settings-sync`, `terminal`, `skill-tab`, `skill-run`, `new-vault-school`, `new-vault-teacher`, `graph-filters`, `mind-map`, `settings-shortcuts`, `settings-export`, `vault-config`, `phone-editor`, `phone-reading`) and the step helpers (`ready`, `openNote`, `searchFor`, …) that the e2e tests reuse. The server on port 1422 is reused when one answers, also one of another checkout. An unknown view name is an error (exit 2). A command the demo backend does not answer fails the run with its name; a view that fails leaves `tmp/shots/failed-<name>-<theme>.png` (git-ignored).
+`pnpm screenshots [name...] [--out <dir>]` writes `<name>-light.png` and `<name>-dark.png` for the docs and the site (default folder `site/public/screenshots`). `scripts/browser/playwright.mjs` installs Chromium when it is missing, starts the demo server on port 1422 (or reuses the one that runs) and opens a page per theme with a fixed clock, no animation and a 1280×800 window (the `phone-*` views narrow it to 393×852), so two runs give the same images. `scripts/screenshots/views.mjs` lists the views (`start`, `editor`, `backlinks`, `settings-appearance`, `settings-toolbar`, `settings-locations`, `epub-reader`, `epub-highlight-menu`, `link-highlight-menu`, `pdf-reader`, `pdf-highlight-menu`, `clone`, `scripts`, `skills`, `tasks`, `script-trust`, `script-result`, `script-offered`, `links-dashboard`, `links-collection-menu`, `links-selected-collection`, `graph`, `new-vault`, `base-table`, `base-cards`, `git`, `git-compare`, `git-review`, `history`, `settings-sync`, `terminal`, `skill-tab`, `skill-run`, `new-vault-school`, `new-vault-teacher`, `graph-filters`, `mind-map`, `graph-local`, `graph-3d`, `graph-hover`, `daily-note`, `settings-shortcuts`, `settings-export`, `vault-config`, `search`, `phone-editor`, `phone-reading`, `phone-note-sheet`, `phone-tab-overview`, `phone-drawer`, `phone-settings`; those of the phone layout are in `phone-views.mjs`) and the step helpers (`ready`, `openNote`, `searchFor`, …) that the e2e tests reuse. The server on port 1422 is reused when one answers, also one of another checkout. An unknown view name is an error (exit 2). A command the demo backend does not answer fails the run with its name; a view that fails leaves `tmp/shots/failed-<name>-<theme>.png` (git-ignored).

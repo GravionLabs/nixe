@@ -15,6 +15,8 @@ use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
+use crate::command_error::{CommandError, ErrorCode};
+
 /// The start of the error of a writer that waited longer than the timeout.
 pub const VAULT_BUSY: &str = "vault-busy:";
 
@@ -52,22 +54,30 @@ fn key(root: &Path) -> PathBuf {
     dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
 }
 
-fn busy() -> String {
-    format!("{VAULT_BUSY} another Git action of the vault is still running, try again")
+/// The error `vault-busy`; a caller that returns a `String` gets its text, which starts with
+/// `VAULT_BUSY`.
+fn busy() -> CommandError {
+    CommandError::coded(
+        ErrorCode::VaultBusy,
+        format!("{VAULT_BUSY} another Git action of the vault is still running, try again"),
+    )
 }
 
 /// Runs `f` under the lock of the vault at `root`; waits at most `timeout` for it.
-pub fn with_vault_lock<T>(
+pub fn with_vault_lock<T, E: From<CommandError>>(
     root: &Path,
     timeout: Duration,
-    f: impl FnOnce() -> Result<T, String>,
-) -> Result<T, String> {
+    f: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
     let _held = acquire(root, timeout)?;
     f()
 }
 
 /// `with_vault_lock` with the timeout of the app.
-pub fn locked<T>(root: &Path, f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub fn locked<T, E: From<CommandError>>(
+    root: &Path,
+    f: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
     with_vault_lock(root, timeout(), f)
 }
 
@@ -93,7 +103,7 @@ impl Drop for Held {
     }
 }
 
-fn acquire(root: &Path, timeout: Duration) -> Result<Held, String> {
+fn acquire(root: &Path, timeout: Duration) -> Result<Held, CommandError> {
     let key = key(root);
     let me = thread::current().id();
     let deadline = Instant::now().checked_add(timeout);
@@ -228,7 +238,7 @@ pub(crate) mod probe {
             let _ = with_vault_lock(&root, super::TIMEOUT, || {
                 let _ = taken_tx.send(());
                 let _ = release_rx.recv();
-                Ok(())
+                Ok::<_, CommandError>(())
             });
         });
         taken_rx.recv().unwrap();
@@ -261,7 +271,7 @@ mod tests {
     fn a_nested_take_on_the_same_thread_does_not_wait() {
         let dir = vault("nested");
         let out = with_vault_lock(&dir, Duration::from_millis(10), || {
-            with_vault_lock(&dir, Duration::from_millis(10), || Ok(7))
+            with_vault_lock(&dir, Duration::from_millis(10), || Ok::<_, CommandError>(7))
         });
         assert_eq!(out, Ok(7));
     }
@@ -271,8 +281,14 @@ mod tests {
         let dir = vault("busy");
         let holder = hold(&dir);
         let started = Instant::now();
-        let err = with_vault_lock(&dir, Duration::from_millis(50), || Ok(())).unwrap_err();
-        assert!(err.starts_with("vault-busy:"), "{err}");
+        let err = with_vault_lock(
+            &dir,
+            Duration::from_millis(50),
+            || Ok::<_, CommandError>(()),
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::VaultBusy);
+        assert!(err.detail.starts_with("vault-busy:"), "{err}");
         assert!(started.elapsed() >= Duration::from_millis(50));
         drop(holder);
     }
@@ -282,7 +298,8 @@ mod tests {
         let dir = vault("wait");
         let holder = hold(&dir);
         let root = dir.to_path_buf();
-        let waiter = thread::spawn(move || with_vault_lock(&root, TIMEOUT, || Ok("ran")));
+        let waiter =
+            thread::spawn(move || with_vault_lock(&root, TIMEOUT, || Ok::<_, CommandError>("ran")));
         thread::sleep(Duration::from_millis(50));
         assert!(!waiter.is_finished());
         drop(holder);
@@ -301,7 +318,7 @@ mod tests {
         .join();
         assert!(panicked.is_err());
         assert_eq!(
-            with_vault_lock(&dir, Duration::from_millis(10), || Ok(1)),
+            with_vault_lock(&dir, Duration::from_millis(10), || Ok::<_, CommandError>(1)),
             Ok(1)
         );
     }
@@ -313,13 +330,15 @@ mod tests {
         let holder = hold(&a);
         // Another vault is not blocked.
         assert_eq!(
-            with_vault_lock(&b, Duration::from_millis(10), || Ok(())),
+            with_vault_lock(&b, Duration::from_millis(10), || Ok::<_, CommandError>(())),
             Ok(())
         );
         // The same vault through `..` is.
         let other_spelling = a.join("..").join(a.file_name().unwrap());
-        let err = with_vault_lock(&other_spelling, Duration::from_millis(10), || Ok(()));
-        assert!(err.unwrap_err().starts_with(VAULT_BUSY));
+        let err = with_vault_lock(&other_spelling, Duration::from_millis(10), || {
+            Ok::<_, CommandError>(())
+        });
+        assert_eq!(err.unwrap_err().code, ErrorCode::VaultBusy);
         drop(holder);
     }
 
@@ -327,8 +346,10 @@ mod tests {
     fn locked_uses_the_timeout_of_the_probe() {
         let dir = vault("probe-timeout");
         let holder = hold(&dir);
-        let err = probe::with_timeout(Duration::from_millis(10), || locked(&dir, || Ok(())));
-        assert!(err.unwrap_err().starts_with(VAULT_BUSY));
+        let err = probe::with_timeout(Duration::from_millis(10), || {
+            locked(&dir, || Ok::<_, CommandError>(()))
+        });
+        assert_eq!(err.unwrap_err().code, ErrorCode::VaultBusy);
         drop(holder);
     }
 }

@@ -69,6 +69,48 @@
       </section>
 
       <section
+        aria-label="Missing headings and blocks"
+        i18n-aria-label="
+          Label of the section of links to a missing heading or block@@health.anchors.aria"
+      >
+        <h2
+          i18n="
+            Heading of the links to a missing heading or block; the count
+            follows@@health.anchors.title"
+        >
+          Missing headings and blocks <span class="count">{{ report.missingAnchors.length }}</span>
+        </h2>
+        @if (report.missingAnchors.length) {
+          <hx-list
+            aria-label="Missing headings and blocks"
+            i18n-aria-label="
+              Label of the section of links to a missing heading or block@@health.anchors.aria"
+          >
+            @for (link of report.missingAnchors; track $index) {
+              <button
+                hx-list-row
+                type="button"
+                (click)="open(link.source, link.line)"
+                [title]="link.source + ':' + link.line"
+              >
+                <span class="hx-list-row-label">
+                  <span class="name">{{ link.source }}:{{ link.line }}</span>
+                  <span class="detail">{{ link.context }}</span>
+                </span>
+              </button>
+            }
+          </hx-list>
+        } @else {
+          <p
+            class="status"
+            i18n="Shown when a section of the health check has no entries@@health.none"
+          >
+            None
+          </p>
+        }
+      </section>
+
+      <section
         aria-label="Orphan notes"
         i18n-aria-label="Label of the section of notes without links@@health.orphans.aria"
       >

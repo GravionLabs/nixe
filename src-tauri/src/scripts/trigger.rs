@@ -15,7 +15,6 @@ use crate::command_error::CommandError;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, Weak};
@@ -394,17 +393,8 @@ fn write_handled(dir: &Path, store: &HandledStore) -> Result<(), String> {
     let content = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let target = dir.join(HANDLED_FILE);
-    let tmp = dir.join(format!(".{HANDLED_FILE}.nixe-tmp"));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(&target, content.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// Reads, changes and writes the store of `dir` under the lock.
@@ -575,7 +565,7 @@ pub struct Context {
     /// The directory of `settings.json`.
     pub config_dir: PathBuf,
     pub host: Host,
-    /// The `PATH` the harness programs are looked up in.
+    /// The `PATH` the harness programs are looked up in and started with.
     pub path: Option<OsString>,
     /// The registry shared with the manual runs.
     pub runs: Runs,
@@ -1089,7 +1079,7 @@ impl Engine {
     }
 
     /// No file waits for the debounce, in a queue or to be offered, and no triggered run goes on.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn idle(&self) -> bool {
         let st = self.lock();
         st.pending.is_empty()
@@ -1106,7 +1096,7 @@ impl Engine {
     fn clean_stale_worktrees(&self) {
         let cleaned = crate::git::lock::with_vault_lock(&self.ctx.vault, Duration::ZERO, || {
             self.clean_stale_worktrees_locked();
-            Ok(())
+            Ok::<_, String>(())
         });
         if let Err(e) = cleaned {
             log::warn!("folder triggers: stale worktrees stay: {e}");
@@ -1176,7 +1166,7 @@ pub fn open_vault(app: &AppHandle, root: &Path) {
         data_dir,
         config_dir,
         host: nixe_host(),
-        path: std::env::var_os("PATH"),
+        path: crate::login_path::login_path(),
         runs: scripts.runs(),
         clock: system_clock(),
         emit: Arc::new(move |event| {

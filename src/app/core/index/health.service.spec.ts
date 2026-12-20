@@ -16,6 +16,7 @@ import { IndexService } from "./index.service";
 
 const empty: HealthReport = {
   brokenLinks: [],
+  missingAnchors: [],
   orphans: [],
   duplicates: [],
   unusedAttachments: [],

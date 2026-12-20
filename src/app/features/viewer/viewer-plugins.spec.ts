@@ -75,7 +75,7 @@ function setup(
       { provide: OutlineService, useValue: { topLine: signal(null) } },
       { provide: FoldStateService, useValue: { peek: () => folded, set: () => undefined } },
       { provide: HighlightsNoteService, useValue: {} },
-      { provide: LinkPreviewService, useValue: {} },
+      { provide: LinkPreviewService, useValue: { close: () => undefined } },
       { provide: ShellService, useValue: shell },
       { provide: SearchService, useValue: search },
       { provide: VaultOpsService, useValue: {} },

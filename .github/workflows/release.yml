@@ -8,6 +8,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# No default token permissions: every job names its own.
+permissions: {}
+
 # Runs of one ref share a group. Runs on main (the release pushes) are queued, never cancelled: two releases must
 # not push the changelog commit to main at once (#1598). A pull request cancels its older run instead.
 # GitHub keeps one pending run per group, so a third run queued behind a running one replaces the pending one.
@@ -19,12 +22,15 @@ jobs:
   determine-version:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
       semver: ${{ steps.version.outputs.semver }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Determine version
         id: version
@@ -35,8 +41,12 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -117,6 +127,8 @@ jobs:
       SIGN_MACOS: ${{ startsWith(matrix.platform, 'macos') && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -250,6 +262,8 @@ jobs:
       VERSION: ${{ needs.determine-version.outputs.semver }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -298,20 +312,23 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # Fails before the long build. It gets no secret, only whether each one is set.
       - name: Require the Android signing secrets
         if: env.SIGN_ANDROID == 'true'
         shell: bash
         env:
-          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          HAS_ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE != '' }}
+          HAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
           missing=0
-          for name in ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_CERT_SHA256; do
-            if [ -z "${!name}" ]; then echo "::error::$name is not set; refusing to publish an unsigned APK"; missing=1; fi
+          for name in ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            has="HAS_$name"
+            if [ "${!has}" != true ]; then echo "::error::$name is not set; refusing to publish an unsigned APK"; missing=1; fi
           done
+          if [ -z "$ANDROID_CERT_SHA256" ]; then echo "::error::ANDROID_CERT_SHA256 is not set; refusing to publish an unverified APK"; missing=1; fi
           [ "$missing" -eq 0 ] || exit 1
       - name: Set release version
         shell: bash
@@ -333,15 +350,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Fails on a gradle-wrapper.jar that Gradle did not publish.
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       # Restores the Gradle dependencies and the wrapper distribution, so Maven Central and the Plugin Portal
-      # are not asked on every run (#1697); also checks the wrapper jar. Before `pnpm install`: the key hashes
+      # are not asked on every run (#1697). Before `pnpm install`: the key hashes
       # every Gradle file below the checkout. `basic` is the MIT cache of gradle/actions.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
           # Only main saves the cache (#1203).
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      # build-tools for apksigner.
+      # build-tools for zipalign and apksigner.
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;${{ env.NDK_VERSION }}
@@ -356,7 +375,19 @@ jobs:
           # A pull request only restores the cache (#1203).
           cache-save: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
-      - name: Write the keystore and export the signing variables
+      # Gradle never signs: the build, with every install script, cargo build script and Gradle plugin, gets
+      # no signing secret.
+      - run: pnpm tauri android build --apk --target aarch64 --ci
+      - name: Take the unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+          [ -f "$apk" ] || { echo "::error::$apk was not built"; ls -R src-tauri/gen/android/app/build/outputs/apk || true; exit 1; }
+          mv "$apk" "$RUNNER_TEMP/unsigned.apk"
+      # The only step with the signing secrets; it runs no code of a dependency, only the tools of the SDK
+      # (docs/android.md).
+      - name: Sign the APK
         if: env.SIGN_ANDROID == 'true'
         shell: bash
         env:
@@ -367,29 +398,16 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          # After `pnpm install`, so no install script sees the keystore or its passwords. app/build.gradle.kts
-          # signs only when ANDROID_KEYSTORE_PATH is set, so unsigned runs never export it. Each value is
-          # written with a random delimiter, so a line break in a value cannot inject another variable.
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          trap 'rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/aligned.apk"' EXIT
           printf '%s' "$ANDROID_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            delimiter="EOF_$(openssl rand -hex 16)"
-            {
-              echo "$name<<$delimiter"
-              printf '%s\n' "${!name}"
-              echo "$delimiter"
-            } >> "$GITHUB_ENV"
-          done
-      - run: pnpm tauri android build --apk --target aarch64 --ci
-      - name: Rename the APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          dir=src-tauri/gen/android/app/build/outputs/apk/universal/release
-          # app/build.gradle.kts signs only when ANDROID_KEYSTORE_PATH is set (docs/android.md).
-          if [ "$SIGN_ANDROID" = true ]; then apk="$dir/app-universal-release.apk"; else apk="$dir/app-universal-release-unsigned.apk"; fi
-          [ -f "$apk" ] || { echo "::error::$apk was not built"; ls -R src-tauri/gen/android/app/build/outputs/apk || true; exit 1; }
-          mv "$apk" "$RUNNER_TEMP/Nixe_${VERSION}_android_arm64.apk"
+          # zipalign first: apksigner signs the aligned bytes. -P 16: native libraries on 16 KB pages.
+          "$tools/zipalign" -f -P 16 4 "$RUNNER_TEMP/unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+          # env: keeps the passwords off the command line.
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --v4-signing-enabled false \
+            --out "$RUNNER_TEMP/Nixe_${VERSION}_android_arm64.apk" "$RUNNER_TEMP/aligned.apk"
       - name: Verify the signing certificate
         if: env.SIGN_ANDROID == 'true'
         shell: bash
@@ -411,10 +429,6 @@ jobs:
         run: |
           gh release upload "v$VERSION" "$RUNNER_TEMP/Nixe_${VERSION}_android_arm64.apk" \
             --repo "$GITHUB_REPOSITORY" --clobber
-      - name: Remove the keystore
-        if: always()
-        shell: bash
-        run: rm -f "$RUNNER_TEMP/release.jks"
 
   checksums:
     needs: [determine-version, build, extension, android]
@@ -427,14 +441,17 @@ jobs:
       attestations: write # stores them
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Check latest.json, then write, check and upload SHA256SUMS
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.determine-version.outputs.semver }}
         run: |
           set -euo pipefail
-          tag="v${{ needs.determine-version.outputs.semver }}"
+          tag="v$VERSION"
           mkdir "$RUNNER_TEMP/assets"
-          gh release download "$tag" --repo "${{ github.repository }}" --dir "$RUNNER_TEMP/assets"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/assets"
           # Every updater URL must point at this release; a failure keeps it a draft (#1599).
           prefix="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/"
           jq -e --arg prefix "$prefix" \
@@ -442,7 +459,7 @@ jobs:
             "$RUNNER_TEMP/assets/latest.json" \
             || { echo "::error::latest.json has no platform or a URL outside $prefix"; cat "$RUNNER_TEMP/assets/latest.json"; exit 1; }
           bash scripts/release-checksums.sh "$RUNNER_TEMP/assets"
-          gh release upload "$tag" "$RUNNER_TEMP/assets/SHA256SUMS" --repo "${{ github.repository }}" --clobber
+          gh release upload "$tag" "$RUNNER_TEMP/assets/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --clobber
       # Build provenance for every file SHA256SUMS lists (installers, update packages, extension zips, APK,
       # SBOM) and for SHA256SUMS itself (#1602). A failure keeps the release a draft (publish-release needs
       # this job).

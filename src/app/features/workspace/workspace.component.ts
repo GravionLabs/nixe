@@ -13,11 +13,8 @@ import type { HxTabBarItem, HxTabBarMenuItem, HxTabBarReceive } from "@gravionla
 import { HxButton, HxSplitter, HxTabBar, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { ShortcutService } from "../../core/commands/shortcut.service";
-import { basename, dirname } from "../../core/markdown/paths";
 import { SkillsService } from "../../core/skills/skills.service";
-import { startName } from "../../core/mind-map/mind-map-start";
 import { SettingsService } from "../../core/settings/settings.service";
-import type { TabView } from "../../core/tabs/layout";
 import { MAX_RATIO, MIN_RATIO } from "../../core/tabs/layout";
 import type { CloseScope, Pane, Tab } from "../../core/tabs/tabs.service";
 import { TabsService } from "../../core/tabs/tabs.service";
@@ -25,6 +22,7 @@ import { TerminalService } from "../../core/terminal/terminal.service";
 import { INSERT_NOTE_REFERENCE } from "../../core/commands/terminal.commands";
 import { carryNoteTrail } from "./note-trail";
 import { PaneComponent } from "./pane.component";
+import { tabTitle } from "./tab-title";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const KEY_STEP = 0.02;
@@ -54,25 +52,6 @@ const closeEntries = (): readonly {
     command: "close-all-tabs",
   },
 ];
-type UntitledView =
-  | "compare"
-  | "review"
-  | "image"
-  | "log"
-  | "epub"
-  | "pdf"
-  | "base"
-  | "config"
-  | "skill"
-  | "profile"
-  | "mind-map";
-const viewTitles = (): Record<Exclude<TabView, UntitledView>, string> => ({
-  settings: $localize`:Title of the settings tab@@workspaces.tab.settings:Settings`,
-  health: $localize`:Title of the vault health tab@@workspaces.tab.health:Vault health`,
-  links: $localize`:Title of the links tab@@workspaces.tab.links:Links`,
-  graph: $localize`:Title of the graph tab@@workspaces.tab.graph:Graph`,
-});
-
 /**
  * The tab bars and panes: one pane, or two side by side with a draggable divider. With `single` (the
  * phone, #1409) only the active tab of the focused pane, without a tab bar; the tabs keep their state.
@@ -157,30 +136,7 @@ export class WorkspaceComponent {
   }
 
   protected title(tab: Tab): string {
-    const view = tab.view();
-    if (view === "compare")
-      return $localize`:Title of a compare tab@@workspaces.tab.compare:Compare ${basename(tab.compare()?.path ?? "").replace(/\.(md|markdown|mdown|mkd)$/i, "")}:name:`.trim();
-    if (view === "epub") return tab.epub()?.title ?? $localize`:@@workspaces.tab.book:Book`;
-    if (view === "pdf") return tab.pdf()?.title ?? $localize`:@@workspaces.tab.pdf:PDF`;
-    if (view === "base") return basename(tab.base() ?? "").replace(/\.base$/i, "");
-    if (view === "image") return basename(tab.image() ?? "");
-    if (view === "skill")
-      return `/${this.skills.skills().find((s) => s.file === tab.skill())?.name ?? basename(dirname(tab.skill() ?? ""))}`;
-    if (view === "mind-map") {
-      const start = tab.mindMap();
-      return $localize`:Title of a mind map tab, with the name of the note or the search@@workspaces.tab.mindMap:Mind map of ${start ? startName(start) : ""}:name:`.trim();
-    }
-    if (view === "review") return $localize`:@@workspaces.tab.review:Review a suggestion`;
-    if (view === "config")
-      return $localize`:Title of the vault configuration tab@@workspaces.tab.config:Vault configuration`;
-    if (view === "profile")
-      return $localize`:Title of the tab with the manifest of a vault profile@@workspaces.tab.profile:Profile ${tab.profile() ?? ""}:name:`;
-    if (view === "log") return $localize`:Title of the log tab@@workspaces.tab.log:Log`;
-    if (view) return viewTitles()[view];
-    const path = tab.doc.path();
-    return path
-      ? basename(path).replace(/\.(md|markdown|mdown|mkd)$/i, "")
-      : $localize`:@@workspaces.tab.new:New tab`;
+    return tabTitle(tab, this.skills.skills());
   }
 
   protected items(pane: Pane): HxTabBarItem[] {

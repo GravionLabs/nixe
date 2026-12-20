@@ -1,4 +1,5 @@
-// Renovate keeps npm packages, Cargo crates (src-tauri) and GitHub Actions current: once a week at most two grouped pull
+// Renovate keeps npm packages, Cargo crates (src-tauri), GitHub Actions and the Android build (Gradle wrapper, Android
+// Gradle plugin, Kotlin, androidx libraries) current: once a week at most two grouped pull
 // requests against release/next (all non-major, all major), gated by CI, merged by a person (no automerge).
 // See AGENTS.md "Setup".
 {
@@ -21,12 +22,13 @@
   semanticCommitScope: "deps",
   timezone: "Europe/Zurich",
   schedule: ["before 6am on monday"],
-  lockFileMaintenance: { enabled: true, schedule: ["before 6am on the first day of the month"] },
+  // First Monday of the month, before 6am (Renovate wants both the day 1-7 and the weekday to match).
+  lockFileMaintenance: { enabled: true, schedule: ["* 0-5 1-7 * 1"] },
   // Raise the range in package.json to the new version instead of leaving it as it was.
   rangeStrategy: "bump",
   automerge: false,
   labels: ["dependencies"],
-  enabledManagers: ["npm", "cargo", "github-actions"],
+  enabledManagers: ["npm", "cargo", "github-actions", "gradle", "gradle-wrapper"],
   ignorePaths: ["**/node_modules/**", "**/target/**"],
   // A known vulnerability gets a pull request at once, outside the schedule (it joins the group of the preset).
   vulnerabilityAlerts: { enabled: true, labels: ["security"], schedule: ["at any time"] },

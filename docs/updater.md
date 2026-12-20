@@ -51,7 +51,8 @@ Windows and Linux. It does not grant `helix:default`, which also allows the stor
 Update packages are signed with a Tauri updater key pair. It is **not** the Apple certificate.
 
 1. Generate it once: `pnpm tauri signer generate -w ~/.tauri/nixe.key` (choose a password).
-2. Put the content of `nixe.key.pub` into `plugins.updater.pubkey` (the repository ships a placeholder until then).
+2. Put the content of `nixe.key.pub` into `plugins.updater.pubkey`. The repository holds the public key of the
+   releases, so steps 1 to 3 are needed only for a new key (see [Rotating the key](#rotating-the-key)).
 3. Set the secrets: `gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/nixe.key` and
    `gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo GravionLabs/nixe`.
 4. Keep the private key and its password in the password manager. Never commit them.

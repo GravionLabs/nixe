@@ -8,7 +8,6 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -160,18 +159,9 @@ impl OwnLocations {
     pub fn save(&self, dir: &Path) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let target = dir.join(LOCATIONS_FILE);
-        let tmp = dir.join(format!(".{LOCATIONS_FILE}.nixe-tmp"));
         let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        let result = (|| {
-            let mut file = fs::File::create(&tmp)?;
-            file.write_all(json.as_bytes())?;
-            file.sync_all()?;
-            fs::rename(&tmp, &target)
-        })();
-        result.map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("{}: {e}", target.display())
-        })
+        crate::write::write_atomic(&target, json.as_bytes())
+            .map_err(|e| format!("{}: {e}", target.display()))
     }
 
     /// Defines or changes the variable `name` as the folder `path`, and drops `previous` (a
@@ -653,17 +643,8 @@ pub fn save(dir: &Path, workspace: &Workspace) -> Result<(), String> {
         roots: workspace.roots.iter().map(StoredRoot::of).collect(),
     };
     let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
-    let tmp = folder.join(format!(".{}.nixe-tmp", workspace.name));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(json.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(&target, json.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// The saved workspace `name`; roots whose folder is gone stay in it (the UI marks them). A root
@@ -740,7 +721,15 @@ pub fn save_vault(vault: &Path, workspace: &Workspace) -> Result<(), String> {
             stored
         })
         .collect();
+    // Neither the removal nor the write follows a link out of the vault.
+    let within = || {
+        crate::write::create_parents_in_root(vault, &target)
+            .map_err(|e| format!("{}: {e}", target.display()))
+    };
     if plain {
+        if fs::symlink_metadata(&target).is_ok() {
+            within()?;
+        }
         return match fs::remove_file(&target) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -752,19 +741,8 @@ pub fn save_vault(vault: &Path, workspace: &Workspace) -> Result<(), String> {
         roots,
     };
     let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
-    let folder = target.parent().expect("a file below .nixe");
-    fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let tmp = folder.join(format!(".{VAULT_FILE}.nixe-tmp"));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(json.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(&within()?, json.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// The folders stored in `vault`, resolved for this device like those of [`load`]; the vault's own
@@ -1149,13 +1127,13 @@ mod tests {
             links.resolve(&pb, "Alpha:sub/Ideas#Heading"),
             at(&pa, "sub/Ideas.md")
         );
-        // The prefix of the own root works too; a missing note stays missing.
         assert_eq!(links.resolve(&pa, "alpha:Todo"), at(&pa, "Todo.md"));
         assert_eq!(links.resolve(&pa, "beta:OnlyA"), None);
-        // A colon that names no root belongs to the note name.
+        // A colon that names no root belongs to the note name. No file name on Windows has one.
         write(&a, "Re: plan.md", "x");
         let links = WorkspaceLinks::new(&ws);
-        assert_eq!(links.resolve(&pa, "Re: plan"), at(&pa, "Re: plan.md"));
+        let plan = at(&pa, "Re: plan.md").filter(|_| cfg!(unix));
+        assert_eq!(links.resolve(&pa, "Re: plan"), plan);
     }
 
     #[test]

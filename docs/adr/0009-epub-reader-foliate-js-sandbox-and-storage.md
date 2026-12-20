@@ -1,6 +1,6 @@
 # ADR 0009: EPUB reader: foliate-js, sandbox and storage
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-11-24
 - Issues: #460 (PBI #484)
 
@@ -120,3 +120,9 @@ foliate-js 1.0.1 in WebKitGTK 2.52.6 (Linux), on a page with the CSP of `tauri.c
 
 - `style-src` stays `'self' 'unsafe-inline'`, without `blob:`: the theme and the zoom reach the book as
   inline `<style>` (foliate-js `setStyles`), and the stylesheets of a book stay blocked.
+
+## As built
+
+Checked on 2026-12-20: the reading position is not Markdown with frontmatter but one JSON file per book in `.nixe/epub/`
+of the vault (`src-tauri/src/reading.rs`). Highlights are Markdown files
+([ADR 0015](0015-highlights-one-markdown-file-each-in-the-vault.md)).

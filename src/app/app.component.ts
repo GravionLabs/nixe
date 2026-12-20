@@ -222,6 +222,24 @@ export class AppComponent {
     });
 
     effect(() => {
+      const locked = this.workspaces.lockedNotice();
+      if (locked === null) return;
+      untracked(() => {
+        const names = locked.join(", ");
+        this.messages.add({
+          severity: "warn",
+          summary: $localize`:@@workspace.locked:Nixe has no access to these folders of the workspace yet: ${names}:names:`,
+          sticky: true,
+          action: {
+            label: $localize`:@@app.allowAccess:Allow access`,
+            run: () => void this.run(() => this.workspaces.allowFolders()),
+          },
+        });
+        this.workspaces.lockedNotice.set(null);
+      });
+    });
+
+    effect(() => {
       const skipped = this.workspaces.skipped();
       if (skipped === null) return;
       untracked(() => {

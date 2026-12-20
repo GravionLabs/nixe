@@ -54,6 +54,11 @@
                 "output": "locale"
               },
               {
+                "glob": "third-party-notices.txt",
+                "input": "src/third-party-notices",
+                "output": "."
+              },
+              {
                 "glob": "icon.png",
                 "input": "src-tauri/icons",
                 "output": "brand"

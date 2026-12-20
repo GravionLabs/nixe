@@ -7,6 +7,7 @@ pub mod repair;
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 
+use crate::command_error::{CommandError, ErrorCode};
 use crate::credentials::{self, TokenStore};
 use checkout::{commit_open_changes, fast_forward};
 use git2::{
@@ -248,10 +249,7 @@ fn keep_both(
         for (rel_path, id) in [(Path::new(&rel), kept), (copy_rel.as_path(), copy)] {
             let blob = repo.find_blob(id)?;
             let file = workdir.join(rel_path);
-            if let Some(dir) = file.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| git2::Error::from_str(&e.to_string()))?;
-            }
-            std::fs::write(&file, blob.content())
+            crate::write::write_in_root(&workdir, &file, blob.content())
                 .map_err(|e| git2::Error::from_str(&e.to_string()))?;
             index.add_path(rel_path)?;
         }
@@ -313,30 +311,60 @@ pub fn with_auth<T>(
     url: &str,
     store: &dyn TokenStore,
     op: impl FnOnce(Option<&Auth>) -> Result<T, git2::Error>,
-) -> Result<T, String> {
+) -> Result<T, CommandError> {
     let host = match credentials::host_of(url) {
         Some(host) if is_github_https(url) => host,
         _ => return op(None).map_err(err),
     };
-    let Some(token) = store.get(&host)? else {
-        return Err(credentials::auth_error(credentials::AUTH_REQUIRED, &host));
+    // The error of the keychain is foreign text.
+    let token = store.get(&host).map_err(|e| CommandError::classify(&e))?;
+    let Some(token) = token else {
+        return Err(auth_error(
+            ErrorCode::AuthRequired,
+            credentials::AUTH_REQUIRED,
+            &host,
+        ));
     };
     let auth = Auth::new(token);
     match op(Some(&auth)) {
         Ok(value) => Ok(value),
-        Err(_) if auth.rejected() => Err(credentials::auth_error(credentials::AUTH_FAILED, &host)),
+        Err(_) if auth.rejected() => Err(auth_error(
+            ErrorCode::AuthFailed,
+            credentials::AUTH_FAILED,
+            &host,
+        )),
         Err(e) => Err(err(e)),
     }
 }
 
-fn origin_url(dir: &Path) -> Result<String, String> {
+/// `auth-required` or `auth-failed` with the `host`; the text is `<kind>:<host>`.
+fn auth_error(code: ErrorCode, kind: &str, host: &str) -> CommandError {
+    CommandError::coded(code, credentials::auth_error(kind, host)).with("host", host)
+}
+
+fn origin_url(dir: &Path) -> Result<String, CommandError> {
     let repo = Repository::open(dir).map_err(err)?;
     let remote = repo.find_remote("origin").map_err(err)?;
     Ok(remote.url().unwrap_or_default().to_owned())
 }
 
-fn err(e: git2::Error) -> String {
-    e.message().to_owned()
+/// A libgit2 error with its code: a ref the server refused (`push_refspecs`) is
+/// `push-rejected`, any other is coded by its class (`CommandError::git`).
+pub fn err(e: git2::Error) -> CommandError {
+    match e.message().strip_prefix(PUSH_REJECTED) {
+        Some(rest) if e.class() == git2::ErrorClass::None => {
+            CommandError::push_rejected(e.message(), rest)
+        }
+        _ => CommandError::git(&e),
+    }
+}
+
+/// The error `no-remote`.
+fn no_remote() -> CommandError {
+    CommandError::coded(
+        ErrorCode::NoRemote,
+        "the repository has no remote named origin",
+    )
 }
 
 /// What one `Sync` did.
@@ -365,7 +393,7 @@ pub fn sync_vault(
     dir: &Path,
     fallback: Option<&crate::git::Identity>,
     store: &dyn TokenStore,
-) -> Result<SyncReport, String> {
+) -> Result<SyncReport, CommandError> {
     crate::git::lock::locked(dir, || sync_locked(dir, fallback, store))
 }
 
@@ -373,10 +401,10 @@ fn sync_locked(
     dir: &Path,
     fallback: Option<&crate::git::Identity>,
     store: &dyn TokenStore,
-) -> Result<SyncReport, String> {
+) -> Result<SyncReport, CommandError> {
     use crate::git::{Git2Backend, GitBackend};
     if Repository::open(dir).is_err() {
-        return Err("the vault is not a Git repository".into());
+        return Err(crate::git::not_a_repository());
     }
     let stamp = Stamp::now();
     let mut report = SyncReport::default();
@@ -386,7 +414,7 @@ fn sync_locked(
         report.conflicts = repaired.conflicts;
     }
     // Opened after the repair, which changed the repository through its own handle.
-    let backend = Git2Backend::open(dir).ok_or("the vault is not a Git repository")?;
+    let backend = Git2Backend::open_vault(dir)?;
     if !backend.status()?.changes.is_empty() {
         backend.commit(None, fallback)?;
         report.committed = true;
@@ -394,7 +422,7 @@ fn sync_locked(
     if repair::detached_head(dir)? {
         report.repaired.push(repair::Repair::DetachedHead);
     }
-    let url = origin_url(dir).map_err(|_| "the repository has no remote named origin")?;
+    let url = origin_url(dir).map_err(|_| no_remote())?;
     let head_before = git2::Repository::open(dir)
         .ok()
         .and_then(|r| r.head().ok().and_then(|h| h.target()))
@@ -436,41 +464,12 @@ fn set_missing_upstream(dir: &Path) -> Result<(), git2::Error> {
     branch.set_upstream(Some(&format!("origin/{name}")))
 }
 
-/// Clone, commit and pull as the tests of this crate need them; the app itself clones in
-/// `gitclone` and commits through `git::GitBackend`.
 #[cfg(test)]
-pub fn clone(url: &str, dest: &Path, auth: Option<&Auth>) -> Result<(), git2::Error> {
-    let mut fo = FetchOptions::new();
-    fo.remote_callbacks(callbacks(auth));
-    git2::build::RepoBuilder::new()
-        .fetch_options(fo)
-        .clone(url, dest)?;
-    Ok(())
-}
-
-/// Stages everything and commits. Returns false when nothing changed.
+mod test_support;
 #[cfg(test)]
-pub fn commit_all(dir: &Path, message: &str) -> Result<bool, git2::Error> {
-    let repo = Repository::open(dir)?;
-    let mut index = repo.index()?;
-    index.add_all(["*"], git2::IndexAddOption::DEFAULT, None)?;
-    index.write()?;
-    let tree = repo.find_tree(index.write_tree()?)?;
-    let parent = repo.head()?.peel_to_commit()?;
-    if parent.tree_id() == tree.id() {
-        return Ok(false);
-    }
-    let sig = repo
-        .signature()
-        .or_else(|_| Signature::now("Nixe", "nixe@localhost"))?;
-    repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &[&parent])?;
-    Ok(true)
-}
-
+use test_support::pull_rebase;
 #[cfg(test)]
-fn pull_rebase(dir: &Path, auth: Option<&Auth>) -> Result<Pulled, git2::Error> {
-    pull_rebase_keeping_both(dir, auth, &Stamp::now()).map(|(pulled, _)| pulled)
-}
+pub use test_support::{clone, commit_all};
 
 #[cfg(test)]
 mod tests;

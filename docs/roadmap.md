@@ -1,16 +1,17 @@
 # Roadmap: Nixe as a vault app
 
-Status: 2026-12-13. Epic: [#44](https://github.com/GravionLabs/nixe/issues/44).
+Status: 2026-12-20. Epic: [#44](https://github.com/GravionLabs/nixe/issues/44).
 Decisions: [ADR 0003](adr/0003-nixe-becomes-a-vault-app-with-editing-and-git-sync.md) (vault app,
 supersedes [ADR 0002](adr/0002-nixe-stays-a-lean-markdown-viewer-no-obsidian-rewrite.md)) and
 [ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)
 (Tauri on iOS: go), and [ADR 0021](adr/0021-a-mobile-shell-of-its-own-for-the-iphone-and-the-ipad.md)
-(the mobile shell of the iPhone and the iPad: proposed).
+(the mobile shell of the iPhone and the iPad).
 
 ## Goal
 
-Nixe grows from a Markdown viewer into a vault app that edits and syncs, on desktop and iOS. It
-works on the same plain `.md` files and folder layout as Obsidian, so both apps can use one vault.
+Nixe grows from a Markdown viewer into a vault app that edits and syncs, on desktop, iOS and
+Android. It works on the same plain `.md` files and folder layout as Obsidian, so both apps can use
+one vault.
 
 ## Principles
 
@@ -59,7 +60,7 @@ A milestone is a release. The open milestone with the lowest number is the curre
 | M014 | 1.19.0 | Settings on the helix settings view | #727 |
 | M006.3 | 1.20.0 | Links as a bookmark manager like Linkwarden; fixes in the file tree and the editor | #677, #738 |
 | M006.4 | 1.20.0 | Bases in the app: create, list and edit bases, every file of the vault as a row | #666 |
-| M011 | | Agent scripts on the open note and on new files ([ADR 0011](adr/0011-agent-scripts-in-nixe.md)), MCP write tools | #295, #750 |
+| M011 | 1.20.0 | Agent scripts on the open note and on new files ([ADR 0011](adr/0011-agent-scripts-in-nixe.md)), MCP write tools | #295, #750 |
 | M007 | 1.23.0 | Maintenance: Node.js 26, a pinned Rust toolchain, the Windows MSI with a pre-release version | #735 |
 | M010.1 | 1.23.1 | PDF files open as a tab with a reading position ([frontend/pdf.md](frontend/pdf.md)) | #752 |
 | M010.2 | 1.23.1 | Highlights in books, PDFs and saved pages become quotes in a note ([highlights.md](highlights.md)) | #753 |
@@ -68,9 +69,11 @@ A milestone is a release. The open milestone with the lowest number is the curre
 | M009.1 | 1.24.1 | UI fixes | |
 | M010 | 1.27.0 | iOS MVP: mobile layout, native Swift plugins, sync on open and close, the inbox, sign-in without a token, links from the share sheet ([ios.md](ios.md)) | #54, #352, #499, #591 |
 | M010.3 | 1.27.0 | Usability: shortcuts and visible places for common actions, bases without YAML, links in few steps | #1003, #1004, #1005 |
-| M013 | 1.27.0 | Plugin system, shaped like Obsidian's with partial compatibility ([plugins.md](plugins.md)) | #16, #57 |
+| M013 | 1.27.0 | Plugin list and plugin host, shaped like Obsidian's; no plugin runs yet (M017.5, [plugins.md](plugins.md)) | #16, #57 |
 | M015 | 1.27.0 | Vault skills in the app ([vault-skills.md](vault-skills.md)) | #1119, #1157 |
 | M016 | 1.30.1 | Helix app frame: `@gravionlabs/helix-app` replaces `@gravionlabs/helix-desktop` | |
+| M018 | 1.31.0 | The agent in the terminal: opens by default and knows the open note | #1360 |
+| M020 | 1.36.0 | Docs site on Astro Starlight with the shared theme | #1425 |
 
 M001, M001.1 and M003 together were the desktop MVP: file tree, editor, `[[wikilinks]]` with
 backlinks, search and Git sync. M000 gated Git sync and iOS only; the desktop viewer, index and
@@ -80,14 +83,21 @@ editor did not wait for it.
 
 | Milestone | Content | Features |
 |---|---|---|
-| M017 | Find, write and iPhone: tasks view, saved searches, the graph in 2D and 3D, mind maps, the formatting toolbox, vault configuration and own profiles in the app, the panels on helix-app, TestFlight builds for the iPhone | #755, #756, #759, #761, #762, #763, #1089, #1095, #1192, #1207, #1208 |
+| M017 | Find, write and iPhone: tasks view, saved searches, the graph in 2D and 3D, mind maps, the formatting toolbox, vault configuration and own profiles in the app, the panels on helix-app, TestFlight builds for the iPhone, the mobile shell; open: photos into the inbox from the iPhone | #755, #756, #759, #761, #762, #763, #1089, #1095, #1192, #1207, #1208, #1394, #1395, #1441, #1461 |
 
 ### Planned
 
 | Milestone | Content | Features |
 |---|---|---|
-| M019 | App Store: product page texts and screenshots, built with the iOS 27 SDK (blocked upstream by swift-rs) | #1384 |
-| M020 | Docs site on Astro Starlight with the shared theme (blocked by GravionLabs/helix#1617 and GravionLabs/ci#337) | #1425 |
+| M017.1 | Release: a release is complete before it is published (closed) | #1579 |
+| M017.2 | Sync: Git sync reports what reached the remote and never loses a save (closed) | #1577 |
+| M017.3 | Tabs and saving: open tabs follow the files on disk (closed) | #1578 |
+| M017.4 | Links and index: links resolve like in Obsidian (closed) | #1581 |
+| M017.5 | Plugins run in the app ([ADR 0023](adr/0023-plugin-code-runs-from-a-custom-protocol-under-the-csp.md)) | #1582 |
+| M017.6 | Phone: every view reachable and the tabs under control (closed) | #1583 |
+| M017.7 | The German UI covers every view | #1584 |
+| M017.8 | CI and docs: CI checks what ships; docs, site and README describe the app as it is | #1580, #1585 |
+| M019 | App Store: product page texts, screenshots and header image of the iPhone app, built with the iOS 27 SDK | #1384 |
 
 The Features and their sub-issues are on the Epic. Within a milestone a PBI starts when its
 blockers are done; the PBIs of a Feature are created with the planner when its milestone comes up.
@@ -99,14 +109,13 @@ The open Objectives are the outcomes the next milestones are planned against. No
 | Objective | Outcome |
 |---|---|
 | [#743](https://github.com/GravionLabs/nixe/issues/743) | Nixe on the iPhone: read, capture and sync. The vault opens with a mobile layout, syncs on open and close, saves a link from the share sheet |
-| [#745](https://github.com/GravionLabs/nixe/issues/745) | Nixe replaces Obsidian in daily work: a week of real work without opening Obsidian, no blocking gap open |
-| [#751](https://github.com/GravionLabs/nixe/issues/751) | Reading in Nixe turns into notes: books, PDFs and web pages, with quotes that link back to their place |
-| [#754](https://github.com/GravionLabs/nixe/issues/754) | Everything in the vault is found and seen at a glance: search by meaning, tasks in one place, saved searches, bases without YAML |
-| [#757](https://github.com/GravionLabs/nixe/issues/757) | A new user starts with Nixe without help: the first start leads to a working vault, German UI, the same features on macOS, Windows and Linux |
+| [#1480](https://github.com/GravionLabs/nixe/issues/1480) | Nixe on Android: read, capture and sync. The vault is cloned, read, edited and synced with the mobile shell, shared items land in the inbox, every release carries a signed APK ([android.md](android.md)) |
 
 ## Later or never
 
-- **Without a milestone:** semantic search over the vault (Epic #744).
+- **Without a milestone:** semantic search over the vault (Epic #744); the Android Features of #1480
+  (#1481 the build on a real phone, #1483 the mobile shell, #1484 share and photos into the inbox;
+  #1482, the signed APK at every release, is closed).
 - **Not planned:** web pages as a tab (#461): links open in the system browser ([ADR 0014](adr/0014-web-pages-open-in-the-system-browser-no-web-tab.md)).
 - **Later or never:** canvas, a Claude API client in the app (AI changes come through Git
   branches, #90).
@@ -122,6 +131,10 @@ The open Objectives are the outcomes the next milestones are planned against. No
 - **iOS.** CodeMirror 6 keyboard and selection in the WebView, no background sync (sync runs on
   open and close; [ios.md](ios.md) describes it), a younger Tauri Mobile. ADR 0004 records the spike results; the fallback is a
   SwiftUI frontend through UniFFI on the same Rust core.
+- **Android.** A younger Tauri Mobile target and WebViews that differ between devices; the Git token
+  needs own Kotlin code for the Android Keystore ([ADR 0022](adr/0022-the-git-token-on-android.md));
+  checks on a real phone are manual. Phones with Android 10 or newer only, installed from the APK of
+  the release, not from the Play Store ([android.md](android.md)).
 - **Sync conflicts.** Two devices editing one note. The remote version stays in `Note.md` and the
   local version is written next to it as a conflict copy; the sync never blocks.
 - **Two parsers.** The TypeScript and the Rust parser can drift apart. Both are tested against

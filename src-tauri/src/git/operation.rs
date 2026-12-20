@@ -3,12 +3,13 @@
 
 use std::path::Path;
 
-use git2::{Repository, Signature};
+use git2::Repository;
 use serde::Serialize;
 
 use super::commit::{commit_only, vault_commit};
 use super::status::kind_of;
-use super::{e, Git2Backend, GitBackend, Identity};
+use super::{e, write_failed, Git2Backend, GitBackend, Identity};
+use crate::command_error::{CommandError, ErrorCode};
 
 /// Trailer of a commit that one structural operation wrote (#241): `Nixe-Operation: rename`.
 const OPERATION_TRAILER: &str = "Nixe-Operation";
@@ -73,7 +74,11 @@ pub(super) fn operation_of(commit: &git2::Commit) -> Option<Operation> {
 
 /// Commits the open changes so that the next commit holds nothing but one operation. Nothing
 /// to commit is fine. `false` when the vault is no Git repository.
-pub fn checkpoint(root: &Path, reason: &str, fallback: Option<&Identity>) -> Result<bool, String> {
+pub fn checkpoint(
+    root: &Path,
+    reason: &str,
+    fallback: Option<&Identity>,
+) -> Result<bool, CommandError> {
     super::lock::locked(root, || checkpoint_locked(root, reason, fallback))
 }
 
@@ -81,14 +86,14 @@ fn checkpoint_locked(
     root: &Path,
     reason: &str,
     fallback: Option<&Identity>,
-) -> Result<bool, String> {
+) -> Result<bool, CommandError> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(false);
     };
     match backend.commit(Some(&format!("checkpoint before {reason}")), fallback) {
         Ok(_) => {}
-        Err(m) if m == "nothing to commit" => {}
-        Err(m) => return Err(format!("could not commit before the {reason}: {m}")),
+        Err(m) if m.code == ErrorCode::NothingToSave => {}
+        Err(m) => return Err(m.prefixed(&format!("could not commit before the {reason}: "))),
     }
     Ok(true)
 }
@@ -100,12 +105,12 @@ pub fn commit_operation(
     kind: &str,
     summary: &str,
     fallback: Option<&Identity>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let message = operation_message(summary, kind);
     // `vault_commit` takes the lock of the vault.
     match vault_commit(root, Some(&message), fallback) {
         Ok(_) => Ok(()),
-        Err(m) if m == "nothing to commit" => Ok(()),
+        Err(m) if m.code == ErrorCode::NothingToSave => Ok(()),
         Err(m) => Err(m),
     }
 }
@@ -118,17 +123,17 @@ pub fn commit_operation_paths(
     summary: &str,
     paths: &[String],
     fallback: Option<&Identity>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let message = operation_message(summary, kind);
     match super::commit::vault_commit_paths(root, paths, Some(&message), fallback) {
         Ok(_) => Ok(()),
-        Err(m) if m == "nothing to commit" => Ok(()),
+        Err(m) if m.code == ErrorCode::NothingToSave => Ok(()),
         Err(m) => Err(m),
     }
 }
 
 /// The newest operation commit that is not undone yet; `None` without Git or operations.
-pub fn last_operation(root: &Path) -> Result<Option<Operation>, String> {
+pub fn last_operation(root: &Path) -> Result<Option<Operation>, CommandError> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(None);
     };
@@ -166,14 +171,14 @@ pub fn last_operation(root: &Path) -> Result<Option<Operation>, String> {
 
 /// Reverts the last operation as a new commit, also when edits came after it. Open changes
 /// are committed first. A revert that conflicts is refused and changes nothing.
-pub fn undo_operation(root: &Path, fallback: Option<&Identity>) -> Result<Operation, String> {
+pub fn undo_operation(root: &Path, fallback: Option<&Identity>) -> Result<Operation, CommandError> {
     super::lock::locked(root, || undo_locked(root, fallback))
 }
 
-fn undo_locked(root: &Path, fallback: Option<&Identity>) -> Result<Operation, String> {
-    let backend =
-        Git2Backend::open(root).ok_or_else(|| "the vault is not a Git repository".to_string())?;
-    let op = last_operation(root)?.ok_or_else(|| "no vault operation to undo".to_string())?;
+fn undo_locked(root: &Path, fallback: Option<&Identity>) -> Result<Operation, CommandError> {
+    let backend = Git2Backend::open_vault(root)?;
+    let op =
+        last_operation(root)?.ok_or_else(|| CommandError::plain("no vault operation to undo"))?;
     let repo = &backend.repo;
     let target = repo
         .find_commit(git2::Oid::from_str(&op.id).map_err(e)?)
@@ -184,10 +189,10 @@ fn undo_locked(root: &Path, fallback: Option<&Identity>) -> Result<Operation, St
             op.message
         )
     };
-    let conflicts = |head: &git2::Commit| -> Result<git2::Index, String> {
+    let conflicts = |head: &git2::Commit| -> Result<git2::Index, CommandError> {
         let index = repo.revert_commit(&target, head, 0, None).map_err(e)?;
         if index.has_conflicts() {
-            return Err(refused());
+            return Err(CommandError::coded(ErrorCode::Conflict, refused()));
         }
         Ok(index)
     };
@@ -200,17 +205,7 @@ fn undo_locked(root: &Path, fallback: Option<&Identity>) -> Result<Operation, St
     let tree = repo
         .find_tree(index.write_tree_to(repo).map_err(e)?)
         .map_err(e)?;
-    let sig = match repo.signature() {
-        Ok(sig) => sig,
-        Err(_) => {
-            let id = fallback
-                .filter(|i| !i.name.trim().is_empty() && !i.email.trim().is_empty())
-                .ok_or(
-                    "no author: set user.name and user.email in the Git config or in the settings",
-                )?;
-            Signature::now(id.name.trim(), id.email.trim()).map_err(e)?
-        }
-    };
+    let sig = super::commit::signature(repo, fallback)?;
     let mut message = format!("undo: {}\n\n{UNDO_TRAILER}: {}\n", op.message, op.id);
     if let Some(op_id) = trailer(target.message().unwrap_or_default(), OPERATION_ID_TRAILER) {
         message.push_str(&format!("{OPERATION_ID_TRAILER}: {op_id}\n"));
@@ -231,7 +226,7 @@ fn commit_path(
     rel: &Path,
     message: &str,
     fallback: Option<&Identity>,
-) -> Result<bool, String> {
+) -> Result<bool, CommandError> {
     Ok(commit_only(repo, &[rel], message, fallback)?.is_some())
 }
 
@@ -244,7 +239,7 @@ pub fn discard_note(
     root: &Path,
     path: &str,
     fallback: Option<&Identity>,
-) -> Result<Operation, String> {
+) -> Result<Operation, CommandError> {
     super::lock::locked(root, || discard_locked(root, path, fallback))
 }
 
@@ -252,7 +247,7 @@ fn discard_locked(
     root: &Path,
     path: &str,
     fallback: Option<&Identity>,
-) -> Result<Operation, String> {
+) -> Result<Operation, CommandError> {
     let rel = Path::new(path);
     let plain = !path.is_empty()
         && rel
@@ -260,14 +255,18 @@ fn discard_locked(
             .all(|c| matches!(c, std::path::Component::Normal(_)))
         && rel.components().next().map(|c| c.as_os_str()) != Some(std::ffi::OsStr::new(".git"));
     if !plain {
-        return Err(format!("not a note of the vault: {path}"));
+        return Err(CommandError::coded(
+            ErrorCode::InvalidName,
+            format!("not a note of the vault: {path}"),
+        ));
     }
-    let backend =
-        Git2Backend::open(root).ok_or_else(|| "the vault is not a Git repository".to_string())?;
+    let backend = Git2Backend::open_vault(root)?;
     let repo = &backend.repo;
     let status = repo.status_file(rel).map_err(e)?;
     if kind_of(status).is_none() {
-        return Err(format!("{path} has no changes to discard"));
+        return Err(CommandError::plain(format!(
+            "{path} has no changes to discard"
+        )));
     }
     // The saved version, read before anything is committed.
     let saved: Option<Vec<u8>> = match repo.head().and_then(|h| h.peel_to_tree()) {
@@ -281,17 +280,14 @@ fn discard_locked(
     let file = root.join(rel);
     let summary = match &saved {
         Some(bytes) => {
-            if let Some(dir) = file.parent() {
-                std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-            }
-            std::fs::write(&file, bytes).map_err(|err| err.to_string())?;
+            crate::write::write_in_root(root, &file, bytes).map_err(write_failed(&file))?;
             format!("discard changes: {path}")
         }
         None => {
             match std::fs::remove_file(&file) {
                 Ok(()) => {}
                 Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-                Err(err) => return Err(err.to_string()),
+                Err(err) => return Err(write_failed(&file)(err)),
             }
             // Folders that only held this note go with it (remove_dir fails on a used one).
             let mut dir = file.parent();
@@ -306,7 +302,7 @@ fn discard_locked(
     };
     let message = operation_message(&summary, "discard");
     commit_path(repo, rel, &message, fallback)?;
-    last_operation(root)?.ok_or_else(|| "the discard was not recorded".to_string())
+    last_operation(root)?.ok_or_else(|| CommandError::plain("the discard was not recorded"))
 }
 
 /// Puts an older version of a note back (#324): the open state of the note is committed first
@@ -319,7 +315,7 @@ pub fn restore_note(
     from: &str,
     revision: &str,
     fallback: Option<&Identity>,
-) -> Result<Operation, String> {
+) -> Result<Operation, CommandError> {
     super::lock::locked(root, || {
         restore_locked(root, path, from, revision, fallback)
     })
@@ -331,7 +327,7 @@ fn restore_locked(
     from: &str,
     revision: &str,
     fallback: Option<&Identity>,
-) -> Result<Operation, String> {
+) -> Result<Operation, CommandError> {
     let plain = |p: &str| {
         let rel = Path::new(p);
         !p.is_empty()
@@ -341,33 +337,35 @@ fn restore_locked(
             && rel.components().next().map(|c| c.as_os_str()) != Some(std::ffi::OsStr::new(".git"))
     };
     if !plain(path) || !plain(from) {
-        return Err(format!("not a note of the vault: {path}"));
+        return Err(CommandError::coded(
+            ErrorCode::InvalidName,
+            format!("not a note of the vault: {path}"),
+        ));
     }
     let rel = Path::new(path);
-    let backend =
-        Git2Backend::open(root).ok_or_else(|| "the vault is not a Git repository".to_string())?;
+    let backend = Git2Backend::open_vault(root)?;
     let repo = &backend.repo;
     let tree = repo
         .revparse_single(revision)
         .and_then(|o| o.peel_to_commit())
         .and_then(|c| c.tree())
         .map_err(e)?;
-    let entry = tree
-        .get_path(Path::new(from))
-        .map_err(|_| format!("{from} does not exist in {revision}"))?;
+    let entry = tree.get_path(Path::new(from)).map_err(|_| {
+        CommandError::coded(
+            ErrorCode::NotFound,
+            format!("{from} does not exist in {revision}"),
+        )
+    })?;
     let bytes = repo.find_blob(entry.id()).map_err(e)?.content().to_vec();
     commit_path(repo, rel, "checkpoint before restore", fallback)?;
     let file = root.join(rel);
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-    }
-    std::fs::write(&file, bytes).map_err(|err| err.to_string())?;
+    crate::write::write_in_root(root, &file, &bytes).map_err(write_failed(&file))?;
     let short: String = revision.chars().take(7).collect();
     let message = operation_message(&format!("restore: {path} to {short}"), "restore");
     if !commit_path(repo, rel, &message, fallback)? {
-        return Err("the note already has this version".to_string());
+        return Err(CommandError::plain("the note already has this version"));
     }
-    last_operation(root)?.ok_or_else(|| "the restore was not recorded".to_string())
+    last_operation(root)?.ok_or_else(|| CommandError::plain("the restore was not recorded"))
 }
 
 #[cfg(test)]

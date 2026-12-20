@@ -1,5 +1,7 @@
 import type { MarkdownIt } from "markdown-it";
 
+import { appData } from "../app-attributes";
+
 /**
  * Renders ```mermaid fences as `<pre class="mermaid">` placeholders.
  * The actual SVG rendering happens later in the browser (see mermaid-renderer.ts).
@@ -15,7 +17,7 @@ export function mermaidFencePlugin(md: MarkdownIt): void {
     if (lang !== "mermaid") {
       return fallback(tokens, idx, options, env, self);
     }
-    const line = token.map ? ` data-line="${token.map[0]}"` : "";
+    const line = token.map ? ` ${appData("line")}="${token.map[0]}"` : "";
     return `<pre class="mermaid"${line}>${md.utils.escapeHtml(token.content)}</pre>\n`;
   };
 }

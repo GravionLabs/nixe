@@ -840,7 +840,7 @@ mod clip_impl {
                 format!("{stem}.file.{}", file.extension)
             };
             let dir = archive_dir(root, note_path)?;
-            write_archive_bytes(&dir.join(&name), &file.bytes)?;
+            write_archive_bytes(root, &dir.join(&name), &file.bytes)?;
             Ok(format!("{}/{name}", archive::ARCHIVE_DIR))
         })();
         match result {
@@ -926,7 +926,7 @@ mod clip_impl {
             );
             // The folder is not synced: the ignore entry comes before the first file.
             let archive_dir = archive_dir(root, note_path)?;
-            write_archive_file(&archive_dir.join(&name), &page)?;
+            write_archive_file(root, &archive_dir.join(&name), &page)?;
             Ok(format!("{}/{name}", archive::ARCHIVE_DIR))
         })();
         match result {
@@ -982,7 +982,7 @@ mod clip_impl {
             let name = format!("{stem}.{}", format.extension());
             let written = result
                 .map_err(|e| e.to_string())
-                .and_then(|bytes| write_archive_bytes(&dir.join(&name), &bytes));
+                .and_then(|bytes| write_archive_bytes(root, &dir.join(&name), &bytes));
             match written {
                 Ok(()) => files.push(format!("{}/{name}", archive::ARCHIVE_DIR)),
                 Err(why) => {
@@ -1006,35 +1006,25 @@ mod clip_impl {
             .map_err(|_| "the archive folder is outside the vault".to_string())?;
         let rel = rel.to_string_lossy().replace('\\', "/");
         crate::git::gitignore_ensure(root, &rel)?;
-        std::fs::create_dir_all(&archive_dir).map_err(|e| format!("{rel}: {e}"))?;
+        // A committed link must not lead the copies out of the vault.
+        crate::write::create_parents_in_root(root, &archive_dir.join("copy"))
+            .map_err(|e| format!("{rel}: {e}"))?;
         Ok(archive_dir)
     }
 
-    pub(super) fn write_archive_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
-        use std::io::Write;
-        let tmp = path.with_extension("nixe-tmp");
-        std::fs::File::create(&tmp)
-            .and_then(|mut file| {
-                file.write_all(bytes)?;
-                // On disk before the rename: it may replace the only copy of a page.
-                file.sync_all()
-            })
-            .and_then(|()| std::fs::rename(&tmp, path))
-            .map_err(|e| {
-                let _ = std::fs::remove_file(&tmp);
-                format!("{}: {e}", path.display())
-            })
+    pub(super) fn write_archive_bytes(
+        root: &Path,
+        path: &Path,
+        bytes: &[u8],
+    ) -> Result<(), String> {
+        // Synced before the rename: it may replace the only copy of a page.
+        crate::write::write_in_root(root, path, bytes)
+            .map_err(|e| format!("{}: {e}", path.display()))
     }
 
     /// A temp file and a rename, like the notes: no half file.
-    fn write_archive_file(path: &Path, text: &str) -> Result<(), String> {
-        let tmp = path.with_extension("html.nixe-tmp");
-        std::fs::write(&tmp, text)
-            .and_then(|()| std::fs::rename(&tmp, path))
-            .map_err(|e| {
-                let _ = std::fs::remove_file(&tmp);
-                format!("{}: {e}", path.display())
-            })
+    fn write_archive_file(root: &Path, path: &Path, text: &str) -> Result<(), String> {
+        write_archive_bytes(root, path, text.as_bytes())
     }
 
     #[cfg(test)]

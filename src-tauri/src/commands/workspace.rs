@@ -5,7 +5,21 @@ use std::path::{Component, Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
+use crate::access::Access;
 use crate::*;
+
+/// Refuses a network path that was not chosen: looking at it already signs in to its server.
+fn probe(app: &AppHandle, path: &str) -> Result<(), CommandError> {
+    if app.state::<Access>().may_probe(Path::new(path)) {
+        Ok(())
+    } else {
+        Err(CommandError::coded(
+            crate::command_error::ErrorCode::NotChosen,
+            format!("not a folder that was chosen: {path}"),
+        )
+        .with("path", path))
+    }
+}
 
 /// The folder of a remembered vault on this device. iOS may move the app container with an update,
 /// so a path below an old `Documents` folder is looked for below `documents`. `None` when there
@@ -41,6 +55,9 @@ fn vaults_in(documents: &Path) -> std::io::Result<Vec<PathBuf>> {
 /// Where the remembered vault at `path` is now (iOS); `None` when it is gone.
 #[tauri::command]
 pub(crate) fn relocate_vault(app: AppHandle, path: String) -> Result<Option<String>, CommandError> {
+    if !app.state::<Access>().may_probe(Path::new(&path)) {
+        return Ok(None);
+    }
     let documents = app.path().document_dir().map_err(|e| e.to_string())?;
     Ok(vault_on_this_device(Path::new(&path), &documents).map(|p| path_to_string(&p)))
 }
@@ -95,6 +112,7 @@ pub(crate) fn workspace_add_root(
     mut workspace: workspace::Workspace,
     path: String,
 ) -> Result<workspace::Workspace, CommandError> {
+    probe(&app, &path)?;
     workspace.add_root(Path::new(&path), &workspace::Locations::from_app(&app))?;
     Ok(workspace)
 }
@@ -106,6 +124,9 @@ pub(crate) fn workspace_variable_choices(
     app: AppHandle,
     path: String,
 ) -> Vec<workspace::VariableChoice> {
+    if probe(&app, &path).is_err() {
+        return Vec::new();
+    }
     // A folder inside a vault is added as the vault, so the choice is about the vault root.
     let root = vault::find_vault_root(Path::new(&path));
     workspace::Locations::from_app(&app).choices_for(&root)
@@ -140,6 +161,7 @@ pub(crate) fn locations_set(
     previous: Option<String>,
 ) -> Result<workspace::OwnLocations, CommandError> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    probe(&app, &path)?;
     let mut own = workspace::OwnLocations::load(&dir);
     own.set(&name, &path, previous.as_deref())?;
     own.save(&dir)?;
@@ -176,10 +198,15 @@ pub(crate) fn locations_choose_onedrive(
 /// One entry per target, `None` for a missing or ambiguous note.
 #[tauri::command]
 pub(crate) async fn workspace_resolve_links(
-    workspace: workspace::Workspace,
+    app: AppHandle,
+    mut workspace: workspace::Workspace,
     from: String,
     targets: Vec<String>,
 ) -> Result<Vec<Option<workspace::ResolvedLink>>, CommandError> {
+    let access = app.state::<crate::access::Access>();
+    workspace
+        .roots
+        .retain(|root| access.covers_folder(Path::new(&root.path)));
     (tauri::async_runtime::spawn_blocking(move || {
         let links = workspace::WorkspaceLinks::new(&workspace);
         targets.iter().map(|t| links.resolve(&from, t)).collect()

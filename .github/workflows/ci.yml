@@ -22,9 +22,10 @@ jobs:
   # A pull request whose changed files all lie below the skill folders skips `rust` and `pdf-export` (ADR 0017, #1097).
   # A pull request that changes no frontend path skips `e2e` (#1387).
   # A pull request that changes no input of the PDF export or of the platform build skips `pdf-export` (#1700): it
-  # is the only job that compiles the crate on macOS and Windows, so a changed non-test `.rs` file below
+  # is the only job that builds the app on macOS and Windows, so a changed non-test `.rs` file below
   # `src-tauri/src/` whose head content has a platform `cfg` runs it too. `src/testing/ci-changes.spec.ts` runs
   # this script.
+  # A pull request that changes nothing of the crate skips `rust-platform` (#1605).
   # Every other run (push, manual run, any other file) runs all jobs; an error here also runs them.
   changes:
     name: changes (which jobs run)
@@ -38,6 +39,7 @@ jobs:
       native: ${{ steps.filter.outputs.native }}
       frontend: ${{ steps.filter.outputs.frontend }}
       pdf: ${{ steps.filter.outputs.pdf }}
+      crate: ${{ steps.filter.outputs.crate }}
     steps:
       - id: filter
         env:
@@ -50,6 +52,7 @@ jobs:
           native=true
           frontend=true
           pdf=true
+          crate=true
           # The inputs of the export and of the platform build; src/app/core/: the folders that
           # core/export/export.service.ts and export-core.ts import, and what those render with.
           pdf_inputs='^(\.github/workflows/ci\.yml|scripts/(pdf-export-e2e|link-archive-e2e|pdf-info)\.mjs'
@@ -57,7 +60,8 @@ jobs:
           pdf_inputs+='|rust-toolchain\.toml|package\.json|pnpm-lock\.yaml|patches/|angular\.json|tsconfig[^/]*\.json'
           pdf_inputs+='|src-tauri/src/(lib|main|cli|cli_export|pdf_print|pdf)\.rs|src-tauri/src/commands/(export|mod)\.rs'
           pdf_inputs+='|src-tauri/src/links/|src/app/core/(export|markdown|file|settings|workspace|i18n)/|src/[^/]+$)'
-          platform_cfg='cfg(_attr)?!?[[:space:]]*\([^;{}]*\b(target_os|target_family|windows|unix|mobile|desktop)\b'
+          # [[:space:]] beside [^;{}]: BSD grep (macOS, the test) matches no newline with a negated class.
+          platform_cfg='cfg(_attr)?!?[[:space:]]*\(([^;{}]|[[:space:]])*\b(target_os|target_family|windows|unix|mobile|desktop)\b'
           if [ "$EVENT" = pull_request ]; then
             if files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)') && [ -n "$files" ]; then
               if ! printf '%s\n' "$files" | grep -qvE '^(skills|test/skills|test/helpers|evals|docs/skills)/'; then
@@ -65,6 +69,9 @@ jobs:
               fi
               if ! printf '%s\n' "$files" | grep -qE '^(src/|e2e/|(package\.json|pnpm-lock\.yaml|angular\.json|playwright\.config\.ts|tsconfig[^/]*\.json)$)'; then
                 frontend=false
+              fi
+              if ! printf '%s\n' "$files" | grep -qE '^(src-tauri/|\.cargo/|rust-toolchain\.toml$|\.github/workflows/ci\.yml$)'; then
+                crate=false
               fi
               if ! printf '%s\n' "$files" | grep -qE "$pdf_inputs"; then
                 pdf=false
@@ -82,7 +89,7 @@ jobs:
             fi
           fi
           echo "changed files:"; printf '%s\n' "${files:-}"
-          printf 'native=%s\nfrontend=%s\npdf=%s\n' "$native" "$frontend" "$pdf" >> "$GITHUB_OUTPUT"
+          printf 'native=%s\nfrontend=%s\npdf=%s\ncrate=%s\n' "$native" "$frontend" "$pdf" "$crate" >> "$GITHUB_OUTPUT"
 
   frontend:
     name: frontend (format, lint, test, build)
@@ -90,12 +97,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      # The ignored cache-poisoning findings of setup-node: the push trigger makes zizmor expect published
+      # artifacts; this workflow publishes and signs nothing.
       # The full history: the ratchet runner compares the baselines with the merge base.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -138,8 +148,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -168,6 +180,8 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
@@ -186,6 +200,35 @@ jobs:
       - run: cargo deny --manifest-path src-tauri/Cargo.toml check
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
 
+  # clippy and the tests of the crate with the `cfg(windows)` and `cfg(target_os = "macos")` code (#1605); `rust`
+  # runs them on Linux, with the checks that do not depend on the system (fmt, deny).
+  rust-platform:
+    name: rust (${{ matrix.platform }})
+    needs: changes
+    if: needs.changes.outputs.crate == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+      # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # Reads the pinned toolchain of rust-toolchain.toml.
+      - uses: GravionLabs/ci/rust/setup@v1
+        with:
+          workspaces: src-tauri
+          cache-save: ${{ github.ref == 'refs/heads/release/next' }}
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+      # Every test binary runs, so one run names every failure of the system.
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --no-fail-fast
+
   # The silent PDF of `nixe export` (#599) with the web view of each platform, end to end.
   pdf-export:
     name: pdf export (${{ matrix.platform }})
@@ -203,8 +246,10 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -220,11 +265,13 @@ jobs:
           cache-save: ${{ github.ref == 'refs/heads/release/next' }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm tauri build --debug --no-bundle
+      # A session bus of its own (#1704): on the user bus of the runner, xdg-desktop-portal is started by systemd
+      # without a display, its GTK backend fails, and every app start waits 25 s for the D-Bus call to time out.
       - name: Export a note as PDF (Linux)
         if: runner.os == 'Linux'
         env:
           WEBKIT_DISABLE_DMABUF_RENDERER: "1"
-        run: xvfb-run -a node scripts/pdf-export-e2e.mjs src-tauri/target/debug/nixe pdf-export
+        run: dbus-run-session -- xvfb-run -a node scripts/pdf-export-e2e.mjs src-tauri/target/debug/nixe pdf-export
       - name: Export a note as PDF (macOS, Windows)
         if: runner.os != 'Linux'
         run: node scripts/pdf-export-e2e.mjs src-tauri/target/debug/nixe pdf-export
@@ -240,7 +287,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, frontend, e2e, rust, pdf-export]
+    needs: [changes, frontend, e2e, rust, rust-platform, pdf-export]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

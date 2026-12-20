@@ -77,6 +77,7 @@ describe("WorkspaceService hidden files (#676)", () => {
       return all.filter((e) => !filter.hidden.includes(e.name));
     });
     vi.spyOn(backend, "isFile").mockResolvedValue(false);
+    vi.spyOn(backend, "requestFolderAccess").mockResolvedValue(true);
     vi.spyOn(backend, "findVaultRoot").mockImplementation(async (p) => p);
     vi.spyOn(backend, "listVaultFiles").mockResolvedValue(["CLAUDE.md", "a.md"]);
     vi.spyOn(backend, "importObsidianSettings").mockResolvedValue({

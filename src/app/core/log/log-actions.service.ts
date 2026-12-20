@@ -1,5 +1,4 @@
 import { Injectable, inject, signal } from "@angular/core";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import { backend } from "../file/backend";
 import { TabsService } from "../tabs/tabs.service";
@@ -39,7 +38,7 @@ export class LogActionsService {
   /** Shows `nixe.log` in the file manager. */
   async reveal(): Promise<void> {
     try {
-      await revealItemInDir(await backend.logPath());
+      await backend.revealPath(await backend.logPath());
     } catch (err) {
       this.tabs.notice.set(`Could not open the log folder: ${commandErrorMessage(err)}`);
     }

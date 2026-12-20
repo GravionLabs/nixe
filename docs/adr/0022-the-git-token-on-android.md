@@ -1,6 +1,6 @@
 # ADR 0022: The Git token on Android
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-12-15
 - Issues: #1488 (PBI of Feature #1481)
 - Builds on: [ADR 0004](0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)

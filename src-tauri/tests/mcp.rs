@@ -394,41 +394,14 @@ async fn clip_link_exists_only_with_the_flag() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn clip_link_creates_a_note_then_returns_it_and_search_sees_it() {
-    let (_base, client, vault) = start_clip("clip-new", &["--allow-clip"]).await;
-    let url = serve_page(
-        "<html><head><title>Zebrafinch notes</title></head><body><article><p>Quokka facts \
-         and some more readable words so that the reader keeps this text around.</p></article></body></html>",
-    );
-    let made = call(&client, "clip_link", json!({"url": url, "tags": ["bird"]}))
+async fn clip_link_does_not_fetch_an_address_of_this_machine() {
+    let (_base, client, vault) = start_clip("clip-local", &["--allow-clip"]).await;
+    let url = serve_page("<html><head><title>Secret</title></head><body>token</body></html>");
+    let err = call(&client, "clip_link", json!({ "url": url }))
         .await
-        .unwrap();
-    assert_eq!(made["created"], true);
-    let path = made["path"].as_str().unwrap().to_string();
-    assert!(
-        path.starts_with("Links/") && !Path::new(&path).is_absolute(),
-        "{path}"
-    );
-    let text = std::fs::read_to_string(vault.join(&path)).unwrap();
-    assert!(text.contains("type: link"), "{text}");
-
-    let hits = call(&client, "search", json!({"query": "Zebrafinch"}))
-        .await
-        .unwrap();
-    assert!(hits
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|h| h["path"] == path.as_str()));
-
-    // The same URL again returns the note and changes nothing.
-    let again = call(&client, "clip_link", json!({"url": url, "title": "Other"}))
-        .await
-        .unwrap();
-    assert_eq!(again["created"], false);
-    assert_eq!(again["path"], path.as_str());
-    assert_eq!(std::fs::read_to_string(vault.join(&path)).unwrap(), text);
-    assert_eq!(std::fs::read_dir(vault.join("Links")).unwrap().count(), 1);
+        .unwrap_err();
+    assert!(err.contains("not a public address"), "{err}");
+    assert!(!vault.join("Links").exists());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -611,7 +584,7 @@ async fn create_note_refuses_folders_outside_the_vault_and_hidden_ones() {
     let outside = base.join("outside");
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::create_dir_all(vault.join(".git")).unwrap();
-    let mut folders = vec![
+    let folders = vec![
         "../x",
         "/abs",
         "C:\\x",
@@ -621,11 +594,10 @@ async fn create_note_refuses_folders_outside_the_vault_and_hidden_ones() {
         "a/.hidden",
     ];
     #[cfg(unix)]
-    {
+    let folders = {
         std::os::unix::fs::symlink(&outside, vault.join("escape")).unwrap();
-        folders.push("escape");
-        folders.push("escape/deeper");
-    }
+        [folders, vec!["escape", "escape/deeper"]].concat()
+    };
     let before = tree(&vault);
     for folder in folders {
         let err = call(

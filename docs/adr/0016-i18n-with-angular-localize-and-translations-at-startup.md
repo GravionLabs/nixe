@@ -1,6 +1,6 @@
 # ADR 0016: i18n with @angular/localize and translations loaded at startup
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-12-04
 - Issues: #327, #315
 
@@ -56,3 +56,12 @@ user of the app.
 - **One build per language.** Separate builds, one per language. Rejected: it multiplies the build and
   the release artifacts for every language and does not fit the one installed app that picks its
   language in its settings.
+
+## As built
+
+Checked on 2026-12-20, two points of the decision were built differently:
+
+- The translation files are JSON, not XLIFF: `src/locale/messages.json` (extracted source) and
+  `src/locale/messages.de.json`. `scripts/i18n-check.mts` finds missing translations.
+- The labels of the native menu are not in these files: they are a table with the English and German text in
+  `src-tauri/src/menu.rs`.

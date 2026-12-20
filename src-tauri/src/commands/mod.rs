@@ -1,5 +1,6 @@
 //! The Tauri commands by topic, and the one list of them that `generate_handler!` registers.
 
+pub(crate) mod access;
 pub(crate) mod export;
 pub(crate) mod files;
 pub(crate) mod reader;
@@ -10,6 +11,8 @@ pub(crate) mod watch;
 pub(crate) mod workspace;
 
 #[cfg(test)]
+mod command_docs;
+#[cfg(test)]
 mod main_thread;
 
 /// The command handler of the app: the only list of commands, the same in debug and release
@@ -17,6 +20,9 @@ mod main_thread;
 macro_rules! command_handler {
     () => {
         tauri::generate_handler![
+            commands::access::request_folder_access,
+            commands::access::open_file,
+            commands::access::reveal_path,
             commands::export::take_pending_file,
             #[cfg(desktop)]
             commands::export::take_pending_export,
@@ -241,6 +247,10 @@ macro_rules! command_handler {
             capture_app::capture_link_title,
             capture_app::capture_hide,
             capture_app::capture_apply,
+            #[cfg(desktop)]
+            terminal::terminal_is_enabled,
+            #[cfg(desktop)]
+            terminal::terminal_set_enabled,
             #[cfg(desktop)]
             terminal::terminal_preset_check,
             #[cfg(desktop)]

@@ -7,7 +7,7 @@ fn finishing_deletes_the_branch_on_the_remote_too() {
     let bare = temp("remote-bare");
     Repository::init_bare(&bare).unwrap();
     let (dir, repo) = init("remote");
-    repo.remote("origin", &format!("file://{}", bare.display()))
+    repo.remote("origin", &crate::test_url::file_url(&bare))
         .unwrap();
     commit(&dir, &repo, &[("a.md", Some(BASE))], "init");
     on_branch(&dir, &repo, "claude/x", &[("a.md", Some(THEIRS))]);
@@ -42,7 +42,7 @@ fn a_branch_delete_the_remote_refuses_keeps_the_branch_and_its_tracking_ref() {
     let bare = temp("refused-bare");
     Repository::init_bare(&bare).unwrap();
     let (dir, repo) = init("refused");
-    repo.remote("origin", &format!("file://{}", bare.display()))
+    repo.remote("origin", &crate::test_url::file_url(&bare))
         .unwrap();
     commit(&dir, &repo, &[("a.md", Some(BASE))], "init");
     on_branch(&dir, &repo, "claude/x", &[("a.md", Some(THEIRS))]);

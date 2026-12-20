@@ -30,14 +30,15 @@
         "img-src": "'self' asset: http://asset.localhost https: data: blob:",
         "font-src": "'self' data:",
         "frame-src": "blob:",
-        "connect-src": "'self' ipc: http://ipc.localhost"
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "form-action": "'none'"
       },
       "dangerousDisableAssetCspModification": ["style-src"],
       "devCsp": null,
       "assetProtocol": {
         "enable": true,
         "scope": {
-          "allow": ["**"],
+          "allow": [],
           "requireLiteralLeadingDot": false
         }
       }
@@ -59,7 +60,20 @@
     "iOS": {
       "minimumSystemVersion": "15.0"
     },
-    "shortDescription": "Markdown viewer with Mermaid, Azure DevOps wiki and LaTeX support",
+    "shortDescription": "Vault app for Markdown notes, synced with Git",
+    "longDescription": "Nixe keeps your notes as plain Markdown files in a folder of your own, edits them with live preview, links and searches them, and syncs them with Git.",
+    "publisher": "GravionLabs",
+    "copyright": "Copyright (c) 2026 GravionLabs",
+    "license": "MIT OR Apache-2.0",
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/installer-hooks.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["windows/keep-install-dir.wxs"],
+        "componentGroupRefs": ["NixeKeepInstallDir"]
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

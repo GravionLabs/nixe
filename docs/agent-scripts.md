@@ -10,6 +10,11 @@ calls the runner; the files stay in the vault.
 
 Nixe starts the installed agent CLI with your login. It has no API client and stores no key.
 
+The CLI (and the `git` of the runner) is looked up in the `PATH` of your login shell, as in the
+[terminal](terminal.md), and gets it as its `PATH`: an app started from Finder, the Dock or a
+desktop launcher has only a short `PATH` of its own. When the shell cannot tell it, and on Windows,
+it is the `PATH` of Nixe.
+
 ## Where scripts live
 
 Scripts are the files `.agents/scripts/*.md` of the vault root (in a workspace with several folders
@@ -96,6 +101,9 @@ trusted* and asks for trust again.
   editing. A second start of a running script is refused.
 
 ## Trust and grants
+
+After the trust dialog the core asks natively once more, with the file and the grants: a script in the
+webview cannot trust a script of the vault by itself ([access.md](backend/access.md)).
 
 A script runs only while its content is what you trusted. A new script, and one whose file changed
 (also by your own edit or a pull), opens the trust dialog. It shows the frontmatter, the prompt and

@@ -154,6 +154,7 @@ fn restore_refuses_a_bad_path_a_missing_version_and_the_same_content() {
     assert!(restore_note(&dir, "a.md", "a.md", "deadbeef", None).is_err());
     assert!(restore_note(&dir, "a.md", "a.md", &head, None)
         .unwrap_err()
+        .detail
         .contains("already"));
     let _ = fs::remove_dir_all(dir);
 }
@@ -320,14 +321,36 @@ fn discard_refuses_unchanged_notes_and_paths_outside_the_vault() {
     let (dir, _backend) = repo_with_commit("discard-refuse");
     assert!(discard_note(&dir, "a.md", None)
         .unwrap_err()
+        .detail
         .contains("no changes"));
     for bad in ["", "../x.md", "/etc/passwd", ".git/config", "sub/../a.md"] {
         assert!(discard_note(&dir, bad, None).is_err(), "{bad}");
     }
     let plain = temp("discard-nogit");
-    assert!(discard_note(&plain, "a.md", None)
-        .unwrap_err()
-        .contains("not a Git repository"));
+    assert!(discard_note(&plain, "a.md", None).unwrap_err().code == ErrorCode::NotARepository);
     let _ = fs::remove_dir_all(dir);
     let _ = fs::remove_dir_all(plain);
+}
+
+#[test]
+fn the_error_of_a_note_named_network_plan_carries_its_own_code() {
+    let (dir, backend) = repo_with_commit("discard-network");
+    fs::create_dir_all(dir.join("Projects")).unwrap();
+    commit_file(
+        &dir,
+        &backend,
+        "Projects/Network plan.md",
+        "plan",
+        "add the plan",
+    );
+    let err = discard_note(&dir, "Projects/Network plan.md", None).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Unknown, "{err}");
+    assert_eq!(
+        err.detail,
+        "Projects/Network plan.md has no changes to discard"
+    );
+    // HEAD~1 has no such note.
+    let err = restore_note(&dir, "a.md", "Projects/Network plan.md", "HEAD~1", None).unwrap_err();
+    assert_eq!(err.code, ErrorCode::NotFound, "{err}");
+    let _ = fs::remove_dir_all(dir);
 }

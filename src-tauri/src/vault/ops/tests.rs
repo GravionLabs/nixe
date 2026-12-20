@@ -112,7 +112,8 @@ fn a_conflicting_undo_is_refused_and_changes_nothing() {
     git::vault_commit(&root, Some("later"), None).unwrap();
     let before = log(&root);
     let err = git::undo_operation(&root, None).unwrap_err();
-    assert!(err.contains("nothing was changed"), "{err}");
+    assert_eq!(err.code, crate::command_error::ErrorCode::Conflict);
+    assert!(err.detail.contains("nothing was changed"), "{err}");
     assert_eq!(log(&root), before);
     assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "new note");
     assert!(root.join("b.md").exists());

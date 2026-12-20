@@ -33,6 +33,11 @@ describe("docs/cutover.md", () => {
     expect(doc).not.toContain("come from `.obsidian/daily-notes.json`");
   });
 
+  it("does not call a closed gap open", () => {
+    expect(doc).toContain("are all closed");
+    expect(doc).not.toContain("stay open");
+  });
+
   it("is linked from the docs map and links only to existing files", () => {
     const readme = readFileSync(resolve(root, "docs/README.md"), "utf8");
     expect(readme).toContain("(cutover.md)");

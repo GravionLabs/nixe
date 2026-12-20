@@ -21,6 +21,10 @@ export const STANDARD_FOLDER_ROLES = [
   "subjects",
   "sources",
   "exams",
+  "teaching",
+  "assessments",
+  "curricula",
+  "classes",
   "links",
 ] as const;
 

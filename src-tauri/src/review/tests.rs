@@ -16,6 +16,8 @@ fn init(name: &str) -> (TestDir, Repository) {
     let mut cfg = repo.config().unwrap();
     cfg.set_str("user.name", "Tester").unwrap();
     cfg.set_str("user.email", "t@example.com").unwrap();
+    // Not what the machine has configured: Git for Windows sets `true`.
+    cfg.set_str("core.autocrlf", "false").unwrap();
     (dir, repo)
 }
 
@@ -460,4 +462,33 @@ fn finishing_clears_the_saved_state() {
     review_state_save(&dir, "claude/x", Some("{}")).unwrap();
     finish(&dir, &repo, &[note("a.md", vec![])], false).unwrap();
     assert_eq!(review_state_load(&dir, "claude/x").unwrap(), None);
+}
+
+#[test]
+fn a_vault_with_crlf_by_autocrlf_takes_the_changes_and_keeps_crlf() {
+    let (dir, repo) = init("autocrlf");
+    repo.config()
+        .unwrap()
+        .set_str("core.autocrlf", "true")
+        .unwrap();
+    commit(&dir, &repo, &[("a.md", Some(BASE))], "base");
+    on_branch(&dir, &repo, "nixe/x", &[("a.md", Some(THEIRS))]);
+    fs::write(dir.join("a.md"), BASE.replace('\n', "\r\n")).unwrap();
+
+    let out = review_finish(
+        &dir,
+        "nixe/x",
+        &tip(&repo, "nixe/x"),
+        &[note("a.md", vec![accept(0), accept(1)])],
+        false,
+        None,
+        &MemoryStore::default(),
+    )
+    .unwrap();
+
+    assert!(out.conflicts.is_empty(), "{:?}", out.conflicts);
+    assert_eq!(
+        fs::read_to_string(dir.join("a.md")).unwrap(),
+        THEIRS.replace('\n', "\r\n")
+    );
 }

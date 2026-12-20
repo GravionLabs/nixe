@@ -42,30 +42,29 @@ fn the_minimum_sdk_is_android_10() {
     );
 }
 
-/// The release key comes from the environment alone (#1528): without it the release build stays
-/// unsigned, and neither a password nor a keystore is in the repository.
+/// Gradle never signs (#1606): the release workflow signs the unsigned APK in a step that runs no
+/// dependency code, so the Gradle script has no signing config and reads no key from the environment.
 #[test]
-fn the_release_build_is_signed_from_the_environment() {
+fn gradle_never_signs_the_release_build() {
     let script = read("gen/android/app/build.gradle.kts");
-    assert!(script.contains(r#"create("release")"#));
+    for forbidden in ["signingConfig", "storeFile", "ANDROID_KEY", "System.getenv"] {
+        assert!(!script.contains(forbidden), "{forbidden}");
+    }
+}
+
+/// The wrapper runs only the Gradle distribution with this checksum (#1606).
+#[test]
+fn the_gradle_distribution_is_pinned_by_its_checksum() {
+    let properties = read("gen/android/gradle/wrapper/gradle-wrapper.properties");
+    let checksum = properties
+        .lines()
+        .find_map(|line| line.strip_prefix("distributionSha256Sum="))
+        .expect("distributionSha256Sum");
+    assert_eq!(checksum.len(), 64, "{checksum}");
     assert!(
-        script.contains(r#"val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE_PATH")"#)
+        checksum.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{checksum}"
     );
-    assert_eq!(gradle("storeFile"), "file(releaseKeystore)");
-    assert_eq!(
-        gradle("storePassword"),
-        r#"System.getenv("ANDROID_KEYSTORE_PASSWORD")"#
-    );
-    assert_eq!(gradle("keyAlias"), r#"System.getenv("ANDROID_KEY_ALIAS")"#);
-    assert_eq!(
-        gradle("keyPassword"),
-        r#"System.getenv("ANDROID_KEY_PASSWORD")"#
-    );
-    assert_eq!(
-        gradle("if (releaseKeystore != null) signingConfig"),
-        r#"signingConfigs.getByName("release")"#
-    );
-    assert!(!script.contains(".jks") && !script.contains(".keystore"));
 }
 
 /// The Tauri CLI writes the version code from the app version (1.36.0 is 1036000), so a later
@@ -269,4 +268,48 @@ fn the_camera_is_visible_and_needs_no_permission() {
         .0;
     assert!(queries.contains(r#"<action android:name="android.media.action.IMAGE_CAPTURE" />"#));
     assert!(!manifest.contains("android.permission.CAMERA"));
+}
+
+/// Android copies nothing of Nixe (#1628): `allowBackup` and `fullBackupContent` cover Android 10
+/// and 11; from Android 12 on only the extraction rules stop a device-to-device transfer.
+#[test]
+fn android_neither_backs_up_nor_transfers_the_app() {
+    let manifest = read("gen/android/app/src/main/AndroidManifest.xml");
+    for needed in [
+        r#"android:allowBackup="false""#,
+        r#"android:fullBackupContent="false""#,
+        r#"android:dataExtractionRules="@xml/data_extraction_rules""#,
+    ] {
+        assert!(manifest.contains(needed), "{needed}");
+    }
+    let rules = read("gen/android/app/src/main/res/xml/data_extraction_rules.xml");
+    assert!(!rules.contains("<include"));
+    for section in ["cloud-backup", "device-transfer"] {
+        let body = rules
+            .split_once(&format!("<{section}>"))
+            .and_then(|(_, rest)| rest.split_once(&format!("</{section}>")))
+            .unwrap_or_else(|| panic!("{section}"))
+            .0;
+        for domain in [
+            "root",
+            "file",
+            "database",
+            "sharedpref",
+            "external",
+            "device_root",
+            "device_file",
+            "device_database",
+            "device_sharedpref",
+        ] {
+            let exclude = format!(r#"<exclude domain="{domain}" path="." />"#);
+            assert!(body.contains(&exclude), "{section}: {domain}");
+        }
+    }
+}
+
+/// The app is for phones and tablets: no entry in the launcher of Android TV (#1628).
+#[test]
+fn there_is_no_tv_launcher_entry() {
+    let manifest = read("gen/android/app/src/main/AndroidManifest.xml");
+    assert!(!manifest.to_lowercase().contains("leanback"));
 }

@@ -163,7 +163,11 @@ pub fn resolve(root: &Path, path: &Path, keep: Keep) -> Result<PathBuf, String> 
     let open_is_copy = path == copy;
     let chosen_is_copy = open_is_copy == (keep == Keep::This);
     if chosen_is_copy {
-        fs::copy(&copy, &original).map_err(|e| format!("{}: {e}", original.display()))?;
+        let text = fs::read(fileops::confined(root, &copy).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("{}: {e}", copy.display()))?;
+        // A link at the original is replaced by the text, never written through.
+        crate::write::write_atomic(&original, &text)
+            .map_err(|e| format!("{}: {e}", original.display()))?;
     }
     fileops::trash_path(root, &copy)?;
     Ok(original)
@@ -221,8 +225,8 @@ mod tests {
     fn pair_is_found_from_both_halves() {
         let root = tmp("pair");
         fs::create_dir_all(root.join("d")).unwrap();
-        let o = root.join("d/Note.md");
-        let c = root.join("d/Note (conflict 2026-11-16 mac).md");
+        let o = root.join("d").join("Note.md");
+        let c = root.join("d").join("Note (conflict 2026-11-16 mac).md");
         fs::write(&o, "remote").unwrap();
         assert_eq!(find_pair(&o), None);
         fs::write(&c, "local").unwrap();

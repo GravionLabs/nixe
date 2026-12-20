@@ -37,6 +37,10 @@ pub fn read_in_roots(roots: &[PathBuf], path: &Path, kind: &Kind) -> Result<Vec<
             path.display()
         ));
     }
+    // Windows does not open a folder as a file: name it before that.
+    if real.is_dir() {
+        return Err(format!("not a regular file: {}", path.display()));
+    }
     let file = fs::File::open(&real).map_err(|e| format!("{}: {e}", path.display()))?;
     let meta = file
         .metadata()

@@ -2,6 +2,13 @@
 //! bytes into text. The network sits behind [`fetch`]; [`super::clip_with`] and
 //! [`super::share::drain_with`] take any function of that shape, so the tests use none.
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+use ureq::config::Config;
+use ureq::http::Uri;
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+
 /// A page that does not answer within this time is not saved.
 pub const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 /// A page is read only up to here; a larger one is cut off, not refused.
@@ -36,13 +43,113 @@ pub struct Page {
 /// `fetch_error` and the answer of `nixe clip` show it.
 pub type Fetcher<'a> = &'a dyn Fn(&str) -> Result<Page, String>;
 
+/// A fetch of [`fetch_public`] follows at most this many redirects.
+pub const MAX_PUBLIC_REDIRECTS: u32 = 5;
+
+/// The page of an address the user gave: any host, also one of this machine or network.
 pub fn fetch(url: &str) -> Result<Page, String> {
-    use std::io::Read;
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    read_page(&agent_config().build().into(), url)
+}
+
+/// The page of an address that an agent or a browser message gave (MCP `clip_link`, the browser
+/// host): only public addresses, also for every redirect, else an error. Without a proxy, which
+/// would resolve the name itself.
+pub fn fetch_public(url: &str) -> Result<Page, String> {
+    fetch_allowed(url, is_public)
+}
+
+fn agent_config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    ureq::Agent::config_builder()
         .timeout_global(Some(FETCH_TIMEOUT))
         .http_status_as_error(true)
-        .build()
-        .into();
+}
+
+/// [`fetch_public`] with its rule for an address as `allow`, so the tests can name one.
+fn fetch_allowed(url: &str, allow: fn(IpAddr) -> bool) -> Result<Page, String> {
+    let config = agent_config()
+        .proxy(None)
+        .max_redirects(MAX_PUBLIC_REDIRECTS)
+        .build();
+    let agent = ureq::Agent::with_parts(config, DefaultConnector::default(), Filtered { allow });
+    read_page(&agent, url)
+}
+
+/// The default resolver without the addresses that `allow` refuses. The connector connects only
+/// to what it returns, and every redirect resolves again, so no second lookup can name another
+/// address (DNS rebinding).
+#[derive(Debug)]
+struct Filtered {
+    allow: fn(IpAddr) -> bool,
+}
+
+impl Resolver for Filtered {
+    fn resolve(
+        &self,
+        uri: &Uri,
+        config: &Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let found = DefaultResolver::default().resolve(uri, config, timeout)?;
+        let mut allowed = self.empty();
+        for address in found.iter().filter(|a| (self.allow)(a.ip())) {
+            allowed.push(*address);
+        }
+        if allowed.is_empty() {
+            return Err(ureq::Error::Io(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "refused: not a public address",
+            )));
+        }
+        Ok(allowed)
+    }
+}
+
+/// True for an address of the public internet: not loopback, private, shared (CGNAT), link-local
+/// (the metadata services), multicast, documentation or otherwise reserved.
+fn is_public(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => is_public_v4(v4),
+        IpAddr::V6(v6) => is_public_v6(v6),
+    }
+}
+
+fn is_public_v4(address: Ipv4Addr) -> bool {
+    let [a, b, c, d] = address.octets();
+    !matches!(
+        (a, b, c),
+        (0 | 10 | 127 | 224..=255, _, _)
+            | (100, 64..=127, _)
+            | (169, 254, _)
+            | (172, 16..=31, _)
+            | (192, 0, 0 | 2)
+            | (192, 88, 99)
+            | (192, 168, _)
+            | (198, 18 | 19, _)
+            | (198, 51, 100)
+            | (203, 0, 113) // The platform service of Azure, inside public space.
+    ) && [a, b, c, d] != [168, 63, 129, 16]
+}
+
+fn is_public_v6(address: Ipv6Addr) -> bool {
+    if let Some(v4) = address.to_ipv4_mapped() {
+        return is_public_v4(v4);
+    }
+    let s = address.segments();
+    // NAT64 (`64:ff9b::/96`): how an IPv6-only network reaches an IPv4 address.
+    if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+        let [.., a, b, c, d] = address.octets();
+        return is_public_v4(Ipv4Addr::new(a, b, c, d));
+    }
+    // Global unicast (`2000::/3`) without the protocol assignments (Teredo among them), 6to4 and
+    // the documentation blocks.
+    s[0] & 0xe000 == 0x2000
+        && !(s[0] == 0x2001 && (s[1] < 0x0200 || s[1] == 0x0db8))
+        && s[0] != 0x2002
+        && !(s[0] == 0x3fff && s[1] < 0x1000)
+}
+
+fn read_page(agent: &ureq::Agent, url: &str) -> Result<Page, String> {
+    use std::io::Read;
     let mut response = agent.get(url).call().map_err(|e| format!("{url}: {e}"))?;
     let content_type = response
         .headers()
@@ -146,6 +253,128 @@ pub fn decode(bytes: &[u8], content_type: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    /// Answers every request on 127.0.0.1 with `head`; the count of the connections.
+    fn serve(head: impl Fn(u16) -> String + Send + 'static) -> (String, u16, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counted = hits.clone();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.read(&mut [0u8; 2048]);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    head(port)
+                );
+            }
+        });
+        (format!("http://127.0.0.1:{port}/"), port, hits)
+    }
+
+    /// Stands in for "public" in a test that has only addresses of this machine.
+    fn only_127_0_0_1(address: IpAddr) -> bool {
+        address == IpAddr::V4(Ipv4Addr::LOCALHOST)
+    }
+
+    #[test]
+    fn public_addresses_and_no_others() {
+        for public in [
+            "1.1.1.1",
+            "93.184.216.34",
+            "172.32.0.1",
+            "100.128.0.1",
+            "2606:4700:4700::1111",
+            "2a00:1450:4001::200e",
+            "::ffff:1.1.1.1",
+            "64:ff9b::101:101",
+        ] {
+            assert!(is_public(public.parse().unwrap()), "{public}");
+        }
+        for other in [
+            "0.0.0.0",
+            "127.0.0.1",
+            "127.9.9.9",
+            "10.0.0.1",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.1.1",
+            "100.64.0.1",
+            "100.100.100.200",
+            "169.254.169.254",
+            "168.63.129.16",
+            "192.0.0.192",
+            "198.18.0.1",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::",
+            "::1",
+            "::127.0.0.1",
+            "::ffff:127.0.0.1",
+            "::ffff:169.254.169.254",
+            "64:ff9b::a9fe:a9fe",
+            "64:ff9b:1::1",
+            "fc00::1",
+            "fd00:ec2::254",
+            "fe80::1",
+            "ff02::1",
+            "2001::1",
+            "2001:db8::1",
+            "2002:7f00:1::1",
+            "3fff::1",
+        ] {
+            assert!(!is_public(other.parse().unwrap()), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_public_fetch_connects_to_no_address_of_this_machine() {
+        let (url, port, hits) = serve(|_| "200 OK".into());
+        for url in [
+            url.clone(),
+            format!("http://localhost:{port}/"),
+            format!("http://[::1]:{port}/"),
+            format!("http://[::ffff:127.0.0.1]:{port}/"),
+            format!("http://user@127.0.0.1:{port}/"),
+        ] {
+            let error = fetch_public(&url).unwrap_err();
+            assert!(error.contains("not a public address"), "{error}");
+        }
+        // Windows does not resolve an address written as one number, so its message differs.
+        let error = fetch_public(&format!("http://2130706433:{port}/")).unwrap_err();
+        if cfg!(not(windows)) {
+            assert!(error.contains("not a public address"), "{error}");
+        }
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        // The same address is fine for one the user gave.
+        assert!(fetch(&url).is_ok());
+    }
+
+    #[test]
+    fn a_redirect_is_checked_again() {
+        let (url, _, hits) =
+            serve(|port| format!("302 Found\r\nLocation: http://[::1]:{port}/secret"));
+        let error = fetch_allowed(&url, only_127_0_0_1).unwrap_err();
+        assert!(error.contains("not a public address"), "{error}");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn redirects_are_capped() {
+        let (url, _, hits) = serve(|_| "302 Found\r\nLocation: /again".into());
+        assert!(fetch_allowed(&url, only_127_0_0_1).is_err());
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            MAX_PUBLIC_REDIRECTS as usize + 1
+        );
+    }
 
     #[test]
     fn reads_the_charset_of_header_and_meta() {

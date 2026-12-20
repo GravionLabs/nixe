@@ -10,4 +10,4 @@ Every skill has an `argument-hint` and an `EXAMPLES.md`, by the convention in [v
 
 ## Install and tests
 
-The group lives in `skills/school/` and installs with `npx skills add GravionLabs/nixe --skill school-summary -y` (or through `/vault-setup school`). The tests are `test/skills/school/` (run by `pnpm test`; they need `pwsh`); The evals of both groups are in `evals/` (`evals/README.md`).
+The group lives in `skills/school/` and installs with `npx skills add GravionLabs/nixe --skill school-summary -y` (or through `/vault-setup school`). The tests are `test/skills/school/` (run by `pnpm test`; they need `pwsh`). The evals of all three groups (`vault`, `school`, `teach`) are in `evals/` (`evals/README.md`).

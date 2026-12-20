@@ -18,7 +18,7 @@ hero:
 vpHero:
   name: Nixe
   text: Your notes as plain Markdown files
-  tagline: A desktop app for a vault of Markdown notes, with an editor, links and backlinks, search and Git sync. It works on the same files as Obsidian, so both apps can use one vault.
+  tagline: A desktop and phone app for a vault of Markdown notes, with an editor, links and backlinks, search and Git sync. It works on the same files as Obsidian, so both apps can use one vault.
   backdrop: true
   frame: true
 features:
@@ -52,7 +52,7 @@ features:
 
 ## What is Nixe
 
-Nixe is a desktop app for macOS, Windows and Linux (Tauri, with an Angular frontend) that views and edits a folder of Markdown notes, a *vault*. The notes stay plain `.md` files in your folder: Nixe keeps its index and caches in the app data directory, never in the vault.
+Nixe is an app for macOS, Windows, Linux, Android (a signed [APK](./guide/android)) and the [iPhone](./guide/iphone) (in testing), built with Tauri and Angular, that views and edits a folder of Markdown notes, a *vault*. The notes stay plain `.md` files in your folder: Nixe keeps its index and caches in the app data directory, never in the vault.
 
 <Screenshot src="editor-dark.png" light="editor-light.png" alt="The Nixe window: the file tree of the vault on the left and the note Nixe open in the editor, with a table, a callout, a code block and links to other notes" caption="A note in the editor, with the file tree of the vault on the left (demo vault, follows the site theme)." />
 

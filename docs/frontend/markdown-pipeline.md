@@ -32,6 +32,25 @@ flowchart LR
     Viewer --> MermaidRender["MermaidRenderer.render()\nreplaces <pre class=mermaid> with SVG"]
 ```
 
+## What a note's HTML may hold
+
+Notes and script results may hold raw HTML, so the sanitizer
+(`core/markdown/sanitize.ts`) is stricter than the DOMPurify defaults:
+
+- no `<style>`, `<form>`, `<button>`, `<map>` or `<area>`, and no `<input>` but a checkbox;
+- an inline `style` keeps no `position` other than `static` and `relative` (KaTeX uses the latter);
+- no `data-*` attribute written in the note. The app acts on these (which file a checkbox writes to,
+  where a link leads), so the renderer writes its own ones under a mark that is new for every render
+  (`app-attributes.ts`) and the sanitizer keeps only those. A new attribute of a markdown-it token is
+  marked by itself; a plugin that builds HTML as text writes the name with `appData()`.
+
+Mermaid renders after the sanitizer and keeps its own styles; `cleanDiagram` takes forms, inputs,
+image maps and the app's attributes out of the finished diagram. The sanitizer is an own DOMPurify
+instance, so these rules do not reach Mermaid's use of the library.
+
+Two more limits hold outside the DOM: the CSP has `form-action 'none'`, and the windows of the app
+navigate to the app only (`src-tauri/src/navigation.rs`).
+
 ## Two renderer instances, not one
 
 `createMarkdownRenderer` is only re-invoked when the *math* toggle changes; the
@@ -45,7 +64,7 @@ Local image paths can't be resolved inside markdown-it (it only sees text, not t
 current file path). Instead:
 
 1. markdown-it renders `<img src="...">` with the src untouched.
-2. DOMPurify's `afterSanitizeAttributes` hook — registered once, reading `this.current`
+2. The sanitizer's `afterSanitizeAttributes` hook — registered once, reading `this.current`
    (the in-flight `RenderContext`) — rewrites any local `src` to a `convertFileSrc(...)`
    URL, resolved relative to the document's folder, or to `wikiRoot` for a leading `/`.
 

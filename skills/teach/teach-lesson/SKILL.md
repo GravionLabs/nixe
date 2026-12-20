@@ -1,6 +1,7 @@
 ---
 name: teach-lesson
 description: 'Prepare one lesson for a teacher: goal, prerequisites, course table with times, board entry, exercises and homework with book and page, two levels, what comes before and after. Use when a teacher says "prepare tomorrow''s lesson on the simple past for 7b" or "plan a lesson on fractions".'
+argument-hint: '<subject> <topic> [class]'
 ---
 
 # teach-lesson

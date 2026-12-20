@@ -1,9 +1,35 @@
+// @vitest-environment jsdom
+import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { ViewChild, signal } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxMessageService } from "@gravionlabs/helix-ui";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
-// The component itself cannot be mounted in a spec: it reads its host through a signal query,
-// which the JIT setup of the specs does not support. The bar is checked on its template.
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), convertFileSrc: (p: string) => p }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn(), save: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn(), openUrl: vi.fn() }));
+
+import { invoke } from "@tauri-apps/api/core";
+import { EditorService } from "../../core/editor/editor.service";
+import { DocumentService } from "../../core/file/document.service";
+import { FoldStateService } from "../../core/fold/fold-state.service";
+import { MarkdownService } from "../../core/markdown/markdown.service";
+import { OutlineService } from "../../core/outline/outline.service";
+import { PluginMarkdown } from "../../core/plugins/plugin-markdown";
+import { LinkPreviewService } from "../../core/preview/link-preview.service";
+import { SettingsService } from "../../core/settings/settings.service";
+import { CloseCoordinatorService } from "../../core/shell/close-coordinator.service";
+import { TabsService } from "../../core/tabs/tabs.service";
+import { VaultOpsService } from "../../core/workspace/vault-ops.service";
+import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { WorkspacesService } from "../../core/workspace/workspaces.service";
+import { EditorComponent } from "./editor.component";
+
+// The bar is checked on the template itself.
 const html = readFileSync(resolve(__dirname, "editor.component.html"), "utf8");
 const bar = html.slice(html.indexOf('<div class="bar"'), html.indexOf("</div>") + 6);
 
@@ -31,5 +57,114 @@ describe("external change bar (template)", () => {
     expect(html).toContain("@if (comparing() !== null)");
     expect(html).toContain('(reload)="chooseReload()"');
     expect(html).toContain('(keep)="chooseKeep()"');
+  });
+});
+
+// The specs compile with JIT, which does not register signal queries: declare the host, as the
+// compiler of the app does.
+ViewChild("host", { isSignal: true } as ViewChild)(EditorComponent.prototype, "host");
+
+/** An editor of `/v/x.md` whose UTF-8 check answers when the test says so. */
+function mount() {
+  let answer: (utf8: boolean) => void = () => undefined;
+  const asked = vi.fn();
+  let check: Promise<boolean> | undefined;
+  vi.mocked(invoke).mockImplementation((command: string) => {
+    if (command !== "is_utf8_file") return Promise.resolve(undefined);
+    asked();
+    check = new Promise<boolean>((done) => (answer = done));
+    return check;
+  });
+  const outline = { editorText: signal<string | null>(null), topLine: signal(null) };
+  const preview = { close: vi.fn() };
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: DocumentService,
+        useValue: {
+          path: signal("/v/x.md"),
+          content: signal("text"),
+          missing: signal(false),
+          pendingLine: signal(null),
+          pendingAnchor: signal(null),
+          wikiRoot: signal(null),
+        },
+      },
+      {
+        provide: EditorService,
+        useValue: {
+          blocked: signal(false),
+          editing: signal(true),
+          source: signal(true),
+          unsaved: signal(false),
+          stats: signal(null),
+          startLine: signal(null),
+        },
+      },
+      {
+        provide: SettingsService,
+        useValue: {
+          dark: signal(false),
+          zoom: signal(100),
+          wrapCode: signal(false),
+          formattingToolbox: signal(false),
+          propertiesDisplay: signal("visible"),
+        },
+      },
+      { provide: OutlineService, useValue: outline },
+      { provide: LinkPreviewService, useValue: preview },
+      { provide: PluginMarkdown, useValue: { version: signal(0) } },
+      { provide: MarkdownService, useValue: {} },
+      { provide: CloseCoordinatorService, useValue: { register: () => () => undefined } },
+      { provide: FoldStateService, useValue: { linesOf: async () => [] } },
+      { provide: HxMessageService, useValue: {} },
+      { provide: TabsService, useValue: {} },
+      { provide: WorkspaceService, useValue: {} },
+      { provide: WorkspacesService, useValue: {} },
+      { provide: VaultOpsService, useValue: {} },
+    ],
+  });
+  TestBed.overrideComponent(EditorComponent, {
+    set: {
+      imports: [],
+      templateUrl: undefined,
+      styleUrl: undefined,
+      template: `<div #host></div>`,
+    },
+  });
+  const fixture = TestBed.createComponent(EditorComponent);
+  fixture.detectChanges();
+  return {
+    fixture,
+    outline,
+    preview,
+    asked,
+    answer: async (utf8: boolean) => {
+      answer(utf8);
+      // The editor subscribed first, so it has gone on when this returns.
+      await check;
+    },
+  };
+}
+
+describe("EditorComponent destroy", () => {
+  beforeAll(() => {
+    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  });
+
+  it("builds no editor when the note is checked only after the editor is gone", async () => {
+    const { fixture, outline, asked, answer } = mount();
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    fixture.destroy();
+    await answer(true);
+    expect((fixture.nativeElement as HTMLElement).querySelector(".cm-editor")).toBeNull();
+    expect(outline.editorText()).toBeNull();
+  });
+
+  it("closes the link preview", () => {
+    const { fixture, preview } = mount();
+    fixture.destroy();
+    expect(preview.close).toHaveBeenCalled();
   });
 });

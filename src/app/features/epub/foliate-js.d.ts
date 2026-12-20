@@ -22,6 +22,8 @@ declare module "foliate-js/view.js" {
     };
     toc?: FoliateTocItem[];
     sections: FoliateSection[];
+    /** Fires `data` for every resource of the book before it is shown; a renderer rewrites CSS. */
+    transformTarget?: EventTarget;
   }
 
   /** The `<foliate-paginator>` inside a view; `flow` is `paginated` or `scrolled`. */
@@ -80,6 +82,15 @@ declare module "foliate-js/view.js" {
   }
 
   export function makeBook(file: File): Promise<FoliateBook>;
+}
+
+declare module "foliate-js/paginator.js" {
+  import type { FoliateBook } from "foliate-js/view.js";
+
+  /** The `<foliate-paginator>` element; the module registers it. */
+  export class Paginator extends HTMLElement {
+    open(book: FoliateBook): void;
+  }
 }
 
 declare module "foliate-js/overlayer.js" {

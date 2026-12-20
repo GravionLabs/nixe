@@ -56,7 +56,7 @@ Tokens are kept in the keychain of each system.
 
 ### Is there a phone app?
 
-For the iPhone, in testing: see [Nixe on the iPhone](./iphone). There is none for Android.
+Yes. For Android there is a signed APK to install by hand, not from an app store: see [Nixe on Android](./android). For the iPhone the app is in testing: see [Nixe on the iPhone](./iphone). Phones do less than the desktop; both pages list what is missing.
 
 ### How do I switch the app to German?
 
@@ -66,7 +66,7 @@ For the iPhone, in testing: see [Nixe on the iPhone](./iphone). There is none fo
 
 ### How do I update?
 
-Run **Check for Updates…** from the **Help** menu (on macOS the **Nixe** menu), or click **Check for updates** at the right of the status bar. If there is a new version, choose **Install and restart**. Your open note is saved first. Nixe looks for updates only when you ask, never by itself.
+On Android, [install the APK of the newer release](./android#update) over the app; the iPhone gets new test versions from TestFlight. On the computer, run **Check for Updates…** from the **Help** menu (on macOS the **Nixe** menu), or click **Check for updates** at the right of the status bar. If there is a new version, choose **Install and restart**. Your open note is saved first. Nixe looks for updates only when you ask, never by itself.
 
 ### How do I know the download is genuine?
 
@@ -90,6 +90,8 @@ On [GitHub Issues](https://github.com/GravionLabs/nixe/issues). Say what you did
 | Windows | `%LOCALAPPDATA%\dev.nixe.app\logs` |
 | macOS | `~/Library/Logs/dev.nixe.app` |
 | Linux | `~/.local/share/dev.nixe.app/logs` |
+
+The phone apps write no log file.
 
 ### A sync failed. What now?
 

@@ -1,3 +1,6 @@
+request_folder_access
+open_file
+reveal_path
 appearance_dir
 capture_app::capture_apply
 capture_app::capture_hide
@@ -219,3 +222,5 @@ plugins::plugin_set_enabled
 plugins::plugins_list
 relocate_vault
 device_vaults
+desktop terminal::terminal_is_enabled
+desktop terminal::terminal_set_enabled

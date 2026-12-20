@@ -1,6 +1,7 @@
 ---
 name: teach-worksheet
 description: 'Make a worksheet and a separate solution sheet for a class: tasks that start with an operator, by requirement level I to III, one worksheet per level, solutions with full working. Use when a teacher says "make a worksheet on Ohm''s law at two levels" or "create exercises for my class on fractions".'
+argument-hint: '<topic> [levels|count|focus]'
 ---
 
 # teach-worksheet

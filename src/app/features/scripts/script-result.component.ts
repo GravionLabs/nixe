@@ -1,15 +1,11 @@
 import { Component, computed, inject, output } from "@angular/core";
 import { DomSanitizer } from "@angular/platform-browser";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { classifyHref } from "../../core/markdown/link-resolver";
+import { LinkClickService } from "../../core/links/link-click.service";
 import { MarkdownService } from "../../core/markdown/markdown.service";
-import { joinPath } from "../../core/markdown/paths";
-import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
@@ -34,7 +30,7 @@ export class ScriptResultComponent {
   private readonly markdown = inject(MarkdownService);
   private readonly settings = inject(SettingsService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly tabs = inject(TabsService);
+  private readonly links = inject(LinkClickService);
 
   readonly failed = output<string>();
   readonly copied = output<string>();
@@ -67,24 +63,11 @@ export class ScriptResultComponent {
     }
   }
 
-  /** A link of the answer never navigates the app: web pages open outside, notes in a tab. */
-  protected async onClick(event: Event): Promise<void> {
-    const link = (event.target as Element).closest("a");
-    if (!link) return;
-    event.preventDefault();
-    try {
-      const wiki = link.classList.contains("wikilink") ? link.getAttribute("data-target") : null;
-      if (wiki !== null) {
-        const root = this.workspace.vaultRoot();
-        const { note } = parseWikilinkTarget(wiki);
-        const file = resolveWikilink(note, this.workspace.vaultFiles() ?? []);
-        if (root && file) await this.tabs.openPreview(joinPath(root, file));
-        return;
-      }
-      const href = classifyHref(link.getAttribute("href"));
-      if (href.kind === "external") await openUrl(href.url);
-    } catch (err) {
-      this.failed.emit(commandErrorMessage(err));
-    }
+  /** A link of the answer never navigates the app (see LinkClickService). */
+  protected onClick(event: Event): Promise<void> {
+    return this.links.handle(event, {
+      from: null,
+      notify: (message) => this.failed.emit(message),
+    });
   }
 }

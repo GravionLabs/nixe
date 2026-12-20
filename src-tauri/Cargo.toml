@@ -1,12 +1,13 @@
 [package]
 name = "nixe"
 version = "0.1.0"
-description = "Nixe – Markdown viewer with Mermaid, Azure DevOps wiki and LaTeX support"
+description = "Nixe – vault app for Markdown notes, synced with Git"
+license = "MIT OR Apache-2.0"
 authors = ["Jerome Kaufmann"]
 edition = "2021"
 rust-version = "1.100"
-# The app is not a crate of a registry: it needs no license, and its path and git dependencies are
-# no wildcards for cargo-deny (`deny.toml`).
+# The app is not a crate of a registry, so its path and git dependencies are no wildcards for
+# cargo-deny (`deny.toml`).
 publish = false
 
 # `cargo clippy --all-targets -- -D warnings` (#1386): every suppression is an `#[expect]` with a
@@ -32,6 +33,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
+percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 notify = "8"
@@ -53,6 +55,9 @@ tokio = { version = "1", features = ["rt", "macros"] }
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 # Links (#499): reader text of a saved web page (Readability port, Mozilla's algorithm).
 dom_smoothie = "0.19.0"
+# The HTML archive of a link note: parses, cleans and writes the page (`links/archive.rs`); the
+# version `dom_smoothie` uses.
+dom_query = "0.29"
 # Links (#499): the reader text as Markdown for the `## Archive` section of a link note.
 htmd = "0.5.6"
 log = "0.4"
@@ -89,7 +94,7 @@ tauri-plugin-single-instance = "2"
 # The update commands (#1194); it sets `tauri-plugin-updater` up itself. Same version as `@gravionlabs/helix-tauri`.
 tauri-plugin-helix = { git = "https://github.com/GravionLabs/helix", tag = "v23.11.1" }
 # Agent scripts (#297, ADR 0011): the runner library, embedded; not compiled on mobile (ADR 0004).
-agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
+agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.3.0" }
 
 # Terminal panel (#291): a real PTY (ConPTY on Windows) for the shell; not compiled on mobile.
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies.portable-pty]

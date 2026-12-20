@@ -17,7 +17,6 @@ import {
 } from "@angular/core";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { HxButton, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
-import { openPath, openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import { viewerTopLine } from "../../core/editor/editor-core";
 import { FoldStateService } from "../../core/fold/fold-state.service";
@@ -27,7 +26,6 @@ import type { TextPart } from "../../core/find/find-core";
 import { findInParts, stepIndex } from "../../core/find/find-core";
 import { STDIN_FILE_SUFFIX, backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
-import { classifyHref, resolveLocalLink } from "../../core/markdown/link-resolver";
 import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { slugify } from "../../core/markdown/markdown-renderer";
 import { MarkdownService } from "../../core/markdown/markdown.service";
@@ -40,31 +38,20 @@ import {
   imageNaturalSize,
   revealLabel,
 } from "../../core/markdown/image-zoom";
-import {
-  isMarkdownPath,
-  isPdfPath,
-  isReaderPath,
-  isRemoteEpubUrl,
-  joinPath,
-} from "../../core/markdown/paths";
+import { LinkClickService } from "../../core/links/link-click.service";
 import { highlightIdOf } from "../../core/highlights/highlight-link";
 import { HighlightsNoteService } from "../../core/highlights/highlights-note.service";
 import { HighlightsService } from "../../core/highlights/highlights.service";
 import { locateInRoots } from "../../core/workspace/reading-root";
-import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
-import { vaultRelative } from "../../core/terminal/note-reference";
 import { setTaskState, taskShape } from "../../core/markdown/task-toggle";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { OutlineService } from "../../core/outline/outline.service";
-import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { BaseBlocks } from "../bases/base-blocks";
 import { PropertiesComponent } from "../properties/properties.component";
-import { SearchService } from "../../core/index/search.service";
-import { VaultOpsService } from "../../core/workspace/vault-ops.service";
-import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { SettingsService } from "../../core/settings/settings.service";
+import { blockId } from "./block-id";
 import { LINK_HIGHLIGHT_MESSAGES, LinkHighlights } from "./link-highlights";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
@@ -89,11 +76,8 @@ export class ViewerComponent {
   private readonly outline = inject(OutlineService);
   protected readonly preview = inject(LinkPreviewService);
   private readonly tabs = inject(TabsService);
-  private readonly shell = inject(ShellService);
+  private readonly links = inject(LinkClickService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly workspaces = inject(WorkspacesService);
-  private readonly ops = inject(VaultOpsService);
-  private readonly search = inject(SearchService);
   protected readonly settings = inject(SettingsService);
   private readonly markdown = inject(MarkdownService);
   private readonly pluginMarkdown = inject(PluginMarkdown);
@@ -191,6 +175,8 @@ export class ViewerComponent {
       this.bases.dispose();
       // A render that is still pending does not run the processors any more.
       ++this.renderToken;
+      document.removeEventListener("keydown", this.onDialogKeydown);
+      this.preview.close();
       // The children of plugins (timers, listeners, charts) stop with the view.
       if (this.noteRoot) this.pluginMarkdown.clear(this.noteRoot);
     });
@@ -635,7 +621,7 @@ export class ViewerComponent {
 
   protected async openDialogFile(path: string): Promise<void> {
     try {
-      await openPath(path);
+      await backend.openFile(path);
     } catch (err) {
       this.notify.emit(commandErrorMessage(err));
     }
@@ -643,7 +629,7 @@ export class ViewerComponent {
 
   protected async revealDialogFile(path: string): Promise<void> {
     try {
-      await revealItemInDir(path);
+      await backend.revealPath(path);
     } catch (err) {
       this.notify.emit(commandErrorMessage(err));
     }
@@ -760,61 +746,12 @@ export class ViewerComponent {
       return;
     }
 
-    const link = target.closest("a");
-    if (!link) return;
-    event.preventDefault();
-    if (link.classList.contains("tag")) {
-      const name = link.getAttribute("data-tag") ?? link.textContent?.replace(/^#/, "") ?? "";
-      if (name) {
-        this.shell.show("search");
-        this.search.openWith(`tag:#${name}`);
-        this.search.remember(`tag:#${name}`);
-      }
-      return;
-    }
-
-    const wikiTarget = link.classList.contains("wikilink")
-      ? link.getAttribute("data-target")
-      : null;
-    if (wikiTarget !== null) {
-      await this.openWikilink(wikiTarget, event.metaKey || event.ctrlKey);
-      return;
-    }
-
-    const href = classifyHref(link.getAttribute("href"));
-    switch (href.kind) {
-      case "anchor":
-        this.jumpToAnchor(href.anchor);
-        break;
-      case "external":
-        if (isRemoteEpubUrl(href.url)) await this.openReader(href.url);
-        else await openUrl(href.url);
-        break;
-      case "local": {
-        const currentFile = this.doc.path();
-        if (!currentFile) {
-          this.notify.emit($localize`:@@viewer.error.noFile:No file is open.`);
-          return;
-        }
-        const resolved = await resolveLocalLink(href.path, {
-          currentFile,
-          wikiRoot: this.doc.wikiRoot() ?? currentFile,
-          exists: backend.isFile,
-        });
-        if (!resolved) {
-          this.notify.emit(
-            $localize`:@@viewer.error.fileNotFound:File not found: ${href.path}:path:`,
-          );
-        } else if (isMarkdownPath(resolved)) {
-          await this.openNote(resolved, { anchor: href.anchor }, event.metaKey || event.ctrlKey);
-        } else if (isReaderPath(resolved)) {
-          await this.openReader(resolved, href.anchor);
-        } else {
-          await openPath(resolved);
-        }
-        break;
-      }
-    }
+    await this.links.handle(event, {
+      from: this.doc.path(),
+      notify: (message) => this.notify.emit(message),
+      jumpToAnchor: (anchor) => this.jumpToAnchor(anchor),
+      readingView: true,
+    });
   }
 
   /** Checkboxes are rendered disabled; here they are enabled where a source line is known to write to. */
@@ -861,77 +798,6 @@ export class ViewerComponent {
       box.checked = !checked;
       this.notify.emit(commandErrorMessage(err));
     }
-  }
-
-  /** Resolved links open the note (history included); unresolved ones create the note. */
-  /** Opens a note in this tab, or in a new one (⌘/Ctrl+click). */
-  private async openNote(
-    path: string,
-    options: { anchor?: string | null },
-    newTab: boolean,
-  ): Promise<void> {
-    try {
-      if (newTab) await this.tabs.openInNewTab(path, options);
-      else await this.tabs.openPreview(path, options);
-    } catch (err) {
-      this.notify.emit(commandErrorMessage(err));
-    }
-  }
-
-  /**
-   * Opens a PDF in the PDF tab and an EPUB book (also one on the web) in the reader tab; a file
-   * that cannot be read shows its error.
-   */
-  private async openReader(path: string, fragment: string | null = null): Promise<void> {
-    try {
-      const highlight = highlightIdOf(fragment);
-      // The URL of a web book may end in `.pdf` (in its query): it stays a book.
-      if (isPdfPath(path) && !isRemoteEpubUrl(path)) {
-        await (highlight ? this.tabs.openPdf(path, { highlight }) : this.tabs.openPdf(path));
-      } else {
-        await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
-      }
-    } catch (err) {
-      this.notify.emit(commandErrorMessage(err));
-    }
-  }
-
-  private async openWikilink(target: string, newTab = false): Promise<void> {
-    const { note, heading } = parseWikilinkTarget(target);
-    if (!note) {
-      if (heading) this.jumpToAnchor(heading);
-      return;
-    }
-    const other = await this.workspaces.resolveLink(target, this.doc.path());
-    if (other) {
-      if (isReaderPath(other)) await this.openReader(other, heading);
-      else await this.openNote(other, { anchor: heading }, newTab);
-      return;
-    }
-    // A book or a PDF that is not there is no note to create.
-    if (isReaderPath(note) && other === null) {
-      this.notify.emit($localize`:@@viewer.error.fileNotFound:File not found: ${note}:path:`);
-      return;
-    }
-    const root = this.workspace.vaultRoot();
-    const files = this.workspace.vaultFiles();
-    if (!root || !files) return;
-    // The link resolves from this note, as the index resolves it.
-    const source = vaultRelative(root, this.doc.path());
-    const resolved = other === undefined ? resolveWikilink(target, files, source) : null;
-    if (!resolved) {
-      if (isReaderPath(note))
-        this.notify.emit($localize`:@@viewer.error.fileNotFound:File not found: ${note}:path:`);
-      else
-        await this.ops
-          .createNoteForLink(target)
-          .catch((err) => this.notify.emit(commandErrorMessage(err)));
-      return;
-    }
-    const path = joinPath(root, resolved);
-    if (isReaderPath(path)) await this.openReader(path, heading);
-    else if (!isMarkdownPath(path)) await openPath(path);
-    else await this.openNote(path, { anchor: heading }, newTab);
   }
 
   /** `done`: the layout is final (diagrams rendered), so the anchor is consumed. */
@@ -996,16 +862,4 @@ export class ViewerComponent {
     }
     return false;
   }
-}
-
-const BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, div, dt, dd, summary";
-const blockIds = new WeakMap<Element, number>();
-let nextBlockId = 0;
-
-/** A number that is the same for all text nodes of the nearest block element. */
-function blockId(node: Node, root: HTMLElement): number {
-  const block = node.parentElement?.closest(BLOCKS) ?? root;
-  let id = blockIds.get(block);
-  if (id === undefined) blockIds.set(block, (id = nextBlockId++));
-  return id;
 }

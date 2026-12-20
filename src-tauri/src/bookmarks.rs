@@ -4,7 +4,6 @@
 //! import (`vault::import`, ADR 0007); it is neither read here nor written.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// File name of the bookmarks inside `.nixe/` and inside the app data directory.
@@ -37,17 +36,8 @@ fn write(target: &Path, content: &str) -> Result<(), String> {
     }
     let dir = target.parent().ok_or("no folder")?;
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let tmp = dir.join(format!(".{BOOKMARKS_FILE}.nixe-tmp"));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(target, content.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// `.nixe/bookmarks.json` of the vault; `None` when it has none.
@@ -57,7 +47,10 @@ pub fn read_vault(root: &Path) -> Result<Option<String>, String> {
 
 /// Replaces `.nixe/bookmarks.json` (`.nixe/` is created when missing); `.obsidian/` is not touched.
 pub fn write_vault(root: &Path, content: &str) -> Result<(), String> {
-    write(&vault_file(root), content)
+    let target = vault_file(root);
+    let target = crate::write::create_parents_in_root(root, &target)
+        .map_err(|e| format!("{}: {e}", target.display()))?;
+    write(&target, content)
 }
 
 /// The bookmarks of all vaults in the app data directory `dir`; `None` when there are none yet.

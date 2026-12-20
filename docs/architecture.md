@@ -55,7 +55,7 @@ and signals.
 ## Vault app: Rust core and two parsers
 
 [ADR 0003](adr/0003-nixe-becomes-a-vault-app-with-editing-and-git-sync.md) makes the Rust core
-the home of everything about the vault; the frontends stay thin. Planned and partly built (see
+the home of everything about the vault; the frontends stay thin (see
 [roadmap](roadmap.md)):
 
 - **Vault:** scan of the opened folder (`.obsidian/` marks the root), reading and writing notes.
@@ -66,10 +66,11 @@ the home of everything about the vault; the frontends stay thin. Planned and par
 - **Git:** `git2` (libgit2) over HTTPS with a token: clone, pull with rebase, auto-commit, push.
   On a conflict the remote version stays in the note and the local version is written next to
   it as a conflict copy ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)).
-  The token is kept in the OS keychain. It gets there in one of three ways:
+  The token is kept in the OS keychain; on Android it is a file in the app's private storage,
+  encrypted with a key of the Android Keystore ([ADR 0022](adr/0022-the-git-token-on-android.md)). It gets there in one of three ways:
   - **`gh`:** the sign-in uses the GitHub CLI first when it is installed; it takes the token of a
     signed-in `gh` over or runs its web login.
-  - **OAuth device flow** (`gitprovider/device.rs`): used where `gh` is missing, and always on iOS.
+  - **OAuth device flow** (`gitprovider/device.rs`): used where `gh` is missing, and always on iOS and Android.
     Nixe shows a one-time code, opens the page of the host for it in the browser and polls for the
     token (scope `repo`). On github.com it uses the OAuth app of Nixe, whose public client id is a
     constant. A GitHub Enterprise Server needs an OAuth app of its own with the device flow enabled;
@@ -98,7 +99,7 @@ flowchart LR
 
 The TypeScript Markdown core (markdown-it plugins) renders notes and keeps its own grammar. The
 Rust core extracts links, embeds, tags, headings and frontmatter for the index, so a SwiftUI
-frontend could use the core without the WebView. Both parsers will be tested against the same
+frontend could use the core without the WebView. Both parsers are tested against the same
 fixture vault under `fixtures/vault/`, so they cannot drift apart unnoticed. Each note there has an
 expected-metadata file in `fixtures/vault/.meta/<path>.json`; `vault::meta` (Rust) and
 `meta-fixture.spec.ts` (Vitest) both check their parser against it. Regenerate the files after an
@@ -111,7 +112,7 @@ intended grammar change with `NIXE_UPDATE_FIXTURES=1 cargo test vault::meta` and
 | Notes the user edits | the vault |
 | Git metadata and conflict copies | the vault (`.git/`, next to the note) |
 | Index, search data and other caches | app data directory, rebuilt on open, never in the vault |
-| Git token | OS keychain, never on disk |
+| Git token | OS keychain; on Android an encrypted file in the app's private storage (see [Cross-cutting concerns](#cross-cutting-concerns)) |
 | `.nixe/` | the vault layout (`config.json`, `bookmarks.json`, `searches.json`, `workspace.json`) in the vault; `.nixe/local/` is never committed ([ADR 0007](adr/0007-vault-configuration-in-nixe.md)) |
 | `.obsidian/` | never written; read only to detect the vault root and by the one-time import into `.nixe/` (the fallback ended with #1674, [ADR 0007](adr/0007-vault-configuration-in-nixe.md)) |
 

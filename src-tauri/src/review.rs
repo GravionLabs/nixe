@@ -266,6 +266,12 @@ fn merge3(
     Ok(Some(String::from_utf8_lossy(result.content()).into_owned()))
 }
 
+fn autocrlf(repo: &Repository) -> bool {
+    repo.config()
+        .and_then(|c| c.get_bool("core.autocrlf"))
+        .unwrap_or(false)
+}
+
 /// What happens to one note: the text to write, or its deletion.
 enum Action {
     Write(String),
@@ -334,7 +340,15 @@ fn finish_locked(
         let read = fs::read_to_string(&abs);
         // Only a file that does not exist is gone; an unreadable one is still the user's.
         let gone = matches!(&read, Err(err) if err.kind() == ErrorKind::NotFound);
-        let mine = read.ok();
+        let mut mine = read.ok();
+        // With `core.autocrlf` (the default of Git for Windows) the vault has CRLF and the blobs
+        // LF: compare and merge in LF, write as the note was.
+        let crlf = autocrlf(&repo)
+            && mine.as_deref().is_some_and(|m| m.contains("\r\n"))
+            && !old.as_deref().is_some_and(|o| o.contains("\r\n"));
+        if crlf {
+            mine = mine.map(|m| m.replace("\r\n", "\n"));
+        }
         let forced = d.resolve == Some(Resolve::Branch);
         let action = match (&target, &mine) {
             (None, None) => continue,
@@ -370,6 +384,12 @@ fn finish_locked(
                 });
                 continue;
             }
+        };
+        let action = match action {
+            Action::Write(text) if crlf => {
+                Action::Write(text.replace("\r\n", "\n").replace('\n', "\r\n"))
+            }
+            other => other,
         };
         actions.push((d.path.clone(), action));
     }
@@ -458,6 +478,7 @@ fn push_delete(
             auth,
         )
     })
+    .map_err(String::from)
 }
 
 #[cfg(test)]

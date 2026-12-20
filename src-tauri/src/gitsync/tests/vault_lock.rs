@@ -2,6 +2,7 @@
 //! one after the other, and a writer that waits too long gets the busy error and changes nothing.
 
 use super::*;
+use crate::command_error::{CommandError, ErrorCode};
 use crate::git::lock::{probe, VAULT_BUSY};
 use std::sync::{Arc, Barrier};
 use std::thread;
@@ -14,7 +15,12 @@ fn head(dir: &Path) -> git2::Oid {
         .unwrap()
 }
 
-fn busy<T: std::fmt::Debug>(result: Result<T, String>) -> bool {
+fn busy<T: std::fmt::Debug>(result: Result<T, CommandError>) -> bool {
+    matches!(&result, Err(e) if e.code == ErrorCode::VaultBusy && e.detail.starts_with(VAULT_BUSY))
+}
+
+/// `busy` for a writer of another module that still returns the text.
+fn busy_text<T: std::fmt::Debug>(result: Result<T, String>) -> bool {
     matches!(&result, Err(e) if e.starts_with(VAULT_BUSY))
 }
 
@@ -106,7 +112,7 @@ fn writers_that_wait_past_the_timeout_get_the_busy_error_and_change_nothing() {
             Some(&ident())
         )));
         let ran = std::cell::Cell::new(false);
-        assert!(busy(crate::vault::ops::commit_around(
+        assert!(busy_text(crate::vault::ops::commit_around(
             &b,
             "rename",
             Some(&ident()),
@@ -124,7 +130,7 @@ fn writers_that_wait_past_the_timeout_get_the_busy_error_and_change_nothing() {
             case_sensitive: false,
             whole_word: false,
         };
-        assert!(busy(crate::vault::replace::apply_with_checkpoint(
+        assert!(busy_text(crate::vault::replace::apply_with_checkpoint(
             &b,
             &replace,
             &Default::default(),

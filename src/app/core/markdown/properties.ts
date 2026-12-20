@@ -1,3 +1,5 @@
+import { appData } from "./app-attributes";
+
 export type PropertyType = "text" | "number" | "checkbox" | "date" | "list" | "link" | "tags";
 
 export interface Property {
@@ -71,7 +73,7 @@ export function renderLinks(text: string): string {
     const anchor = m[2]?.trim();
     const label = (m[3] ?? m[1] + (anchor ? `#${anchor}` : "")).trim();
     const href = encodeURI(target) + (anchor ? `#${encodeURI(anchor)}` : "");
-    out += `<a class="wikilink" href="${esc(href)}" data-wikilink="${esc(target)}">${esc(label)}</a>`;
+    out += `<a class="wikilink" href="${esc(href)}" ${appData("wikilink")}="${esc(target)}">${esc(label)}</a>`;
     last = (m.index ?? 0) + m[0].length;
   }
   return out + esc(text.slice(last));
@@ -88,7 +90,7 @@ function renderValue(p: Property): string {
         .filter(Boolean)
         .map((v) =>
           p.key.toLowerCase().startsWith("tag")
-            ? `<a class="tag" href="#" data-tag="${esc(v)}">#${esc(v)}</a>`
+            ? `<a class="tag" href="#" ${appData("tag")}="${esc(v)}">#${esc(v)}</a>`
             : `<span class="property-chip">${esc(v)}</span>`,
         );
       return `<span class="property-chips">${chips.join("")}</span>`;
@@ -116,7 +118,7 @@ export function renderPropertiesHtml(props: Property[], error: string | null): s
     const rows = props
       .map(
         (p) =>
-          `<div class="property" data-type="${p.type}"><dt class="property-key">${esc(p.key)}</dt><dd class="property-value">${renderValue(p)}</dd></div>`,
+          `<div class="property" ${appData("type")}="${p.type}"><dt class="property-key">${esc(p.key)}</dt><dd class="property-value">${renderValue(p)}</dd></div>`,
       )
       .join("");
     html += `<dl class="properties">${rows}</dl>\n`;

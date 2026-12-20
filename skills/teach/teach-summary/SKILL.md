@@ -1,6 +1,7 @@
 ---
 name: teach-summary
 description: 'Write the subject analysis of a topic for a teacher from the transcriptions of its sources: content, terms, prerequisites, typical pupil errors. Use when a teacher says "analyse the topic" or "prepare the subject analysis" for a class.'
+argument-hint: '<unit|topic>'
 ---
 
 # teach-summary

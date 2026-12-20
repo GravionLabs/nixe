@@ -35,6 +35,23 @@ in a vault under Git also *Git* (commit, discard, review) and the note history. 
 the command palette, which the *…* menu of the note bar opens
 ([frontend/README.md](frontend/README.md#phone-layout)).
 
+## Tabs
+
+The phone has no tab bar, but opening a note adds a tab and typing keeps it, as on the desktop. The
+note bar shows the number of open tabs in a small square, as the tab switcher of a phone browser does;
+a tap opens the tab overview, a sheet from the bottom (`features/tab-overview/`, #1667). It lists every
+open tab with its title and its type (note, settings, book, image, …); the shown one is marked.
+
+- A tap on a tab shows it and closes the sheet.
+- The close action of a tab closes it once its text is written.
+- *Close all* writes the text of every tab first, then closes them all and leaves one empty tab (the
+  start screen). A tab whose text cannot be written (a failed write, a conflict) stays open, and a
+  message says how many stayed.
+
+Its close button or a tap beside it closes the sheet. The app keeps up to 50 tabs; at that limit, opening a note or a
+view closes the tab shown longest ago that has no unsaved text
+([state-management.md](frontend/state-management.md), #1622).
+
 ## Sync
 
 In a vault with a Git repository the top bar shows the sync state as an icon: up to date, syncing,
@@ -80,15 +97,29 @@ on the desktop: rename, delete, folder role and the rest (`features/sidebar/long
 A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
 dragging it with a mouse or trackpad.
 
+## Desktop-only views and actions
+
+The phone does not have these; [Views](#views) says where the other views are.
+
+- **Graph and local graph.**
+- **Mind maps**: of a note, a folder's note and a search.
+- **Scripts, Skills and the terminal panel.** The iOS build has no script commands and buttons
+  ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
+- **Related notes.** The note sheet has the outline, the links and the properties of the desktop's right
+  panel only; *Toggle related notes panel* in the command palette shows nothing.
+- **Views of plugins** ([plugins.md](plugins.md#views)).
+- **Splits**: *Split tab to the right*, *Merge the split panes* and *Focus the other pane*.
+- **Move by finger**: a file or folder is moved only by dragging it with a mouse or trackpad
+  ([File tree](#file-tree)).
+
 ## Limits against the desktop app
 
-- **No terminal and no agent scripts.** The terminal panel, the Scripts view and the Skills view are desktop only; the iOS build has no script commands and buttons ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
 - **No PDF tab** ([ADR 0013](adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md#platforms)). A PDF goes to the system opener ([pdf.md](frontend/pdf.md)); whether that opens a file of the vault on iOS is not checked on a device.
 - **No folder picker.** iOS has none (`open({ directory: true })` answers `FolderPickerNotImplemented`), so `Open folder`, `New vault`, `Add folder to workspace` and `Export folder as site` are not offered (`isMobileOs` in `core/appearance/appearance-core.ts`).
 - **Vaults only in the app's Documents folder.** A vault in iCloud Drive or in the folder of another app needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)); it is not there yet.
 - **No link archive.** A saved link keeps its note and its reader text ([links.md](links.md#share-from-ios)); the screenshot, PDF and HTML copies of a page need the desktop.
 - **No guaranteed background sync** (see [Sync](#sync)).
-- **No tab bar.** The app still keeps up to 50 tabs; at that limit, opening a note or a view closes the tab shown longest ago that has no unsaved text ([state-management.md](frontend/state-management.md), #1622).
+- **No tab bar.** The tab count of the note bar opens the tab overview instead ([Tabs](#tabs)).
 
 ## Setup
 
@@ -259,7 +290,7 @@ own. The iOS 27 SDK of Xcode 27.2 meets the upload rule of App Store Connect (no
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)
 - `cargo check --target aarch64-apple-ios-sim` (iOS compiles)
-- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `xcode-27` with the pinned Xcode 27.2 and `llvm-tools` (cargo cache key `xcode-27.2`; `testflight.yml` has no cargo cache), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, and by hand. It is advisory (not a required check) and uses no secret.
+- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `xcode-27` with the pinned Xcode 27.2 and `llvm-tools` (cargo cache key `xcode-27.2`; `testflight.yml` has no cargo cache), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, on a push to `release/next` with the same paths (it saves the cargo cache that those pull requests restore, #1608), and by hand. It is advisory (not a required check) and uses no secret.
 
 ## Measurements
 

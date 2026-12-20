@@ -1,6 +1,6 @@
 # ADR 0005: Nixe UI on helix
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-11-18
 - Issues: #197, #198
 
@@ -28,6 +28,11 @@ the helix design system (`@gravionlabs/helix-ui`): the `--h-*` tokens, `HxTheme`
   least 3:1 against the surfaces, checked in both themes); components set no `outline`. With
   `prefers-reduced-motion: reduce` transitions, animations and scroll animation stop. Callout, find-hit
   and embed colours are helix tokens or `color-mix` of them.
+
+## As built
+
+Checked on 2026-12-20: `SettingsService` does not call `HxTheme.setDark()`. It keeps the stored setting and hands it to
+Helix (`provideHxSettings`, `HX_SETTINGS_OPTIONS`), which sets the mode of `HxTheme`.
 
 ## Consequences
 

@@ -1,6 +1,6 @@
 # ADR 0010: Links: a bookmark library in the vault
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-11-24
 - Issues: #499 (PBI #500)
 
@@ -23,7 +23,7 @@ command is `nixe clip <url>`. It does not clash with the bookmarks of Obsidian (
 
 One Markdown note per link. The metadata is frontmatter (`type`, `url`, `title`, `tags`, `saved`,
 `status`, optional `description`, `image`, `site`), the reader text is the body. The format is a
-vault convention, documented in [links.md](links.md), not a new file type: any editor and the vault
+vault convention, documented in [links.md](../links.md), not a new file type: any editor and the vault
 index read it as a note.
 
 ### Archive

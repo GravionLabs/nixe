@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const files = new Set<string>();
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (cmd: string, args: { path?: string }) =>
-    cmd === "is_file" ? files.has(args.path ?? "") : undefined,
-  ),
+  invoke: vi.fn(async (cmd: string, args: { path?: string }) => {
+    if (cmd === "open_file") openPath(args.path);
+    return cmd === "is_file" ? files.has(args.path ?? "") : undefined;
+  }),
 }));
 const openPath = vi.fn();
 const openUrl = vi.fn();
@@ -23,6 +24,7 @@ import { isPdfPath, isReaderPath } from "../../core/markdown/paths";
 import { BaseComponent } from "../bases/base.component";
 import { EditorComponent } from "../editor/editor.component";
 import { ViewerComponent } from "../viewer/viewer.component";
+import { linkClicksOf, wikilinkClick } from "../../../testing/link-click-stand";
 
 /** A stand-in `this`: the members the code reads, and the methods of the component's prototype. */
 function stand(component: any, over: Record<string, unknown> = {}) {
@@ -51,6 +53,7 @@ function stand(component: any, over: Record<string, unknown> = {}) {
     settle: vi.fn(async () => undefined),
     ...over,
   });
+  self.links = linkClicksOf(self);
   return self;
 }
 
@@ -86,7 +89,7 @@ const surfaces = [
       await (ViewerComponent.prototype as any).onClick.call(self, event);
     },
     wikilink: (self: any, target: string) =>
-      (ViewerComponent.prototype as any).openWikilink.call(self, target, false),
+      (ViewerComponent.prototype as any).onClick.call(self, wikilinkClick(target)),
   },
   {
     name: "editor",

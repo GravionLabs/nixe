@@ -2,17 +2,18 @@
 //! root, whether each can run, the trust per script by content hash, and a run of a trusted script
 //! through the embedded runner (GravionLabs/agent-scripts) with Stop.
 //!
-//! The runner of `v0.1.0` has no check that says without a run whether a script can run, so
+//! The runner of `v0.3.0` has no check that says without a run whether a script can run, so
 //! [`runnable`] does it with its public API (ADR 0011 "Needed from the runner library").
 //!
 //! [`trigger`] runs trusted scripts with a folder trigger (#299).
 
+mod program;
 pub mod trigger;
 pub mod trust;
 
 use crate::command_error::CommandError;
 use std::collections::{BTreeMap, HashMap};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +28,9 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 
+use crate::login_path::login_path;
 use crate::AppState;
+use program::find_program;
 
 /// The tools that trusting a script allows; every other tool entry needs a grant (ADR 0011 "Tools").
 const WITHOUT_GRANT: [&str; 5] = ["Read", "Grep", "Glob", "Edit", "Write"];
@@ -256,37 +259,6 @@ fn uses_selection(script: &Script) -> bool {
         .any(|text| expand::placeholders(text).contains(&"selection"))
 }
 
-/// The program of a harness command as the runner resolves it: an absolute path, or a name in a
-/// directory of `path`.
-fn find_program(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
-    let p = Path::new(program);
-    if p.is_absolute() {
-        return is_program(p).then(|| p.to_owned());
-    }
-    let name: OsString = if cfg!(windows) && p.extension().is_none() {
-        format!("{program}.exe").into()
-    } else {
-        program.into()
-    };
-    std::env::split_paths(path?)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(&name))
-        .find(|file| is_program(file))
-}
-
-#[cfg(unix)]
-fn is_program(p: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    p.metadata()
-        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
-}
-
-#[cfg(not(unix))]
-fn is_program(p: &Path) -> bool {
-    p.is_file()
-}
-
 /// Whether the script can run with `grants`, else why not, without starting anything: valid,
 /// a known harness that is not `copilot` and can be limited, its program found on `path`, and a
 /// grant for every tool entry that needs one.
@@ -310,6 +282,7 @@ pub fn runnable(
     }
     harness.argv(Call {
         model: script.model.as_deref(),
+        max_turns: script.max_turns,
         tools: &script.tools,
         prompt: &script.prompt,
     })?;
@@ -670,6 +643,9 @@ pub fn run(
         // The runner reads the file once more and refuses any other content.
         expect_sha256: Some(sha),
         triggered: false,
+        event: None,
+        // The harness and the runner's `git` are found where `runnable` looked.
+        path: path.map(OsStr::to_owned),
     };
     let outcome = runner::run(&request, host, cancel);
     RunResult {
@@ -796,17 +772,53 @@ pub async fn scripts_list(
             &vault,
             &store,
             &nixe_host(),
-            std::env::var_os("PATH").as_deref(),
+            login_path().as_deref(),
             &config,
         )
     })
     .await
 }
 
+/// The native question before a script of the vault is trusted.
+async fn confirm_trust(app: &AppHandle, file: &str, grants: &[String], trigger: bool) -> bool {
+    let german = crate::commands::access::german(app);
+    let mut lines = vec![file.to_string()];
+    if !grants.is_empty() {
+        let label = if german { "Rechte" } else { "Grants" };
+        lines.push(format!("{label}: {}", grants.join(", ")));
+    }
+    if trigger {
+        lines.push(
+            if german {
+                "Läuft auch von selbst, wenn Dateien eintreffen."
+            } else {
+                "Also runs by itself when files arrive."
+            }
+            .to_string(),
+        );
+    }
+    let (title, text, ok) = if german {
+        (
+            "Skript vertrauen",
+            "Dieses Skript des Vaults darf mit deinen Rechten laufen:",
+            "Vertrauen",
+        )
+    } else {
+        (
+            "Trust script",
+            "This script of the vault may run with your rights:",
+            "Trust",
+        )
+    };
+    let message = format!("{text}\n\n{}", lines.join("\n"));
+    crate::commands::access::confirm(app, title, message, ok).await
+}
+
 /// Trusts the script `file` of the open vault as the dialog showed it (`sha256`) with `grants`;
-/// `trigger` is the statement that it then runs when files arrive (#299).
+/// `trigger` is the statement that it then runs when files arrive (#299). The core asks natively:
+/// a trusted script runs an agent with the rights of the user.
 #[tauri::command]
-pub fn script_trust(
+pub async fn script_trust(
     app: AppHandle,
     state: State<'_, AppState>,
     scripts: State<'_, Scripts>,
@@ -817,6 +829,12 @@ pub fn script_trust(
 ) -> Result<(), CommandError> {
     let vault = crate::commands::files::vault_root_of(&state)?;
     let store = store_dir(&app)?;
+    if !confirm_trust(&app, &file, &grants, trigger.unwrap_or(false)).await {
+        return Err(CommandError::coded(
+            crate::command_error::ErrorCode::Cancelled,
+            "the script was not trusted",
+        ));
+    }
     let _lock = scripts.trust.lock().unwrap();
     (trust_with(
         &vault,
@@ -856,7 +874,7 @@ pub async fn script_run(
             &vault,
             &store,
             &nixe_host(),
-            std::env::var_os("PATH").as_deref(),
+            login_path().as_deref(),
             &file,
             args,
             slot.cancel(),

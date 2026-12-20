@@ -8,6 +8,7 @@ import helixStarlight from "@gravionlabs/helix-starlight";
 import { defineConfig } from "astro/config";
 import starlightLinksValidator from "starlight-links-validator";
 import { guideSidebar } from "./guide-sidebar.ts";
+import { FOLDERS } from "./src/lib/folders.ts";
 import { remarkNixe } from "./src/lib/remark.ts";
 import { starlightSidebar } from "./src/lib/sidebar.ts";
 
@@ -16,6 +17,8 @@ const root = fileURLToPath(new URL(".", import.meta.url));
 const base = process.env["SITE_BASE"] ?? "/";
 const prefix = base.replace(/\/$/, "");
 const REPO_URL = "https://github.com/GravionLabs/nixe";
+// The host of GitHub Pages; the path is `base`. With it Starlight writes the sitemap.
+const SITE = "https://gravionlabs.github.io";
 
 /**
  * A page that has a folder of the same name is written to `<folder>.html`, but its published address
@@ -26,7 +29,7 @@ const folderIndexes = {
   name: "nixe-folder-indexes",
   hooks: {
     "astro:build:done": ({ dir }) => {
-      for (const folder of ["guide", "guide/skills"]) {
+      for (const folder of FOLDERS) {
         mkdirSync(new URL(`${folder}/`, dir), { recursive: true });
         renameSync(new URL(`${folder}.html`, dir), new URL(`${folder}/index.html`, dir));
       }
@@ -35,6 +38,7 @@ const folderIndexes = {
 };
 
 export default defineConfig({
+  site: SITE,
   base,
   // `guide/editor.md` is `guide/editor.html`, served at `/guide/editor`. Not `format: "file"`: with
   // it Starlight writes `.html` into every link.
@@ -49,13 +53,17 @@ export default defineConfig({
     starlight({
       title: "Nixe",
       description:
-        "A desktop app for a vault of plain Markdown notes: editor, links and backlinks, search, Git sync, and a reader for books, PDFs and saved web pages.",
+        "An app for macOS, Windows, Linux, Android and the iPhone for a vault of plain Markdown notes: editor, links and backlinks, search and Git sync.",
       favicon: "/logo.png",
+      // The picture of a shared link; crawlers take an absolute address only.
+      head: [{ tag: "meta", attrs: { property: "og:image", content: `${SITE}${prefix}/logo.png` } }],
       social: [{ icon: "github", label: "GitHub", href: REPO_URL }],
       editLink: { baseUrl: `${REPO_URL}/edit/main/site/` },
       sidebar: starlightSidebar(guideSidebar),
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
       markdown: { processedDirs: ["."] },
+      // The canonical link and og:url of the published address.
+      routeMiddleware: "./src/route-data.ts",
       components: {
         Hero: "./src/components/Hero.astro",
         MarkdownContent: "./src/components/MarkdownContent.astro",

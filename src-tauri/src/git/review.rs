@@ -7,6 +7,7 @@ use serde::Serialize;
 use super::history::notes_changed;
 use super::operation::{trailer, SCRIPT_INPUT_TRAILER};
 use super::{e, Git2Backend, GitChange};
+use crate::command_error::CommandError;
 
 /// A branch that waits for review (#108): ahead of the working branch and named with the prefix.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,7 +43,7 @@ pub struct ReviewChanges {
 /// Local and remote branches named with `prefix` that are ahead of HEAD, newest first. A branch
 /// that exists locally and on a remote is listed once, with the tip that contains the other (else the newer). An empty prefix lists
 /// nothing; so does a vault without a commit.
-pub fn review_branches(root: &Path, prefix: &str) -> Result<Vec<ReviewBranch>, String> {
+pub fn review_branches(root: &Path, prefix: &str) -> Result<Vec<ReviewBranch>, CommandError> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(vec![]);
     };
@@ -163,15 +164,14 @@ pub(crate) fn review_base(
 }
 
 /// The notes a branch (any revision) changed relative to its [`review_base`] (#108).
-pub fn review_changes(root: &Path, rev: &str) -> Result<ReviewChanges, String> {
-    let backend =
-        Git2Backend::open(root).ok_or_else(|| "the vault is not a Git repository".to_string())?;
+pub fn review_changes(root: &Path, rev: &str) -> Result<ReviewChanges, CommandError> {
+    let backend = Git2Backend::open_vault(root)?;
     let repo = &backend.repo;
     let head = repo
         .head()
         .ok()
         .and_then(|h| h.target())
-        .ok_or_else(|| "the vault has no commit yet".to_string())?;
+        .ok_or_else(|| CommandError::plain("the vault has no commit yet"))?;
     let tip = repo
         .revparse_single(rev)
         .and_then(|o| o.peel_to_commit())

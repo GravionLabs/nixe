@@ -71,6 +71,8 @@ export async function openPdfDocument(bytes: Uint8Array): Promise<PDFDocumentPro
   try {
     return await task.promise;
   } catch (error) {
+    // The caller gets no document to close: the task and its worker are closed here.
+    await task.destroy();
     throw pdfError(error);
   }
 }

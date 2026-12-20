@@ -18,7 +18,7 @@ A profile is a folder: `profile.json` and its assets in `assets/<language>/`. Th
 
 ## Roles
 
-Use a standard role when it fits: `inbox`, `journal`, `templates`, `attachments`, `projects`, `areas`, `resources`, `archive`, `clippings`, `subjects`, `sources`, `exams`, `links`. Every other key is an own role and needs a `description`: say what belongs in the folder, because `vault-inbox` files by it.
+Use a standard role when it fits: `inbox`, `journal`, `templates`, `attachments`, `projects`, `areas`, `resources`, `archive`, `clippings`, `subjects`, `sources`, `exams`, `teaching`, `assessments`, `curricula`, `classes`, `links`. Every other key is an own role and needs a `description`: say what belongs in the folder, because `vault-inbox` files by it.
 
 - One folder per role; `attachments` is never the folder of `inbox`.
 - A folder name is relative to the vault root, without `..`, `\`, `:` or a leading `/`.

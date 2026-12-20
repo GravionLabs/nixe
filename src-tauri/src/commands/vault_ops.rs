@@ -1,6 +1,7 @@
 //! Commands of the vault operations: relink, extract, merge, replace, folder roles, attachments.
 
-use crate::command_error::{blocking, CommandError};
+use crate::access::Access;
+use crate::command_error::{blocking, blocking_coded, CommandError};
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, State};
@@ -15,7 +16,7 @@ pub(crate) async fn last_vault_operation(
     state: State<'_, AppState>,
 ) -> Result<Option<git::Operation>, CommandError> {
     let root = vault_root_of(&state)?;
-    crate::command_error::blocking(move || git::last_operation(&root)).await
+    blocking_coded(move || git::last_operation(&root)).await
 }
 
 /// Reverts the last vault operation as a new commit; refused when it conflicts (#241).
@@ -27,7 +28,7 @@ pub(crate) async fn undo_vault_operation(
 ) -> Result<git::Operation, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    crate::command_error::blocking(move || git::undo_operation(&root, fallback.as_ref())).await
+    blocking_coded(move || git::undo_operation(&root, fallback.as_ref())).await
 }
 
 /// The notes whose links a rename of `from` to `to` would rewrite; changes nothing. Walks the
@@ -384,9 +385,11 @@ pub(crate) fn save_to_inbox(
 #[tauri::command]
 pub(crate) fn import_attachment(
     state: State<'_, AppState>,
+    access: State<'_, Access>,
     note: String,
     source: String,
 ) -> Result<attachments::Attached, CommandError> {
+    access.readable(Path::new(&source))?;
     (attachments::import_file(
         &vault_root_of(&state)?,
         Path::new(&note),
@@ -631,11 +634,13 @@ pub(crate) async fn vault_profile_repository_remove(
 #[tauri::command]
 pub(crate) async fn vault_apply_profile(
     app: AppHandle,
+    access: State<'_, Access>,
     folder: String,
     profiles: Vec<String>,
     language: Option<String>,
     dry_run: Option<bool>,
 ) -> Result<Vec<vault::profile::Report>, CommandError> {
+    access.folder(Path::new(&folder))?;
     apply_profiles(app_data_of(&app), folder, profiles, language, dry_run).await
 }
 
@@ -666,6 +671,7 @@ async fn apply_profiles(
 #[tauri::command]
 pub(crate) async fn vault_create_from_profiles(
     app: AppHandle,
+    access: State<'_, Access>,
     folder: String,
     profiles: Vec<String>,
     language: Option<String>,
@@ -674,6 +680,7 @@ pub(crate) async fn vault_create_from_profiles(
 ) -> Result<Vec<vault::profile::Report>, CommandError> {
     let dry_run = dry_run.unwrap_or(false);
     let app_data = app_data_of(&app);
+    access.folder(Path::new(&folder))?;
     crate::command_error::blocking(move || {
         let note = vault::profile::SkillsNote::parse(skills_note.as_deref())?;
         create_from_profiles(
@@ -693,6 +700,7 @@ pub(crate) async fn vault_create_from_profiles(
 /// failure.
 #[tauri::command]
 pub(crate) async fn vault_init_git(
+    access: State<'_, Access>,
     folder: String,
     remote: Option<String>,
     name: Option<String>,
@@ -704,7 +712,8 @@ pub(crate) async fn vault_init_git(
             email: "nixe@localhost".into(),
         })
     });
-    crate::command_error::blocking(move || {
+    access.folder(Path::new(&folder))?;
+    blocking_coded(move || {
         git::init_vault(Path::new(&folder), remote.as_deref(), fallback.as_ref())
     })
     .await

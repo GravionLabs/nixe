@@ -7,7 +7,9 @@ allowBuilds:
 # 7 days, in minutes: a younger release reaches neither the lockfile nor an install (GravionLabs/ci#239).
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # Own design system, pinned on its own (not with the helix packages of the app).
-  - "@gravionlabs/helix-starlight@23.6.2"
   # The showcase hero (GravionLabs/helix#1688); published 2026-12-19, remove after 2026-12-26.
   - "@gravionlabs/helix-starlight@23.13.0"
+overrides:
+  # Dependabot alert 44 (GHSA-4x64-245j-54h4, fixed in css-what 8.1.0): svgo 4.1.0 (latest) and its
+  # css-select 6 ask for css-what 7 (#1609). Remove when svgo asks for 8.
+  css-what: ^8.1.0
