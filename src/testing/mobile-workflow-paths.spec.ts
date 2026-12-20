@@ -12,12 +12,15 @@ const TEST_ONLY = [
   "!src-tauri/src/**/tests.rs",
 ];
 
-const pathsOf = (file: string): string[] => {
-  const workflow = parse(readFileSync(resolve(ROOT, file), "utf8")) as {
-    on: { pull_request: { paths: string[] } };
-  };
-  return workflow.on.pull_request.paths;
-};
+interface Trigger {
+  push?: { branches?: string[]; paths?: string[] };
+  pull_request: { paths: string[] };
+}
+
+const triggerOf = (file: string): Trigger =>
+  (parse(readFileSync(resolve(ROOT, file), "utf8")) as { on: Trigger }).on;
+
+const pathsOf = (file: string): string[] => triggerOf(file).pull_request.paths;
 
 /** GitHub's `paths` filter: a file runs the workflow when the last pattern it matches is a positive one. */
 const triggers = (paths: string[], file: string): boolean => {
@@ -54,6 +57,16 @@ describe.each(WORKFLOWS)("path filter of %s", (file) => {
     "src-tauri/gen/android/app/build.gradle.kts",
   ])("still runs for the app file %s", (changed) => {
     expect(triggers(paths, changed)).toBe(true);
+  });
+});
+
+/** #1608: only a run on the base branch saves the cargo cache, so the workflows also run on a push to release/next. */
+describe.each(WORKFLOWS)("cache writer of %s", (file) => {
+  it("runs on a push to release/next for the paths of the pull request", () => {
+    expect(triggerOf(file).push).toEqual({
+      branches: ["release/next"],
+      paths: pathsOf(file),
+    });
   });
 });
 

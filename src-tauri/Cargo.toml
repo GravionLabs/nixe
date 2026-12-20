@@ -39,14 +39,12 @@ dunce = "1"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 serde_yaml_ng = "0.10"
-# Diacritics of search snippets and base sorting (#1673).
+# Diacritics of search snippets and base sorting (#1673); link resolution compares paths in NFC (#1614).
 unicode-normalization = "0.1"
 ignore = "0.4"
 # `--include` of the folder PDF export (#600); `ignore` already brings it.
 globset = "0.4"
 regex = "1"
-# Link resolution compares paths in NFC (#1614).
-unicode-normalization = "0.1"
 git2 = { version = "0.21.0", features = ["https", "vendored-libgit2", "vendored-openssl"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 # `nixe mcp`: read-only MCP server over stdio (protocol 2026-07-28, checked against the spec).
@@ -71,6 +69,9 @@ ureq = "3"
 # Vault profiles (#1086, ADR 0019): each built-in manifest is validated against its schema when
 # loaded; without default features it fetches nothing and builds on iOS too.
 jsonschema = { version = "0.63", default-features = false }
+# The SHA-256 that the trust of a script file (desktop) and the confirmation of a plugin (#1617)
+# are keyed by; the version the script runner uses.
+sha2 = "0.11"
 
 [dev-dependencies]
 tempfile = "3"
@@ -89,8 +90,6 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-helix = { git = "https://github.com/GravionLabs/helix", tag = "v23.11.1" }
 # Agent scripts (#297, ADR 0011): the runner library, embedded; not compiled on mobile (ADR 0004).
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
-# The SHA-256 of a script file that the trust is keyed by; the version the runner uses.
-sha2 = "0.11"
 
 # Terminal panel (#291): a real PTY (ConPTY on Windows) for the shell; not compiled on mobile.
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies.portable-pty]

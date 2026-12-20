@@ -68,6 +68,7 @@ export default defineConfig({
           nav: [
             { text: "Guide", link: "/guide/" },
             { text: "Download", link: "/download" },
+            { text: "Support", link: "/support" },
             { text: "Changelog", link: `${REPO_URL}/blob/main/CHANGELOG.md` },
             { text: "GitHub", link: REPO_URL },
           ],

@@ -3,7 +3,7 @@
 use tauri::State;
 
 use super::files::vault_root_of;
-use crate::command_error::{blocking, CommandError};
+use crate::command_error::{blocking, blocking_coded, CommandError};
 use crate::*;
 
 /// Git state of the vault; `None` when the vault is no Git repository.
@@ -12,7 +12,7 @@ pub(crate) async fn git_vault_status(
     state: State<'_, AppState>,
 ) -> Result<Option<git::GitStatus>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::vault_status(&root)).await
+    blocking_coded(move || git::vault_status(&root)).await
 }
 
 /// The size of `.git` and, above `limit_mb`, the largest attachments; null without a repository (#760).
@@ -31,7 +31,7 @@ pub(crate) async fn git_gitignore_missing(
     state: State<'_, AppState>,
 ) -> Result<Option<Vec<String>>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::gitignore_missing(&root)).await
+    blocking_coded(move || git::gitignore_missing(&root)).await
 }
 
 /// Appends the missing entries to the `.gitignore` of the vault (#443).
@@ -40,14 +40,14 @@ pub(crate) async fn git_gitignore_add(
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::gitignore_add(&root)).await
+    blocking_coded(move || git::gitignore_add(&root)).await
 }
 
 /// Hides the `.gitignore` hint for this vault (#443).
 #[tauri::command]
 pub(crate) async fn git_gitignore_dismiss(state: State<'_, AppState>) -> Result<(), CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::gitignore_dismiss(&root)).await
+    blocking_coded(move || git::gitignore_dismiss(&root)).await
 }
 
 /// The commits that touched a note, newest first, following renames (#105).
@@ -59,7 +59,7 @@ pub(crate) async fn git_note_history(
     limit: usize,
 ) -> Result<Vec<git::HistoryEntry>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::note_history(&root, &path, offset, limit)).await
+    blocking_coded(move || git::note_history(&root, &path, offset, limit)).await
 }
 
 /// The notes that differ between a commit and HEAD (or `to`) (#107).
@@ -70,7 +70,7 @@ pub(crate) async fn git_changes_between(
     to: Option<String>,
 ) -> Result<Vec<git::GitChange>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::changes_between(&root, &from, to.as_deref())).await
+    blocking_coded(move || git::changes_between(&root, &from, to.as_deref())).await
 }
 
 /// The newest commit at or before a time, in seconds since the epoch (#107).
@@ -80,7 +80,7 @@ pub(crate) async fn git_rev_at(
     time: i64,
 ) -> Result<Option<String>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::rev_at(&root, time)).await
+    blocking_coded(move || git::rev_at(&root, time)).await
 }
 
 /// The commits of the vault, newest first, for the version picker (#321).
@@ -91,7 +91,7 @@ pub(crate) async fn git_vault_log(
     limit: usize,
 ) -> Result<Vec<git::VaultCommit>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::vault_log(&root, offset, limit)).await
+    blocking_coded(move || git::vault_log(&root, offset, limit)).await
 }
 
 /// The branches that wait for review (#108).
@@ -101,7 +101,7 @@ pub(crate) async fn git_review_branches(
     prefix: String,
 ) -> Result<Vec<git::ReviewBranch>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::review_branches(&root, &prefix)).await
+    blocking_coded(move || git::review_branches(&root, &prefix)).await
 }
 
 /// The notes a branch changed against its merge base with HEAD (#108).
@@ -111,7 +111,7 @@ pub(crate) async fn git_review_changes(
     rev: String,
 ) -> Result<git::ReviewChanges, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::review_changes(&root, &rev)).await
+    blocking_coded(move || git::review_changes(&root, &rev)).await
 }
 
 /// The hunks of one note of a review branch (#109).
@@ -182,7 +182,7 @@ pub(crate) async fn git_deleted_notes(
     commits: usize,
 ) -> Result<Vec<git::DeletedNote>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::deleted_notes(&root, commits)).await
+    blocking_coded(move || git::deleted_notes(&root, commits)).await
 }
 
 /// The notes that the last commits added or changed, newest first.
@@ -193,7 +193,7 @@ pub(crate) async fn git_recent_notes(
     limit: usize,
 ) -> Result<Vec<git::RecentNote>, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::recent_notes(&root, commits, limit)).await
+    blocking_coded(move || git::recent_notes(&root, commits, limit)).await
 }
 
 /// A note at a commit, or the file on disk for `rev: None` (#105).
@@ -204,7 +204,7 @@ pub(crate) async fn git_note_version(
     rev: Option<String>,
 ) -> Result<String, CommandError> {
     let root = vault_root_of(&state)?;
-    blocking(move || git::note_version(&root, &path, rev.as_deref())).await
+    blocking_coded(move || git::note_version(&root, &path, rev.as_deref())).await
 }
 
 /// Stages every change of the vault, or only the notes at `paths`, and commits; returns the
@@ -223,7 +223,7 @@ pub(crate) async fn git_vault_commit(
         (Some(name), Some(email)) => Some(git::Identity { name, email }),
         _ => None,
     };
-    blocking(move || match paths {
+    blocking_coded(move || match paths {
         Some(paths) => {
             git::vault_commit_paths(&root, &paths, message.as_deref(), fallback.as_ref())
         }
@@ -243,7 +243,7 @@ pub(crate) async fn git_checkpoint(
 ) -> Result<bool, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    blocking(move || git::checkpoint(&root, &reason, fallback.as_ref())).await
+    blocking_coded(move || git::checkpoint(&root, &reason, fallback.as_ref())).await
 }
 
 /// Commits the notes at `paths` as one operation of `kind` that `undo_vault_operation` undoes;
@@ -259,7 +259,7 @@ pub(crate) async fn git_commit_operation(
 ) -> Result<(), CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    blocking(move || {
+    blocking_coded(move || {
         if !root.join(".git").exists() {
             return Ok(());
         }
@@ -279,7 +279,7 @@ pub(crate) async fn git_discard_note(
 ) -> Result<git::Operation, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    blocking(move || git::discard_note(&root, &path, fallback.as_ref())).await
+    blocking_coded(move || git::discard_note(&root, &path, fallback.as_ref())).await
 }
 
 /// Puts an older version of a note back as one operation commit; the current state is committed
@@ -295,7 +295,8 @@ pub(crate) async fn git_restore_note(
 ) -> Result<git::Operation, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    blocking(move || git::restore_note(&root, &path, &from, &revision, fallback.as_ref())).await
+    blocking_coded(move || git::restore_note(&root, &path, &from, &revision, fallback.as_ref()))
+        .await
 }
 
 /// Sync: commits open changes, rebases onto the remote branch and pushes (#75).
@@ -311,8 +312,10 @@ pub(crate) async fn git_vault_sync(
         (Some(name), Some(email)) => Some(git::Identity { name, email }),
         _ => None,
     };
-    blocking(move || gitsync::sync_vault(&root, fallback.as_ref(), &credentials::PLATFORM_STORE))
-        .await
+    blocking_coded(move || {
+        gitsync::sync_vault(&root, fallback.as_ref(), &credentials::PLATFORM_STORE)
+    })
+    .await
 }
 
 /// The Git author of the settings, when both parts are set.

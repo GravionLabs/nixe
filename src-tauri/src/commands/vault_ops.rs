@@ -1,6 +1,6 @@
 //! Commands of the vault operations: relink, extract, merge, replace, folder roles, attachments.
 
-use crate::command_error::{blocking, CommandError};
+use crate::command_error::{blocking, blocking_coded, CommandError};
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, State};
@@ -15,7 +15,7 @@ pub(crate) async fn last_vault_operation(
     state: State<'_, AppState>,
 ) -> Result<Option<git::Operation>, CommandError> {
     let root = vault_root_of(&state)?;
-    crate::command_error::blocking(move || git::last_operation(&root)).await
+    blocking_coded(move || git::last_operation(&root)).await
 }
 
 /// Reverts the last vault operation as a new commit; refused when it conflicts (#241).
@@ -27,7 +27,7 @@ pub(crate) async fn undo_vault_operation(
 ) -> Result<git::Operation, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    crate::command_error::blocking(move || git::undo_operation(&root, fallback.as_ref())).await
+    blocking_coded(move || git::undo_operation(&root, fallback.as_ref())).await
 }
 
 /// The notes whose links a rename of `from` to `to` would rewrite; changes nothing. Walks the
@@ -208,7 +208,7 @@ pub(crate) fn link_mention(
     (write::write_text_file(&root, &path, &linked)).map_err(CommandError::from)
 }
 
-/// Where a new note goes, from `.nixe/config.json` or else `.obsidian/app.json` of the vault.
+/// Where a new note goes, from `.nixe/config.json` of the vault or else the vault root.
 #[tauri::command]
 pub(crate) fn new_note_location(
     state: State<'_, AppState>,
@@ -216,13 +216,13 @@ pub(crate) fn new_note_location(
     Ok(fileops::new_note_location(&vault_root_of(&state)?))
 }
 
-/// The template folder from `.nixe/config.json` or else `.obsidian/templates.json` of the vault; `None` when it names none.
+/// The template folder from `.nixe/config.json` of the vault; `None` when it names none.
 #[tauri::command]
 pub(crate) fn template_folder(state: State<'_, AppState>) -> Result<Option<String>, CommandError> {
     Ok(fileops::template_folder(&vault_root_of(&state)?))
 }
 
-/// The Daily notes settings from `.nixe/config.json`, each missing key from `.obsidian/daily-notes.json`.
+/// The Daily notes settings from `.nixe/config.json` of the vault.
 #[tauri::command]
 pub(crate) fn daily_notes_config(
     state: State<'_, AppState>,
@@ -395,7 +395,7 @@ pub(crate) fn import_attachment(
     .map_err(CommandError::from)
 }
 
-/// How links to notes are written, from `.obsidian/app.json` of the vault.
+/// How links to notes are written, from `.nixe/config.json` of the vault.
 #[tauri::command]
 pub(crate) fn link_format(
     state: State<'_, AppState>,
@@ -704,7 +704,7 @@ pub(crate) async fn vault_init_git(
             email: "nixe@localhost".into(),
         })
     });
-    crate::command_error::blocking(move || {
+    blocking_coded(move || {
         git::init_vault(Path::new(&folder), remote.as_deref(), fallback.as_ref())
     })
     .await

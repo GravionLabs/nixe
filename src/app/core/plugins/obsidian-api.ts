@@ -8,6 +8,7 @@ import type {
   MarkdownCodeBlockProcessor,
   MarkdownPostProcessor,
 } from "./plugin-markdown";
+import { ViewComponent } from "./plugin-registrations";
 import { type PluginSettingTabLike, createSettingsApi } from "./plugin-settings";
 import type { PluginLeaf, PluginView, PluginViewCreator } from "./plugin-views";
 import type { PluginEventRef } from "./plugin-events";
@@ -53,8 +54,8 @@ export interface MarkdownViewLike {
 /** What the module asks of Nixe. */
 export interface ObsidianBridge {
   addCommand(command: ObsidianCommand): void;
-  /** `undo` runs when the plugin is disabled. */
-  onDisable(undo: () => unknown): void;
+  /** `undo` runs when the plugin is disabled; the returned function drops it without running it. */
+  onDisable(undo: () => unknown): () => void;
   /** The open note: a `TFile` when it is in the vault; null when no note is open. */
   activeNote(): { path: string } | null;
   /** What `app.vault` and `app.metadataCache` map. */
@@ -286,38 +287,15 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
   }
 
   /** The base class of the views of a plugin. */
-  class ItemView implements PluginView {
+  class ItemView extends ViewComponent implements PluginView {
     readonly app: object = app;
     readonly containerEl = document.createElement("div");
     readonly contentEl = document.createElement("div");
 
     constructor(readonly leaf: PluginLeaf) {
+      super((undo) => bridge.onDisable(undo));
       // As in Obsidian: plugins take the content as `containerEl.children[1]`, after the header.
       this.containerEl.append(document.createElement("div"), this.contentEl);
-    }
-
-    /** As `Plugin.registerEvent`: the handler is detached when the plugin is disabled. */
-    registerEvent(ref: ObsidianEventRef | undefined): void {
-      bridge.onDisable(() => ref?.e?.offref?.(ref));
-    }
-
-    registerDomEvent(
-      target: EventTarget,
-      type: string,
-      handler: EventListener,
-      options?: boolean | AddEventListenerOptions,
-    ): void {
-      target.addEventListener(type, handler, options);
-      bridge.onDisable(() => target.removeEventListener(type, handler, options));
-    }
-
-    registerInterval(id: number): number {
-      bridge.onDisable(() => clearInterval(id));
-      return id;
-    }
-
-    register(undo: () => unknown): void {
-      bridge.onDisable(undo);
     }
 
     getViewType(): string {

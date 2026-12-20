@@ -7,16 +7,32 @@ const folder = (manifest: unknown, over: Partial<PluginFolder> = {}): PluginFold
   id: "demo",
   manifest: typeof manifest === "string" ? manifest : JSON.stringify(manifest),
   fault: null,
+  sha256: "ab12",
   enabled: false,
+  changed: false,
   ...over,
 });
 const MANIFEST = { id: "demo", name: "Demo", version: "1.0.0", minAppVersion: "1.5.0" };
 
 describe("pluginEntry", () => {
   it("takes name and version from a valid manifest and the state from the core", () => {
-    const entry = { id: "demo", name: "Demo", version: "1.0.0", error: null, enabled: false };
+    const entry = {
+      id: "demo",
+      name: "Demo",
+      version: "1.0.0",
+      error: null,
+      enabled: false,
+      changed: false,
+      sha256: "ab12",
+    };
     expect(pluginEntry(folder(MANIFEST))).toEqual(entry);
     expect(pluginEntry(folder(MANIFEST, { enabled: true }))).toEqual({ ...entry, enabled: true });
+    expect(pluginEntry(folder(MANIFEST, { changed: true }))).toEqual({ ...entry, changed: true });
+  });
+
+  it("drops the changed state and the hash of an invalid plugin", () => {
+    const entry = pluginEntry(folder({ id: "demo" }, { changed: true }));
+    expect(entry).toMatchObject({ changed: false, sha256: null });
   });
 
   it.each([
@@ -37,8 +53,9 @@ describe("pluginEntry", () => {
     ["link", "is a link"],
     ["missing", "no manifest.json"],
     ["unreadable", "cannot be read"],
+    ["code", "main.js is missing"],
   ] as const)("lists a folder with the fault %s with its error", (fault, error) => {
-    const entry = pluginEntry(folder("", { fault, manifest: null, enabled: true }));
+    const entry = pluginEntry(folder("", { fault, manifest: null, sha256: null, enabled: true }));
     expect(entry.enabled).toBe(false);
     expect(entry.error).toContain(error);
   });

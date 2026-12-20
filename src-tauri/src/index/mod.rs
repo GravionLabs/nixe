@@ -42,8 +42,9 @@ pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 /// 6: `[[Note\|Alias]]` links `Note`; an older index holds the target `Note/`.
 /// 7: `tags.folded`.
 /// 8: `notes_fts` holds `title` and `aliases` next to `body`.
-/// 9: the table `blocks`.
-pub const SCHEMA_VERSION: i32 = 9;
+/// 9: `links` holds Markdown images, links to any file and HTML `img`/`a` (#1613).
+/// 10: the table `blocks`.
+pub const SCHEMA_VERSION: i32 = 10;
 
 const SCHEMA: &str = "
 CREATE TABLE files (
@@ -238,6 +239,8 @@ fn remove_files(path: &Path) {
     }
 }
 
+#[cfg(test)]
+mod file_uses_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]

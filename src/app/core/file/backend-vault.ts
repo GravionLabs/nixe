@@ -45,7 +45,7 @@ export interface NoteSummary {
   aliases: string[];
 }
 
-/** Where a new note goes, from `.obsidian/app.json`. */
+/** Where a new note goes, from `.nixe/config.json` (`newNotes`). */
 export interface NewNoteLocation {
   location: "root" | "current" | "folder";
   /** Vault-relative folder for `folder`; empty otherwise. */
@@ -61,12 +61,12 @@ export interface VariableChoice {
   resolved: string;
 }
 
-/** How a link to a note is written (`newLinkFormat` of `.obsidian/app.json`). */
+/** How a link to a note is written (`newNotes.linkFormat` of `.nixe/config.json`). */
 export interface LinkFormat {
   format: "shortest" | "relative" | "absolute";
 }
 
-/** `.obsidian/daily-notes.json`; a key it does not set is null. */
+/** The `daily` section of `.nixe/config.json`; a key it does not set is null. */
 export interface DailyNotesConfig {
   folder: string | null;
   format: string | null;
@@ -449,9 +449,9 @@ export const vaultBackend = {
   trashPath: (path: string, author?: GitAuthor) =>
     invoke<string>("trash_path", { path, ...author }),
   newNoteLocation: () => invoke<NewNoteLocation>("new_note_location"),
-  /** The template folder of `.obsidian/templates.json` (vault-relative); null when it names none. */
+  /** The template folder of `.nixe/config.json` (vault-relative); null when it names none. */
   templateFolder: () => invoke<string | null>("template_folder"),
-  /** The Daily notes settings of `.obsidian/daily-notes.json`. */
+  /** The Daily notes settings of `.nixe/config.json`. */
   dailyNotesConfig: () => invoke<DailyNotesConfig>("daily_notes_config"),
   /** The Obsidian settings of the open vault with the file each one comes from. */
   obsidianSettings: () => invoke<ObsidianSetting[]>("obsidian_settings"),

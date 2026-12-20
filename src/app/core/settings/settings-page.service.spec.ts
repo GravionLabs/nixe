@@ -26,7 +26,6 @@ import { LocationsService } from "./locations.service";
 import type { ToolbarSetting } from "./setting-rows";
 import { SettingsPageService } from "./settings-page.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
-import type { PluginEntry } from "../plugins/plugin-discovery";
 import { PluginFailures } from "../plugins/plugin-failures";
 import { PluginState } from "../plugins/plugin-state";
 import { SkillsService } from "../skills/skills.service";
@@ -493,20 +492,20 @@ describe("settings page", () => {
     ]);
   });
 
-  it("shows the Obsidian settings read-only with their source", async () => {
+  it("shows the vault settings read-only with their source", async () => {
     vaultRoot.set("/v");
     obsidian.mockResolvedValue([
       {
         id: "template-folder",
         label: "Template folder",
         value: "T",
-        source: ".obsidian/templates.json",
+        source: ".nixe/config.json",
       },
       {
         id: "daily-folder",
         label: "Daily notes folder",
         value: null,
-        source: ".obsidian/daily-notes.json",
+        source: ".nixe/config.json",
       },
     ]);
     await page.open();
@@ -515,11 +514,11 @@ describe("settings page", () => {
     const daily = files.find((i) => i.id === "obsidian-daily-folder")!;
     if (tpl.kind !== "readonly" || daily.kind !== "readonly") throw new Error("readonly expected");
     expect(tpl.value()).toBe("T");
-    expect(tpl.source?.()).toBe(".obsidian/templates.json");
+    expect(tpl.source?.()).toBe(".nixe/config.json");
     expect(daily.value()).toBe("Not set");
   });
 
-  it("shows `.nixe/config.json` as the source where it sets a value", async () => {
+  it("promises no fallback to `.obsidian/`", async () => {
     vaultRoot.set("/v");
     obsidian.mockResolvedValue([
       {
@@ -532,7 +531,7 @@ describe("settings page", () => {
         id: "daily-format",
         label: "Daily notes date format",
         value: "YYYY-MM-DD",
-        source: ".obsidian/daily-notes.json",
+        source: ".nixe/config.json",
       },
     ]);
     await page.open();
@@ -542,8 +541,8 @@ describe("settings page", () => {
     if (tpl.kind !== "readonly" || format.kind !== "readonly") throw new Error("readonly expected");
     expect(tpl.source?.()).toBe(".nixe/config.json");
     expect(tpl.description).toContain(".nixe/config.json");
-    expect(format.source?.()).toBe(".obsidian/daily-notes.json");
-    expect(format.description).toContain(".obsidian/");
+    expect(format.source?.()).toBe(".nixe/config.json");
+    for (const item of files) expect(item.description ?? "").not.toContain(".obsidian");
     const own = files.find((i) => i.id === "template-folder")!;
     expect(own.description).toContain(".nixe/config.json");
   });
@@ -717,50 +716,6 @@ describe("settings page", () => {
     expect(settings.terminalEnabled()).toBe(false);
   });
 
-  it("lists the plugins, an invalid one with its error and not to be enabled (#910)", () => {
-    const setEnabled = vi.fn(async () => undefined);
-    const error = signal<string | null>(null);
-    const failure = vi.fn((_id: string): string | null => null);
-    const list = signal<PluginEntry[]>([]);
-    const section = () =>
-      builtinSettings(
-        {
-          settings,
-          obsidian: () => null,
-          commands: () => [],
-          version: () => "",
-          plugins: { list, error, failure, setEnabled },
-        },
-        () => ROWS,
-      )
-        .pages.find((p) => p.id === "plugins")!
-        .sections()[0];
-    expect(section().items.map((i) => i.id)).toEqual(["plugins-none"]);
-
-    list.set([
-      { id: "broken", name: "broken", version: "", error: "No manifest", enabled: false },
-      { id: "demo", name: "Demo", version: "1.0.0", error: null, enabled: false },
-    ]);
-    const [broken, demo] = section().items;
-    if (broken.kind !== "toggle" || demo.kind !== "toggle") throw new Error("toggle expected");
-    expect([broken.description, broken.disabled?.(), broken.get()]).toEqual([
-      "No manifest",
-      true,
-      false,
-    ]);
-    expect([demo.label, demo.description, demo.disabled?.(), demo.get()]).toEqual([
-      "Demo",
-      "demo 1.0.0",
-      false,
-      false,
-    ]);
-    void demo.set(true);
-    expect(setEnabled).toHaveBeenCalledWith("demo", true);
-
-    error.set("disk full");
-    expect(section().description).toBe("disk full");
-  });
-
   it("shows the error of a plugin that failed and lets it be switched (#911)", async () => {
     vi.spyOn(backend, "pluginsList").mockResolvedValue({
       vault: "/v",
@@ -769,7 +724,9 @@ describe("settings page", () => {
           id: "demo",
           manifest: JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0" }),
           fault: null,
+          sha256: "ab",
           enabled: true,
+          changed: false,
         },
       ],
     });

@@ -1,0 +1,1 @@
+Your notes as plain Markdown files in your own Git repository. Write on the iPhone, and Git sync carries every note to your computer and back.

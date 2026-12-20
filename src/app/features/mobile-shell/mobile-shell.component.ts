@@ -10,6 +10,7 @@ import { CommandRegistry } from "../../core/commands/command-registry";
 import { DocumentService } from "../../core/file/document.service";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
+import { closeTopDialog } from "../../core/shell/close-top-dialog";
 import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { MobileShellService } from "../../core/shell/mobile-shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
@@ -25,6 +26,8 @@ import { SyncIndicatorComponent } from "../sync-indicator/sync-indicator.compone
 import { SyncSheetComponent } from "../sync-indicator/sync-sheet.component";
 import { PhotoInboxService } from "../../core/editor/photo-inbox.service";
 import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
+import { TabOverviewComponent } from "../tab-overview/tab-overview.component";
+import { TabOverviewService } from "../tab-overview/tab-overview.service";
 import { TerminalPanelComponent } from "../terminal/terminal-panel.component";
 import { breadcrumb } from "../toolbar/breadcrumb";
 import { WorkspaceComponent } from "../workspace/workspace.component";
@@ -33,9 +36,9 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
  * The mobile shell (#1403), built on `hx-mobile-shell` without its bottom bar (#1411): a top bar with the
  * menu button, the note title, the sync state of a Git vault (`app-sync-indicator`, its sheet `app-sync-sheet`,
  * #1408) and, in a vault, the camera of *Photo to inbox* (#1407), the note, the floating note bar
- * (`app-note-bar`, #1404) in the bottom slot, the drawer with `app-mobile-drawer` in it and the note sheet
- * (`app-note-sheet`, #1406). The settings are a full-screen page: the top bar then holds back and their title,
- * and the note bar is left out; their list has a large title, and a swipe from the left edge goes back like
+ * (`app-note-bar`, #1404) in the bottom slot, the drawer with `app-mobile-drawer` in it, the note sheet
+ * (`app-note-sheet`, #1406) and the tab overview (`app-tab-overview`, #1667). The settings are a
+ * full-screen page: the top bar then holds back and their title, and the note bar is left out; their list has a large title, and a swipe from the left edge goes back like
  * the button (#1460). No status bar, activity bar, sidebar, right panel or rail. On Android it also takes
  * the system back button and gesture ({@link MobileShellComponent.systemBack}, #1531).
  */
@@ -52,6 +55,7 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
     StartComponent,
     SyncIndicatorComponent,
     SyncSheetComponent,
+    TabOverviewComponent,
     TerminalPanelComponent,
     WorkspaceComponent,
   ],
@@ -70,6 +74,7 @@ export class MobileShellComponent {
   private readonly settingsRegistry = inject(HxSettingsRegistry);
   private readonly noteSheet = inject(NoteSheetService);
   private readonly syncSheet = inject(SyncSheetService);
+  private readonly tabOverview = inject(TabOverviewService);
   private readonly photoInbox = inject(PhotoInboxService);
 
   protected readonly inVault = computed(() => this.workspace.vaultRoot() !== null);
@@ -109,15 +114,19 @@ export class MobileShellComponent {
   }
 
   /**
-   * The system back of the phone: the first of these that applies. The drawer closes; else the note, sync
-   * or photo sheet; else the settings go back ({@link back}); else the previous note shows; else the app ends.
+   * The system back of the phone: the first of these that applies. The topmost dialog gets *Escape*
+   * ({@link closeTopDialog}); else the drawer closes; else the note, sync, tab or photo sheet; else the settings
+   * go back ({@link back}); else a view tab closes; else the previous note shows; else the app ends.
    */
   private systemBack(): void {
+    if (closeTopDialog()) return;
     if (this.drawer.visible()) this.drawer.close();
     else if (this.noteSheet.visible()) this.noteSheet.close();
     else if (this.syncSheet.visible()) this.syncSheet.close();
+    else if (this.tabOverview.visible()) this.tabOverview.close();
     else if (this.photoInbox.choosing()) this.photoInbox.choosing.set(false);
     else if (this.settingsShown()) this.back();
+    else if (this.viewShown()) this.tabs.closeTab();
     else if (this.doc.canGoBack()) void this.doc.back();
     else void this.leave();
   }
@@ -151,13 +160,16 @@ export class MobileShellComponent {
     this.tabs.closeTab();
   }
 
+  /** A tab with something other than a note (image, base, book, graph, …): it has no history of its own. */
+  private viewShown(): boolean {
+    return this.tabs.showWorkspace() && this.tabs.activeTab().view() !== null;
+  }
+
   /**
    * The editor and the reading view pad their own end by the height of the note bar; under any other
    * view (start screen, PDF, book) the shell keeps that room free. The settings page has no note bar.
    */
   protected noteShown(): boolean {
-    return (
-      this.tabs.showWorkspace() && this.tabs.activeTab().view() === null && this.doc.path() !== null
-    );
+    return this.tabs.showWorkspace() && !this.viewShown() && this.doc.path() !== null;
   }
 }

@@ -51,6 +51,8 @@ import { ShortcutService } from "../../core/commands/shortcut.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { folderRoleItems } from "./folder-role-items";
+import { LongPress } from "./long-press";
 
 /** How long the row of a revealed note flashes. */
 export const FLASH_MS = 2000;
@@ -114,6 +116,9 @@ export class SidebarComponent {
     label: TREE_SORT_LABELS[value],
   }));
   protected readonly menu = signal<MenuState | null>(null);
+  protected readonly longPress = new LongPress<TreeNode>((event, node, row) =>
+    this.openMenu(event, node, row),
+  );
   private readonly contextMenu = viewChild<HxMenu>("contextMenu");
   private readonly sortPopup = viewChild<HxMenu>("sortPopup");
   /** The sort orders as menu entries; the current one is marked. */
@@ -159,7 +164,9 @@ export class SidebarComponent {
         : []),
       ...(node?.filePath ? this.mindMapItems(node.filePath) : []),
       ...(node?.filePath ? this.terminalItems(node.filePath) : []),
-      ...(node?.dirPath ? this.roleItems(node) : []),
+      ...(node?.dirPath
+        ? folderRoleItems(this.folderRoles, node.dirPath, (action) => void this.attempt(action))
+        : []),
       ...(node && this.isExtraRoot(node)
         ? [
             {
@@ -548,14 +555,11 @@ export class SidebarComponent {
     await this.workspace.toggle(node);
   }
 
-  protected openMenu(event: MouseEvent, node: TreeNode | null): void {
+  protected openMenu(event: MouseEvent, node: TreeNode | null, row = event.currentTarget): void {
     event.preventDefault();
     event.stopPropagation();
     this.menu.set({ node });
-    this.contextMenu()?.showAt(
-      { x: event.clientX, y: event.clientY },
-      event.currentTarget as Element | null,
-    );
+    this.contextMenu()?.showAt({ x: event.clientX, y: event.clientY }, row as Element | null);
   }
 
   /** The folder a new entry goes to: the folder itself, the folder of a file, else the tree root. */
@@ -704,29 +708,6 @@ export class SidebarComponent {
         badge: this.shortcuts.display(INSERT_NOTE_REFERENCE),
         command: () => void this.terminal.insertReference(file),
       },
-    ];
-  }
-
-  /** The context menu entries for the folder role of `node`. */
-  private roleItems(node: TreeNode): HxMenuItem[] {
-    const dir = node.dirPath as string;
-    const role = this.folderRoles.roleOf(dir);
-    return [
-      {
-        label: $localize`:@@sidebar.menu.setRole:Set folder role…`,
-        command: () => this.folderRoles.openDialog(dir),
-      },
-      ...(role
-        ? [
-            {
-              label: $localize`:@@sidebar.menu.removeRole:Remove folder role`,
-              command: () => {
-                const rel = this.folderRoles.relative(dir);
-                if (rel !== null) void this.attempt(() => this.folderRoles.remove(rel));
-              },
-            },
-          ]
-        : []),
     ];
   }
 

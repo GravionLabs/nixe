@@ -95,6 +95,12 @@ export class PluginHost {
     if (this.running.has(id)) throw new Error(`The plugin "${id}" is already enabled`);
     const registrations = new PluginRegistrations();
     registrations.add(this.vault.attach());
+    // The toasts of the run that can still show: one undo for all, so finished ones leave nothing.
+    const toasts = new Set<number>();
+    registrations.add(() => {
+      for (const key of toasts) this.messages.remove(key);
+      toasts.clear();
+    });
     const plugin: RunningPlugin = { registrations, instance: null };
     this.running.set(id, plugin);
     this.failures.clear(id);
@@ -121,8 +127,11 @@ export class PluginHost {
         if (registrations.closed) return () => {};
         const hide = this.modals.show(el, close);
         // Disabling the plugin closes its dialogs.
-        registrations.add(close);
-        return hide;
+        const forget = registrations.add(close);
+        return () => {
+          forget();
+          hide();
+        };
       },
       activeNote: () => {
         const path = this.doc.path();
@@ -154,7 +163,7 @@ export class PluginHost {
         const panel = this.views.panelId(leaf);
         if (panel !== null) this.shell.show(panel);
       },
-      notice: (text, duration) => this.notice(text, duration, registrations),
+      notice: (text, duration) => this.notice(text, duration, registrations, toasts),
     });
     activeView = () => api.activeView();
     registrations.add(this.provideGlobals(api.app));
@@ -210,6 +219,11 @@ export class PluginHost {
     return [...(this.touched.get(id) ?? [])].sort();
   }
 
+  /** How many undo functions the run of a plugin holds; 0 when it is not enabled. */
+  registrationCount(id: string): number {
+    return this.running.get(id)?.registrations.size ?? 0;
+  }
+
   /**
    * The globals of Obsidian that plugins read (Calendar: both): `moment`, and the `app` of the
    * plugin enabled last. Returns the undo: the others keep them until the last one is disabled.
@@ -260,36 +274,42 @@ export class PluginHost {
     return write;
   }
 
-  /** A toast; it is closed when the plugin is disabled. */
+  /** A toast; it is closed when the plugin is disabled. `toasts` are the keys of the run. */
   private notice(
     text: string,
     duration: number | undefined,
     registrations: PluginRegistrations,
+    toasts: Set<number>,
   ): NoticeHandle {
     let key: number | null = null;
+    const hide = () => {
+      if (key === null) return;
+      this.messages.remove(key);
+      toasts.delete(key);
+      key = null;
+    };
     const show = (summary: string) => {
-      if (key !== null) this.messages.remove(key);
+      hide();
+      // Forgets those that expired or that the user closed.
+      const showing = new Set(this.messages.messages().map((m) => m.id));
+      for (const old of toasts) if (!showing.has(old)) toasts.delete(old);
       // 0: stays until the user closes it.
       key = this.messages.add(
         duration === 0
           ? { severity: "info", summary, sticky: true }
           : { severity: "info", summary, life: duration ?? NOTICE_MS },
       );
+      toasts.add(key);
     };
     // A plugin that is disabled shows nothing more.
     const open = () => !registrations.closed;
     if (open()) show(text);
-    const handle: NoticeHandle = {
+    return {
       setMessage: (next) => {
         if (open()) show(next);
       },
-      hide: () => {
-        if (key !== null) this.messages.remove(key);
-        key = null;
-      },
+      hide,
     };
-    registrations.add(() => handle.hide());
-    return handle;
   }
 
   /**

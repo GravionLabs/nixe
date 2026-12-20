@@ -39,6 +39,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { basename } from "../../core/markdown/paths";
 import { NoteSheetService } from "../note-sheet/note-sheet.service";
+import { TabOverviewService } from "../tab-overview/tab-overview.service";
 import { VIEW_MODES, viewModeDisabled } from "../toolbar/view-modes";
 
 /** The space between the bar and the last line above it, in px. */
@@ -57,10 +58,13 @@ const ORDER: readonly ViewMode[] = ["reading", "live", "source"];
  *
  * It gets out of the way (#1405): scrolling the note down by more than `HIDE_SCROLL` hides it, scrolling up,
  * reaching the end of the note or a tap on the reading view shows it again, and it is hidden while the on-screen
- * keyboard is open. While its popover, its menu, its dialog, the drawer or the note sheet is open it stays.
+ * keyboard is open. While its popover, its menu, its dialog, the drawer, the note sheet or the tab overview
+ * is open it stays.
  *
- * The note button opens the note sheet (#1406) and gets the focus back when it closes. It stays shown then
- * (a heading of the sheet scrolls the note down) until the note is touched or the focus leaves the bar.
+ * The tab button shows the number of open tabs and opens the tab overview (#1667); it gets the focus back
+ * when the overview closes. The note button opens the note sheet (#1406) and gets the focus back when it
+ * closes. It stays shown then (a heading of the sheet scrolls the note down) until the note is touched or
+ * the focus leaves the bar.
  */
 @Component({
   selector: "app-note-bar",
@@ -96,6 +100,7 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   private readonly keyboard = inject(KeyboardService);
   private readonly drawer = inject(MobileDrawerService);
   private readonly sheet = inject(NoteSheetService);
+  private readonly overview = inject(TabOverviewService);
   private readonly injector = inject(Injector);
   private observer: ResizeObserver | null = null;
   /** The last scrollTop of each scroll container of the note. */
@@ -113,7 +118,7 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   private readonly scrolledAway = signal(false);
   /** The sheet was opened from here: the bar stays for the focus it gets back. */
   private readonly held = signal(false);
-  /** A popover, menu, dialog, the drawer or the note sheet is open: the bar stays. */
+  /** A popover, menu, dialog, the drawer, the note sheet or the tab overview is open: the bar stays. */
   private readonly overlayOpen = computed(
     () =>
       // The host binding is read before the view queries resolve.
@@ -121,13 +126,24 @@ export class NoteBarComponent implements OnInit, OnDestroy {
       this.moreMenu()?.open() === true ||
       this.renaming() !== null ||
       this.drawer.visible() ||
-      this.sheet.visible(),
+      this.sheet.visible() ||
+      this.overview.visible(),
   );
   protected readonly hidden = computed(
     () => !this.overlayOpen() && (this.keyboard.open() || (this.scrolledAway() && !this.held())),
   );
 
   protected readonly sheetOpen = this.sheet.visible.asReadonly();
+  protected readonly overviewOpen = this.overview.visible.asReadonly();
+
+  /** The open tabs of every pane: the phone shows no tab bar, the overview lists them (#1667). */
+  protected readonly tabCount = computed(() =>
+    this.tabs.panes().reduce((sum, pane) => sum + pane.tabs.length, 0),
+  );
+  protected readonly tabsLabel = computed(
+    () =>
+      $localize`:Accessible name of the button with the number of open tabs@@noteBar.tabs.label:Tabs, ${this.tabCount()}:count: open`,
+  );
 
   protected readonly label = $localize`:Accessible name of the floating bar of the open note on a phone@@noteBar.label:Note`;
   protected readonly modes = ORDER.map((id) => VIEW_MODES.find((mode) => mode.id === id)!);
@@ -160,15 +176,8 @@ export class NoteBarComponent implements OnInit, OnDestroy {
       this.doc.path();
       untracked(() => this.show());
     });
-    let open = false;
-    effect(() => {
-      const visible = this.sheet.visible();
-      if (open && !visible) {
-        // iOS gives a tapped button no focus and the drawer restores what had it: set it here.
-        afterNextRender(() => this.noteButton()?.focus(), { injector: this.injector });
-      }
-      open = visible;
-    });
+    this.refocus(this.sheet.visible, ".note");
+    this.refocus(this.overview.visible, ".tabs");
   }
 
   ngOnInit(): void {
@@ -200,6 +209,20 @@ export class NoteBarComponent implements OnInit, OnDestroy {
     return this.element.querySelector<HTMLElement>(".note");
   }
 
+  /** When the sheet of `visible` closes, the button `selector` that opened it gets the focus back. */
+  private refocus(visible: () => boolean, selector: string): void {
+    let open = false;
+    effect(() => {
+      const now = visible();
+      if (open && !now) {
+        // iOS gives a tapped button no focus and the drawer restores what had it: set it here.
+        const button = () => this.element.querySelector<HTMLElement>(selector)?.focus();
+        afterNextRender(button, { injector: this.injector });
+      }
+      open = now;
+    });
+  }
+
   /** The reader touches or wheels the note again: from here on a scroll hides the bar as before. */
   private readonly onReach = (event: Event): void => {
     if (event.target instanceof Node && this.element.contains(event.target)) return;
@@ -217,6 +240,12 @@ export class NoteBarComponent implements OnInit, OnDestroy {
     this.noteButton()?.focus();
     this.held.set(true);
     this.sheet.open();
+  }
+
+  protected openOverview(): void {
+    // The drawer of the overview gives the focus back to what had it when it opened.
+    this.element.querySelector<HTMLElement>(".tabs")?.focus();
+    this.overview.open();
   }
 
   private show(): void {
@@ -294,6 +323,9 @@ export class NoteBarComponent implements OnInit, OnDestroy {
       ];
     };
     this.menuItems.set([
+      // The only way to the palette of a phone without a keyboard (#1624).
+      ...command("command-palette"),
+      { separator: true },
       ...command("forward", !this.doc.canGoForward()),
       ...command("bookmark-note"),
       ...command("find"),

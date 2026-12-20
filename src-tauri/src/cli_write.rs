@@ -1,5 +1,5 @@
 //! Capture from the terminal: `nixe new` and `nixe append` (#103). Both go through the vault
-//! rules of the app: the new-note folder of `.obsidian/app.json`, writes confined to the vault
+//! rules of the app: the new-note folder of `.nixe/config.json`, writes confined to the vault
 //! root, and atomic replacement of a note (a running window sees it through its file watcher).
 
 use std::io::{Read, Write};
@@ -24,6 +24,15 @@ pub struct Request<'a> {
 
 fn failed(e: impl ToString) -> CliError {
     CliError::Failed(e.to_string())
+}
+
+/// The message of a CLI error, for a caller that returns text (`links::batch`).
+impl From<CliError> for String {
+    fn from(e: CliError) -> Self {
+        match e {
+            CliError::Usage(m) | CliError::Failed(m) => m,
+        }
+    }
 }
 
 fn usage(msg: &str) -> CliError {
@@ -221,5 +230,14 @@ mod tests {
         assert!(note_file_name("a/b").is_err());
         assert!(note_file_name("..").is_err());
         assert!(note_file_name("x#y").is_err());
+    }
+
+    #[test]
+    fn a_cli_error_gives_its_message_as_text() {
+        assert_eq!(String::from(CliError::Usage("no title".into())), "no title");
+        assert_eq!(
+            String::from(CliError::Failed("a.md: gone".into())),
+            "a.md: gone"
+        );
     }
 }

@@ -13,6 +13,7 @@ import type {
 } from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
+import { FIXED } from "./fixed";
 import { DemoGit } from "./git";
 import { DEMO_PROFILES, previewProfiles } from "./profiles";
 import { DemoHighlights } from "./highlights";
@@ -146,22 +147,19 @@ export function createNixeDemo(): NixeDemo {
   // The plugins of the demo vault (#910): one valid, one with an invalid manifest; enabled in memory.
   const enabledPlugins = new Set<string>();
   const pluginData = new Map<string, string>();
+  const plugin = (id: string, manifest: object) => ({
+    id,
+    manifest: JSON.stringify({ id, ...manifest }),
+    fault: null,
+    sha256: "0".repeat(64),
+    enabled: enabledPlugins.has(id),
+    changed: false,
+  });
   const pluginList = (): PluginList => ({
     vault: VAULT,
     plugins: [
-      {
-        id: "broken-plugin",
-        manifest: '{ "id": "broken-plugin", "name": "Broken plugin" }',
-        fault: null,
-        enabled: false,
-      },
-      {
-        id: "number-headings-obsidian",
-        manifest:
-          '{ "id": "number-headings-obsidian", "name": "Number Headings", "version": "1.16.0" }',
-        fault: null,
-        enabled: enabledPlugins.has("number-headings-obsidian"),
-      },
+      plugin("broken-plugin", { name: "Broken plugin" }),
+      plugin("number-headings-obsidian", { name: "Number Headings", version: "1.16.0" }),
     ],
   });
   // `links.colors` of `.nixe/config.json`, in memory (#681).
@@ -170,35 +168,7 @@ export function createNixeDemo(): NixeDemo {
     ["Recipes", "orange"],
   ]);
 
-  backend.fixed({
-    take_pending_file: null,
-    take_pending_export: null,
-    finish_export: null,
-    read_appearance: [],
-    appearance_dir: "/demo/config",
-    read_vault_bookmarks: null,
-    write_vault_bookmarks: null,
-    set_menu_shortcuts: 0,
-    find_vault_root: VAULT,
-    find_wiki_root: VAULT,
-    obsidian_settings: [],
-    import_obsidian_settings: { written: [], sources: [], warnings: [] },
-    link_format: "shortest",
-    new_note_location: { location: "root", folder: "" },
-    template_folder: null,
-    daily_notes_config: { folder: "Daily", format: "YYYY-MM-DD", template: null },
-    last_vault_operation: null,
-    is_utf8_file: true,
-    conflict_pair: null,
-    watch_file: null,
-    watch_roots: null,
-    read_data_uri: null,
-    read_bundled_data_uri: null,
-    index_start: null,
-    related_notes: [],
-    unlinked_mentions: [],
-    git_provider_available: false,
-  });
+  backend.fixed(FIXED);
 
   backend.answer({
     scripts_list: () => scripts.list(),

@@ -37,6 +37,11 @@ vault and what does not, and gives the `.gitignore` block that keeps the rest ou
 | `.obsidian/workspace*.json` | open tabs and layout of Obsidian, changes on every click |
 | `.claude/settings.local.json` | personal settings of the agent |
 
+Committing the rest of `.obsidian/` is the user's choice: Nixe never writes it and reads no
+setting from it. It only marks the vault root and is imported once into `.nixe/` when the vault
+is opened ([ADR 0007](adr/0007-vault-configuration-in-nixe.md)); a value changed there later does
+not reach Nixe, so the layout to commit is `.nixe/config.json`.
+
 Conflict copies are notes: commit them, the user resolves them. The index, the caches, the folds,
 the window state and the app settings are not in the vault at all (they live in the app data
 directory).
@@ -216,7 +221,7 @@ iOS sends no window focus and no close request, so `AutoSyncService` (`core/git/
 | Moment | Setting (with `autoSync`) | What happens |
 |---|---|---|
 | A vault opens, or `document.visibilityState` becomes `visible` | `autoSyncOnFocus` | A sync is requested; it starts after 5 s without input. |
-| `document.visibilityState` becomes `hidden` | `autoSyncOnQuit` | The open notes are saved, then one sync starts at once. A note that cannot be saved (failed write, open conflict) starts none. |
+| `document.visibilityState` becomes `hidden` | `autoSyncOnQuit` for the sync; none for the save | The open notes are always saved, also with these settings off or without Git: a phone may end a background app without a close event. Then one sync starts at once. A note that cannot be saved (failed write, open conflict) starts none. |
 
 - At most one sync runs. What is asked for during a running sync runs after it.
 - iOS gives a background app little time and may suspend it in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up: it first repairs a rebase or a detached HEAD the interrupted sync left ([An interrupted sync](#an-interrupted-sync)).

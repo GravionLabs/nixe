@@ -1,0 +1,1 @@
+markdown,notes,vault,git,github,sync,backlinks,wiki,zettelkasten,plain text,writing,offline

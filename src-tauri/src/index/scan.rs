@@ -190,7 +190,7 @@ pub(super) fn insert_note(
             context(l.line)
         ])?;
     }
-    for l in &meta.markdown_links {
+    for l in meta.markdown_links.iter().chain(&meta.file_links) {
         let resolved = resolver.resolve_markdown_from(path, &l.target);
         link.execute(params![
             id,

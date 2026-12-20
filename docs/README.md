@@ -30,6 +30,7 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
 - [Fetched vault profiles](adr/0020-what-a-profile-from-a-git-repository-may-bring.md) — what a profile from a Git repository may bring: the allowed fields, the guards for the agent rules and the skills, the pinned commit
 - [Mobile shell](adr/0021-a-mobile-shell-of-its-own-for-the-iphone-and-the-ipad.md) — the iPhone and the iPad get a mobile shell chosen by platform; menu variant B; the iPad in the mobile shell
 - [Git token on Android](adr/0022-the-git-token-on-android.md) — a non-exportable AES-GCM key in the Android Keystore encrypts the tokens; own Kotlin code, no plugin
+- [Plugin code under the CSP](adr/0023-plugin-code-runs-from-a-custom-protocol-under-the-csp.md) — plugin code comes over the custom protocol `nixe-plugin`, the only new script source; desktop only at first
 - [vault-profiles.md](vault-profiles.md) — the built-in manifests `para`, `school`, `teacher`, their schema and the tests that keep them equal to the old assets
 - [vault-from-template.md](vault-from-template.md) — moving a vault that still has the skill copies of a retired template repository
 - [vault-git.md](vault-git.md) — what a vault commits and what not, the `.gitignore` block
@@ -39,6 +40,7 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
 - [ratchets.md](ratchets.md) — the debt that may only shrink: file size, skipped tests, lint suppressions, waits in specs
 - [releasing.md](releasing.md) — the release workflow, signing and notarization
 - [ios.md](ios.md) — the iPhone app: install through TestFlight, first start, sync, limits against the desktop, the share extension, the toolchain, the TestFlight workflow and the owner's setup at Apple
+- [app-store/README.md](app-store/README.md) — the texts of the App Store product page, one file per field, and which field of App Store Connect each one fills
 - [android.md](android.md) — the Android app: setup of SDK and NDK, run on an emulator or a device, the debug build
 - [Portable workspaces](adr/0008-location-variables-and-own-root-names-for-portable-workspaces.md) — location variables in root paths, own root names
 - [EPUB reader](adr/0009-epub-reader-foliate-js-sandbox-and-storage.md) — foliate-js, the sandboxed iframe, files through the Rust core, books outside git

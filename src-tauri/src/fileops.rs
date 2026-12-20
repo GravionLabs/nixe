@@ -1,16 +1,19 @@
 //! File operations of the sidebar (#69): create, rename and trash, all confined to the vault root.
 //! Every path is checked after symlinks are resolved, so a link cannot lead out of the root.
+//! Every error carries its code (`CommandError`, #1676): an I/O error by its kind
+//! (`CommandError::io`), a refused path by its own code; a path in the text is never classified.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::vault::config::{self, Config};
+use crate::command_error::{CommandError, ErrorCode};
+use crate::vault::config::Config;
 
 /// Where a new note goes: `newNotes.location` `current` of `.nixe/config.json` for the folder of
-/// the current note, else `newNotes.folder` or the role `inbox`, else `.obsidian/app.json`, else the
-/// vault root.
+/// the current note, else `newNotes.folder` or the role `inbox`, else the vault root.
+/// `.obsidian/app.json` is not read (ADR 0007).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewNoteLocation {
@@ -20,108 +23,34 @@ pub struct NewNoteLocation {
     pub folder: String,
 }
 
-/// A value and the vault-relative file it was read from.
-pub type Sourced = (String, &'static str);
-
-const APP_JSON: &str = ".obsidian/app.json";
-const TEMPLATES_JSON: &str = ".obsidian/templates.json";
-const DAILY_JSON: &str = ".obsidian/daily-notes.json";
-
-/// The new-note folder setting and its source; the vault root when nothing sets it.
-pub fn new_note_location_sourced(root: &Path) -> (NewNoteLocation, &'static str) {
-    let config = Config::load(root);
-    let location = config.new_note_location();
-    if location == Some("current") {
-        return (
-            NewNoteLocation {
-                location: "current".into(),
-                folder: String::new(),
-            },
-            config::SOURCE,
-        );
-    }
-    if let Some(folder) = config.new_note_folder() {
-        return (
-            NewNoteLocation {
-                location: "folder".into(),
-                folder,
-            },
-            config::SOURCE,
-        );
-    }
-    if location == Some("folder") {
-        // `folder` without a folder: the vault root, as the configuration says so.
-        return (
-            NewNoteLocation {
-                location: "root".into(),
-                folder: String::new(),
-            },
-            config::SOURCE,
-        );
-    }
-    (new_note_location_obsidian(root), APP_JSON)
-}
-
 pub fn new_note_location(root: &Path) -> NewNoteLocation {
-    new_note_location_sourced(root).0
-}
-
-fn new_note_location_obsidian(root: &Path) -> NewNoteLocation {
-    let default = NewNoteLocation {
-        location: "root".into(),
-        folder: String::new(),
-    };
-    let Ok(text) = fs::read_to_string(root.join(".obsidian").join("app.json")) else {
-        return default;
-    };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return default;
-    };
-    let folder = json
-        .get("newFileFolderPath")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .replace('\\', "/")
-        .trim_matches('/')
-        .to_string();
-    match json.get("newFileLocation").and_then(|v| v.as_str()) {
-        Some("current") => NewNoteLocation {
+    let config = Config::load(root);
+    if config.new_note_location() == Some("current") {
+        return NewNoteLocation {
             location: "current".into(),
             folder: String::new(),
-        },
-        Some("folder") if !folder.is_empty() => NewNoteLocation {
+        };
+    }
+    match config.new_note_folder() {
+        Some(folder) => NewNoteLocation {
             location: "folder".into(),
             folder,
         },
-        _ => default,
+        None => NewNoteLocation {
+            location: "root".into(),
+            folder: String::new(),
+        },
     }
 }
 
-/// The template folder (`templates.folder` or the role `templates` of `.nixe/config.json`, else
-/// `.obsidian/templates.json`) with its source; vault-relative with forward slashes. `None` when
-/// nothing sets it.
-pub fn template_folder_sourced(root: &Path) -> Option<Sourced> {
-    if let Some(folder) = Config::load(root).template_folder() {
-        return Some((folder, config::SOURCE));
-    }
-    let text = fs::read_to_string(root.join(".obsidian").join("templates.json")).ok()?;
-    let json = serde_json::from_str::<serde_json::Value>(&text).ok()?;
-    let folder = json
-        .get("folder")?
-        .as_str()?
-        .replace('\\', "/")
-        .trim_matches('/')
-        .to_string();
-    (!folder.is_empty()).then_some((folder, TEMPLATES_JSON))
-}
-
+/// The template folder (`templates.folder` or the role `templates` of `.nixe/config.json`);
+/// vault-relative with forward slashes. `None` when it sets none.
 pub fn template_folder(root: &Path) -> Option<String> {
-    template_folder_sourced(root).map(|(folder, _)| folder)
+    Config::load(root).template_folder()
 }
 
-/// The Daily notes settings, each key from `.nixe/config.json` and else from
-/// `.obsidian/daily-notes.json`; a key that is missing, empty or not a string is `None`. Folder
-/// and template are vault-relative with forward slashes.
+/// The Daily notes settings of `.nixe/config.json`; a key that is missing, empty or not a string
+/// is `None`. Folder and template are vault-relative with forward slashes.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DailyNotesConfig {
     pub folder: Option<String>,
@@ -129,101 +58,79 @@ pub struct DailyNotesConfig {
     pub template: Option<String>,
 }
 
-/// The Daily notes settings with the source of each key.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct DailyNotesSourced {
-    pub folder: Option<Sourced>,
-    pub format: Option<Sourced>,
-    pub template: Option<Sourced>,
-}
-
-pub fn daily_notes_sourced(root: &Path) -> DailyNotesSourced {
-    let config = Config::load(root);
-    let json = fs::read_to_string(root.join(".obsidian").join("daily-notes.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
-    let text = |key: &str| {
-        json.as_ref()
-            .and_then(|j| j.get(key))
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-    };
-    let path = |key: &str| {
-        text(key)
-            .map(|v| v.replace('\\', "/").trim_matches('/').to_string())
-            .filter(|v| !v.is_empty())
-    };
-    let obsidian = |value: Option<String>| value.map(|v| (v, DAILY_JSON));
-    let nixe = |value: Option<String>| value.map(|v| (v, config::SOURCE));
-    DailyNotesSourced {
-        folder: nixe(config.daily_folder()).or_else(|| obsidian(path("folder"))),
-        format: nixe(config.daily_format())
-            .or_else(|| obsidian(text("format").filter(|v| !v.is_empty()).map(str::to_string))),
-        template: nixe(config.daily_template()).or_else(|| obsidian(path("template"))),
-    }
-}
-
 pub fn daily_notes_config(root: &Path) -> DailyNotesConfig {
-    let sourced = daily_notes_sourced(root);
+    let config = Config::load(root);
     DailyNotesConfig {
-        folder: sourced.folder.map(|s| s.0),
-        format: sourced.format.map(|s| s.0),
-        template: sourced.template.map(|s| s.0),
+        folder: config.daily_folder(),
+        format: config.daily_format(),
+        template: config.daily_template(),
     }
 }
 
-pub(crate) fn canonical_root(root: &Path) -> Result<PathBuf, String> {
-    dunce::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))
+/// The error `outside-vault`.
+fn outside(path: &Path) -> CommandError {
+    CommandError::coded(
+        ErrorCode::OutsideVault,
+        format!("outside the vault: {}", path.display()),
+    )
 }
 
-fn plain_name(path: &Path) -> Result<&std::ffi::OsStr, String> {
+pub(crate) fn canonical_root(root: &Path) -> Result<PathBuf, CommandError> {
+    dunce::canonicalize(root).map_err(|e| CommandError::io(root, &e, ErrorCode::ReadFailed))
+}
+
+fn plain_name(path: &Path) -> Result<&std::ffi::OsStr, CommandError> {
     path.file_name()
         .filter(|n| *n != "." && *n != "..")
-        .ok_or_else(|| format!("not a path of the vault: {}", path.display()))
+        .ok_or_else(|| {
+            CommandError::coded(
+                ErrorCode::OutsideVault,
+                format!("not a path of the vault: {}", path.display()),
+            )
+        })
 }
 
 /// The canonical form of `path` (which need not exist) when it lies strictly below `root`.
 /// The existing part is canonicalized, so symlinks are resolved before the check; `..` is refused.
-pub(crate) fn confined(root: &Path, path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn confined(root: &Path, path: &Path) -> Result<PathBuf, CommandError> {
     let root = canonical_root(root)?;
     if path.components().any(|c| c == Component::ParentDir) {
-        return Err(format!("outside the vault: {}", path.display()));
+        return Err(outside(path));
     }
     let mut existing = path;
     let mut missing = Vec::new();
     while fs::symlink_metadata(existing).is_err() {
         missing.push(plain_name(existing)?);
-        existing = existing
-            .parent()
-            .ok_or_else(|| format!("outside the vault: {}", path.display()))?;
+        existing = existing.parent().ok_or_else(|| outside(path))?;
     }
-    let mut resolved =
-        dunce::canonicalize(existing).map_err(|e| format!("{}: {e}", existing.display()))?;
+    let mut resolved = dunce::canonicalize(existing)
+        .map_err(|e| CommandError::io(existing, &e, ErrorCode::ReadFailed))?;
     for name in missing.into_iter().rev() {
         resolved.push(name);
     }
     if resolved == root || !resolved.starts_with(&root) {
-        return Err(format!("outside the vault: {}", path.display()));
+        return Err(outside(path));
     }
     Ok(resolved)
 }
 
 /// Like `confined`, but the last component is not followed when it is a symlink: the link itself
 /// is the subject of a rename or trash, not what it points to.
-fn confined_entry(root: &Path, path: &Path) -> Result<PathBuf, String> {
+fn confined_entry(root: &Path, path: &Path) -> Result<PathBuf, CommandError> {
     let name = plain_name(path)?;
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("outside the vault: {}", path.display()))?;
+    let parent = path.parent().ok_or_else(|| outside(path))?;
     let parent = confined_or_root(root, parent)?;
     let entry = parent.join(name);
     if fs::symlink_metadata(&entry).is_err() {
-        return Err(format!("{}: no such file or folder", path.display()));
+        return Err(CommandError::coded(
+            ErrorCode::NotFound,
+            format!("{}: no such file or folder", path.display()),
+        ));
     }
     Ok(entry)
 }
 
-pub(crate) fn confined_or_root(root: &Path, path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn confined_or_root(root: &Path, path: &Path) -> Result<PathBuf, CommandError> {
     let canon_root = canonical_root(root)?;
     match dunce::canonicalize(path) {
         Ok(p) if p == canon_root => Ok(p),
@@ -232,68 +139,72 @@ pub(crate) fn confined_or_root(root: &Path, path: &Path) -> Result<PathBuf, Stri
 }
 
 /// The text of the regular file `path` (invalid UTF-8 replaced).
-pub fn read_file(root: &Path, path: &Path) -> Result<String, String> {
+pub fn read_file(root: &Path, path: &Path) -> Result<String, CommandError> {
     let target = confined(root, path)?;
-    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let fail = |e: std::io::Error| CommandError::io(path, &e, ErrorCode::ReadFailed);
     // A pipe or a device would block the read.
-    if !fs::metadata(&target).map_err(|e| fail(&e))?.is_file() {
-        return Err(fail(&"not a regular file"));
+    if !fs::metadata(&target).map_err(fail)?.is_file() {
+        return Err(CommandError::coded(
+            ErrorCode::ReadFailed,
+            format!("{}: not a regular file", path.display()),
+        ));
     }
-    let bytes = fs::read(&target).map_err(|e| fail(&e))?;
+    let bytes = fs::read(&target).map_err(fail)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Creates the empty file `path`; its folder must exist. Never overwrites.
-pub fn create_file(root: &Path, path: &Path) -> Result<(), String> {
+pub fn create_file(root: &Path, path: &Path) -> Result<(), CommandError> {
     let name = plain_name(path)?;
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("outside the vault: {}", path.display()))?;
+    let parent = path.parent().ok_or_else(|| outside(path))?;
     let target = confined_or_root(root, parent)?.join(name);
     if !target.starts_with(canonical_root(root)?) {
-        return Err(format!("outside the vault: {}", path.display()));
+        return Err(outside(path));
     }
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&target)
         .map(|_| ())
-        .map_err(|e| format!("{}: {e}", path.display()))
+        .map_err(|e| CommandError::io(path, &e, ErrorCode::WriteFailed))
 }
 
 /// Creates the folder `path` and its missing parents.
-pub fn create_dir(root: &Path, path: &Path) -> Result<(), String> {
+pub fn create_dir(root: &Path, path: &Path) -> Result<(), CommandError> {
     let target = confined(root, path)?;
-    fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", path.display()))
+    fs::create_dir_all(&target).map_err(|e| CommandError::io(path, &e, ErrorCode::WriteFailed))
 }
 
 /// Moves `from` to `to` inside the vault; refuses to replace anything.
-pub fn rename_path(root: &Path, from: &Path, to: &Path) -> Result<(), String> {
+pub fn rename_path(root: &Path, from: &Path, to: &Path) -> Result<(), CommandError> {
     let from_abs = confined_entry(root, from)?;
     let to_name = plain_name(to)?;
-    let to_parent = to
-        .parent()
-        .ok_or_else(|| format!("outside the vault: {}", to.display()))?;
+    let to_parent = to.parent().ok_or_else(|| outside(to))?;
     let to_abs = confined_or_root(root, to_parent)?.join(to_name);
     if !to_abs.starts_with(canonical_root(root)?) {
-        return Err(format!("outside the vault: {}", to.display()));
+        return Err(outside(to));
     }
     if from_abs == to_abs {
         return Ok(());
     }
     if to_abs.starts_with(&from_abs) {
-        return Err(format!(
+        return Err(CommandError::plain(format!(
             "cannot move a folder into itself: {}",
             from.display()
-        ));
+        )));
     }
     // A case-only rename on a case-insensitive file system names the same entry.
     let same_entry = fs::symlink_metadata(&to_abs).is_ok()
         && dunce::canonicalize(&to_abs).ok() == dunce::canonicalize(&from_abs).ok();
     if fs::symlink_metadata(&to_abs).is_ok() && !same_entry {
-        return Err(format!("already exists: {}", to.display()));
+        let shown = to.display().to_string();
+        return Err(CommandError::coded(
+            ErrorCode::AlreadyExists,
+            format!("already exists: {shown}"),
+        )
+        .with("path", &shown));
     }
-    fs::rename(&from_abs, &to_abs).map_err(|e| format!("{}: {e}", from.display()))
+    fs::rename(&from_abs, &to_abs).map_err(|e| CommandError::io(from, &e, ErrorCode::WriteFailed))
 }
 
 /// Whether anything is at `path`, hidden files and folders without notes included.
@@ -303,15 +214,18 @@ pub fn entry_exists(path: &Path) -> bool {
 
 /// Moves `path` into `.trash/` at the vault root (Obsidian's default); a taken name gets a
 /// number. Returns the new location.
-pub fn trash_path(root: &Path, path: &Path) -> Result<PathBuf, String> {
+pub fn trash_path(root: &Path, path: &Path) -> Result<PathBuf, CommandError> {
     let canon_root = canonical_root(root)?;
     let entry = confined_entry(root, path)?;
     let trash = canon_root.join(".trash");
     if entry == trash || entry.starts_with(&trash) {
-        return Err(format!("already in the trash: {}", path.display()));
+        return Err(CommandError::plain(format!(
+            "already in the trash: {}",
+            path.display()
+        )));
     }
     let name = plain_name(&entry)?.to_string_lossy().into_owned();
-    fs::create_dir_all(&trash).map_err(|e| format!("{}: {e}", trash.display()))?;
+    fs::create_dir_all(&trash).map_err(|e| CommandError::io(&trash, &e, ErrorCode::WriteFailed))?;
     let (stem, ext) = match name.rfind('.').filter(|i| *i > 0) {
         Some(i) => (&name[..i], &name[i..]),
         None => (name.as_str(), ""),
@@ -322,7 +236,7 @@ pub fn trash_path(root: &Path, path: &Path) -> Result<PathBuf, String> {
         n += 1;
         dest = trash.join(format!("{stem} {n}{ext}"));
     }
-    fs::rename(&entry, &dest).map_err(|e| format!("{}: {e}", path.display()))?;
+    fs::rename(&entry, &dest).map_err(|e| CommandError::io(path, &e, ErrorCode::WriteFailed))?;
     Ok(dest)
 }
 

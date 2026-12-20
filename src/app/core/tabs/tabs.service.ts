@@ -30,8 +30,9 @@ import { SaveQueue } from "./save-queue";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
-import { TAB_VIEWS } from "./layout";
-import { MAX_TABS, clampRatio } from "./layout";
+import { MAX_TABS, TAB_VIEWS, clampRatio } from "./layout";
+import { MobileShellService } from "../shell/mobile-shell.service";
+import { ShownOrder } from "./tab-limit";
 import type { BaseChoice, CloseScope, Pane, Tab } from "./tab";
 import { CURRENT_TAB, lineOf } from "./tab";
 
@@ -137,6 +138,7 @@ export class TabsService {
   /** Set by the vault operations: called after the editor of any tab wrote the file at `path`. */
   savedHook: ((path: string) => void) | null = null;
   private readonly saves = new SaveQueue();
+  private readonly order = new ShownOrder();
 
   /** The tabs that were given a PDF; their documents are destroyed when the tabs let go of them. */
   private readonly pdfTabs = new Set<Tab>();
@@ -167,9 +169,10 @@ export class TabsService {
     return this.addTab(this.focusedPane(), true);
   }
 
+  /** At the limit the phone closes its oldest clean tab (`ShownOrder.victim`); else it fails. */
   private addTab(pane: Pane, pinned: boolean): Tab {
-    if (pane.tabs.length >= MAX_TABS)
-      throw new Error($localize`:@@tabs.error.maxTabs:At most ${MAX_TABS}:max: tabs can be open.`);
+    const phone = this.injector.get(MobileShellService).active();
+    if (pane.tabs.length >= MAX_TABS) this.closeTab(pane.id, this.order.victim(pane, phone).id);
     const tab = this.createTab(pinned);
     this.leave(this.shownTab(pane));
     this.updatePane(pane.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeId: tab.id }));
@@ -448,15 +451,8 @@ export class TabsService {
   /** Moves a tab of a pane to position `to` (the position it has after the move). */
   moveTab(paneId: number, from: number, to: number): void {
     const pane = this.panes().find((p) => p.id === paneId);
-    if (
-      !pane ||
-      from === to ||
-      from < 0 ||
-      from >= pane.tabs.length ||
-      to < 0 ||
-      to >= pane.tabs.length
-    )
-      return;
+    const count = pane?.tabs.length ?? 0;
+    if (!pane || from === to || from < 0 || to < 0 || from >= count || to >= count) return;
     const tabs = [...pane.tabs];
     const [tab] = tabs.splice(from, 1);
     tabs.splice(to, 0, tab);
@@ -1046,6 +1042,7 @@ export class TabsService {
 
   /** Only one file is watched: the note of the shown tab of the focused pane. */
   private watch(): void {
+    this.order.mark(this.activeTab());
     const path = this.activeTab().doc.path();
     if (path) this.saves.run(() => backend.watchFile(path));
     // Only the watched note reports a deletion: look at the others when the focus moves.

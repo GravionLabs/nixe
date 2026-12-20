@@ -7,6 +7,7 @@ use super::*;
 use crate::index;
 use crate::test_dir::TestDir;
 mod collation;
+mod errors;
 mod this;
 
 /// The query with the real clock, for what does not depend on the time.
@@ -16,14 +17,8 @@ fn query_now(conn: &Connection, source: &str, view: Option<&str>) -> Result<Base
         let named = |v: &BaseView| v.name.as_deref() == Some(name);
         views.iter().position(named).unwrap_or(views.len())
     });
-    query(
-        conn,
-        source,
-        view,
-        None,
-        None,
-        chrono::Utc::now().timestamp_millis(),
-    )
+    let now = chrono::Utc::now().timestamp_millis();
+    query(conn, source, view, None, None, now).map_err(|e| e.to_string())
 }
 
 /// A scanned index of a small vault; the directory must outlive the connection.
@@ -1829,8 +1824,13 @@ fn a_clicked_sort_takes_no_room_from_the_keys_of_the_view() {
         fs::write(vault.join(format!("{i}.md")), "text\n").unwrap();
     }
     index::scan(&mut conn, &vault, |_| {}).unwrap();
-    let error = query(&conn, source, None, None, None, 0).unwrap_err();
-    assert_eq!(error, "The values to sort and group by are too large.");
+    // Its own message, not "the file could not be written" (#1645).
+    let error = errors::command_error(&conn, source);
+    assert_eq!(error.code, crate::command_error::ErrorCode::Base);
+    assert_eq!(
+        error.detail,
+        "The values to sort and group by are too large."
+    );
     let unsorted = source.replace("    sort: [{ property: formula.big }]\n", "");
     let result = query(&conn, &unsorted, None, Some(&clicked), None, 0).unwrap();
     assert_eq!(result.rows.len(), 120);

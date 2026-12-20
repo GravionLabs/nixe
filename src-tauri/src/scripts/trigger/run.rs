@@ -133,7 +133,7 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
     // The Git steps of the run take the lock of the vault (#1658): the branch from `HEAD` and the
     // input commit, then the commit of the changed notes. The script runs between them without
     // it, so a long run never holds up a sync. A busy vault refuses or fails the run.
-    let started = crate::git::lock::locked(&ctx.vault, || {
+    let started = crate::git::lock::locked(&ctx.vault, || -> Result<_, String> {
         let repo = Repository::open(&ctx.vault)
             .map_err(|e| format!("the vault is no Git repository: {}", e.message()))?;
         let head = repo
@@ -160,7 +160,7 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
     );
     let wt_dir = ctx.data_dir.join(RUNS_DIR).join(&wt_name);
     let mut ended = (|| {
-        let wt = crate::git::lock::locked(&ctx.vault, || {
+        let wt = crate::git::lock::locked(&ctx.vault, || -> Result<_, String> {
             fs::create_dir_all(ctx.data_dir.join(RUNS_DIR))
                 .map_err(|e| format!("{}: {e}", ctx.data_dir.display()))?;
             let reference = repo
@@ -207,7 +207,7 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
         if outcome.record.status != Status::Ok {
             return Ok(ended);
         }
-        crate::git::lock::locked(&ctx.vault, || {
+        crate::git::lock::locked(&ctx.vault, || -> Result<(), String> {
             let (notes, others) = changed(&wt).map_err(|e| e.message().to_owned())?;
             ended.dropped_files = others;
             if !notes.is_empty() {

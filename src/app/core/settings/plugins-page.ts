@@ -1,0 +1,66 @@
+import type { HxSettingItem, HxSettingsPage } from "@gravionlabs/helix-app";
+
+import type { PluginEntry } from "../plugins/plugin-discovery";
+
+/** The plugins of the open vault (#910), as the settings page of the vault group shows them. */
+export interface PluginsSource {
+  list: () => readonly PluginEntry[];
+  error: () => string | null;
+  /** The error of a plugin that failed while it ran; it can still be switched. */
+  failure: (id: string) => string | null;
+  /** Enabling asks the user first; resolves once the answer is saved or declined. */
+  setEnabled: (id: string, on: boolean) => Promise<void>;
+}
+
+/** Settings → Vault → Plugins: one switch per plugin folder. */
+export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
+  /** Why a plugin that was enabled does not run as before: its files changed (#1617) or it failed. */
+  const note = (p: PluginEntry): string | null => {
+    if (p.changed)
+      return $localize`:@@settings.plugins.changed:Changed since you enabled it: disabled until you enable it again.`;
+    const error = plugins.failure(p.id);
+    return error === null
+      ? null
+      : $localize`:@@settings.plugins.failed:The plugin failed: ${error}:error:`;
+  };
+  const items = (list: readonly PluginEntry[]): HxSettingItem[] =>
+    list.map((p) => ({
+      kind: "toggle",
+      id: `plugin-${p.id}`,
+      label: p.name,
+      description: p.error ?? note(p) ?? `${p.id} ${p.version}`,
+      keywords: ["plugin", "obsidian", "extension", p.id],
+      disabled: () => p.error !== null,
+      get: () => p.enabled,
+      set: (on) => plugins.setEnabled(p.id, on),
+    }));
+  return {
+    id: "plugins",
+    group: "vault",
+    title: $localize`:@@settings.plugins.page:Plugins`,
+    order: 50,
+    sections: () => {
+      const list = plugins.list();
+      return [
+        {
+          id: "plugins",
+          description:
+            plugins.error() ??
+            $localize`:@@settings.plugins.description:The plugins in \`.nixe/plugins/\` of this vault. A plugin is disabled until you enable it on this device. This version of Nixe does not run plugins yet.`,
+          items:
+            list.length > 0
+              ? items(list)
+              : [
+                  {
+                    kind: "readonly",
+                    id: "plugins-none",
+                    label: $localize`:@@settings.plugins.page:Plugins`,
+                    keywords: ["plugin", "obsidian", "extension"],
+                    value: () => $localize`:@@settings.plugins.none:No plugins`,
+                  },
+                ],
+        },
+      ];
+    },
+  };
+}

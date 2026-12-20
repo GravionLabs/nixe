@@ -1,7 +1,10 @@
 import { Injectable, computed, signal } from "@angular/core";
 
+import { VIEW_REGISTRATIONS, type ViewRegistrations } from "./plugin-registrations";
+
 /** What the host uses of a view of a plugin (Obsidian's `ItemView`). */
 export interface PluginView {
+  readonly [VIEW_REGISTRATIONS]?: ViewRegistrations;
   readonly containerEl: HTMLElement;
   getViewType(): string;
   getDisplayText(): string;
@@ -131,6 +134,8 @@ export class PluginViewRegistry {
     const { view, panel, registration } = open;
     this.openPanels.update((panels) => panels.filter((p) => p !== panel));
     if (open.onOpenCalled && view) void settle(() => view.onClose()).catch(registration.failed);
+    // After onClose started, and without waiting for it.
+    if (view) release(view, registration);
     view?.containerEl?.remove();
   }
 
@@ -173,7 +178,12 @@ export class PluginViewRegistry {
     if (!(view?.containerEl instanceof HTMLElement))
       throw new Error(`The creator of the view "${type}" returned no ItemView`);
     // Detached by its own creator.
-    if (!this.isOpen(open)) return undefined;
+    if (!this.isOpen(open)) {
+      release(view, open.registration);
+      return undefined;
+    }
+    // A creator can hand out a view that was closed before.
+    view[VIEW_REGISTRATIONS]?.open();
     open.view = view;
     const label = view.getDisplayText() || type;
     const panel = { id: `plugin-view:${type}`, label, containerEl: view.containerEl };
@@ -183,6 +193,11 @@ export class PluginViewRegistry {
     open.onOpenCalled = true;
     return view.onOpen();
   }
+}
+
+/** Releases what the view registered. */
+function release(view: PluginView, registration: Registration): void {
+  for (const err of view[VIEW_REGISTRATIONS]?.release() ?? []) registration.failed(err);
 }
 
 /** Runs `action` now; a throw becomes a rejection. */

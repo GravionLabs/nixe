@@ -1,0 +1,59 @@
+//! The command error of a failed query: a base carries its code (#1645).
+
+use super::*;
+use crate::command_error::{CommandError, ErrorCode};
+
+/// The command error of a failed query.
+pub(super) fn command_error(conn: &Connection, source: &str) -> CommandError {
+    query(conn, source, None, None, None, 0).unwrap_err().into()
+}
+
+/// A scanned vault with the note `Projects/Network plan.md`.
+fn network_plan() -> (TestDir, Connection) {
+    let dir = TestDir::new("nixe-bases-errors-");
+    let vault = dir.join("vault");
+    fs::create_dir_all(vault.join("Projects")).unwrap();
+    fs::write(vault.join("Projects/Network plan.md"), "text\n").unwrap();
+    let mut conn = index::open(&dir.join("index.sqlite")).unwrap();
+    index::scan(&mut conn, &vault, |_| {}).unwrap();
+    (dir, conn)
+}
+
+#[test]
+fn a_too_large_value_keeps_its_own_message_also_with_a_word_of_another_code() {
+    let (_dir, conn) = network_plan();
+    let expression = "file.name.repeat(1000000000) == \"x\"";
+
+    let error = command_error(&conn, &filtered(expression));
+
+    // The path holds "network": once the message of no network.
+    assert_eq!(error.code, ErrorCode::Base);
+    assert_eq!(
+        error.detail,
+        "Error in view filters: the value is too large in `file.name.repeat(1000000000) == \"x\"` \
+         for the note `Projects/Network plan.md`."
+    );
+}
+
+#[test]
+fn the_words_of_a_base_are_no_code_of_git() {
+    let (_dir, conn) = network_plan();
+
+    let error = command_error(&conn, &filtered("resolved.conflict()"));
+
+    // "conflict" once read as a Git conflict.
+    assert_eq!(error.code, ErrorCode::Base);
+    assert!(
+        error.detail.contains("`resolved.conflict()`"),
+        "{}",
+        error.detail
+    );
+}
+
+#[test]
+fn the_error_of_the_views_of_an_invalid_base_is_a_base_error() {
+    let error: CommandError = views("views: x").unwrap_err().into();
+
+    assert_eq!(error.code, ErrorCode::Base);
+    assert!(!error.detail.is_empty());
+}

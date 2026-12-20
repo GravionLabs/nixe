@@ -28,6 +28,30 @@ than one touch point for an iPad. Not yet checked on an iPad.
 
 On iOS the status bar is not rendered.
 
+## Views
+
+The drawer switches between the files, the search, the bookmarks, the tasks and the bases of a vault, and
+in a vault under Git also *Git* (commit, discard, review) and the note history. Every other command is in
+the command palette, which the *…* menu of the note bar opens
+([frontend/README.md](frontend/README.md#phone-layout)).
+
+## Tabs
+
+The phone has no tab bar, but opening a note adds a tab and typing keeps it, as on the desktop. The
+note bar shows the number of open tabs in a small square, as the tab switcher of a phone browser does;
+a tap opens the tab overview, a sheet from the bottom (`features/tab-overview/`, #1667). It lists every
+open tab with its title and its type (note, settings, book, image, …); the shown one is marked.
+
+- A tap on a tab shows it and closes the sheet.
+- The close action of a tab closes it once its text is written.
+- *Close all* writes the text of every tab first, then closes them all and leaves one empty tab (the
+  start screen). A tab whose text cannot be written (a failed write, a conflict) stays open, and a
+  message says how many stayed.
+
+Its close button or a tap beside it closes the sheet. The app keeps up to 50 tabs; at that limit, opening a note or a
+view closes the tab shown longest ago that has no unsaved text
+([state-management.md](frontend/state-management.md), #1622).
+
 ## Sync
 
 In a vault with a Git repository the top bar shows the sync state as an icon: up to date, syncing,
@@ -41,7 +65,8 @@ the result of the last sync as its value too. Sync also runs when the app comes 
 ([vault-git.md](vault-git.md#sync-on-ios), `AutoSyncService`):
 
 - A vault opens, or the app becomes visible: a sync starts after 5 s without input (`autoSyncOnFocus`).
-- The app is hidden: the open notes are saved and one sync starts at once (`autoSyncOnQuit`).
+- The app is hidden: the open notes are always saved, also with sync on quit or automatic sync off
+  and in a vault without Git; then one sync starts at once (`autoSyncOnQuit`).
 - Conflicts show as on the desktop: the remote version stays in the note and the local one is written next to it as a conflict copy.
 
 There is **no guaranteed background sync**. iOS gives a background app little time and may suspend it
@@ -64,18 +89,41 @@ the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The cam
 app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
 on a TestFlight build.
 
+## File tree
+
+A long press (half a second) on an entry of the file tree opens its menu, the one a right click opens
+on the desktop: rename, delete, folder role and the rest (`features/sidebar/long-press.ts`). WKWebView sends no
+`contextmenu` for a long press, so the app times it itself.
+A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
+dragging it with a mouse or trackpad.
+
+## Desktop-only views and actions
+
+The phone does not have these; [Views](#views) says where the other views are.
+
+- **Graph and local graph.**
+- **Mind maps**: of a note, a folder's note and a search.
+- **Scripts, Skills and the terminal panel.** The iOS build has no script commands and buttons
+  ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
+- **Related notes.** The note sheet has the outline, the links and the properties of the desktop's right
+  panel only; *Toggle related notes panel* in the command palette shows nothing.
+- **Views of plugins** ([plugins.md](plugins.md#views)).
+- **Splits**: *Split tab to the right*, *Merge the split panes* and *Focus the other pane*.
+- **Move by finger**: a file or folder is moved only by dragging it with a mouse or trackpad
+  ([File tree](#file-tree)).
+
 ## Limits against the desktop app
 
-- **No terminal and no agent scripts.** The terminal panel, the Scripts view and the Skills view are desktop only; the iOS build has no script commands and buttons ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
 - **No PDF tab** ([ADR 0013](adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md#platforms)). A PDF goes to the system opener ([pdf.md](frontend/pdf.md)); whether that opens a file of the vault on iOS is not checked on a device.
 - **No folder picker.** iOS has none (`open({ directory: true })` answers `FolderPickerNotImplemented`), so `Open folder`, `New vault`, `Add folder to workspace` and `Export folder as site` are not offered (`isMobileOs` in `core/appearance/appearance-core.ts`).
 - **Vaults only in the app's Documents folder.** A vault in iCloud Drive or in the folder of another app needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)); it is not there yet.
 - **No link archive.** A saved link keeps its note and its reader text ([links.md](links.md#share-from-ios)); the screenshot, PDF and HTML copies of a page need the desktop.
 - **No guaranteed background sync** (see [Sync](#sync)).
+- **No tab bar.** The tab count of the note bar opens the tab overview instead ([Tabs](#tabs)).
 
 ## Setup
 
-1. Install Xcode 26 (CI pins 26.6, [TestFlight workflow](#testflight-workflow)), then `sudo xcode-select -s /Applications/Xcode.app` and `sudo xcodebuild -license accept`. Not Xcode 27 yet: swift-rs 1.0.9 loses the `@_cdecl` symbols of the Swift plugins there and the Rust link fails (`_init_plugin_dialog`, `_register_plugin`, … undefined; Brendonovich/swift-rs#86). App Store Connect requires the iOS 27 SDK (Xcode 27) from April 2027; the move is #1375.
+1. Install Xcode 27 (CI pins 27.2, [TestFlight workflow](#testflight-workflow)), then `sudo xcode-select -s /Applications/Xcode.app` and `sudo xcodebuild -license accept`. Add the Rust component `llvm-tools` (`rustup component add llvm-tools`): swift-rs 1.0.9 makes the `@_cdecl` symbols of the Swift plugins global again with its `llvm-objcopy`; without it the Rust link fails (`_init_plugin_dialog`, `_register_plugin`, … undefined). The hint of swift-rs is a `cargo:warning` that cargo hides for registry crates. After installing `llvm-tools` or changing the Xcode, the build scripts of swift-rs do not run again: run `cargo clean -p tauri -p tauri-plugin-dialog -p tauri-plugin-opener` (in `src-tauri`, with the iOS target) before the next build.
 2. Install the iOS Simulator runtime (about 8 GB, do not wrap in `timeout`): `xcodebuild -downloadPlatform iOS` (Xcode > Settings > Components). Without it `tauri ios build` fails with "Xcode Simulator SDK ... is not installed".
 3. Rust targets: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`
 4. Tools: `brew install cocoapods xcodegen`
@@ -233,16 +281,16 @@ The owner does these steps once. Each step needs the access of the team of the A
 A re-run keeps its build number, and App Store Connect takes each number once: re-run only a failed upload, else
 start a new run. `src/testing/testflight-workflow.spec.ts` fails when another job or event could read a secret.
 
-`archive` and `upload` run on `macos-26` with Xcode 26.6 pinned (`DEVELOPER_DIR` and `xcode-select --switch`, as the
-Tauri CLI runs the xcodebuild of `xcode-select -p`), so a new default Xcode of the image changes nothing; `archive`
-prints the Xcode and the `iphoneos` SDK into the log. A newer Xcode is a pull request of its own. With the iOS 26.5 SDK
-every upload gets warning 90725 until the move to Xcode 27 (#1375).
+`archive` and `upload` run on `xcode-27` with Xcode 27.2 pinned (`DEVELOPER_DIR` and `xcode-select --switch`, as the
+Tauri CLI runs the xcodebuild of `xcode-select -p`); `archive` also installs `llvm-tools` for swift-rs, and `upload`
+builds nothing. A new default Xcode of the image changes nothing; `archive` prints the Xcode and the `iphoneos` SDK into the log. A newer Xcode is a pull request of its
+own. The iOS 27 SDK of Xcode 27.2 meets the upload rule of App Store Connect (no warning 90725).
 
 ## Checks
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)
 - `cargo check --target aarch64-apple-ios-sim` (iOS compiles)
-- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `macos-26` with the pinned Xcode 26.6 (as `testflight.yml`), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, and by hand. It is advisory (not a required check) and uses no secret.
+- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `xcode-27` with the pinned Xcode 27.2 and `llvm-tools` (cargo cache key `xcode-27.2`; `testflight.yml` has no cargo cache), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, on a push to `release/next` with the same paths (it saves the cargo cache that those pull requests restore, #1608), and by hand. It is advisory (not a required check) and uses no secret.
 
 ## Measurements
 

@@ -15,11 +15,12 @@ On the first open Nixe takes these settings from `.obsidian/` into its own file 
 |---|---|
 | Default location for new notes | The folder of `Ctrl/Cmd+N` |
 | Attachment folder | Where pasted and dropped images go |
-| Template folder, date and time format | **Insert template** |
+| Template folder | **Insert template** |
+| New link format (shortest path, relative or absolute) | How new links are written |
 | Daily notes: folder, date format, template | `Ctrl/Cmd+Shift+D` |
 | Bookmarks | The **Bookmarks** view |
 
-This happens once. Nixe never writes into `.obsidian/`, so Obsidian keeps working as before. **Settings → Vault → Files and links** shows each of these settings and the file it comes from. The link format (shortest path, relative or absolute) is read from Obsidian's settings.
+This happens once. After that Nixe reads these settings only from `.nixe/config.json`, never from `.obsidian/`, and it never writes into `.obsidian/`, so Obsidian keeps working as before. **Settings → Vault → Files and links** shows each of these settings; a setting `.nixe/config.json` does not set has its default.
 
 ## What is the same
 
@@ -53,7 +54,7 @@ This happens once. Nixe never writes into `.obsidian/`, so Obsidian keeps workin
 | Canvas | Not supported; `.canvas` files stay as they are |
 | Dataview queries | Shown as code blocks; use a [base](./bases) instead |
 | Bases | Only a part of the syntax |
-| Settings changed in Obsidian later | Reach Nixe only where `.nixe/config.json` does not set them |
+| Settings changed in Obsidian later | Do not reach Nixe; set them again with **Edit vault configuration…** |
 | Themes | Nixe has its own [themes](./themes) and CSS snippets |
 | Obsidian Sync | Use [Git sync](./git-sync) |
 
@@ -93,6 +94,6 @@ That works, because Nixe writes only the notes you edit, the Git data and `.nixe
 | What you see | What to do |
 |---|---|
 | New notes land in the wrong folder | Check **Settings → Vault → Files and links**, then change it with **Edit vault configuration…** under **Settings → Vault → Vault** |
-| A changed Obsidian setting has no effect | Nixe uses `.nixe/config.json` first. Change it there with **Edit vault configuration…** |
+| A changed Obsidian setting has no effect | Nixe reads only `.nixe/config.json`. Change it there with **Edit vault configuration…** |
 | A plugin does nothing | Plugins do not run in this version |
 | A code block shows instead of a Dataview table | Dataview is not supported; build a [base](./bases) |

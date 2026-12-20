@@ -21,7 +21,7 @@ pub(crate) async fn read_vault_file(
     path: String,
 ) -> Result<String, CommandError> {
     let root = vault_root_of(&state)?;
-    crate::command_error::blocking(move || fileops::read_file(&root, Path::new(&path))).await
+    crate::command_error::blocking_coded(move || fileops::read_file(&root, Path::new(&path))).await
 }
 
 /// Atomically writes a note or a base. The backend decides what may be written: a Markdown or
@@ -96,13 +96,13 @@ pub(crate) fn resolve_conflict(
 /// Creates an empty file inside the vault; refuses to overwrite and paths outside the root.
 #[tauri::command]
 pub(crate) fn create_file(state: State<'_, AppState>, path: String) -> Result<(), CommandError> {
-    (fileops::create_file(&vault_root_of(&state)?, Path::new(&path))).map_err(CommandError::from)
+    fileops::create_file(&vault_root_of(&state)?, Path::new(&path))
 }
 
 /// Creates a folder (and its missing parents) inside the vault.
 #[tauri::command]
 pub(crate) fn create_dir(state: State<'_, AppState>, path: String) -> Result<(), CommandError> {
-    (fileops::create_dir(&vault_root_of(&state)?, Path::new(&path))).map_err(CommandError::from)
+    fileops::create_dir(&vault_root_of(&state)?, Path::new(&path))
 }
 
 /// Renames or moves a file or folder inside the vault and rewrites the links to it in the notes

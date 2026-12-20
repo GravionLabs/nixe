@@ -6,7 +6,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::operation::operation_of;
-use super::{e, ChangeKind, Git2Backend, GitChange};
+use super::{e, ChangeKind, Git2Backend, GitChange, Result};
 
 /// One commit that touched a note (#105).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -40,7 +40,7 @@ pub fn note_history(
     path: &str,
     offset: usize,
     limit: usize,
-) -> Result<Vec<HistoryEntry>, String> {
+) -> Result<Vec<HistoryEntry>> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(vec![]);
     };
@@ -123,12 +123,11 @@ pub fn note_history(
 
 /// The text of a note at `rev` (a commit id; `HEAD` works too), or the file on disk for
 /// `None`. A note that does not exist there reads as an empty text.
-pub fn note_version(root: &Path, path: &str, rev: Option<&str>) -> Result<String, String> {
+pub fn note_version(root: &Path, path: &str, rev: Option<&str>) -> Result<String> {
     let Some(rev) = rev else {
         return Ok(std::fs::read_to_string(root.join(path)).unwrap_or_default());
     };
-    let backend =
-        Git2Backend::open(root).ok_or_else(|| "the vault is not a Git repository".to_string())?;
+    let backend = Git2Backend::open_vault(root)?;
     let repo = &backend.repo;
     let tree = repo
         .revparse_single(rev)
@@ -160,7 +159,7 @@ pub struct DeletedNote {
 
 /// The Markdown notes that the last `commits` commits (first-parent, newest first) deleted
 /// and that do not exist in HEAD now. A note deleted twice is listed once, at its newest deletion.
-pub fn deleted_notes(root: &Path, commits: usize) -> Result<Vec<DeletedNote>, String> {
+pub fn deleted_notes(root: &Path, commits: usize) -> Result<Vec<DeletedNote>> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(vec![]);
     };
@@ -226,7 +225,7 @@ pub struct RecentNote {
 
 /// The Markdown notes that the last `commits` commits (newest first) added or changed and that
 /// exist in HEAD, each once at its newest change, at most `limit` of them.
-pub fn recent_notes(root: &Path, commits: usize, limit: usize) -> Result<Vec<RecentNote>, String> {
+pub fn recent_notes(root: &Path, commits: usize, limit: usize) -> Result<Vec<RecentNote>> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(vec![]);
     };
@@ -276,13 +275,8 @@ pub fn recent_notes(root: &Path, commits: usize, limit: usize) -> Result<Vec<Rec
 
 /// The Markdown notes that differ between the commit `from` and `to` (HEAD when `None`):
 /// added, modified and deleted ones, sorted by path (#107). Renames show as a delete and an add.
-pub fn changes_between(
-    root: &Path,
-    from: &str,
-    to: Option<&str>,
-) -> Result<Vec<GitChange>, String> {
-    let backend =
-        Git2Backend::open(root).ok_or_else(|| "the vault is not a Git repository".to_string())?;
+pub fn changes_between(root: &Path, from: &str, to: Option<&str>) -> Result<Vec<GitChange>> {
+    let backend = Git2Backend::open_vault(root)?;
     notes_changed(&backend.repo, from, to.unwrap_or("HEAD"))
 }
 
@@ -290,7 +284,7 @@ pub(crate) fn notes_changed(
     repo: &git2::Repository,
     from: &str,
     to: &str,
-) -> Result<Vec<GitChange>, String> {
+) -> Result<Vec<GitChange>> {
     let tree_of = |rev: &str| {
         repo.revparse_single(rev)
             .and_then(|o| o.peel_to_commit())
@@ -333,7 +327,7 @@ pub(crate) fn notes_changed(
 
 /// The newest commit (id) reachable from HEAD that is at or before `secs` (seconds since the
 /// epoch); `None` when the history starts later (#107).
-pub fn rev_at(root: &Path, secs: i64) -> Result<Option<String>, String> {
+pub fn rev_at(root: &Path, secs: i64) -> Result<Option<String>> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(None);
     };
@@ -366,7 +360,7 @@ pub struct VaultCommit {
 }
 
 /// The commits reachable from HEAD, newest first; skips `offset` and returns at most `limit`.
-pub fn vault_log(root: &Path, offset: usize, limit: usize) -> Result<Vec<VaultCommit>, String> {
+pub fn vault_log(root: &Path, offset: usize, limit: usize) -> Result<Vec<VaultCommit>> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(vec![]);
     };

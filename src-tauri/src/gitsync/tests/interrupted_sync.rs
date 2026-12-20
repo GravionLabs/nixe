@@ -178,10 +178,11 @@ fn a_detached_head_that_continues_no_branch_fails_and_is_left_as_it_is() {
 
     let error = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap_err();
 
-    assert!(error.starts_with("repair-failed:"), "{error}");
-    assert_eq!(
-        crate::command_error::CommandError::classify(&error).code,
-        crate::command_error::ErrorCode::RepairFailed
+    assert!(error.detail.starts_with("repair-failed:"), "{error}");
+    assert_eq!(error.code, crate::command_error::ErrorCode::RepairFailed);
+    assert!(
+        error.params["reason"].starts_with("HEAD is detached"),
+        "{error}"
     );
     assert!(repo.head_detached().unwrap());
     assert_eq!(repo.refname_to_id("HEAD").unwrap(), detached);

@@ -60,7 +60,10 @@ Continue with [tauri-commands.md](tauri-commands.md) for the full IPC surface, o
 ## `vault::meta` and `vault::resolve`
 
 `vault/meta.rs` turns the text of one note into `NoteMeta` (`extract`): wikilinks and embeds
-(target, heading, block, alias), Markdown links to notes, inline and frontmatter tags, headings,
+(target, heading, block, alias), Markdown links to notes, the other uses of files (`file_links`:
+Markdown images, links to other files, link reference definitions, HTML `img src` and `a href`;
+URLs and folders are left out; the index stores them as kind `markdown`, so they give backlinks,
+broken links and count against unused attachments), inline and frontmatter tags, headings,
 block ids, tasks (the line rule of `task-toggle.ts`), typed frontmatter properties (text, number, checkbox, date, list) and aliases. Code
 spans, fences and `%%comments%%` are skipped. Invalid frontmatter gives a note without
 properties and the warning `invalid-frontmatter`, never an error. Links inside frontmatter

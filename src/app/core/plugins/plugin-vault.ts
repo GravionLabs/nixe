@@ -140,7 +140,7 @@ export class PluginVault {
   }
 
   /** `app.vault`, `app.metadataCache` and `app.fileManager` of one plugin; `onDisable` gets what detaches its handlers. */
-  api(onDisable: (undo: () => void) => void): {
+  api(onDisable: (undo: () => void) => () => void): {
     vault: ObsidianVault;
     metadataCache: ObsidianMetadataCache;
     fileManager: ObsidianFileManager;
@@ -148,7 +148,7 @@ export class PluginVault {
     const eventsOf = (events: PluginEvents) => ({
       on: (name: string, callback: Handler, ctx?: unknown) => {
         const ref = events.on(name, callback, ctx);
-        onDisable(() => events.offref(ref));
+        events.keep(ref, onDisable);
         return ref;
       },
       offref: (ref: PluginEventRef) => events.offref(ref),

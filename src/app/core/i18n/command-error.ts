@@ -1,8 +1,9 @@
 /**
- * The error of a Rust command that carries a code (#333): `{ code, params, detail }`. The core
- * still words its errors in English; `CommandError` in `src-tauri/src/command_error.rs` turns them
- * into a code at the edge of a command, and this file turns the code into a message of the
- * language of the app. `detail` is the raw English text, for the log.
+ * The error of a Rust command that carries a code (#333): `{ code, params, detail }`. Git, sync,
+ * the file operations and the bases raise their errors with the code (#1676); the other modules
+ * word theirs in English and `CommandError` in `src-tauri/src/command_error.rs` turns them into a
+ * code at the edge of a command. This file turns the code into a message of the language of the
+ * app. `detail` is the raw English text, for the log.
  */
 
 /** The codes of `src-tauri/src/command_error.rs`. A spec fails when one has no message. */
@@ -34,6 +35,7 @@ export const COMMAND_ERROR_CODES = [
   "write-failed",
   "vault-busy",
   "repair-failed",
+  "base",
   "unknown",
 ] as const;
 
@@ -89,6 +91,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
     $localize`:Error of a Git action (save, sync, undo) that waited too long for another one of the same vault@@error.vaultBusy:Another Git action of the vault is still running. Try again in a moment.`,
   "repair-failed": (p) =>
     $localize`:Error of a sync that found the Git repository of the vault left broken (by an interrupted sync or by Git) and could not repair it without guessing; reason is the core's English text@@error.repairFailed:The sync could not repair the vault's Git repository: ${p["reason"] ?? ""}:reason:`,
+  // A `.base` file names its own error (`docs/bases.md`, Errors); its text is no other code's.
+  base: (_, detail) => detail,
   unknown: (_, detail) => detail,
 };
 
@@ -122,7 +126,7 @@ export function errorDetail(error: unknown): string {
 
 /**
  * The message of an error in the language of the app. A command error gets the message of its
- * code (`unknown` shows its raw text); a command that still returns a plain string shows as before.
+ * code (`base` and `unknown` show their raw text); a command that still returns a plain string shows as before.
  */
 export function commandErrorMessage(error: unknown): string {
   if (isCommandError(error)) return MESSAGES[error.code](error.params, error.detail);

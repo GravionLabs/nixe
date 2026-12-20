@@ -11,7 +11,7 @@ named `search`.
 |---|---|
 | `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`. Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
 | `nixe backlinks <note>` | Links that point to the note (a note linking to itself excluded). |
-| `nixe links <note>` | Links, embeds and Markdown links inside the note, with their resolved target. |
+| `nixe links <note>` | Links, embeds, Markdown links and images and HTML `img`/`a` inside the note, with their resolved target. |
 | `nixe tags` | Every tag with the number of notes using it, most used first. Tags that differ only in case are one; filtering by a tag (`--tag`, `tag:`) ignores case too. |
 | `nixe notes [--tag <tag>]… [--path <prefix>]` | Notes carrying every given tag (nested tags match) below the vault-relative path prefix, sorted by path. |
 | `nixe tasks [text] [--path <prefix>] [--tag <tag>]… [--done]` | The open tasks as `path:line  [ ] text`, sorted by path and line; see [Tasks](#tasks). |
@@ -65,11 +65,11 @@ pre-commit hook.
 
 | Section | Lists |
 |---|---|
-| Broken links | Links, embeds and Markdown links that resolve to no file (missing or ambiguous), with note, line and the linking line. |
+| Broken links | Links, embeds, Markdown links and images and HTML `img`/`a` that resolve to no file (missing or ambiguous), with note, line and the linking line. |
 | Missing headings and blocks | Wikilinks and embeds whose note exists but lacks the heading (`[[Note#Heading]]`) or block id (`[[Note#^id]]`), listed like broken links (`missingAnchors` in `--json`, `target` with the `#` part). Headings compare without case and without the characters a link cannot hold; `Outer#Inner` needs both headings. Block ids compare exactly. Markdown links with a `#fragment`, `#highlight=<id>` passage links and fragments of other files (`doc.pdf#page=2`) are not checked. |
-| Orphan notes | Notes with no link to or from another note. Daily notes never count: names in the daily format below the daily folder of the vault (`daily` in `.nixe/config.json`, else `.obsidian/daily-notes.json`; defaults `YYYY-MM-DD`, and without a folder any folder). The app settings are not read, and a format without year, month and day names no daily note. |
+| Orphan notes | Notes with no link to or from another note. Daily notes never count: names in the daily format below the daily folder of the vault (`daily` in `.nixe/config.json`; defaults `YYYY-MM-DD`, and without a folder any folder). The app settings are not read, and a format without year, month and day names no daily note. |
 | Duplicate basenames | Notes sharing a name (case-insensitive), which makes `[[name]]` ambiguous. |
-| Unused attachments | Non-Markdown files that no note links or embeds. Hidden paths (`.something/`) and `.base` files ([bases](bases.md)) are skipped. |
+| Unused attachments | Non-Markdown files that no note links or embeds: wikilinks and `![[embeds]]`, Markdown links and images (also link reference definitions) and HTML `<img src>` and `<a href>` count. Uses outside notes (bases, canvas) do not. Hidden paths (`.something/`) and `.base` files ([bases](bases.md)) are skipped. |
 | Large attachments | Non-Markdown files above 5 MB, used or not, biggest first with their size (`largeAttachments`, size in bytes, in `--json`). Hidden paths are skipped. Nothing is changed or removed. |
 
 `--exclude <dir>` (repeatable) leaves a vault-relative folder and everything below it out of
@@ -115,10 +115,10 @@ index.
 
 | Command | Does |
 |---|---|
-| `nixe new <title> [--folder <dir>] [--open]` | Creates an empty note `<title>.md` and never replaces one (exit 1 when it exists). The folder is `--folder` (vault-relative, created if missing), else the new-note folder of `.nixe/config.json` (else `.obsidian/app.json`), else the vault root. `--open` then opens the note in the viewer. |
+| `nixe new <title> [--folder <dir>] [--open]` | Creates an empty note `<title>.md` and never replaces one (exit 1 when it exists). The folder is `--folder` (vault-relative, created if missing), else the new-note folder of `.nixe/config.json`, else the vault root. `--open` then opens the note in the viewer. |
 | `nixe append <note> [text]` | Appends the text (the remaining arguments joined by a space, or stdin when there are none) on its own line(s). A missing note is created: `a/b` is a path in the vault, a bare name goes to `--folder` or the new-note folder. |
 | `nixe append --inbox [text]` | Appends to `Inbox.md` in the inbox folder: the new-note folder of the vault when it sets one, else `Inbox/`. |
-| `nixe daily [--append <text>]` | The daily note of today: folder, date format and template come from `.nixe/config.json` (else `.obsidian/daily-notes.json`) (the app settings do not reach the command line; the defaults are the vault root and `YYYY-MM-DD`). A missing note is created from its template. With `--append` the text goes on its own line at the end and nothing opens; without it the note opens in the viewer. Prints the path. |
+| `nixe daily [--append <text>]` | The daily note of today: folder, date format and template come from `.nixe/config.json` (the app settings do not reach the command line; the defaults are the vault root and `YYYY-MM-DD`). A missing note is created from its template. With `--append` the text goes on its own line at the end and nothing opens; without it the note opens in the viewer. Prints the path. |
 
 Writes replace the note atomically (a temp file renamed into place) and refuse paths outside
 the vault, including `..`, absolute paths and symlinks that lead out. A Nixe window that shows
