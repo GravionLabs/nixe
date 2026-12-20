@@ -1152,10 +1152,13 @@ mod tests {
         // The prefix of the own root works too; a missing note stays missing.
         assert_eq!(links.resolve(&pa, "alpha:Todo"), at(&pa, "Todo.md"));
         assert_eq!(links.resolve(&pa, "beta:OnlyA"), None);
-        // A colon that names no root belongs to the note name.
-        write(&a, "Re: plan.md", "x");
-        let links = WorkspaceLinks::new(&ws);
-        assert_eq!(links.resolve(&pa, "Re: plan"), at(&pa, "Re: plan.md"));
+        // A colon that names no root belongs to the note name. No file name on Windows has one.
+        #[cfg(unix)]
+        {
+            write(&a, "Re: plan.md", "x");
+            let links = WorkspaceLinks::new(&ws);
+            assert_eq!(links.resolve(&pa, "Re: plan"), at(&pa, "Re: plan.md"));
+        }
     }
 
     #[test]

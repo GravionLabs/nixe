@@ -105,6 +105,8 @@ mod system_bars;
 mod terminal;
 #[cfg(test)]
 mod test_dir;
+#[cfg(test)]
+mod test_url;
 mod tree;
 mod vault;
 mod watcher;

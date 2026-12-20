@@ -1,2 +1,6 @@
+# LF in every checkout, also with core.autocrlf (Windows): files are embedded with `include_str!` and
+# compared byte for byte by tests.
+* text=auto eol=lf
+
 # Third-party files, byte for byte as released (no line ending conversion).
 fixtures/plugins/** -text

@@ -225,7 +225,8 @@ jobs:
           workspaces: src-tauri
           cache-save: ${{ github.ref == 'refs/heads/release/next' }}
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      # Every test binary runs, so one run names every failure of the system.
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --no-fail-fast
 
   # The silent PDF of `nixe export` (#599) with the web view of each platform, end to end.
   pdf-export:

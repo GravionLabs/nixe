@@ -221,8 +221,8 @@ mod tests {
     fn pair_is_found_from_both_halves() {
         let root = tmp("pair");
         fs::create_dir_all(root.join("d")).unwrap();
-        let o = root.join("d/Note.md");
-        let c = root.join("d/Note (conflict 2026-11-16 mac).md");
+        let o = root.join("d").join("Note.md");
+        let c = root.join("d").join("Note (conflict 2026-11-16 mac).md");
         fs::write(&o, "remote").unwrap();
         assert_eq!(find_pair(&o), None);
         fs::write(&c, "local").unwrap();

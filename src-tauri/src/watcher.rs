@@ -28,6 +28,22 @@ fn is_change(kind: &EventKind) -> bool {
     }
 }
 
+fn changed_paths(event: Event) -> Vec<PathBuf> {
+    if !is_change(&event.kind) {
+        return Vec::new();
+    }
+    // Windows reports a folder as modified when what it holds changed, also later, once it is
+    // read. The entries are reported themselves.
+    #[cfg(windows)]
+    if matches!(
+        event.kind,
+        EventKind::Modify(notify::event::ModifyKind::Any)
+    ) {
+        return event.paths.into_iter().filter(|p| !p.is_dir()).collect();
+    }
+    event.paths
+}
+
 /// Watches `paths` and calls `on_batch` with the changed paths once no further change arrived
 /// for `delay`. With several paths, one that cannot be watched is skipped.
 pub fn watch(
@@ -39,8 +55,9 @@ pub fn watch(
     let (tx, rx) = mpsc::channel::<Vec<PathBuf>>();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
         if let Ok(event) = res {
-            if is_change(&event.kind) {
-                let _ = tx.send(event.paths);
+            let paths = changed_paths(event);
+            if !paths.is_empty() {
+                let _ = tx.send(paths);
             }
         }
     })?;
