@@ -64,6 +64,14 @@ the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The cam
 app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
 on a TestFlight build.
 
+## File tree
+
+A long press (half a second) on an entry of the file tree opens its menu, the one a right click opens
+on the desktop: rename, delete, folder role and the rest (`features/sidebar/long-press.ts`). WKWebView sends no
+`contextmenu` for a long press, so the app times it itself.
+A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
+dragging it with a mouse or trackpad.
+
 ## Limits against the desktop app
 
 - **No terminal and no agent scripts.** The terminal panel, the Scripts view and the Skills view are desktop only; the iOS build has no script commands and buttons ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
