@@ -61,10 +61,11 @@ export async function ensureServer(target) {
 }
 
 /**
- * Runs `fn({ open, url })` with a headless Chromium and the server of `target`. `open(path, theme,
+ * Runs `fn({ open, url, browser })` with a headless Chromium and the server of `target`. `open(path, theme,
  * viewport, options)` returns a page in that theme (`prefers-color-scheme`). `options.time` fixes
  * `Date.now()` (the timers stay real), `options.storage` is put into `localStorage` before the page
- * runs and `options.reducedMotion` turns animations off.
+ * runs and `options.reducedMotion` turns animations off. `options.device` (`userAgent`,
+ * `deviceScaleFactor`, `isMobile`, `hasTouch`) makes the page a phone (the store screenshots, #1741).
  */
 export async function withBrowser(target, fn) {
   await ensureBrowser();
@@ -75,6 +76,7 @@ export async function withBrowser(target, fn) {
       colorScheme: theme,
       viewport,
       reducedMotion: options.reducedMotion ? "reduce" : "no-preference",
+      ...options.device,
     });
     const page = await context.newPage();
     if (options.time !== undefined) await page.clock.setFixedTime(options.time);
@@ -96,7 +98,7 @@ export async function withBrowser(target, fn) {
     }
   };
   try {
-    return await fn({ open, url: server.url });
+    return await fn({ open, url: server.url, browser });
   } finally {
     await browser.close();
     await server.stop();
