@@ -523,13 +523,7 @@ fn save(path: &Path, state: &VaultState) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.nixe-tmp");
-    std::fs::write(&tmp, text)
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.to_string()
-        })
+    crate::write::write_atomic(path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// The frontmatter of a note as a mapping; `None` without one or when it is no mapping.

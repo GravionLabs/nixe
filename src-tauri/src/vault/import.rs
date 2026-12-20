@@ -11,7 +11,6 @@
 //! 2 or newer, or one that is no JSON object, is never touched.
 
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 
 use serde::Serialize;
@@ -129,19 +128,8 @@ fn write_new(root: &Path, rel: &str, content: &str) -> std::io::Result<()> {
     let target = root.join(rel);
     let dir = target.parent().unwrap_or(root);
     fs::create_dir_all(dir)?;
-    let name = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file");
-    let tmp = dir.join(format!(".{name}.nixe-tmp"));
+    let tmp = crate::write::write_temp(&target, content.as_bytes())?;
     let result = (|| {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
         if target.exists() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::AlreadyExists,

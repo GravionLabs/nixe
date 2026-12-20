@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -65,17 +64,8 @@ pub fn write(dir: &Path, store: &Store) -> Result<(), String> {
     let content = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let target = dir.join(TRUST_FILE);
-    let tmp = dir.join(format!(".{TRUST_FILE}.nixe-tmp"));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(&target, content.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 #[cfg(test)]

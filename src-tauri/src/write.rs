@@ -3,6 +3,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Largest note the editor writes.
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
@@ -138,17 +139,49 @@ fn write_checked(
     })
 }
 
-/// Writes `content` to a new temp file next to `target` (`.<name>.nixe-tmp`), synced to disk and
-/// with the permissions of `target` when it exists. The caller renames it over `target`, which
-/// replaces the file in one step, or removes it. On an error no temp file is left.
-pub(crate) fn write_temp(target: &Path, content: &[u8]) -> std::io::Result<PathBuf> {
+/// Longest part of the target's name a temp file repeats, so the temp name stays below the limit
+/// of the file system.
+const TEMP_STEM_BYTES: usize = 200;
+
+/// Creates a temp file next to `target` under a name that does not exist yet. `create_new` never
+/// opens what is already there, so a symlink planted in a shared vault is not written through.
+fn create_temp(target: &Path) -> std::io::Result<(PathBuf, fs::File)> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let name = target
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let tmp = target.with_file_name(format!(".{name}.nixe-tmp"));
+    let mut end = name.len().min(TEMP_STEM_BYTES);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut taken = None;
+    for _ in 0..100 {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let tmp = target.with_file_name(format!(
+            ".{}.{}-{n}.nixe-tmp",
+            &name[..end],
+            std::process::id()
+        ));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+        {
+            Ok(file) => return Ok((tmp, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => taken = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(taken.unwrap_or_else(|| std::io::ErrorKind::AlreadyExists.into()))
+}
+
+/// Writes `content` to a new temp file next to `target` (`.<name>.<unique>.nixe-tmp`), synced to
+/// disk and with the permissions of `target` when it exists. The caller renames it over `target`,
+/// which replaces the file in one step, or removes it. On an error no temp file is left.
+pub(crate) fn write_temp(target: &Path, content: &[u8]) -> std::io::Result<PathBuf> {
+    let (tmp, mut file) = create_temp(target)?;
     let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
         file.write_all(content)?;
         file.sync_all()?;
         if let Ok(meta) = fs::metadata(target) {
@@ -164,6 +197,18 @@ pub(crate) fn write_temp(target: &Path, content: &[u8]) -> std::io::Result<PathB
         }
     }
 }
+
+/// Replaces `target` with `content` in one step: [`write_temp`], then a rename. A symlink at
+/// `target` is replaced by the file, not followed.
+pub(crate) fn write_atomic(target: &Path, content: &[u8]) -> std::io::Result<()> {
+    let tmp = write_temp(target, content)?;
+    fs::rename(&tmp, target).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })
+}
+
+#[cfg(all(test, unix))]
+mod symlink_tests;
 
 #[cfg(test)]
 mod tests {
@@ -382,6 +427,15 @@ mod tests {
         assert!(leftovers(&root).is_empty());
     }
 
+    #[test]
+    fn a_long_name_is_written() {
+        let root = tmp("long");
+        let note = root.join(format!("{}.md", "ä".repeat(120)));
+        write_atomic(&note, b"text").unwrap();
+        assert_eq!(fs::read(&note).unwrap(), b"text");
+        assert!(leftovers(&root).is_empty());
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_temp_file_holds_the_text_and_takes_the_permissions_of_its_note() {
@@ -391,7 +445,14 @@ mod tests {
         fs::write(&note, "old").unwrap();
         fs::set_permissions(&note, fs::Permissions::from_mode(0o600)).unwrap();
         let temp = write_temp(&note, b"new").unwrap();
-        assert_eq!(temp, root.join(".a.md.nixe-tmp"));
+        let name = temp.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(temp.parent(), note.parent());
+        assert!(name.starts_with(".a.md.") && name.ends_with(".nixe-tmp"));
+        assert_ne!(
+            temp,
+            write_temp(&note, b"other").unwrap(),
+            "a new name each time"
+        );
         assert_eq!(fs::read(&temp).unwrap(), b"new");
         assert_eq!(
             fs::metadata(&temp).unwrap().permissions().mode() & 0o777,

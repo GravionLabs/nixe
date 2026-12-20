@@ -8,7 +8,6 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -160,18 +159,9 @@ impl OwnLocations {
     pub fn save(&self, dir: &Path) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let target = dir.join(LOCATIONS_FILE);
-        let tmp = dir.join(format!(".{LOCATIONS_FILE}.nixe-tmp"));
         let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        let result = (|| {
-            let mut file = fs::File::create(&tmp)?;
-            file.write_all(json.as_bytes())?;
-            file.sync_all()?;
-            fs::rename(&tmp, &target)
-        })();
-        result.map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("{}: {e}", target.display())
-        })
+        crate::write::write_atomic(&target, json.as_bytes())
+            .map_err(|e| format!("{}: {e}", target.display()))
     }
 
     /// Defines or changes the variable `name` as the folder `path`, and drops `previous` (a
@@ -653,17 +643,8 @@ pub fn save(dir: &Path, workspace: &Workspace) -> Result<(), String> {
         roots: workspace.roots.iter().map(StoredRoot::of).collect(),
     };
     let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
-    let tmp = folder.join(format!(".{}.nixe-tmp", workspace.name));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(json.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(&target, json.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// The saved workspace `name`; roots whose folder is gone stay in it (the UI marks them). A root
@@ -754,17 +735,8 @@ pub fn save_vault(vault: &Path, workspace: &Workspace) -> Result<(), String> {
     let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
     let folder = target.parent().expect("a file below .nixe");
     fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let tmp = folder.join(format!(".{VAULT_FILE}.nixe-tmp"));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(json.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(&target, json.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// The folders stored in `vault`, resolved for this device like those of [`load`]; the vault's own

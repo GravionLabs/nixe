@@ -8,7 +8,7 @@
 //! the kind), then the quote as the leading block quote, then the optional comment.
 
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -289,17 +289,11 @@ fn file_of_id(vault: &Path, id: &str) -> Result<Option<PathBuf>, String> {
         .find(|f| fs::symlink_metadata(f).is_ok_and(|m| m.is_file())))
 }
 
-/// Writes `text` to `.<name>.nixe-tmp` next to `target` and moves it into place. With `replace`
+/// Writes `text` to a temp file next to `target` and moves it into place. With `replace`
 /// false an existing `target` is never overwritten: the error kind is then `AlreadyExists`.
 fn write_atomic(target: &Path, text: &str, replace: bool) -> std::io::Result<()> {
-    let dir = target.parent().ok_or(ErrorKind::NotFound)?;
-    let name = target.file_name().ok_or(ErrorKind::NotFound)?;
-    let tmp = dir.join(format!(".{}.nixe-tmp", name.to_string_lossy()));
+    let tmp = crate::write::write_temp(target, text.as_bytes())?;
     let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        drop(file);
         if replace {
             return fs::rename(&tmp, target);
         }

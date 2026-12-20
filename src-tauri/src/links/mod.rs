@@ -1011,30 +1011,13 @@ mod clip_impl {
     }
 
     pub(super) fn write_archive_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
-        use std::io::Write;
-        let tmp = path.with_extension("nixe-tmp");
-        std::fs::File::create(&tmp)
-            .and_then(|mut file| {
-                file.write_all(bytes)?;
-                // On disk before the rename: it may replace the only copy of a page.
-                file.sync_all()
-            })
-            .and_then(|()| std::fs::rename(&tmp, path))
-            .map_err(|e| {
-                let _ = std::fs::remove_file(&tmp);
-                format!("{}: {e}", path.display())
-            })
+        // Synced before the rename: it may replace the only copy of a page.
+        crate::write::write_atomic(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     }
 
     /// A temp file and a rename, like the notes: no half file.
     fn write_archive_file(path: &Path, text: &str) -> Result<(), String> {
-        let tmp = path.with_extension("html.nixe-tmp");
-        std::fs::write(&tmp, text)
-            .and_then(|()| std::fs::rename(&tmp, path))
-            .map_err(|e| {
-                let _ = std::fs::remove_file(&tmp);
-                format!("{}: {e}", path.display())
-            })
+        write_archive_bytes(path, text.as_bytes())
     }
 
     #[cfg(test)]

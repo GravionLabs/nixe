@@ -5,7 +5,6 @@
 //! from ever reaching the reader.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Upper bound of one file; a position is a few hundred bytes.
@@ -97,17 +96,8 @@ pub fn write_position(vault: &Path, kind: Kind, key: &str, content: &str) -> Res
     let target = file_of(vault, kind, key)?;
     let dir = target.parent().ok_or("no folder")?;
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let tmp = dir.join(format!(".{}.nixe-tmp", file_name(key)));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(&target, content.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// `path` after a rename of `from` to `to`: `to` for `from` itself, `to/<rest>` for a path below the

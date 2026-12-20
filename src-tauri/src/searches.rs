@@ -2,7 +2,7 @@
 //! vault. The frontend reads and builds the JSON; this module only moves the text.
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// File name of the saved searches inside `.nixe/`.
@@ -54,17 +54,8 @@ pub fn write(root: &Path, content: &str) -> Result<(), String> {
     let target = file_of(root);
     let dir = target.parent().ok_or("no folder")?;
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let tmp = dir.join(format!(".{SEARCHES_FILE}.nixe-tmp"));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(&target, content.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 #[cfg(test)]
