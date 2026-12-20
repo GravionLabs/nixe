@@ -43,7 +43,10 @@ The plugin runs in the WebView with the full access of the app; there is no sand
 ## Lifecycle
 
 `PluginRegistrations` (`plugin-registrations.ts`) holds one undo function for everything a run of a plugin
-registered. A new registry hooks in by handing its undo function to it (`onDisable` of the `ObsidianBridge`).
+registered. A new registry hooks in by handing its undo function to it (`onDisable` of the `ObsidianBridge`, which
+returns the function that drops it again: what is finished earlier, such as a closed `Modal` or a detached event,
+leaves the list). What an `ItemView` registers is kept in a `ViewRegistrations` of the view and released when the view
+closes, at the latest on disable. All `Notice`s of a run share one undo function.
 
 - `enable` rejects when a step of [Loading](#loading) fails: everything registered so far is undone, and the
   plugin is marked failed. `onunload` does not run then.
@@ -79,7 +82,7 @@ The plugin list shows it; the plugin can still be switched.
 | `Setting.setName`, `setDesc`, `addText`, `addToggle`, `addDropdown`, `addSlider`, `addButton` | a row of the page: a text field, a switch, a select, a number field (`setLimits`) and a button (`setCta`, `setWarning`); `onChange` and `onClick` run as in Obsidian. `setTooltip` of a `Setting` or one of its controls is the tooltip of the name of the row. The tab builds no DOM: `containerEl` only collects the settings, and its other members are stubs |
 | `Plugin.registerView` with an `ItemView` (`app`, `leaf`, `containerEl`, `contentEl`, `getViewType`, `getDisplayText`, `onOpen`, `onClose`) | a view of the sidebar, see [Views](#views). A type that is already registered is an error |
 | `app.workspace.getRightLeaf`, `getLeftLeaf`, `getLeavesOfType`, `detachLeavesOfType`, `revealLeaf`; `WorkspaceLeaf.view`, `setViewState`, `detach` | a leaf holds one view of the sidebar, whichever side the plugin asks for |
-| `app.workspace.getActiveFile`, `openLinkText(linktext, sourcePath, newLeaf?)`, `getLeaf(newLeaf?)` with `openFile`, `getLeavesOfType("markdown")`, `on`, `offref` | the notes of the tabs (`plugin-workspace.ts`). `getActiveFile` is the `TFile` of the note of the active tab; null for a view, a note outside the vault or no note. `openLinkText` resolves the link as the editor does: `[[Root name:Note]]` and links of a further root through the workspace, else the unique name of the vault (an ambiguous name opens nothing); a note opens in a tab and scrolls to a `#heading`, a PDF or an EPUB book in the reader (a `#highlight=<id>` passes on), a `[[#Heading]]` link scrolls the note `sourcePath` names, any other file and a link that leads nowhere open nothing. `getLeaf()` and `getUnpinnedLeaf()` are the active tab, `getLeaf(true)` and `splitActiveLeaf()` (or `"tab"`, `"split"`, `"window"`) a new tab; `leaf.view.file` is the note it shows. The events `file-open` (the `TFile`, or null) and `active-leaf-change` (the leaf) fire when the active note or tab changes, not at start (`file-open` waits for a note that was just created to reach the vault); the tabs are watched only while a plugin listens. Not mapped: splits, pinned leaves, layout persistence. `ItemView` has `registerEvent`, `registerDomEvent`, `registerInterval` and `register`. |
+| `app.workspace.getActiveFile`, `openLinkText(linktext, sourcePath, newLeaf?)`, `getLeaf(newLeaf?)` with `openFile`, `getLeavesOfType("markdown")`, `on`, `offref` | the notes of the tabs (`plugin-workspace.ts`). `getActiveFile` is the `TFile` of the note of the active tab; null for a view, a note outside the vault or no note. `openLinkText` resolves the link as the editor does: `[[Root name:Note]]` and links of a further root through the workspace, else the unique name of the vault (an ambiguous name opens nothing); a note opens in a tab and scrolls to a `#heading`, a PDF or an EPUB book in the reader (a `#highlight=<id>` passes on), a `[[#Heading]]` link scrolls the note `sourcePath` names, any other file and a link that leads nowhere open nothing. `getLeaf()` and `getUnpinnedLeaf()` are the active tab, `getLeaf(true)` and `splitActiveLeaf()` (or `"tab"`, `"split"`, `"window"`) a new tab; `leaf.view.file` is the note it shows. The events `file-open` (the `TFile`, or null) and `active-leaf-change` (the leaf) fire when the active note or tab changes, not at start (`file-open` waits for a note that was just created to reach the vault); the tabs are watched only while a plugin listens. Not mapped: splits, pinned leaves, layout persistence. `ItemView` has `registerEvent`, `registerDomEvent`, `registerInterval` and `register`; they are undone when the view closes. |
 | `window.app`, `window.moment` | while at least one plugin is enabled: the `app` of the plugin enabled last that still is, and Moment.js (only its English locale) |
 | `app.internalPlugins.getPluginById("daily-notes")`, `.plugins["daily-notes"]` with `instance.options` | the folder, format and template of the daily notes of Nixe, read when the plugin is enabled |
 | `Vault.recurseChildren`, `normalizePath`, `app.isMobile` | as in Obsidian; `isMobile` is always `false` |
@@ -113,8 +116,9 @@ list above, `SuggestModal` and `FuzzySuggestModal` are not mapped.
   activity bar. A second leaf of the same type joins the open view. `revealLeaf` shows the view in the sidebar
   (`app-plugin-view` in `src/app/features/sidebar/`).
 - The view closes with its **Close view** button, `detach`, `detachLeavesOfType`, or when the plugin is disabled:
-  `onClose` runs once, the entry and the `containerEl` go, and the sidebar falls back to the files. Nothing waits for
-  a pending `onOpen` or `onClose`.
+  `onClose` runs once, what the view registered is released, the entry and the `containerEl` go, and the sidebar
+  falls back to the files. Nothing waits for a pending `onOpen` or `onClose`; what they register after the close is
+  undone at once.
 - Choosing another view or collapsing the sidebar only hides the view; it stays open, as in Obsidian.
 - A view whose `onOpen` fails is closed and `setViewState` rejects. The plugin is marked failed, also after an
   `onClose` that fails.

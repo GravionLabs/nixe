@@ -56,7 +56,7 @@
   "src/app/core/file/backend-vault.ts": 703,
   "src/app/core/git/git.service.spec.ts": 735,
   "src/app/core/graph/graph-scene.ts": 719,
-  "src/app/core/plugins/obsidian-api.ts": 646,
+  "src/app/core/plugins/obsidian-api.ts": 624,
   "src/app/core/plugins/plugin-host.spec.ts": 794,
   "src/app/core/plugins/plugin-vault.spec.ts": 563,
   "src/app/core/plugins/plugin-vault.ts": 591,
