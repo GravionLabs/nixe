@@ -1,11 +1,12 @@
 name: Renovate
 
 # Runs Renovate from here with a token of the GravionLabs CI app (secrets CI_APP_ID and CI_APP_PRIVATE_KEY): pull
-# requests opened with the default GITHUB_TOKEN do not start CI. Weekly, ahead of the "before 6am on monday" schedule
-# of .github/renovate.json5 (Zurich time); hourly on Monday morning so a held-back pull request is not missed by much.
+# requests opened with the default GITHUB_TOKEN do not start CI. Daily, so a security fix ("at any time") does not wait.
+# The other schedules of .github/renovate.json5 (Zurich time) still decide what comes when: updates before 6am on
+# monday, lock file maintenance on the first Monday. Two runs, so a held-back pull request is not missed by much.
 on:
   schedule:
-    - cron: "0 3-4 * * 1"
+    - cron: "0 3-4 * * *"
   workflow_dispatch:
     inputs:
       dry-run:

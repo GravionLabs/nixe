@@ -22,7 +22,8 @@
   semanticCommitScope: "deps",
   timezone: "Europe/Zurich",
   schedule: ["before 6am on monday"],
-  lockFileMaintenance: { enabled: true, schedule: ["before 6am on the first day of the month"] },
+  // First Monday of the month, before 6am (Renovate wants both the day 1-7 and the weekday to match).
+  lockFileMaintenance: { enabled: true, schedule: ["* 0-5 1-7 * 1"] },
   // Raise the range in package.json to the new version instead of leaving it as it was.
   rangeStrategy: "bump",
   automerge: false,
