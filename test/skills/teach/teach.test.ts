@@ -15,6 +15,25 @@ const ref = fs.readFileSync(path.join(dir, 'teach-summary/references/teach-vault
 const asset = (lang: string, f: string) => profileAsset('teacher', lang, f);
 
 describe('teach skills (#1074, #1077, #1078, #1079, #1080)', () => {
+  it("every skill has argument-hint and EXAMPLES.md with calls of its own name, not linked from SKILL.md (#1642)", () => {
+    for (const n of names) {
+      const s = read(n);
+      expect(s).toMatch(/^argument-hint: .+$/m);
+      expect(s).not.toContain("EXAMPLES");
+      const f = path.join(dir, n, "EXAMPLES.md");
+      expect(fs.existsSync(f), `${n} lacks EXAMPLES.md`).toBe(true);
+      const e = fs.readFileSync(f, "utf-8");
+      const sections = e.split(/^## /m).slice(1);
+      expect(sections.length).toBeGreaterThanOrEqual(2);
+      for (const sec of sections) {
+        const blocks = [...sec.matchAll(/```\n([\s\S]*?)\n```/g)];
+        expect(blocks.length).toBe(1);
+        const call = blocks[0][1];
+        expect(call === `/${n}` || call.startsWith(`/${n} `), `${n}: ${call}`).toBe(true);
+      }
+    }
+  });
+
   it('are all in the group, named like their folder, within 100 lines', () => {
     expect(
       fs

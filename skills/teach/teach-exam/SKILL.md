@@ -1,6 +1,7 @@
 ---
 name: teach-exam
 description: 'Set a class test for a teacher: tasks with operator, requirement level and points, a marking scheme with partial points, a grade scale, and variants (A/B course, version B, adapted version). Use when a teacher says "set a 45 minute class test on linear functions for 8a" or "make a test with a marking scheme and a version B".'
+argument-hint: '<subject> <class or year> <units> [date|duration]'
 ---
 
 # teach-exam
