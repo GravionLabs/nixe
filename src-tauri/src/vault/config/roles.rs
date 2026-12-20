@@ -1,0 +1,20 @@
+/// The standard folder roles (ADR 0007); every other role name is an own role and needs a description.
+pub const STANDARD_FOLDER_ROLES: &[&str] = &[
+    "inbox",
+    "journal",
+    "templates",
+    "attachments",
+    "projects",
+    "areas",
+    "resources",
+    "archive",
+    "clippings",
+    "subjects",
+    "sources",
+    "exams",
+    "teaching",
+    "assessments",
+    "curricula",
+    "classes",
+    "links",
+];

@@ -42,6 +42,16 @@
         "subjects": { "$ref": "#/$defs/folderEntry", "description": "Notes by school subject." },
         "sources": { "$ref": "#/$defs/folderEntry", "description": "Sources and literature." },
         "exams": { "$ref": "#/$defs/folderEntry", "description": "Exams and their preparation." },
+        "teaching": {
+          "$ref": "#/$defs/folderEntry",
+          "description": "Teaching units by subject and year."
+        },
+        "assessments": {
+          "$ref": "#/$defs/folderEntry",
+          "description": "Class tests with marking scheme and grade scale."
+        },
+        "curricula": { "$ref": "#/$defs/folderEntry", "description": "Curricula." },
+        "classes": { "$ref": "#/$defs/folderEntry", "description": "One folder per class." },
         "links": { "$ref": "#/$defs/folderEntry", "description": "The link library." }
       },
       "propertyNames": { "pattern": "^[\\p{L}\\p{N}_-]+$" },

@@ -3,6 +3,9 @@
 //! set has its default. `.obsidian/` is only read by the import (`vault::import`, ADR 0007). The writers (#446) set and remove
 //! a folder role and follow a rename; they keep the other keys and their order.
 
+mod roles;
+pub use roles::STANDARD_FOLDER_ROLES;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path};
@@ -370,23 +373,6 @@ pub fn layout(root: &Path) -> Layout {
     }
     layout
 }
-
-/// The standard folder roles (ADR 0007); every other role name is an own role and needs a description.
-pub const STANDARD_FOLDER_ROLES: &[&str] = &[
-    "inbox",
-    "journal",
-    "templates",
-    "attachments",
-    "projects",
-    "areas",
-    "resources",
-    "archive",
-    "clippings",
-    "subjects",
-    "sources",
-    "exams",
-    "links",
-];
 
 /// The top-level keys of `.nixe/config.json` that Nixe reads or writes. `schemas/vault-config.schema.json`
 /// describes the same keys; a test fails when the two differ, so a key added here needs the schema
