@@ -13,6 +13,7 @@ const openPath = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl, openPath }));
 
 import { backend } from "../../core/file/backend";
+import { LinkClickService } from "../../core/links/link-click.service";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -135,6 +136,21 @@ describe("DiffComponent", () => {
       await vi.waitFor(() =>
         expect(openPreview).toHaveBeenCalledWith("/vault/My Note.md", { anchor: null }),
       );
+    });
+
+    it("does not open a local file that is no note", async () => {
+      const isFile = vi
+        .spyOn(backend, "isFile")
+        .mockImplementation(async (p) => p === "/vault/folder/setup.command");
+      openPath.mockClear();
+      const click = links('<a href="setup.command">x</a>');
+      const handled = vi.spyOn(TestBed.inject(LinkClickService), "handle");
+      expect(click().defaultPrevented).toBe(true);
+      await handled.mock.results[0]!.value;
+      expect(isFile).toHaveBeenCalledWith("/vault/folder/setup.command");
+      expect(openPath).not.toHaveBeenCalled();
+      expect(openUrl).not.toHaveBeenCalled();
+      expect(openPreview).not.toHaveBeenCalled();
     });
 
     it("does not follow a link of an unknown scheme", () => {

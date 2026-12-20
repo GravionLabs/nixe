@@ -751,7 +751,7 @@ export class ViewerComponent {
       from: this.doc.path(),
       notify: (message) => this.notify.emit(message),
       jumpToAnchor: (anchor) => this.jumpToAnchor(anchor),
-      createMissing: true,
+      readingView: true,
     });
   }
 

@@ -87,8 +87,28 @@ describe("LinkClickService", () => {
     const link = '<a class="wikilink" data-target="New">New</a>';
     await click(link);
     expect(ops.createNoteForLink).not.toHaveBeenCalled();
-    await click(link, { createMissing: true });
+    await click(link, { readingView: true });
     expect(ops.createNoteForLink).toHaveBeenCalledWith("New");
+  });
+
+  it.each([
+    ['<a href="setup.command">x</a>'],
+    ['<a href="file:///tmp/setup.command">x</a>'],
+    ['<a class="wikilink" data-target="setup.command">x</a>'],
+  ])("hands %s to the system only in the reading view", async (link) => {
+    vi.spyOn(backend, "isFile").mockImplementation(async (p) => p.endsWith("setup.command"));
+    TestBed.inject(WorkspaceService).vaultFiles = signal(["setup.command"]) as never;
+    await click(link);
+    expect(openPath).not.toHaveBeenCalled();
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(tabs.openPreview).not.toHaveBeenCalled();
+    await click(link, { readingView: true });
+    expect(openPath).toHaveBeenCalledWith(expect.stringContaining("setup.command"));
+  });
+
+  it("leaves a web book to the system browser outside the reading view", async () => {
+    await click('<a href="https://example.com/b.epub">x</a>');
+    expect(openUrl).toHaveBeenCalledWith("https://example.com/b.epub");
   });
 
   it("reports an opener that fails", async () => {

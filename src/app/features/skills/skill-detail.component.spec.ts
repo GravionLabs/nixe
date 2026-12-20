@@ -8,7 +8,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 const openUrl = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl, openPath: vi.fn() }));
+const openPath = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl, openPath }));
 
 import type { SkillInfo } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -184,6 +185,31 @@ describe("SkillDetailComponent", () => {
         anchor: null,
       }),
     );
+  });
+
+  it.each([
+    ["examples", ".examples .md a"],
+    ["instructions", ".instructions-md a"],
+  ])("a link to a local file in the %s opens nothing", async (_place, selector) => {
+    openUrl.mockClear();
+    openPath.mockClear();
+    tabsStub.openPreview.mockClear();
+    examplesText = skillText = "[run](setup.command)\n";
+    const { fixture, el } = await detail();
+    (el.querySelector("button.instructions-toggle") as HTMLButtonElement).click();
+    await settle(fixture);
+    invoke.mockImplementation(
+      async (command: string, args?: { path?: string }) =>
+        command === "is_file" && !!args?.path?.endsWith("setup.command"),
+    );
+    el.querySelector<HTMLElement>(selector)!.click();
+    await vi.waitFor(() =>
+      expect(invoke.mock.calls.some(([command]) => command === "is_file")).toBe(true),
+    );
+    await settle(fixture);
+    expect(openPath).not.toHaveBeenCalled();
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(tabsStub.openPreview).not.toHaveBeenCalled();
   });
 
   it("shows a message when SKILL.md cannot be read", async () => {

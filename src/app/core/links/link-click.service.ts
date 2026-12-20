@@ -31,8 +31,12 @@ export interface LinkClickContext {
   notify: (message: string) => void;
   /** A link to a heading; without it the heading is scrolled to in the clicked Markdown. */
   jumpToAnchor?: (anchor: string) => void;
-  /** A wikilink without a target creates the note (the reading view). */
-  createMissing?: boolean;
+  /**
+   * The reading view: a wikilink without a target creates the note, a web book opens in the reader
+   * and a local file that the app cannot show opens in the application of the system. Elsewhere a
+   * link opens only a note or a book or PDF tab, or a web or mail address.
+   */
+  readingView?: boolean;
   /** Before a link opens a tab (the hover preview closes). */
   beforeOpen?: () => void;
 }
@@ -106,7 +110,8 @@ export class LinkClickService {
         jump(href.anchor);
         break;
       case "external":
-        if (isRemoteEpubUrl(href.url)) await this.openReader(href.url, null, context);
+        if (context.readingView && isRemoteEpubUrl(href.url))
+          await this.openReader(href.url, null, context);
         else await openUrl(href.url);
         break;
       case "local": {
@@ -124,7 +129,7 @@ export class LinkClickService {
         else if (isMarkdownPath(resolved))
           await this.openNote(resolved, href.anchor, newTab, context);
         else if (isReaderPath(resolved)) await this.openReader(resolved, href.anchor, context);
-        else await openPath(resolved);
+        else await this.openFile(resolved, context);
         break;
       }
     }
@@ -144,7 +149,8 @@ export class LinkClickService {
     const other = await this.workspaces.resolveLink(target, context.from);
     if (other) {
       if (isReaderPath(other)) await this.openReader(other, heading, context);
-      else await this.openNote(other, heading, newTab, context);
+      else if (context.readingView || isMarkdownPath(other))
+        await this.openNote(other, heading, newTab, context);
       return;
     }
     // A book or a PDF that is not there is no note to create.
@@ -159,14 +165,19 @@ export class LinkClickService {
     const source = vaultRelative(root, context.from);
     const resolved = other === undefined ? resolveWikilink(target, files, source) : null;
     if (!resolved) {
-      if (isReaderPath(note) || !context.createMissing) this.notFound(note, context);
+      if (isReaderPath(note) || !context.readingView) this.notFound(note, context);
       else await this.ops.createNoteForLink(target);
       return;
     }
     const path = joinPath(root, resolved);
     if (isReaderPath(path)) await this.openReader(path, heading, context);
-    else if (!isMarkdownPath(path)) await openPath(path);
+    else if (!isMarkdownPath(path)) await this.openFile(path, context);
     else await this.openNote(path, heading, newTab, context);
+  }
+
+  /** Only the reading view hands a file to the application of the system. */
+  private async openFile(path: string, context: LinkClickContext): Promise<void> {
+    if (context.readingView) await openPath(path);
   }
 
   private notFound(path: string, context: LinkClickContext): void {
