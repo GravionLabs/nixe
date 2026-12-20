@@ -10,6 +10,7 @@ use git2::build::CheckoutBuilder;
 use git2::{BranchType, Oid, RebaseOptions, Repository, RepositoryState, Status, StatusOptions};
 
 use super::{keep_both, Stamp};
+use crate::command_error::{CommandError, ErrorCode};
 use crate::git::Identity;
 
 /// What a sync repaired before it ran; `SyncReport::repaired`.
@@ -25,11 +26,14 @@ pub enum Repair {
 /// The start of the error of a repair that cannot be done: `repair-failed: <reason>`.
 pub const REPAIR_FAILED: &str = "repair-failed:";
 
-fn fail(reason: impl std::fmt::Display) -> String {
-    format!("{REPAIR_FAILED} {reason}")
+/// The error `repair-failed` with its `reason`; the text is `repair-failed: <reason>`.
+fn fail(reason: impl std::fmt::Display) -> CommandError {
+    let reason = reason.to_string();
+    CommandError::coded(ErrorCode::RepairFailed, format!("{REPAIR_FAILED} {reason}"))
+        .with("reason", &reason)
 }
 
-fn git(e: git2::Error) -> String {
+fn git(e: git2::Error) -> CommandError {
     fail(e.message())
 }
 
@@ -54,7 +58,7 @@ pub fn interrupted_rebase(
     dir: &Path,
     fallback: Option<&Identity>,
     stamp: &Stamp,
-) -> Result<Option<RebaseRepair>, String> {
+) -> Result<Option<RebaseRepair>, CommandError> {
     let repo = Repository::open(dir).map_err(git)?;
     if !matches!(
         repo.state(),
@@ -93,7 +97,7 @@ pub fn interrupted_rebase(
 
 /// The last commit the rebase made (from its `rewritten` list), else its `onto`: the commits
 /// after it on HEAD are not the rebase's.
-fn last_rebased(repo: &Repository, head: Oid) -> Result<Oid, String> {
+fn last_rebased(repo: &Repository, head: Oid) -> Result<Oid, CommandError> {
     let state = repo.path().join("rebase-merge");
     let read_oid = |text: &str| Oid::from_str(text.trim()).ok();
     let rewritten = std::fs::read_to_string(state.join("rewritten"))
@@ -122,7 +126,7 @@ fn commit_written_changes(
     repo: &Repository,
     head: Oid,
     fallback: Option<&Identity>,
-) -> Result<Option<Oid>, String> {
+) -> Result<Option<Oid>, CommandError> {
     let workdir = repo
         .workdir()
         .ok_or_else(|| fail("the repository has no working directory"))?
@@ -227,7 +231,7 @@ fn replay_onto_head(
 /// Moves a detached HEAD back to the local branch it continues (the branch whose tip it is or
 /// descends from) and returns whether it was detached. Commit open changes first: they stay on
 /// HEAD. A HEAD that continues no branch, or several equally, is not guessed at.
-pub fn detached_head(dir: &Path) -> Result<bool, String> {
+pub fn detached_head(dir: &Path) -> Result<bool, CommandError> {
     let repo = Repository::open(dir).map_err(git)?;
     if !repo.head_detached().map_err(git)? {
         return Ok(false);

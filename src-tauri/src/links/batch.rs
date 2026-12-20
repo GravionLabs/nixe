@@ -285,7 +285,7 @@ pub fn trash_links(root: &Path, notes: &[LinkTrash]) -> LinkTrashes {
             Err(reason) => {
                 done.failed.push(FailedLink {
                     path: path.clone(),
-                    reason,
+                    reason: reason.into(),
                 });
                 continue;
             }
@@ -338,11 +338,10 @@ pub fn restore_links(root: &Path, notes: &[TrashedLink]) -> LinkRestores {
             Err("not a deleted link".to_string())
         } else {
             crate::cli_write::folder_path(root, folder_of(path))
-                .map_err(|e| match e {
-                    crate::cli::CliError::Usage(m) | crate::cli::CliError::Failed(m) => m,
-                })
+                .map_err(String::from)
                 .and_then(|_| {
                     crate::fileops::rename_path(root, &root.join(trashed), &root.join(path))
+                        .map_err(String::from)
                 })
         };
         if let Err(reason) = result {

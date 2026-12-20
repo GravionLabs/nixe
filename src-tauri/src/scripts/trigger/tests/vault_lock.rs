@@ -84,7 +84,9 @@ fn the_script_runs_without_the_lock() {
     fx.wait_for("the script to start", || started.exists());
     // A sync could take the lock now.
     assert_eq!(
-        with_vault_lock(&fx.vault(), Duration::from_millis(10), || Ok(1)),
+        with_vault_lock(&fx.vault(), Duration::from_millis(10), || Ok::<_, String>(
+            1
+        )),
         Ok(1)
     );
     fs::write(&release, "").unwrap();

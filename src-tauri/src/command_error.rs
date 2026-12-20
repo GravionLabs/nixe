@@ -1,12 +1,16 @@
 //! The error of a command that the frontend translates (#333): `{ code, params, detail }`.
 //!
-//! The core still builds English sentences (`Result<_, String>`; CLI and MCP print them as
-//! before). A command turns that sentence into a code at its edge: `CommandError::from(String)`
-//! recognises the errors a user can meet, everything else is `unknown` with the raw text as
-//! `detail`. A module that knows the code of its errors carries it from the source instead
-//! (`CommandError::coded`; the bases with `bases::Error`, #1645), so no word of its message is
-//! read as another code. The frontend maps `code` and `params` to a `$localize` message
-//! (`src/app/core/i18n/command-error.ts`); `detail` is the English text for the log.
+//! A module that knows the code of its errors carries it from the source (#1645, #1676): the
+//! bases with `bases::Error`, Git, sync and the file operations (`git`, `gitsync`, `fileops`)
+//! return `CommandError` themselves, built with `coded`, `git` (by the class and code of a
+//! libgit2 error) and `io` (by the kind of an I/O error), so no word of a message is read as
+//! another code. The other modules still build English sentences (`Result<_, String>`; CLI and
+//! MCP print them as before) and a command turns such a foreign sentence into a code at its
+//! edge: `CommandError::from(String)` (`classify`) recognises a prefix of a code, a whole
+//! sentence or a phrase of a library message, never a word that a path or a user's text may
+//! hold; everything else is `unknown` with the raw text as `detail`. The frontend maps `code`
+//! and `params` to a `$localize` message (`src/app/core/i18n/command-error.ts`); `detail` is the
+//! English text, which `Display` and `String::from` give to the CLI and MCP.
 
 use std::collections::BTreeMap;
 
@@ -135,59 +139,141 @@ fn serialize_code<S: serde::Serializer>(code: &ErrorCode, s: S) -> Result<S::Ok,
     s.serialize_str(code.as_str())
 }
 
+/// Phrases of the messages of libgit2, the HTTP client and the OS that name a network failure.
+/// Whole phrases, so a path such as `Projects/Network plan.md` names none of them.
+const NETWORK_PHRASES: [&str; 12] = [
+    "failed to resolve address",
+    "could not resolve host",
+    "failed to lookup address",
+    "dns error",
+    "failed to connect to",
+    "connection refused",
+    "connection reset",
+    "connection timed out",
+    "operation timed out",
+    "network is unreachable",
+    "host is unreachable",
+    "no route to host",
+];
+
 impl CommandError {
     /// The error of a module that knows its code: `classify` never reads its text.
-    pub fn coded(code: ErrorCode, detail: &str) -> Self {
-        Self::new(code, detail)
-    }
-
-    fn new(code: ErrorCode, detail: &str) -> Self {
+    pub fn coded(code: ErrorCode, detail: impl Into<String>) -> Self {
         Self {
             code,
             params: BTreeMap::new(),
-            detail: detail.to_owned(),
+            detail: detail.into(),
         }
     }
 
-    fn with(mut self, key: &str, value: &str) -> Self {
+    /// An error without a code of its own: the frontend shows `detail` (`unknown`).
+    pub fn plain(detail: impl Into<String>) -> Self {
+        Self::coded(ErrorCode::Unknown, detail)
+    }
+
+    fn new(code: ErrorCode, detail: &str) -> Self {
+        Self::coded(code, detail)
+    }
+
+    /// Adds a parameter of the message.
+    pub fn with(mut self, key: &str, value: &str) -> Self {
         self.params.insert(key.to_owned(), value.to_owned());
         self
     }
 
-    /// The errors of the file, vault and export commands (#334), by the sentences of `fileops`,
-    /// `write`, `attachments` and the `std::io` messages.
+    /// The same error with `prefix` before its text: the code and the parameters stay.
+    pub fn prefixed(mut self, prefix: &str) -> Self {
+        self.detail = format!("{prefix}{}", self.detail);
+        self
+    }
+
+    /// A libgit2 error, by its class and code and never by its message: a failure of the
+    /// network (class `Net`, code `Timeout`) is `network`, a conflict `conflict`, a folder
+    /// without a repository `not-a-repository`; any other is `unknown` with the message as
+    /// `detail`. The classes `Http` and `Ssh` are not `network`: libgit2 also uses them for the
+    /// answer of a server it reached (an HTTP 403 or 404, a rejected login, code `Auth`), whose
+    /// text the user has to see.
+    pub fn git(error: &git2::Error) -> Self {
+        use git2::{ErrorClass as Class, ErrorCode as Git};
+        let code = match (error.class(), error.code()) {
+            (Class::Net, _) | (_, Git::Timeout) => ErrorCode::Network,
+            (_, Git::Conflict | Git::MergeConflict | Git::Unmerged) => ErrorCode::Conflict,
+            (Class::Repository, Git::NotFound) => ErrorCode::NotARepository,
+            _ => ErrorCode::Unknown,
+        };
+        Self::new(code, error.message())
+    }
+
+    /// An I/O error at `path`, by its kind: `not-found`, `no-permission`, `already-exists`
+    /// (param `path`), else `fallback` (`read-failed` or `write-failed`). The text is
+    /// `<path>: <error>`.
+    pub fn io(path: &std::path::Path, error: &std::io::Error, fallback: ErrorCode) -> Self {
+        use std::io::ErrorKind;
+        let shown = path.display().to_string();
+        let detail = format!("{shown}: {error}");
+        match error.kind() {
+            ErrorKind::NotFound => Self::new(ErrorCode::NotFound, &detail),
+            ErrorKind::PermissionDenied => Self::new(ErrorCode::NoPermission, &detail),
+            ErrorKind::AlreadyExists => {
+                Self::new(ErrorCode::AlreadyExists, &detail).with("path", &shown)
+            }
+            _ => Self::new(fallback, &detail),
+        }
+    }
+
+    /// The file errors of the modules that still return a sentence (`write`, `attachments`, the
+    /// export, #334): a prefix of their own sentences, or the `std::io` text after the last
+    /// `": "` (a path stands before it).
     fn classify_file(lower: &str) -> Option<ErrorCode> {
-        let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
-        Some(if has(&["outside the vault", "not a path of the vault"]) {
-            ErrorCode::OutsideVault
-        } else if has(&["permission denied", "os error 13", "not allowed to write"]) {
-            ErrorCode::NoPermission
+        let starts = |prefixes: &[&str]| prefixes.iter().any(|p| lower.starts_with(p));
+        if starts(&["outside the vault:", "not a path of the vault:"]) {
+            return Some(ErrorCode::OutsideVault);
+        }
+        if starts(&["not allowed to write:"]) {
+            return Some(ErrorCode::NoPermission);
+        }
+        if starts(&[
+            "not a file name:",
+            "not a file path:",
+            "not a note file:",
+            "invalid note name:",
+        ]) || lower.ends_with(": not a path in the vault")
+            || lower.ends_with(": not a note file (.md)")
+        {
+            return Some(ErrorCode::InvalidName);
+        }
+        let io = lower.rsplit(": ").next().unwrap_or(lower);
+        let has = |words: &[&str]| words.iter().any(|w| io.contains(w));
+        if has(&["permission denied", "(os error 13)", "access is denied"]) {
+            Some(ErrorCode::NoPermission)
         } else if has(&[
-            "no such file",
-            "os error 2)",
+            "no such file or directory",
+            // `fileops`, when a module hands its error on as text (`vault::ops`).
+            "no such file or folder",
+            "(os error 2)",
             "cannot find the file",
             "cannot find the path",
         ]) {
-            ErrorCode::NotFound
-        } else if has(&[
-            "not a file name",
-            "not a file path",
-            "not a note file",
-            "invalid note name",
-            "not a path in the vault",
-        ]) {
-            ErrorCode::InvalidName
+            Some(ErrorCode::NotFound)
         } else {
-            return None;
-        })
+            None
+        }
     }
 
     /// The last resort for the file errors: an I/O error or a size limit that no other code
     /// claimed (a network error with an OS error text is `network`, so this runs after it).
+    /// Only the sentence before the first `": "` or the text after the last one is read, where
+    /// the modules put their own words; a path stands between them.
     fn is_file_io(lower: &str) -> bool {
-        ["(os error", "not a regular file", "too large"]
-            .iter()
-            .any(|w| lower.contains(w))
+        let head = lower.split(": ").next().unwrap_or(lower);
+        let tail = lower.rsplit(": ").next().unwrap_or(lower);
+        tail.contains("(os error")
+            || [head, tail].iter().any(|part| {
+                part.starts_with("not a regular file")
+                    || part.ends_with(" too large")
+                    || *part == "too large"
+                    || part.contains(" too large (limit ")
+            })
     }
 
     /// `classify` for a command that reads: an I/O error that is no other code is `read-failed`.
@@ -199,7 +285,10 @@ impl CommandError {
         e
     }
 
-    /// Recognises the English text of the core; `unknown` keeps it as `detail`.
+    /// Recognises a foreign English text: a prefix of a code, a whole sentence, a sentence of a
+    /// file error or a phrase of a library message. A single word that a path or a note may
+    /// hold (`network`, `conflict`, `remote`) is never enough; `unknown` keeps the text as
+    /// `detail`.
     pub fn classify(raw: &str) -> Self {
         let text = raw.trim();
         let lower = text.to_ascii_lowercase();
@@ -215,10 +304,7 @@ impl CommandError {
         // `push-rejected:<ref>: <server message>` (`gitsync::push_refspecs`); the message is the
         // server's and may hold words of another code.
         if let Some(rest) = text.strip_prefix(crate::gitsync::PUSH_REJECTED) {
-            let (reference, message) = rest.split_once(": ").unwrap_or((rest, ""));
-            return Self::new(ErrorCode::PushRejected, raw)
-                .with("ref", reference.trim())
-                .with("message", message.trim());
+            return Self::push_rejected(raw, rest);
         }
         // `vault-busy: …` (`git::lock`): another Git writer held the vault past the timeout.
         if text.starts_with(crate::git::lock::VAULT_BUSY) {
@@ -239,6 +325,7 @@ impl CommandError {
             "nothing to commit" => ErrorCode::NothingToSave,
             device::EXPIRED => ErrorCode::SignInExpired,
             device::DENIED => ErrorCode::SignInDenied,
+            device::NETWORK => ErrorCode::Network,
             "the token is empty" => ErrorCode::TokenEmpty,
             crate::vault::profile::REPOSITORY_MISSING => ErrorCode::RepositoryMissing,
             "the target folder does not exist" => ErrorCode::TargetMissing,
@@ -260,27 +347,25 @@ impl CommandError {
         if lower.starts_with("only https urls") {
             return Self::new(ErrorCode::InvalidUrl, raw);
         }
-        let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
-        let code = if has(&["could not find repository", "not a git repository"]) {
+        let has = |phrases: &[&str]| phrases.iter().any(|p| lower.contains(p));
+        let code = if lower.starts_with("could not find repository") {
             ErrorCode::NotARepository
-        } else if has(&["no author", "user.name", "user.email"]) {
+        } else if lower.starts_with("config value 'user.name'")
+            || lower.starts_with("config value 'user.email'")
+            || lower.starts_with("no author:")
+        {
             ErrorCode::NoAuthor
-        } else if has(&["conflict"]) {
+        } else if has(&[
+            "conflict prevents checkout",
+            "conflicts prevent checkout",
+            "unresolved conflicts",
+        ]) {
             ErrorCode::Conflict
-        } else if has(&["no remote", "no upstream", "upstream"])
-            || (lower.contains("remote") && lower.contains("not"))
+        } else if (lower.starts_with("remote '") && lower.contains("' does not exist"))
+            || lower.starts_with("no upstream configured")
         {
             ErrorCode::NoRemote
-        } else if has(&[
-            "network",
-            "resolve",
-            "connect",
-            "timed out",
-            "timeout",
-            "unreachable",
-            "offline",
-            "dns",
-        ]) {
+        } else if has(&NETWORK_PHRASES) {
             ErrorCode::Network
         } else if Self::is_file_io(&lower) {
             ErrorCode::WriteFailed
@@ -288,6 +373,35 @@ impl CommandError {
             ErrorCode::Unknown
         };
         Self::new(code, raw)
+    }
+
+    /// `push-rejected:<ref>: <server message>`; `rest` is the text after the prefix.
+    pub(crate) fn push_rejected(raw: &str, rest: &str) -> Self {
+        let (reference, message) = rest.split_once(": ").unwrap_or((rest, ""));
+        Self::new(ErrorCode::PushRejected, raw)
+            .with("ref", reference.trim())
+            .with("message", message.trim())
+    }
+}
+
+impl std::fmt::Display for CommandError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail)
+    }
+}
+
+impl std::error::Error for CommandError {}
+
+/// The English text, for a caller that prints it (CLI, MCP) or still returns a `String`.
+impl From<CommandError> for String {
+    fn from(error: CommandError) -> Self {
+        error.detail
+    }
+}
+
+impl From<git2::Error> for CommandError {
+    fn from(error: git2::Error) -> Self {
+        Self::git(&error)
     }
 }
 
@@ -312,8 +426,8 @@ where
     blocking_coded(job).await
 }
 
-/// `blocking` for a job whose error carries its code (`bases::Error`): it converts by its own
-/// `From`, a text by `classify`.
+/// `blocking` for a job whose error carries its code (`bases::Error`, `CommandError`): it
+/// converts by its own `From`, a text by `classify`.
 pub async fn blocking_coded<T, E, F>(job: F) -> Result<T, CommandError>
 where
     T: Send + 'static,

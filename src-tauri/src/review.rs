@@ -458,6 +458,7 @@ fn push_delete(
             auth,
         )
     })
+    .map_err(String::from)
 }
 
 #[cfg(test)]

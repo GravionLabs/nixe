@@ -1,8 +1,10 @@
 use super::*;
+use crate::command_error::{CommandError, ErrorCode};
 use crate::test_dir::TestDir;
 use std::fs;
 
 mod already_applied;
+mod errors;
 mod fast_forward;
 mod first_push;
 mod interrupted_sync;
@@ -224,13 +226,11 @@ fn a_push_the_remote_refuses_fails_the_sync_and_keeps_the_local_state() {
     let error = sync_vault(&b, Some(&ident()), &store).unwrap_err();
 
     assert!(
-        error.starts_with("push-rejected:refs/heads/main:"),
+        error.detail.starts_with("push-rejected:refs/heads/main:"),
         "{error}"
     );
-    assert_eq!(
-        crate::command_error::CommandError::classify(&error).code,
-        crate::command_error::ErrorCode::PushRejected
-    );
+    assert_eq!(error.code, ErrorCode::PushRejected);
+    assert_eq!(error.params["ref"], "refs/heads/main");
     let repo = Repository::open(&b).unwrap();
     assert_eq!(repo.refname_to_id("HEAD").unwrap(), local_head);
     assert_eq!(
@@ -351,7 +351,10 @@ fn github_remote_without_token_asks_for_one_and_skips_the_operation() {
         ran = true;
         Ok(())
     });
-    assert_eq!(result, Err("auth-required:github.com".to_owned()));
+    let error = result.unwrap_err();
+    assert_eq!(error.code, ErrorCode::AuthRequired);
+    assert_eq!(error.params["host"], "github.com");
+    assert_eq!(error.detail, "auth-required:github.com");
     assert!(!ran);
 }
 
@@ -369,21 +372,31 @@ fn stored_token_is_handed_to_the_operation() {
 fn rejected_token_asks_again_without_leaking_it() {
     let store = credentials::MemoryStore::default();
     store.set("github.com", "secret").unwrap();
-    let result: Result<(), String> = with_auth("https://github.com/a/b.git", &store, |auth| {
-        auth.unwrap().rejected.set(true);
-        Err(git2::Error::from_str("authentication failed"))
-    });
-    assert_eq!(result, Err("auth-failed:github.com".to_owned()));
+    let result: Result<(), CommandError> =
+        with_auth("https://github.com/a/b.git", &store, |auth| {
+            auth.unwrap().rejected.set(true);
+            Err(git2::Error::from_str("authentication failed"))
+        });
+    let error = result.unwrap_err();
+    assert_eq!(error.code, ErrorCode::AuthFailed);
+    assert_eq!(error.params["host"], "github.com");
+    assert_eq!(error.detail, "auth-failed:github.com");
 }
 
 #[test]
 fn other_failures_keep_their_message() {
     let store = credentials::MemoryStore::default();
     store.set("github.com", "secret").unwrap();
-    let result: Result<(), String> = with_auth("https://github.com/a/b.git", &store, |_| {
+    let result: Result<(), CommandError> = with_auth("https://github.com/a/b.git", &store, |_| {
         Err(git2::Error::from_str("network down"))
     });
-    assert_eq!(result, Err("network down".to_owned()));
+    let error = result.unwrap_err();
+    assert_eq!(error.detail, "network down");
+    assert_eq!(
+        error.code,
+        ErrorCode::Unknown,
+        "a message is never read as a code"
+    );
 }
 
 #[test]

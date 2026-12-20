@@ -1106,7 +1106,7 @@ impl Engine {
     fn clean_stale_worktrees(&self) {
         let cleaned = crate::git::lock::with_vault_lock(&self.ctx.vault, Duration::ZERO, || {
             self.clean_stale_worktrees_locked();
-            Ok(())
+            Ok::<_, String>(())
         });
         if let Err(e) = cleaned {
             log::warn!("folder triggers: stale worktrees stay: {e}");

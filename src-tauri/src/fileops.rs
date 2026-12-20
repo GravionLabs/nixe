@@ -1,11 +1,14 @@
 //! File operations of the sidebar (#69): create, rename and trash, all confined to the vault root.
 //! Every path is checked after symlinks are resolved, so a link cannot lead out of the root.
+//! Every error carries its code (`CommandError`, #1676): an I/O error by its kind
+//! (`CommandError::io`), a refused path by its own code; a path in the text is never classified.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::command_error::{CommandError, ErrorCode};
 use crate::vault::config::Config;
 
 /// Where a new note goes: `newNotes.location` `current` of `.nixe/config.json` for the folder of
@@ -64,58 +67,70 @@ pub fn daily_notes_config(root: &Path) -> DailyNotesConfig {
     }
 }
 
-pub(crate) fn canonical_root(root: &Path) -> Result<PathBuf, String> {
-    dunce::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))
+/// The error `outside-vault`.
+fn outside(path: &Path) -> CommandError {
+    CommandError::coded(
+        ErrorCode::OutsideVault,
+        format!("outside the vault: {}", path.display()),
+    )
 }
 
-fn plain_name(path: &Path) -> Result<&std::ffi::OsStr, String> {
+pub(crate) fn canonical_root(root: &Path) -> Result<PathBuf, CommandError> {
+    dunce::canonicalize(root).map_err(|e| CommandError::io(root, &e, ErrorCode::ReadFailed))
+}
+
+fn plain_name(path: &Path) -> Result<&std::ffi::OsStr, CommandError> {
     path.file_name()
         .filter(|n| *n != "." && *n != "..")
-        .ok_or_else(|| format!("not a path of the vault: {}", path.display()))
+        .ok_or_else(|| {
+            CommandError::coded(
+                ErrorCode::OutsideVault,
+                format!("not a path of the vault: {}", path.display()),
+            )
+        })
 }
 
 /// The canonical form of `path` (which need not exist) when it lies strictly below `root`.
 /// The existing part is canonicalized, so symlinks are resolved before the check; `..` is refused.
-pub(crate) fn confined(root: &Path, path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn confined(root: &Path, path: &Path) -> Result<PathBuf, CommandError> {
     let root = canonical_root(root)?;
     if path.components().any(|c| c == Component::ParentDir) {
-        return Err(format!("outside the vault: {}", path.display()));
+        return Err(outside(path));
     }
     let mut existing = path;
     let mut missing = Vec::new();
     while fs::symlink_metadata(existing).is_err() {
         missing.push(plain_name(existing)?);
-        existing = existing
-            .parent()
-            .ok_or_else(|| format!("outside the vault: {}", path.display()))?;
+        existing = existing.parent().ok_or_else(|| outside(path))?;
     }
-    let mut resolved =
-        dunce::canonicalize(existing).map_err(|e| format!("{}: {e}", existing.display()))?;
+    let mut resolved = dunce::canonicalize(existing)
+        .map_err(|e| CommandError::io(existing, &e, ErrorCode::ReadFailed))?;
     for name in missing.into_iter().rev() {
         resolved.push(name);
     }
     if resolved == root || !resolved.starts_with(&root) {
-        return Err(format!("outside the vault: {}", path.display()));
+        return Err(outside(path));
     }
     Ok(resolved)
 }
 
 /// Like `confined`, but the last component is not followed when it is a symlink: the link itself
 /// is the subject of a rename or trash, not what it points to.
-fn confined_entry(root: &Path, path: &Path) -> Result<PathBuf, String> {
+fn confined_entry(root: &Path, path: &Path) -> Result<PathBuf, CommandError> {
     let name = plain_name(path)?;
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("outside the vault: {}", path.display()))?;
+    let parent = path.parent().ok_or_else(|| outside(path))?;
     let parent = confined_or_root(root, parent)?;
     let entry = parent.join(name);
     if fs::symlink_metadata(&entry).is_err() {
-        return Err(format!("{}: no such file or folder", path.display()));
+        return Err(CommandError::coded(
+            ErrorCode::NotFound,
+            format!("{}: no such file or folder", path.display()),
+        ));
     }
     Ok(entry)
 }
 
-pub(crate) fn confined_or_root(root: &Path, path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn confined_or_root(root: &Path, path: &Path) -> Result<PathBuf, CommandError> {
     let canon_root = canonical_root(root)?;
     match dunce::canonicalize(path) {
         Ok(p) if p == canon_root => Ok(p),
@@ -124,68 +139,72 @@ pub(crate) fn confined_or_root(root: &Path, path: &Path) -> Result<PathBuf, Stri
 }
 
 /// The text of the regular file `path` (invalid UTF-8 replaced).
-pub fn read_file(root: &Path, path: &Path) -> Result<String, String> {
+pub fn read_file(root: &Path, path: &Path) -> Result<String, CommandError> {
     let target = confined(root, path)?;
-    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let fail = |e: std::io::Error| CommandError::io(path, &e, ErrorCode::ReadFailed);
     // A pipe or a device would block the read.
-    if !fs::metadata(&target).map_err(|e| fail(&e))?.is_file() {
-        return Err(fail(&"not a regular file"));
+    if !fs::metadata(&target).map_err(fail)?.is_file() {
+        return Err(CommandError::coded(
+            ErrorCode::ReadFailed,
+            format!("{}: not a regular file", path.display()),
+        ));
     }
-    let bytes = fs::read(&target).map_err(|e| fail(&e))?;
+    let bytes = fs::read(&target).map_err(fail)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Creates the empty file `path`; its folder must exist. Never overwrites.
-pub fn create_file(root: &Path, path: &Path) -> Result<(), String> {
+pub fn create_file(root: &Path, path: &Path) -> Result<(), CommandError> {
     let name = plain_name(path)?;
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("outside the vault: {}", path.display()))?;
+    let parent = path.parent().ok_or_else(|| outside(path))?;
     let target = confined_or_root(root, parent)?.join(name);
     if !target.starts_with(canonical_root(root)?) {
-        return Err(format!("outside the vault: {}", path.display()));
+        return Err(outside(path));
     }
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&target)
         .map(|_| ())
-        .map_err(|e| format!("{}: {e}", path.display()))
+        .map_err(|e| CommandError::io(path, &e, ErrorCode::WriteFailed))
 }
 
 /// Creates the folder `path` and its missing parents.
-pub fn create_dir(root: &Path, path: &Path) -> Result<(), String> {
+pub fn create_dir(root: &Path, path: &Path) -> Result<(), CommandError> {
     let target = confined(root, path)?;
-    fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", path.display()))
+    fs::create_dir_all(&target).map_err(|e| CommandError::io(path, &e, ErrorCode::WriteFailed))
 }
 
 /// Moves `from` to `to` inside the vault; refuses to replace anything.
-pub fn rename_path(root: &Path, from: &Path, to: &Path) -> Result<(), String> {
+pub fn rename_path(root: &Path, from: &Path, to: &Path) -> Result<(), CommandError> {
     let from_abs = confined_entry(root, from)?;
     let to_name = plain_name(to)?;
-    let to_parent = to
-        .parent()
-        .ok_or_else(|| format!("outside the vault: {}", to.display()))?;
+    let to_parent = to.parent().ok_or_else(|| outside(to))?;
     let to_abs = confined_or_root(root, to_parent)?.join(to_name);
     if !to_abs.starts_with(canonical_root(root)?) {
-        return Err(format!("outside the vault: {}", to.display()));
+        return Err(outside(to));
     }
     if from_abs == to_abs {
         return Ok(());
     }
     if to_abs.starts_with(&from_abs) {
-        return Err(format!(
+        return Err(CommandError::plain(format!(
             "cannot move a folder into itself: {}",
             from.display()
-        ));
+        )));
     }
     // A case-only rename on a case-insensitive file system names the same entry.
     let same_entry = fs::symlink_metadata(&to_abs).is_ok()
         && dunce::canonicalize(&to_abs).ok() == dunce::canonicalize(&from_abs).ok();
     if fs::symlink_metadata(&to_abs).is_ok() && !same_entry {
-        return Err(format!("already exists: {}", to.display()));
+        let shown = to.display().to_string();
+        return Err(CommandError::coded(
+            ErrorCode::AlreadyExists,
+            format!("already exists: {shown}"),
+        )
+        .with("path", &shown));
     }
-    fs::rename(&from_abs, &to_abs).map_err(|e| format!("{}: {e}", from.display()))
+    fs::rename(&from_abs, &to_abs).map_err(|e| CommandError::io(from, &e, ErrorCode::WriteFailed))
 }
 
 /// Whether anything is at `path`, hidden files and folders without notes included.
@@ -195,15 +214,18 @@ pub fn entry_exists(path: &Path) -> bool {
 
 /// Moves `path` into `.trash/` at the vault root (Obsidian's default); a taken name gets a
 /// number. Returns the new location.
-pub fn trash_path(root: &Path, path: &Path) -> Result<PathBuf, String> {
+pub fn trash_path(root: &Path, path: &Path) -> Result<PathBuf, CommandError> {
     let canon_root = canonical_root(root)?;
     let entry = confined_entry(root, path)?;
     let trash = canon_root.join(".trash");
     if entry == trash || entry.starts_with(&trash) {
-        return Err(format!("already in the trash: {}", path.display()));
+        return Err(CommandError::plain(format!(
+            "already in the trash: {}",
+            path.display()
+        )));
     }
     let name = plain_name(&entry)?.to_string_lossy().into_owned();
-    fs::create_dir_all(&trash).map_err(|e| format!("{}: {e}", trash.display()))?;
+    fs::create_dir_all(&trash).map_err(|e| CommandError::io(&trash, &e, ErrorCode::WriteFailed))?;
     let (stem, ext) = match name.rfind('.').filter(|i| *i > 0) {
         Some(i) => (&name[..i], &name[i..]),
         None => (name.as_str(), ""),
@@ -214,7 +236,7 @@ pub fn trash_path(root: &Path, path: &Path) -> Result<PathBuf, String> {
         n += 1;
         dest = trash.join(format!("{stem} {n}{ext}"));
     }
-    fs::rename(&entry, &dest).map_err(|e| format!("{}: {e}", path.display()))?;
+    fs::rename(&entry, &dest).map_err(|e| CommandError::io(path, &e, ErrorCode::WriteFailed))?;
     Ok(dest)
 }
 

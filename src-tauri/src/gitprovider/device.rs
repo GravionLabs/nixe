@@ -16,7 +16,7 @@ pub const CLIENT_ID_MISSING: &str = "client-id-missing:";
 pub const EXPIRED: &str = "the sign-in code has expired";
 /// Error text when the user refused the access in the browser.
 pub const DENIED: &str = "the sign-in was denied";
-const NETWORK: &str = "network error during the sign-in";
+pub const NETWORK: &str = "network error during the sign-in";
 const UNEXPECTED: &str = "the server sent an unexpected answer to the sign-in";
 
 const SCOPE: &str = "repo";
