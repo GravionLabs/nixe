@@ -33,7 +33,7 @@ A CodeMirror 6 editor in JSON mode, the same set-up as the YAML of a base (`Base
 
 - **Save** checks the text like the marks do and refuses a file with faults (the message names the line of the first one). Then `write_vault_config` writes through the config writer of the core (`vault::config::write_text`): `schemaVersion` is set when missing, the order of the keys and the keys Nixe does not know (a newer Nixe wrote them) stay. The editor then shows the file as written, the folder roles and the settings page are read again; the other readers ask the core per call, so the new configuration applies without a restart.
 - **A moved role**: after a save that gives a role a folder that does not exist while the old one does, the app asks to rename the folder (`VaultOpsService.configSaved`, #1092).
-- **Without the file** the editor starts from the configuration in effect (`read_vault_config`: defaults and what `.obsidian/` gave); the first save creates the file.
+- **Without the file** the editor starts from the configuration in effect (`read_vault_config`: the defaults; `.obsidian/` is not read); the first save creates the file.
 - **Changed on disk** (a Git pull, an agent): the service passes the text it read (`expected`) with every write, and the core refuses a file that differs (`changed-on-disk`). The index event of a vault change and the opening of the tab check the same. With nothing typed the editor shows the new file; with unsaved edits a bar offers *Reload* (discards the edits) and *Keep mine* (the next save replaces the version on disk). The file is never overwritten silently.
 
 The demo build answers the commands in memory (`src/demo/nixe/demo.ts`); the e2e test is `e2e/vault-config.e2e.ts`.

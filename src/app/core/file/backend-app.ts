@@ -355,7 +355,7 @@ export const appBackend = {
   /** The fold state (`folds.json` in the app data directory, not in the vault); null before the first save. */
   readFolds: () => invoke<string | null>("read_folds"),
   writeFolds: (content: string) => invoke<void>("write_folds", { content }),
-  /** `.nixe/bookmarks.json` of the vault, else `.obsidian/bookmarks.json`; null when it has neither. */
+  /** `.nixe/bookmarks.json` of the vault; null when it has none. */
   readVaultBookmarks: () => invoke<string | null>("read_vault_bookmarks"),
   /** Replaces `.nixe/bookmarks.json` (`.nixe/` is created when missing). */
   writeVaultBookmarks: (content: string) => invoke<void>("write_vault_bookmarks", { content }),

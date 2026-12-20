@@ -113,7 +113,7 @@ intended grammar change with `NIXE_UPDATE_FIXTURES=1 cargo test vault::meta` and
 | Index, search data and other caches | app data directory, rebuilt on open, never in the vault |
 | Git token | OS keychain, never on disk |
 | `.nixe/` | the vault layout (`config.json`, `bookmarks.json`, `searches.json`, `workspace.json`) in the vault; `.nixe/local/` is never committed ([ADR 0007](adr/0007-vault-configuration-in-nixe.md)) |
-| `.obsidian/` | read only until the expiry of the fallback, never written |
+| `.obsidian/` | never written; read only to detect the vault root and by the one-time import into `.nixe/` (the fallback ended with #1674, [ADR 0007](adr/0007-vault-configuration-in-nixe.md)) |
 
 ## Startup sequence
 
