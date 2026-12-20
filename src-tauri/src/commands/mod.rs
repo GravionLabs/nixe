@@ -10,6 +10,8 @@ pub(crate) mod watch;
 pub(crate) mod workspace;
 
 #[cfg(test)]
+mod command_docs;
+#[cfg(test)]
 mod main_thread;
 
 /// The command handler of the app: the only list of commands, the same in debug and release

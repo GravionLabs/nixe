@@ -4,6 +4,8 @@ All commands are registered once in `commands/mod.rs` (`command_handler!`, the s
 wrapper on the frontend in `src/app/core/file/backend-*.ts` (split by topic, re-exported by
 `backend.ts`), so nothing outside those files calls `invoke()` directly.
 
+The tables below name every command of `commands/handlers.release.txt`, each in the first column of a row. The test `the_command_tables_of_the_docs_list_the_release_commands` (`commands/command_docs.rs`) fails when a registered command has no row or a row names a command that is not registered.
+
 ## Off the main thread (#1647, #1659)
 
 Tauri runs a `#[tauri::command] fn` without `async` on the main thread, so a slow one freezes the window. The commands that walk or rewrite the vault are `async` and do their work on the blocking pool (`command_error::blocking`): `rename_path`, `trash_path`, `list_vault_files`, `relink_preview`, `extract_preview`, `extract_text`, `merge_preview`, `merge_note`, `rename_role_folder` and `export_site` (and `replace_*`, `base_query`, `tasks`, `read_pdf`). They are no longer serialised by the main thread: two of them, or one and the sync, can overlap; the writers among them take the vault lock ([vault-git.md](../vault-git.md#the-vault-lock)). An `async` command that takes `State<'_>` returns `Result`. The test `the_commands_that_walk_the_vault_are_async` (`commands/mod.rs`) reads the sources and fails when one of these loses its `async`.
@@ -12,14 +14,14 @@ The index reads `search_notes`, `notes`, `note_meta`, `backlinks`, `related_note
 
 ## Errors with a code (#333)
 
-Every command of `lib.rs` that can fail (`git_vault_*`, `git_note_*`, `git_changes_between`, `git_rev_at`, `git_deleted_notes`, `git_review_*`, `git_clone_vault`, `git_token_*`, the file, vault, workspace, index, export, capture, appearance, bookmarks, daily and attachment commands, and the rest) return `Result<_, CommandError>` (`command_error.rs`) instead of `Result<_, String>`. It is serialised as `{ code, params, detail }`: `code` is one of `ErrorCode` (`no-vault`, `not-a-repository`, `no-remote`, `auth-required`, `auth-failed`, `push-rejected`, `network`, `conflict`, `nothing-to-save`, `no-author`, `cancelled`, `invalid-url`, `target-missing`, `already-exists`, `repository-missing`, `token-empty`, `client-id-missing`, `sign-in-expired`, `sign-in-denied`, `not-found`, `no-permission`, `outside-vault`, `invalid-name`, `read-failed`, `write-failed`, `vault-busy` (another Git writer held the vault past the timeout, [vault-git.md](../vault-git.md#the-vault-lock)), `repair-failed` (a sync cannot repair what an interrupted sync left, param `reason`, [vault-git.md](../vault-git.md#an-interrupted-sync)), `base` (an error of a `.base` file; the frontend shows its own message, [bases.md](../bases.md#errors)), `unknown`), `params` holds the values of the message (`host`, `path`; `ref` and `message` of a push the server refused, [vault-git.md](../vault-git.md#a-push-the-server-refuses); `reason` of `repair-failed`) and `detail` the raw English text for the log, which CLI and MCP print as before (`Display`, `String::from`).
+Every registered command that can fail (`git_vault_*`, `git_note_*`, `git_changes_between`, `git_rev_at`, `git_deleted_notes`, `git_review_*`, `git_clone_vault`, `git_token_*`, the file, vault, workspace, index, export, capture, appearance, bookmarks, daily and attachment commands, and the rest) return `Result<_, CommandError>` (`command_error.rs`) instead of `Result<_, String>`. It is serialised as `{ code, params, detail }`: `code` is one of `ErrorCode` (`no-vault`, `not-a-repository`, `no-remote`, `auth-required`, `auth-failed`, `push-rejected`, `network`, `conflict`, `nothing-to-save`, `no-author`, `cancelled`, `invalid-url`, `target-missing`, `already-exists`, `repository-missing`, `token-empty`, `client-id-missing`, `sign-in-expired`, `sign-in-denied`, `not-found`, `no-permission`, `outside-vault`, `invalid-name`, `read-failed`, `write-failed`, `vault-busy` (another Git writer held the vault past the timeout, [vault-git.md](../vault-git.md#the-vault-lock)), `repair-failed` (a sync cannot repair what an interrupted sync left, param `reason`, [vault-git.md](../vault-git.md#an-interrupted-sync)), `base` (an error of a `.base` file; the frontend shows its own message, [bases.md](../bases.md#errors)), `unknown`), `params` holds the values of the message (`host`, `path`; `ref` and `message` of a push the server refused, [vault-git.md](../vault-git.md#a-push-the-server-refuses); `reason` of `repair-failed`) and `detail` the raw English text for the log, which CLI and MCP print as before (`Display`, `String::from`).
 
 A module that knows the code of its errors carries it from the source, so no word of its message, such as a path like `Projects/Network plan.md` or a property `resolved`, is read as another code (#1645, #1676):
 
 - `bases::views` and `bases::query` return `bases::Error`, whose `From` gives `base` (`CommandError::coded`; an error of reading the index is still classified); `base_query` runs it with `blocking_coded`.
 - `git` (`git/`), `gitsync`, `gitclone` and `fileops` return `CommandError`. Their own sentences get their code with `CommandError::coded` (`not-a-repository`, `nothing-to-save`, `no-author`, `no-remote`, `auth-required`, `auth-failed`, `push-rejected`, `vault-busy`, `repair-failed`, `cancelled`, `target-missing`, `outside-vault`, `invalid-name`, `not-found`, `already-exists`; an undo that conflicts is `conflict`) or, with no code of their own, `CommandError::plain` (`unknown`, the frontend shows the text). A libgit2 error is coded by its class and code, never by its message (`CommandError::git`: class `Net` or code `Timeout` is `network`; the classes `Http` and `Ssh` are not, as libgit2 also uses them for the answer of a server it reached (an HTTP 403 or 404, a rejected login), so they stay `unknown` with their text; a conflict `conflict`, a missing repository `not-a-repository`, else `unknown`), an I/O error by its kind (`CommandError::io`: `not-found`, `no-permission`, `already-exists`, else `read-failed` or `write-failed`). Their commands run with `blocking_coded`; `git::lock::locked` gives `vault-busy` to a `CommandError` and its text to a `String`.
 
-The other modules still word their errors in English, and `CommandError::from(String)` (`classify`) recognises such a foreign text at the edge of the command: a prefix of a code (`auth-required:`, `push-rejected:`, `vault-busy:`, `repair-failed:`, `network:`), a whole sentence, a prefix of a file sentence of `write` and `attachments` (`outside the vault:`, `not allowed to write:`, `not a file path:`, …), the `std::io` text after the last `": "` (a path stands before it) or a phrase of a library message (`failed to resolve address`, `connection refused`, `1 conflict prevents checkout`, `remote 'origin' does not exist`, `config value 'user.name'`, …). A single word that a path or a note may hold (`network`, `conflict`, `remote`, `resolve`) is never enough; an error without its own code is `unknown` with the text as `detail`. `CommandError::read` turns an I/O failure into `read-failed` for the commands that read, otherwise it is `write-failed` (#334). A new code is added in `ErrorCode`, in `COMMAND_ERROR_CODES` and in the message table of `src/app/core/i18n/command-error.ts`; its spec fails when a code has no message. The table below lists the commands with their `CommandError` as the error type of `Result`.
+The other modules still word their errors in English, and `CommandError::from(String)` (`classify`) recognises such a foreign text at the edge of the command: a prefix of a code (`auth-required:`, `push-rejected:`, `vault-busy:`, `repair-failed:`, `network:`), a whole sentence, a prefix of a file sentence of `write` and `attachments` (`outside the vault:`, `not allowed to write:`, `not a file path:`, …), the `std::io` text after the last `": "` (a path stands before it) or a phrase of a library message (`failed to resolve address`, `connection refused`, `1 conflict prevents checkout`, `remote 'origin' does not exist`, `config value 'user.name'`, …). A single word that a path or a note may hold (`network`, `conflict`, `remote`, `resolve`) is never enough; an error without its own code is `unknown` with the text as `detail`. `CommandError::read` turns an I/O failure into `read-failed` for the commands that read, otherwise it is `write-failed` (#334). A new code is added in `ErrorCode`, in `COMMAND_ERROR_CODES` and in the message table of `src/app/core/i18n/command-error.ts`; its spec fails when a code has no message. The tables below list the commands with their `CommandError` as the error type of `Result`.
 
 | Command             | Rust signature                                   | Called from                    | Purpose |
 | -------------------- | ------------------------------------------------- | ------------------------------- | ------- |
@@ -59,7 +61,7 @@ The other modules still word their errors in English, and `CommandError::from(St
 | `set_folder_role` / `remove_folder_role` | `(path, role, description?, replace?) -> Result<Layout, CommandError>` / `(path) -> Result<Layout, CommandError>` | `FolderRolesService` | Write `folders` of `.nixe/config.json` (#446) and return the new layout; the other keys and their order stay. A role name is unique, a folder has at most one role (`replace` swaps it in the same write), a path outside the vault is refused, an own role (not one of the standard roles) needs a description. A file that is invalid or has a newer `schemaVersion` is not written. |
 | `vault_profiles` / `vault_apply_profile` | `() -> Result<Vec<ProfileInfo>, CommandError>` / `(folder, profiles: Vec<String>, language?, dry_run?) -> Result<Vec<Report>, CommandError>` | `VaultProfilesService` | The vault profiles, built-in, then own from `<app data>/profiles/`, then of confirmed Git repositories, with their `source` (ADR 0019, #1099, #1241, #1246; a faulty own one is left out and logged), and `vault::profile::apply_all`, which applies the ids one after the other (all profiles combine) and returns one report per profile; an unknown id, another language than the vault's or any refusal of the engine is a `CommandError` and nothing is written. `folder` need not be a vault yet. `dry_run` runs the same checks and returns the report of what would be created without writing; a later profile is planned against the folder as it is. Both are in the iOS build. |
 | `vault_own_profiles` / `vault_profile_copy` / `vault_profile_delete` | `() -> Result<Own, CommandError>` / `(from, id, name) -> Result<(), CommandError>` / `(id) -> Result<(), CommandError>` | `VaultProfilesService` | #1242. The folder of the own profiles and the faults of those `vault_profiles` leaves out; a copy of the built-in profile `from` as the own profile `id` (an invalid, reserved or taken id is refused and nothing is written); the removal of an own profile to the trash of the system (desktop only). The commands take an id, never a path, and write only below `<app data>/profiles/`. |
-| `vault_profile_repositories` / `vault_profile_repository_add` / `_update` / `_confirm` / `_discard` / `_remove` | `() -> Result<Vec<RepositoryInfo>, CommandError>` / `(url) -> Result<Review, CommandError>` / `(id) -> Result<Review, CommandError>` / `(id, commit) -> Result<(), CommandError>` / `(id) -> Result<(), CommandError>` (both) | `VaultProfilesService` | #1246, ADR 0020. The confirmed Git repositories with profiles; `_add` and `_update` fetch (the only ones that reach the network) and return what the commit brings; `_confirm` puts the commit that was shown into use; `_discard` drops a repository that was not confirmed; `_remove` deletes one with its clone. Only `<app data>/profile-repos/` is written ([rules](vault-profiles.md#profiles-from-a-git-repository-1246)). |
+| `vault_profile_repositories` / `vault_profile_repository_add` / `vault_profile_repository_update` / `vault_profile_repository_confirm` / `vault_profile_repository_discard` / `vault_profile_repository_remove` | `() -> Result<Vec<RepositoryInfo>, CommandError>` / `(url) -> Result<Review, CommandError>` / `(id) -> Result<Review, CommandError>` / `(id, commit) -> Result<(), CommandError>` / `(id) -> Result<(), CommandError>` (both) | `VaultProfilesService` | #1246, ADR 0020. The confirmed Git repositories with profiles; `_add` and `_update` fetch (the only ones that reach the network) and return what the commit brings; `_confirm` puts the commit that was shown into use (another one is refused); `_discard` drops a repository that was not confirmed; `_remove` deletes one with its clone. Only `<app data>/profile-repos/` is written ([rules](vault-profiles.md#profiles-from-a-git-repository-1246)). |
 | `vault_profile_contents` / `vault_profile_from_vault` | `() -> Result<Contents, CommandError>` / `(id, name, expected: Contents) -> Result<(), CommandError>` | `VaultProfilesService` | #1244. What the open vault saved as a profile would hold (folder roles, file roles, templates, own rules), and the save of it as the own profile `id` ([rules](vault-profiles.md#the-vault-as-a-profile-1244)). `changed-on-disk` when the vault differs from `expected`; a refusal writes nothing. Only `<app data>/profiles/` is written. |
 | `vault_profile_read` / `vault_profile_validate` / `vault_profile_write` | `(id) -> Result<ConfigText, CommandError>` / `(id, text) -> Result<Vec<Fault>, CommandError>` / `(id, text, expected) -> Result<(), CommandError>` | `VaultProfileEditService` | #1243. `profile.json` of the own profile `id` (`exists: false` without one); the faults a text would have, as JSON paths, checked like loading a profile (schema, id, own roles, assets); the write of the text as typed, refused with the first fault or `changed-on-disk` when the file is not `expected`. Only `<app data>/profiles/<id>/profile.json` is written; a symlink is refused. |
 | `vault_create_from_profiles` | `(folder, profiles: Vec<String>, language?, dry_run?, skills_note?) -> Result<Vec<Report>, CommandError>` | `NewVaultService` | "New vault" (#1088): `vault::profile::apply_all` on a folder that does not exist or is empty; a folder with content is refused. A refusal while writing removes what the run created (the folder when it was new, else its content, which was empty). `dry_run` checks and plans only. Then it writes the welcome note (`vault::profile::write_welcome`, #1100): one note, with a section per profile when several are chosen; its path is `welcome` of the report and the last path of the first report that has one. `skills_note` is `installing` (default), `later` (the note gives the `npx skills add` command) or `computer` (iOS: install from a computer). |
@@ -138,6 +140,96 @@ The other modules still word their errors in English, and `CommandError::from(St
 
 A remote operation (`credentials.rs`, `gitsync::with_auth`) fails with `auth-required:<host>` when no token is stored (before it touches the network) and with `auth-failed:<host>` when the server rejects the token. `GitService.runRemote` catches both, asks for a token in the Git panel and runs the operation again. The token is never logged or shown, and never written to the vault or a settings file.
 
+## Files and the file tree
+
+| Command | Rust signature | Called from | Purpose |
+|---|---|---|---|
+| `find_vault_root` | `(path: String) -> String` | `WorkspaceService` | The vault root of an opened file or folder: the topmost ancestor with `.obsidian/`, else the folder itself. Writes nothing; the backend remembers it as the open vault. On mobile it also saves the links of the share queue. |
+| `list_vault_files` | `(root: String) -> Result<Vec<String>, CommandError>` | `SwitcherService`, `ExportService` and others | Every file below the vault root, relative with forward slashes (`vault::list_vault_files`). |
+| `path_exists` | `(path: String) -> bool` | `DocumentService`, `ScriptsService` and others | Whether an entry exists at `path`, also one the file tree hides. |
+| `watch_roots` | `(paths: Vec<String>) -> Result<(), CommandError>` | `WorkspaceService` | Watches the further roots of the workspace recursively and emits `roots-changed` when a file or folder appears, goes or is renamed (#568). An empty list stops it. |
+
+## Images and export
+
+| Command | Rust signature | Called from | Purpose |
+|---|---|---|---|
+| `read_data_uri` | `(path: String) -> Option<String>` | `ExportService` | An image of a note as a `data:` URI, for the standalone HTML export; `None` for a missing file or one that is no image. |
+| `read_bundled_data_uri` | `(path: String) -> Option<String>` | `ExportService` | A file of the frontend bundle (the KaTeX fonts) as a `data:` URI; `None` in a dev build. |
+| `write_export_file` | `(path: String, content: String) -> Result<(), CommandError>` | `ExportService` | Writes an exported file where the user chose (save dialog or `--out`). |
+| `export_site` | `(folder: String, out: String, exclude: Vec<String>) -> Result<usize, CommandError>` | `ExportService`, `AppActionsService` | Exports `folder` of a vault as a static website into `out` and returns the number of pages. |
+| `take_pending_export` | `() -> Option<ExportRequest>` | `AppActionsService` | Desktop only. Takes the export that `nixe export` asked for on the command line. |
+| `print_export_pdf` | `(path: String, page_size: String) -> Result<(), CommandError>` | `ExportService` | Desktop only. Prints the document of the headless export window into `path`; refused outside `nixe export`. |
+| `report_export_note` | `(index: usize, total: usize, name: String, written: Option<String>, error: Option<String>)` | `ExportService` | Desktop only. One note of a headless folder export: progress on stderr, the written file on stdout. |
+| `finish_export` | `(code: i32, message: String)` | `AppActionsService` | Desktop only. Ends a headless export: the file path on stdout or the error on stderr, then exit with `code`. Does nothing outside `nixe export`. |
+
+## Settings, appearance and bookmarks
+
+| Command | Rust signature | Called from | Purpose |
+|---|---|---|---|
+| `read_app_settings` / `write_app_settings` | `() -> Result<Option<String>, CommandError>` / `(content: String) -> Result<(), CommandError>` | `SettingsService` | `settings.json` of the app config directory; `None` when there is none yet. |
+| `read_appearance` | `(kind: String) -> Result<Vec<CssFile>, CommandError>` | `AppearanceService` | The `.css` files of `themes` or `snippets` in the app config directory (#114); creates the folders. |
+| `appearance_dir` | `() -> Result<String, CommandError>` | `AppearanceService` | The app config directory, where `themes/` and `snippets/` live. |
+| `read_folds` / `write_folds` | `() -> Result<Option<String>, CommandError>` / `(content: String) -> Result<(), CommandError>` | `FoldStateService` | The fold state file of the app data directory. |
+| `read_vault_workspace` / `write_vault_workspace` | `() -> Result<Option<Workspace>, CommandError>` / `(workspace) -> Result<(), CommandError>` | `WorkspacesService` | The folders added to the open vault, `.nixe/workspace.json`. |
+| `read_vault_bookmarks` / `write_vault_bookmarks` | `() -> Result<Option<String>, CommandError>` / `(content: String) -> Result<(), CommandError>` | `BookmarksService` | `.nixe/bookmarks.json` of the open vault (`.nixe/` is created when missing). |
+| `read_app_bookmarks` / `write_app_bookmarks` | `() -> Result<Option<String>, CommandError>` / `(content: String) -> Result<(), CommandError>` | `BookmarksService` | The bookmarks file of the app data directory. |
+| `set_menu_shortcuts` | `(shortcuts: Map<String, Option<String>>) -> usize` | `ShortcutService` | Shows the shortcuts of the user in the native menu (accelerator per menu item id, `null` for none). Does nothing on mobile. |
+| `obsidian_settings` | `() -> Result<Vec<ObsidianSetting>, CommandError>` | `SettingsPageService` | The settings of the open vault that Obsidian also has, with the file each comes from. |
+
+## Vault operations and attachments
+
+| Command | Rust signature | Called from | Purpose |
+|---|---|---|---|
+| `replace_preview` / `replace_apply` | `(options) -> Result<Vec<NoteReplacements>, CommandError>` / `(options, exclusions, name?, email?) -> Result<Applied, CommandError>` | `ReplaceService` | Find and replace in the vault (#115). The preview changes nothing. In a Git repository the open changes are committed before the batch; a failing commit stops it. |
+| `link_mention` | `(source, target, line, start, end, text) -> Result<(), CommandError>` | `BacklinksService` | Turns the plain-text mention of `target` in the note `source` into a `[[link]]`; refused when the note changed since the mention was listed. |
+| `link_format` | `() -> Result<LinkFormat, CommandError>` | `EditorComponent`, completion | How links to notes are written, from `.nixe/config.json`. |
+| `daily_notes_config` | `() -> Result<DailyNotesConfig, CommandError>` | `DailyService` | The daily notes settings of `.nixe/config.json`. |
+| `set_inbox_convert` | `(on: bool) -> Result<Layout, CommandError>` | `FolderRolesService`, `SettingsPageService` | Writes `inbox.convert` of `.nixe/config.json` (#949) and returns the new layout. |
+| `save_attachment` | `(note: String, name: String, bytes: Vec<u8>) -> Result<Attached, CommandError>` | `EditorComponent` | Saves pasted bytes in the attachment folder of `note`, converted when that is the inbox (#949); returns the vault-relative paths and a failed conversion. |
+| `import_attachment` | `(note: String, source: String) -> Result<Attached, CommandError>` | `EditorComponent` | Brings a dropped file into the vault: copied into the attachment folder of `note` unless it lies in the vault already. The source is only read. |
+| `save_to_inbox` | `(name: String, bytes: Vec<u8>) -> Result<Attached, CommandError>` | `PhotoInboxComponent` | Saves a picked photo into the inbox, converted while `inbox.convert` is on (#1396). |
+| `git_repo_size` | `(limit_mb: u64) -> Result<Option<RepoSize>, CommandError>` | `GitService` | The size of `.git` and, above `limit_mb`, the largest attachments; `null` without a repository (#760). |
+
+## Workspaces and location variables
+
+| Command | Rust signature | Called from | Purpose |
+|---|---|---|---|
+| `workspace_rename_root` | `(workspace, path: String, name: String) -> Result<Workspace, CommandError>` | `WorkspacesService` | Returns `workspace` with the root at `path` renamed (#497); refused when the name clashes with another root or is no valid link prefix. |
+| `locations_list` | `() -> Result<OwnLocations, CommandError>` | `LocationsService` | The own location variables of this device (#495) and the picked OneDrive folder. |
+| `locations_set` / `locations_remove` | `(name, path, previous?) -> Result<OwnLocations, CommandError>` / `(name) -> Result<OwnLocations, CommandError>` | `LocationsService` | Defines (an existing absolute folder; `previous` is the name before a rename) or forgets an own variable. Stored in the app data directory only. |
+| `locations_choose_onedrive` | `(path: Option<String>) -> Result<OwnLocations, CommandError>` | `backend.locationsChooseOnedrive` (no caller yet) | Stores the OneDrive folder picked among several accounts; `None` forgets the choice. |
+
+## Index and search
+
+| Command | Rust signature | Called from | Purpose |
+|---|---|---|---|
+| `index_start` | `(root: String) -> Result<(), CommandError>` | `WorkspaceService`, `TasksService` and others | Starts a background scan of the vault and returns at once; a running scan of the same vault is left alone. |
+| `index_status` | `() -> IndexStatus` | `IndexService` | The state of the scan. |
+| `notes` | `() -> Result<Vec<NoteSummary>, CommandError>` | completion, `BaseComponent` and others | Every note of the index. |
+| `note_meta` | `(path: String) -> Result<Option<NoteRecord>, CommandError>` | `BacklinksService` | The indexed data of one note; `None` for a note the index does not know. |
+| `backlinks` | `(path: String) -> Result<Vec<Backlink>, CommandError>` | `BacklinksService` | The notes that link to a note. |
+| `unlinked_mentions` | `(path: String) -> Result<Vec<UnlinkedMention>, CommandError>` | `BacklinksService` | Plain-text mentions of a note that are no link. |
+| `tags` | `() -> Result<Vec<TagCount>, CommandError>` | completion, `BaseComponent` | The tags of the vault with their counts. |
+| `search_notes` | `(query: String) -> Result<Vec<SearchHit>, CommandError>` | `SearchService` | Full-text search of the open vault. |
+| `vault_health` | `(exclude: Vec<String>) -> Result<HealthReport, CommandError>` | `HealthService` | The health report of the vault from the index. |
+| `check_dead_links` | `(root: String, exclude: Vec<String>, force: bool) -> Result<Vec<DeadLink>, CommandError>` | `HealthService` | The dead links of the link notes; requests the network. `force` asks again for links checked within a week. |
+
+## Links
+
+| Command | Rust signature | Called from | Purpose |
+|---|---|---|---|
+| `share_queue_pending` | `() -> usize` | `StartComponent` | How many links and images of the share queue of this device wait to be saved; 0 where there is none. |
+| `link_target` | `(from, folder, title?, url, archive) -> Result<String, CommandError>` | `LinkActionsService` | Desktop only. The vault-relative path the link note `from` takes in `folder`, numbered while the name is taken. |
+| `move_link_archive` | `(from: String, to: String, files: Vec<String>) -> Result<ArchiveMove, CommandError>` | `LinkActionsService` | Desktop only. Brings the archive files of a moved note to the `.archive/` folder of its new place; returns the new `files` and the `failed` ones. |
+| `trash_link_archive` / `restore_link_archive` | `(note, files) -> Result<ArchiveTrash, CommandError>` / `(note, files) -> Result<Vec<String>, CommandError>` | `LinkActionsService` | Desktop only. Moves the archive files of a deleted note to `.trash/.archive/`, and puts them back next to the restored note; the reasons why files stayed are returned. |
+| `export_links` | `(file: String, collection: Option<String>) -> Result<ExportedLinks, CommandError>` | `CollectionActionsService`, `LinkActionsService` | Desktop only. `nixe export-links` for the app: the link notes of the vault or of one collection as a bookmark file. |
+
+## Plugin data
+
+| Command | Rust signature | Called from | Purpose |
+|---|---|---|---|
+| `plugin_data_load` / `plugin_data_save` | `(id) -> Result<Option<String>, CommandError>` / `(id, text) -> Result<(), CommandError>` | `PluginHost` | Reads and writes `.nixe/plugins/<id>/data.json` of the open vault ([plugins.md](../plugins.md)). |
+
 ## Example: opening a file
 
 ```mermaid
@@ -145,7 +237,7 @@ sequenceDiagram
     participant Viewer as ViewerComponent
     participant Doc as DocumentService
     participant IPC as invoke()
-    participant Rust as lib.rs
+    participant Rust as commands/
 
     Viewer->>Doc: open(path)
     par
@@ -179,7 +271,16 @@ Off by default; settings (Sync & Tools → Sync → Automatic sync, stored in `s
 
 ## Capture window
 
-`capture_save(text)`, `capture_save_link(url)` (a link note like `nixe clip`; returns `{path, created, warning, fetchError, archiving}` once the note is written, the archive copies follow from the [archive queue](../links.md#archive-queue-app)), `capture_note_names()`, `capture_link_title(url)`, `capture_hide()` and `capture_apply()` belong to the capture window (see [../capture.md](../capture.md)). `capture_apply` registers the global shortcut of the settings file again and creates or removes the window and the tray icon.
+The commands of the capture window (see [../capture.md](../capture.md)). On mobile they are stubs: saving is refused and the others do nothing.
+
+| Command | Rust signature | Called from | Purpose |
+|---|---|---|---|
+| `capture_save` | `(text: String) -> Result<String, CommandError>` | `CaptureService` | Writes the captured text to the daily note or the inbox, as the settings say. |
+| `capture_save_link` | `(url: String) -> Result<LinkSaved, CommandError>` | `CaptureService` | Saves one URL as a link note like `nixe clip`; returns `{path, created, warning, fetchError, archiving}` once the note is written, the archive copies follow from the [archive queue](../links.md#archive-queue-app). |
+| `capture_note_names` | `() -> Result<Vec<String>, CommandError>` | `CaptureService` | Note names of the vault for the `[[` completion; empty without a vault. |
+| `capture_link_title` | `(url: String) -> Option<String>` | `CaptureService` | The title of the page; `None` when it cannot be fetched within two seconds. |
+| `capture_hide` | `()` | `CaptureService` | Hides the capture window. |
+| `capture_apply` | `() -> Result<(), CommandError>` | `CaptureShortcutService` | Reads the settings file again: registers the global shortcut and creates or removes the window and the tray icon. |
 
 ## Terminal
 
@@ -188,6 +289,7 @@ Desktop only (`cfg(desktop)`, `terminal.rs`; not compiled on iOS). Every command
 | Command | Signature | Notes |
 |---|---|---|
 | `terminal_open` | `(rows: u16, cols: u16) -> Result<u64, CommandError>` | Starts the detected shell in the vault root and returns the session id; no open vault is an error. Shell: `SHELL`, else `/bin/sh`; Windows: `pwsh`, `powershell`, `cmd`. |
+| `terminal_preset_check` | `(id: String) -> Result<(), CommandError>` | Checks that the CLI of a preset is installed; the error is the install hint. |
 | `terminal_presets_installed` | `(ids: Vec<String>) -> Vec<String>` | The ids of `ids` whose preset CLI (`terminal::PRESETS`) is on the `PATH`, in the order given; an unknown id is left out (#1361). It only looks at the `PATH`, so it answers also while the terminal is off. |
 | `terminal_skill_check` | `(agent: String, skill: String, args: String) -> Result<(), CommandError>` | Checks the start of a skill of the open vault (#1123): the agent of `skills::SKILL_AGENTS`, the name of the pattern `[a-z0-9][a-z0-9-]{0,63}` and of `skills::list_with`, the program on the `PATH` (else its install hint). |
 | `terminal_open_skill` | `(rows: u16, cols: u16, agent: String, skill: String, args: String) -> Result<u64, CommandError>` | Starts the agent in the vault root with the skill call as its initial prompt (`terminal::skill_shell`; one argv entry, no shell) and returns the session id; events as `terminal_open`. See [vault-skills.md](../vault-skills.md#running-a-skill-1123). |
