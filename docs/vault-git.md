@@ -37,6 +37,11 @@ vault and what does not, and gives the `.gitignore` block that keeps the rest ou
 | `.obsidian/workspace*.json` | open tabs and layout of Obsidian, changes on every click |
 | `.claude/settings.local.json` | personal settings of the agent |
 
+Committing the rest of `.obsidian/` is the user's choice: Nixe never writes it and reads no
+setting from it. It only marks the vault root and is imported once into `.nixe/` when the vault
+is opened ([ADR 0007](adr/0007-vault-configuration-in-nixe.md)); a value changed there later does
+not reach Nixe, so the layout to commit is `.nixe/config.json`.
+
 Conflict copies are notes: commit them, the user resolves them. The index, the caches, the folds,
 the window state and the app settings are not in the vault at all (they live in the app data
 directory).

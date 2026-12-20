@@ -6,11 +6,11 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::vault::config::{self, Config};
+use crate::vault::config::Config;
 
 /// Where a new note goes: `newNotes.location` `current` of `.nixe/config.json` for the folder of
-/// the current note, else `newNotes.folder` or the role `inbox`, else `.obsidian/app.json`, else the
-/// vault root.
+/// the current note, else `newNotes.folder` or the role `inbox`, else the vault root.
+/// `.obsidian/app.json` is not read (ADR 0007).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewNoteLocation {
@@ -20,108 +20,34 @@ pub struct NewNoteLocation {
     pub folder: String,
 }
 
-/// A value and the vault-relative file it was read from.
-pub type Sourced = (String, &'static str);
-
-const APP_JSON: &str = ".obsidian/app.json";
-const TEMPLATES_JSON: &str = ".obsidian/templates.json";
-const DAILY_JSON: &str = ".obsidian/daily-notes.json";
-
-/// The new-note folder setting and its source; the vault root when nothing sets it.
-pub fn new_note_location_sourced(root: &Path) -> (NewNoteLocation, &'static str) {
-    let config = Config::load(root);
-    let location = config.new_note_location();
-    if location == Some("current") {
-        return (
-            NewNoteLocation {
-                location: "current".into(),
-                folder: String::new(),
-            },
-            config::SOURCE,
-        );
-    }
-    if let Some(folder) = config.new_note_folder() {
-        return (
-            NewNoteLocation {
-                location: "folder".into(),
-                folder,
-            },
-            config::SOURCE,
-        );
-    }
-    if location == Some("folder") {
-        // `folder` without a folder: the vault root, as the configuration says so.
-        return (
-            NewNoteLocation {
-                location: "root".into(),
-                folder: String::new(),
-            },
-            config::SOURCE,
-        );
-    }
-    (new_note_location_obsidian(root), APP_JSON)
-}
-
 pub fn new_note_location(root: &Path) -> NewNoteLocation {
-    new_note_location_sourced(root).0
-}
-
-fn new_note_location_obsidian(root: &Path) -> NewNoteLocation {
-    let default = NewNoteLocation {
-        location: "root".into(),
-        folder: String::new(),
-    };
-    let Ok(text) = fs::read_to_string(root.join(".obsidian").join("app.json")) else {
-        return default;
-    };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return default;
-    };
-    let folder = json
-        .get("newFileFolderPath")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .replace('\\', "/")
-        .trim_matches('/')
-        .to_string();
-    match json.get("newFileLocation").and_then(|v| v.as_str()) {
-        Some("current") => NewNoteLocation {
+    let config = Config::load(root);
+    if config.new_note_location() == Some("current") {
+        return NewNoteLocation {
             location: "current".into(),
             folder: String::new(),
-        },
-        Some("folder") if !folder.is_empty() => NewNoteLocation {
+        };
+    }
+    match config.new_note_folder() {
+        Some(folder) => NewNoteLocation {
             location: "folder".into(),
             folder,
         },
-        _ => default,
+        None => NewNoteLocation {
+            location: "root".into(),
+            folder: String::new(),
+        },
     }
 }
 
-/// The template folder (`templates.folder` or the role `templates` of `.nixe/config.json`, else
-/// `.obsidian/templates.json`) with its source; vault-relative with forward slashes. `None` when
-/// nothing sets it.
-pub fn template_folder_sourced(root: &Path) -> Option<Sourced> {
-    if let Some(folder) = Config::load(root).template_folder() {
-        return Some((folder, config::SOURCE));
-    }
-    let text = fs::read_to_string(root.join(".obsidian").join("templates.json")).ok()?;
-    let json = serde_json::from_str::<serde_json::Value>(&text).ok()?;
-    let folder = json
-        .get("folder")?
-        .as_str()?
-        .replace('\\', "/")
-        .trim_matches('/')
-        .to_string();
-    (!folder.is_empty()).then_some((folder, TEMPLATES_JSON))
-}
-
+/// The template folder (`templates.folder` or the role `templates` of `.nixe/config.json`);
+/// vault-relative with forward slashes. `None` when it sets none.
 pub fn template_folder(root: &Path) -> Option<String> {
-    template_folder_sourced(root).map(|(folder, _)| folder)
+    Config::load(root).template_folder()
 }
 
-/// The Daily notes settings, each key from `.nixe/config.json` and else from
-/// `.obsidian/daily-notes.json`; a key that is missing, empty or not a string is `None`. Folder
-/// and template are vault-relative with forward slashes.
+/// The Daily notes settings of `.nixe/config.json`; a key that is missing, empty or not a string
+/// is `None`. Folder and template are vault-relative with forward slashes.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DailyNotesConfig {
     pub folder: Option<String>,
@@ -129,46 +55,12 @@ pub struct DailyNotesConfig {
     pub template: Option<String>,
 }
 
-/// The Daily notes settings with the source of each key.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct DailyNotesSourced {
-    pub folder: Option<Sourced>,
-    pub format: Option<Sourced>,
-    pub template: Option<Sourced>,
-}
-
-pub fn daily_notes_sourced(root: &Path) -> DailyNotesSourced {
-    let config = Config::load(root);
-    let json = fs::read_to_string(root.join(".obsidian").join("daily-notes.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
-    let text = |key: &str| {
-        json.as_ref()
-            .and_then(|j| j.get(key))
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-    };
-    let path = |key: &str| {
-        text(key)
-            .map(|v| v.replace('\\', "/").trim_matches('/').to_string())
-            .filter(|v| !v.is_empty())
-    };
-    let obsidian = |value: Option<String>| value.map(|v| (v, DAILY_JSON));
-    let nixe = |value: Option<String>| value.map(|v| (v, config::SOURCE));
-    DailyNotesSourced {
-        folder: nixe(config.daily_folder()).or_else(|| obsidian(path("folder"))),
-        format: nixe(config.daily_format())
-            .or_else(|| obsidian(text("format").filter(|v| !v.is_empty()).map(str::to_string))),
-        template: nixe(config.daily_template()).or_else(|| obsidian(path("template"))),
-    }
-}
-
 pub fn daily_notes_config(root: &Path) -> DailyNotesConfig {
-    let sourced = daily_notes_sourced(root);
+    let config = Config::load(root);
     DailyNotesConfig {
-        folder: sourced.folder.map(|s| s.0),
-        format: sourced.format.map(|s| s.0),
-        template: sourced.template.map(|s| s.0),
+        folder: config.daily_folder(),
+        format: config.daily_format(),
+        template: config.daily_template(),
     }
 }
 

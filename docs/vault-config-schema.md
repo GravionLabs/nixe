@@ -49,9 +49,8 @@ of version 2 or newer, one that is no JSON object, or a vault without a readable
 touched.
 
 The top-up is part of the one-time import, not a fallback: the readers take these keys from
-`.nixe/config.json`. Until #1674 removes it, a reader still falls back to `.obsidian/app.json`
-when the config leaves a key unset; after it, `.obsidian/` is read only by the import and the vault
-detection (ADR 0007).
+`.nixe/config.json` only. A key the config leaves unset has its default; since #1674
+`.obsidian/` is read only by the import and the vault detection (ADR 0007).
 
 ## Zod: tested against the fixtures, not generated
 

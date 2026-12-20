@@ -1,5 +1,5 @@
-//! `nixe daily` (#80): the daily note of today, from `.obsidian/daily-notes.json` (folder, date
-//! format, template). The date format is Moment.js, as in `src/app/core/templates/template-core.ts`.
+//! `nixe daily` (#80): the daily note of today, from the `daily` section of `.nixe/config.json`
+//! (folder, date format, template). The date format is Moment.js, as in `src/app/core/templates/template-core.ts`.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -273,6 +273,7 @@ mod tests {
     fn tmp(name: &str) -> TestDir {
         let dir = TestDir::new(&format!("nixe-daily-{name}-"));
         std::fs::create_dir_all(dir.join(".obsidian")).unwrap();
+        std::fs::create_dir_all(dir.join(".nixe")).unwrap();
         dir
     }
 
@@ -280,8 +281,8 @@ mod tests {
     fn creates_from_the_template_then_appends() {
         let root = tmp("run");
         std::fs::write(
-            root.join(".obsidian/daily-notes.json"),
-            r#"{"folder":"Journal","format":"YYYY/MM/YYYY-MM-DD","template":"Templates/Daily"}"#,
+            root.join(".nixe/config.json"),
+            r#"{"daily":{"folder":"Journal","format":"YYYY/MM/YYYY-MM-DD","template":"Templates/Daily"}}"#,
         )
         .unwrap();
         std::fs::create_dir_all(root.join("Templates")).unwrap();
@@ -304,8 +305,8 @@ mod tests {
     fn a_missing_template_fails_without_creating_the_note() {
         let root = tmp("missing");
         std::fs::write(
-            root.join(".obsidian/daily-notes.json"),
-            r#"{"template":"Nope"}"#,
+            root.join(".nixe/config.json"),
+            r#"{"daily":{"template":"Nope"}}"#,
         )
         .unwrap();
         let err = run(&root, Some("x"), at(2026, 3, 2, 1, 1), &mut Vec::new()).unwrap_err();

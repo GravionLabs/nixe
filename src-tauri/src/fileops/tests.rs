@@ -17,69 +17,52 @@ fn entry_exists_sees_hidden_and_non_markdown_entries() {
     assert!(!entry_exists(&root.join("missing")));
 }
 
-#[test]
-fn location_defaults_to_the_root() {
-    let root = tmp("loc-default");
-    assert_eq!(new_note_location(&root).location, "root");
-    fs::create_dir_all(root.join(".obsidian")).unwrap();
-    fs::write(root.join(".obsidian/app.json"), "not json").unwrap();
-    assert_eq!(new_note_location(&root).location, "root");
-    fs::write(root.join(".obsidian/app.json"), "{}").unwrap();
-    assert_eq!(new_note_location(&root).location, "root");
-}
-
-#[test]
-fn location_reads_folder_and_current() {
-    let root = tmp("loc-folder");
-    fs::create_dir_all(root.join(".obsidian")).unwrap();
-    let app = root.join(".obsidian/app.json");
-    fs::write(
-        &app,
-        r#"{"newFileLocation":"folder","newFileFolderPath":"/Inbox/New/"}"#,
-    )
-    .unwrap();
-    let l = new_note_location(&root);
-    assert_eq!(
-        (l.location.as_str(), l.folder.as_str()),
-        ("folder", "Inbox/New")
-    );
-    fs::write(
-        &app,
-        r#"{"newFileLocation":"folder","newFileFolderPath":""}"#,
-    )
-    .unwrap();
-    assert_eq!(new_note_location(&root).location, "root");
-    fs::write(&app, r#"{"newFileLocation":"current"}"#).unwrap();
-    assert_eq!(new_note_location(&root).location, "current");
-}
-
 fn nixe(root: &Path, json: &str) {
     fs::create_dir_all(root.join(".nixe")).unwrap();
-    fs::write(root.join(config::SOURCE), json).unwrap();
+    fs::write(root.join(crate::vault::config::SOURCE), json).unwrap();
 }
 
-#[test]
-fn the_location_of_the_config_wins_over_app_json() {
-    let root = tmp("loc-nixe");
+/// The Obsidian files that set every value the fallback used to read (ADR 0007).
+fn obsidian(root: &Path) {
     fs::create_dir_all(root.join(".obsidian")).unwrap();
     fs::write(
         root.join(".obsidian/app.json"),
         r#"{"newFileLocation":"folder","newFileFolderPath":"Obsidian"}"#,
     )
     .unwrap();
+    fs::write(
+        root.join(".obsidian/templates.json"),
+        r#"{"folder":"ObsidianTemplates"}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join(".obsidian/daily-notes.json"),
+        r#"{"folder":"ObsidianDaily","format":"DD.MM.YYYY","template":"T/Daily"}"#,
+    )
+    .unwrap();
+}
+
+#[test]
+fn location_defaults_to_the_root() {
+    let root = tmp("loc-default");
+    assert_eq!(new_note_location(&root).location, "root");
+    nixe(&root, "not json");
+    assert_eq!(new_note_location(&root).location, "root");
+}
+
+#[test]
+fn the_location_comes_from_the_config() {
+    let root = tmp("loc-nixe");
     nixe(
         &root,
         r#"{"folders":{"inbox":"Inbox"},"newNotes":{"location":"current"}}"#,
     );
     assert_eq!(
-        new_note_location_sourced(&root),
-        (
-            NewNoteLocation {
-                location: "current".into(),
-                folder: String::new()
-            },
-            config::SOURCE
-        )
+        new_note_location(&root),
+        NewNoteLocation {
+            location: "current".into(),
+            folder: String::new()
+        }
     );
     nixe(
         &root,
@@ -92,14 +75,11 @@ fn the_location_of_the_config_wins_over_app_json() {
     );
     nixe(&root, r#"{"newNotes":{"location":"folder"}}"#);
     assert_eq!(
-        new_note_location_sourced(&root),
-        (
-            NewNoteLocation {
-                location: "root".into(),
-                folder: String::new()
-            },
-            config::SOURCE
-        )
+        new_note_location(&root),
+        NewNoteLocation {
+            location: "root".into(),
+            folder: String::new()
+        }
     );
 }
 
@@ -117,20 +97,16 @@ fn an_unknown_location_of_the_config_is_unset() {
 }
 
 #[test]
-fn daily_notes_config_comes_from_daily_notes_json() {
+fn daily_notes_and_templates_come_from_the_config() {
     let root = tmp("daily");
     assert_eq!(daily_notes_config(&root), DailyNotesConfig::default());
-    fs::create_dir_all(root.join(".obsidian")).unwrap();
-    let file = root.join(".obsidian/daily-notes.json");
-    fs::write(&file, "not json").unwrap();
+    assert_eq!(template_folder(&root), None);
+    nixe(&root, r#"{"daily":{"folder":"","format":"","template":5}}"#);
     assert_eq!(daily_notes_config(&root), DailyNotesConfig::default());
-    fs::write(&file, r#"{"folder":"","format":"","template":5}"#).unwrap();
-    assert_eq!(daily_notes_config(&root), DailyNotesConfig::default());
-    fs::write(
-        &file,
-        r#"{"folder":"/Journal\\Days/","format":"YYYY/MM/YYYY-MM-DD","template":"Templates/Daily"}"#,
-    )
-    .unwrap();
+    nixe(
+        &root,
+        r#"{"daily":{"folder":"Journal/Days","format":"YYYY/MM/YYYY-MM-DD","template":"Templates/Daily"},"templates":{"folder":"Meta/Templates"}}"#,
+    );
     assert_eq!(
         daily_notes_config(&root),
         DailyNotesConfig {
@@ -139,26 +115,36 @@ fn daily_notes_config_comes_from_daily_notes_json() {
             template: Some("Templates/Daily".into()),
         }
     );
+    assert_eq!(template_folder(&root).as_deref(), Some("Meta/Templates"));
 }
 
 #[test]
-fn template_folder_comes_from_templates_json() {
-    let root = tmp("tpl");
+fn a_vault_with_only_obsidian_files_gets_the_defaults() {
+    let root = tmp("obsidian-only");
+    obsidian(&root);
+    assert_eq!(new_note_location(&root).location, "root");
     assert_eq!(template_folder(&root), None);
-    fs::create_dir_all(root.join(".obsidian")).unwrap();
-    let file = root.join(".obsidian/templates.json");
-    fs::write(&file, "not json").unwrap();
+    assert_eq!(daily_notes_config(&root), DailyNotesConfig::default());
+}
+
+#[test]
+fn obsidian_files_next_to_a_config_are_ignored() {
+    let root = tmp("obsidian-and-nixe");
+    obsidian(&root);
+    nixe(
+        &root,
+        r#"{"schemaVersion":2,"daily":{"format":"YYYY-MM-DD"}}"#,
+    );
+    assert_eq!(new_note_location(&root).location, "root");
     assert_eq!(template_folder(&root), None);
-    fs::write(&file, r#"{"dateFormat":"YYYY"}"#).unwrap();
-    assert_eq!(template_folder(&root), None);
-    fs::write(&file, r#"{"folder":""}"#).unwrap();
-    assert_eq!(template_folder(&root), None);
-    fs::write(
-        &file,
-        r#"{"folder":"/Meta\\Templates/","dateFormat":"YYYY"}"#,
-    )
-    .unwrap();
-    assert_eq!(template_folder(&root).as_deref(), Some("Meta/Templates"));
+    assert_eq!(
+        daily_notes_config(&root),
+        DailyNotesConfig {
+            folder: None,
+            format: Some("YYYY-MM-DD".into()),
+            template: None,
+        }
+    );
 }
 
 #[test]
