@@ -15,17 +15,24 @@ export interface RenderedNote {
   frontmatterError: string | null;
 }
 
+/**
+ * Renders `text`. `vaultFiles` and `vaultRoot` let wikilinks and embeds resolve; `notePath` (the
+ * vault-relative path of the note) lets them resolve from it, as the index does.
+ */
 export function renderNote(
   md: MarkdownIt,
   text: string,
   vaultFiles?: readonly string[],
   vaultRoot?: string,
+  notePath?: string,
 ): RenderedNote {
   const fm = splitFrontmatter(text);
-  const env: { tags?: string[]; vaultFiles?: readonly string[]; vaultRoot?: string } = {
-    vaultFiles,
-    vaultRoot,
-  };
+  const env: {
+    tags?: string[];
+    vaultFiles?: readonly string[];
+    vaultRoot?: string;
+    notePath?: string;
+  } = { vaultFiles, vaultRoot, notePath };
   const body = md.render(fm.body, env);
   const properties = toProperties(fm.data);
   const tags = [...new Set([...frontmatterTags(fm.data), ...(env.tags ?? [])])];

@@ -273,10 +273,10 @@ async fn several_vaults_are_searched_together() {
 #[tokio::test(flavor = "multi_thread")]
 async fn tasks_filters_the_open_tasks_and_sees_new_ones() {
     let (_base, client, vault) = start_clip("tasks", &[]).await;
-    std::fs::create_dir_all(vault.join(".obsidian")).unwrap();
+    std::fs::create_dir_all(vault.join(".nixe")).unwrap();
     std::fs::write(
-        vault.join(".obsidian/templates.json"),
-        r#"{"folder": "Templates"}"#,
+        vault.join(".nixe/config.json"),
+        r#"{"templates": {"folder": "Templates"}}"#,
     )
     .unwrap();
     for dir in ["Templates", "Work"] {
@@ -504,15 +504,10 @@ async fn create_note_exists_only_with_the_flag() {
 #[tokio::test(flavor = "multi_thread")]
 async fn create_note_uses_the_new_note_folder_a_folder_and_a_template() {
     let (_base, client, vault) = start_clip("write-new", &["--allow-write"]).await;
-    std::fs::create_dir_all(vault.join(".obsidian")).unwrap();
+    std::fs::create_dir_all(vault.join(".nixe")).unwrap();
     std::fs::write(
-        vault.join(".obsidian/app.json"),
-        r#"{"newFileLocation": "folder", "newFileFolderPath": "Inbox"}"#,
-    )
-    .unwrap();
-    std::fs::write(
-        vault.join(".obsidian/templates.json"),
-        r#"{"folder": "Templates"}"#,
+        vault.join(".nixe/config.json"),
+        r#"{"newNotes": {"folder": "Inbox"}, "templates": {"folder": "Templates"}}"#,
     )
     .unwrap();
     std::fs::create_dir_all(vault.join("Templates")).unwrap();
@@ -994,10 +989,10 @@ async fn review_branch_commits_each_write_and_leaves_the_vault_alone() {
         std::fs::create_dir_all(&data).unwrap();
         std::fs::write(vault.join("Plain.md"), "plain").unwrap();
         std::fs::write(vault.join("Templates/Idea.md"), "# {{title}}\n").unwrap();
-        std::fs::create_dir_all(vault.join(".obsidian")).unwrap();
+        std::fs::create_dir_all(vault.join(".nixe")).unwrap();
         std::fs::write(
-            vault.join(".obsidian/templates.json"),
-            r#"{"folder": "Templates"}"#,
+            vault.join(".nixe/config.json"),
+            r#"{"templates": {"folder": "Templates"}}"#,
         )
         .unwrap();
         git_init(&vault);

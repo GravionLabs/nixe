@@ -146,8 +146,8 @@ macro_rules! command_handler {
             index::commands::tags,
             index::commands::properties,
             index::commands::notes_by_property,
-            index::commands::base_views,
-            index::commands::base_query,
+            index::base_commands::base_views,
+            index::base_commands::base_query,
             index::commands::link_reader_notes,
             index::commands::tasks,
             links::cards::open_link_archive,
@@ -185,7 +185,7 @@ macro_rules! command_handler {
             index::commands::mind_map,
             index::commands::vault_graph,
             index::commands::graph_matches,
-            index::commands::vault_health,
+            index::health_commands::vault_health,
             index::commands::check_dead_links,
             #[cfg(desktop)]
             links::render::clip_link,
@@ -403,10 +403,18 @@ mod tests {
     }
 
     fn command_functions(dir: &Path, out: &mut BTreeSet<String>) {
+        command_declarations(dir, &mut |name, _| {
+            out.insert(name.to_string());
+        });
+    }
+
+    /// Calls `found` with the name of every `#[tauri::command]` function below `dir` and whether
+    /// it is declared `async`.
+    fn command_declarations(dir: &Path, found: &mut dyn FnMut(&str, bool)) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
-                command_functions(&path, out);
+                command_declarations(&path, found);
             } else if path.extension().is_some_and(|e| e == "rs") {
                 let text = std::fs::read_to_string(&path).unwrap();
                 let mut pending = false;
@@ -414,13 +422,54 @@ mod tests {
                     if line == "#[tauri::command]" {
                         pending = true;
                     } else if pending && line.contains("fn ") {
-                        let after = line.split("fn ").nth(1).unwrap();
-                        out.insert(after.split(['(', '<']).next().unwrap().to_string());
+                        let (head, after) = line.split_once("fn ").unwrap();
+                        let name = after.split(['(', '<']).next().unwrap();
+                        found(name, head.split_whitespace().any(|word| word == "async"));
                         pending = false;
                     }
                 }
             }
         }
+    }
+
+    /// Tauri runs a command without `async` on the main thread: these walk or rewrite the vault
+    /// and froze the window on a large one (#1647), the index reads froze it while typing a search
+    /// (#1659).
+    #[test]
+    fn the_commands_that_walk_the_vault_are_async() {
+        let walking = [
+            "search_notes",
+            "notes",
+            "note_meta",
+            "backlinks",
+            "related_notes",
+            "notes_by_property",
+            "properties",
+            "tags",
+            "vault_health",
+            "rename_path",
+            "trash_path",
+            "list_vault_files",
+            "relink_preview",
+            "extract_preview",
+            "extract_text",
+            "merge_preview",
+            "merge_note",
+            "rename_role_folder",
+            "export_site",
+        ];
+        let mut declared = std::collections::BTreeMap::new();
+        command_declarations(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut |name, is_async| {
+                declared.insert(name.to_string(), is_async);
+            },
+        );
+        let blocking: Vec<_> = walking
+            .iter()
+            .filter(|name| declared.get(**name) != Some(&true))
+            .collect();
+        assert!(blocking.is_empty(), "not async: {blocking:?}");
     }
 
     #[test]

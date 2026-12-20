@@ -1,7 +1,7 @@
 // Closing several tabs from the tab menu (#845), on the scripted fake vault.
 import { test, expect } from "./fixtures";
-import { FAKE_NOTE, FAKE_VAULT } from "./fake-vault";
-import { openNote, ready, takeCalls } from "./steps";
+import { FAKE_NOTE, FAKE_TEXT, FAKE_VAULT } from "./fake-vault";
+import { openNote, ready, takeCalls, type Call } from "./steps";
 
 test("Close others writes the typed text of the tab it closes", async ({ page }) => {
   await ready(page, { fake: true, script: FAKE_VAULT });
@@ -19,7 +19,17 @@ test("Close others writes the typed text of the tab it closes", async ({ page })
   await page.getByRole("menuitem", { name: "Close others" }).click();
   // One empty tab is left, which shows the start page without a tab bar.
   await expect(tabs).toHaveCount(0);
+  // A checked write: it goes through only over the text the editor was built from (#1666).
+  const writes: Call[] = [];
   await expect
-    .poll(async () => (await takeCalls(page, "write_text_file")).at(-1)?.args)
-    .toEqual({ path: FAKE_NOTE, content: expect.stringContaining("Kept text.") });
+    .poll(async () => {
+      writes.push(...(await takeCalls(page, "replace_text_file")));
+      return writes.at(-1)?.args;
+    })
+    .toEqual({
+      path: FAKE_NOTE,
+      expected: expect.any(String),
+      content: expect.stringContaining("Kept text."),
+    });
+  expect(writes[0]!.args!["expected"]).toBe(FAKE_TEXT);
 });

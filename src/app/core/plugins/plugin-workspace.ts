@@ -53,7 +53,7 @@ export class PluginWorkspace {
   private listeners = 0;
   private stop: (() => void) | null = null;
 
-  api(onDisable: (undo: () => void) => void): ObsidianWorkspaceNotes {
+  api(onDisable: (undo: () => void) => () => void): ObsidianWorkspaceNotes {
     return {
       getActiveFile: () => this.activeFile(),
       activeLeaf: () => this.activeLeaf(),
@@ -73,13 +73,7 @@ export class PluginWorkspace {
       on: (name, callback, ctx) => {
         const ref = this.events.on(name, callback, ctx);
         this.listen();
-        let on = true;
-        onDisable(() => {
-          if (!on) return;
-          on = false;
-          this.events.offref(ref);
-          this.unlisten();
-        });
+        this.events.keep(ref, onDisable, () => this.unlisten());
         return ref;
       },
       offref: (ref) => this.events.offref(ref),

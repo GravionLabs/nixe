@@ -58,8 +58,6 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   report_export_note: DISK,
   export_site: DISK,
   relocate_vault: "called on iOS only, where the demo does not run",
-  device_vaults: "called on iOS only, where the demo does not run",
-  share_queue_pending: "called on iOS and Android only, where the demo does not run",
   "plugin:system-bars|setStyle": "called on Android only, where the demo does not run",
   git_clone_vault: NETWORK,
   git_clone_cancel: NETWORK,

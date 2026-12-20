@@ -1,0 +1,12 @@
+Nixe needs no account. To open a vault without signing in:
+
+1. Start the app. The start page shows "Clone vault", "Open file" and "Vaults in Documents".
+2. Tap "Clone vault".
+3. Paste https://github.com/GravionLabs/nixe-demo-vault and tap "Clone". The repository is public, so no sign-in is needed.
+4. The vault opens. The button "Menu" opens its notes, the sync and the settings; start with the note "Home".
+
+Sign-in with GitHub is optional: the app asks for it only when a repository is private.
+
+To try the share extension: open any web page in Safari, tap Share, then choose Nixe. The next time Nixe opens, the page is a link note in the open vault, and the note opens.
+
+The app contacts only the Git host of the repository (here github.com), GitHub for the optional sign-in, and the web pages a user shares to it. It has no in-app purchases and no ads, and it collects no data.

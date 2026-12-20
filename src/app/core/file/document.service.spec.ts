@@ -50,6 +50,54 @@ describe("DocumentService writing", () => {
     expect(doc.content()).toBe("old");
   });
 
+  it("writes over the read text and keeps the written text as content", async () => {
+    const doc = await opened();
+    await doc.writeOver("/v/a.md", "old", "new");
+    expect(invoke).toHaveBeenCalledWith("replace_text_file", {
+      path: "/v/a.md",
+      expected: "old",
+      content: "new",
+    });
+    expect(doc.content()).toBe("new");
+  });
+
+  it("writes nothing over a note that changed on disk and shows the text on disk", async () => {
+    const doc = await opened();
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "replace_text_file")
+        throw "/v/a.md: the note changed on disk; nothing was written";
+      return cmd === "read_text_file" ? "from elsewhere" : undefined;
+    });
+    await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toThrow(
+      "The note changed on disk, so the change was not written.",
+    );
+    expect(doc.content()).toBe("from elsewhere");
+  });
+
+  it("hands the text on disk to an open editor when the write over it is refused", async () => {
+    const doc = await opened();
+    const hook = vi.fn();
+    doc.editorHook = hook;
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "replace_text_file") throw "changed";
+      return cmd === "read_text_file" ? "from elsewhere" : undefined;
+    });
+    await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toThrow(
+      "The note changed on disk",
+    );
+    expect(hook).toHaveBeenCalledWith("/v/a.md", "from elsewhere");
+  });
+
+  it("passes on the error of a write that failed for another reason", async () => {
+    const doc = await opened();
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "replace_text_file") throw "denied";
+      return cmd === "read_text_file" ? "old" : undefined;
+    });
+    await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toBe("denied");
+    expect(doc.content()).toBe("old");
+  });
+
   it("hands external changes to the editor instead of the content", async () => {
     const doc = await opened();
     const hook = vi.fn();
@@ -124,6 +172,43 @@ describe("DocumentService history", () => {
     return d;
   }
   const paths = (d: DocumentService) => d.historyState().history.map((e) => e.path);
+
+  it("relocate moves the note and its history entries with a renamed folder, without a read (#1595)", async () => {
+    const d = await doc();
+    line = 7;
+    await d.open("/v/d/x.md");
+    await d.open("/v/dx.md");
+    await d.open("/v/d/y.md");
+    d.missing.set(true);
+    invoke.mockClear();
+
+    expect(d.relocate("/v/d", "/v/e")).toBe(true);
+
+    expect(d.path()).toBe("/v/e/y.md");
+    expect(d.missing()).toBe(false);
+    // A sibling whose name only starts like the folder stays; positions stay too.
+    expect(d.historyState().history).toEqual([
+      { path: "/v/a.md", line: 7, anchor: null },
+      { path: "/v/e/x.md", line: 7, anchor: null },
+      { path: "/v/dx.md", line: 7, anchor: null },
+      { path: "/v/e/y.md", line: 7, anchor: null },
+    ]);
+    expect(invoke).not.toHaveBeenCalledWith("read_text_file", expect.anything());
+    // Back reaches the moved note at its new path.
+    await d.back();
+    await d.back();
+    expect(d.path()).toBe("/v/e/x.md");
+  });
+
+  it("relocate of another note changes only the history and says so", async () => {
+    const d = await doc();
+    await d.open("/v/b.md");
+    expect(d.relocate("/v/a.md", "/v/c.md")).toBe(false);
+    expect(d.path()).toBe("/v/b.md");
+    expect(paths(d)).toEqual(["/v/c.md", "/v/b.md"]);
+    expect(d.relocate("/v/none.md", "/v/z.md")).toBe(false);
+    expect(paths(d)).toEqual(["/v/c.md", "/v/b.md"]);
+  });
 
   it("stores the position of the note that is left and returns to it", async () => {
     const d = await doc();

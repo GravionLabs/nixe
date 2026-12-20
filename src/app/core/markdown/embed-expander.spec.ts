@@ -58,6 +58,25 @@ describe("expandEmbeds", () => {
     expect(root.textContent).toContain("Embed too deep: L4.md");
     expect(root.textContent).not.toContain("deep ");
   });
+  it("resolves an embed from the note that holds it (#1672)", async () => {
+    const files: Record<string, string> = {
+      "Note.md": "root note",
+      "a/Note.md": "sibling note",
+      "a/Outer.md": "![[./Note]]",
+      "b/Doc.md": "",
+    };
+    const nested: EmbedDeps = {
+      ...deps,
+      vaultFiles: Object.keys(files),
+      read: async (p) => files[p.slice(3)],
+    };
+    const root = document.createElement("div");
+    root.innerHTML = embed("../a/Outer");
+    await expandEmbeds(root, nested, ["b/Doc.md"]);
+    // `../a/Outer` from b/Doc.md, then `./Note` from a/Outer.md: the sibling, not the root note.
+    expect(root.textContent).toContain("sibling note");
+    expect(root.textContent).not.toContain("root note");
+  });
   it("reports missing notes and sections", async () => {
     expect((await run("Nope")).textContent).toContain("Note not found");
     expect((await run("Note#Zzz")).textContent).toContain("Section not found");

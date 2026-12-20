@@ -6,7 +6,8 @@ import { DocumentService } from "../file/document.service";
 import { basename, joinPath } from "../markdown/paths";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import { expandTemplate } from "./template-core";
+import type { DateLocale } from "./template-core";
+import { dateLocale, expandTemplate } from "./template-core";
 
 export interface TemplateEntry {
   /** Vault-relative path. */
@@ -19,6 +20,15 @@ function trimSlashes(folder: string): string {
   return folder.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
 }
 
+/** The locale of the date tokens, from the `language` key of the open vault. */
+export async function vaultDateLocale(): Promise<DateLocale> {
+  try {
+    return dateLocale((await backend.vaultLayout())?.language);
+  } catch {
+    return "en";
+  }
+}
+
 /** The templates of the vault's template folder, listed by the palette in the `/` mode. */
 @Injectable({ providedIn: "root" })
 export class TemplateService {
@@ -27,7 +37,7 @@ export class TemplateService {
   private readonly editor = inject(EditorService);
   private readonly settings = inject(SettingsService);
 
-  /** The template folder: `.obsidian/templates.json` first, then the setting; null when neither names one. */
+  /** The template folder: `.nixe/config.json` first, then the setting; null when neither names one. */
   async folder(): Promise<string | null> {
     const fromVault = await backend.templateFolder().catch(() => null);
     return trimSlashes(fromVault ?? "") || trimSlashes(this.settings.templateFolder()) || null;
@@ -60,6 +70,7 @@ export class TemplateService {
       throw new Error($localize`:@@templates.error.noEditor:Open the editor to insert a template.`);
     const text = await backend.readTextFile(joinPath(root, entry.path));
     const title = basename(this.doc.path() ?? "").replace(/\.[^.]*$/, "");
-    handle.insertTemplate(expandTemplate(text, { title, now: new Date() }));
+    const locale = await vaultDateLocale();
+    handle.insertTemplate(expandTemplate(text, { title, now: new Date(), locale }));
   }
 }

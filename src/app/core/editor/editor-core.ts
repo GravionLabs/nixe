@@ -14,6 +14,19 @@ export interface AutoSaverOptions {
   onError?: (error: unknown) => void;
   /** Called whenever `dirty` flips. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** Makes every write a checked one: it goes through only while the disk holds `base` (#1666). */
+  checked?: CheckedWrites;
+}
+
+export interface CheckedWrites {
+  /** The disk text the editor was built from, or last wrote or took over. */
+  base(): string;
+  readDisk(): Promise<string>;
+  /**
+   * A write was refused because the disk no longer holds `base`; called with the disk text instead
+   * of `onError`. The text stays dirty.
+   */
+  changed(disk: string): void;
 }
 
 /**
@@ -103,11 +116,13 @@ export class AutoSaver {
     return this.running;
   }
 
-  private async writePending(expected?: string): Promise<void> {
+  /** `exclusive` names the expected text itself and judges a refusal itself. */
+  private async writePending(exclusive?: string): Promise<void> {
     const text = this.pending;
     if (text === null || this.held) return;
     this.pending = null;
     this.report();
+    const expected = exclusive ?? this.options.checked?.base();
     try {
       if (expected === undefined) await this.options.write(text);
       else await this.options.write(text, expected);
@@ -115,8 +130,18 @@ export class AutoSaver {
       // A newer change keeps its own text; otherwise the failed one stays dirty for the next flush.
       this.pending ??= text;
       this.report();
-      this.options.onError?.(error);
+      const disk = exclusive === undefined ? await this.changedDisk(expected) : null;
+      if (disk !== null) this.options.checked?.changed(disk);
+      else this.options.onError?.(error);
     }
+  }
+
+  /** The disk text after a refused write when it is not the expected one; null otherwise. */
+  private async changedDisk(expected: string | undefined): Promise<string | null> {
+    const checked = this.options.checked;
+    if (!checked || expected === undefined) return null;
+    const disk = await checked.readDisk().catch(() => null);
+    return disk !== null && disk !== expected ? disk : null;
   }
 }
 
@@ -146,6 +171,11 @@ export class ExternalChangeTracker {
     private readonly now: () => number = Date.now,
   ) {
     this.base = initial;
+  }
+
+  /** The text editor and disk are known to agree on: what a write expects on disk. */
+  get shared(): string {
+    return this.base;
   }
 
   /** Call before a write starts: its watcher event may arrive before the write resolves. */

@@ -78,8 +78,9 @@ fn orphans_have_no_links_in_or_out() {
         .map(|o| o["path"].as_str().unwrap())
         .collect();
     assert!(orphans.contains(&"Frontmatter.md"));
-    assert!(orphans.contains(&"folder/Twin.md"));
-    // Linked from Index, or linking out.
+    assert!(orphans.contains(&"other/Twin.md"));
+    // Linked from Index, or linking out; `[[./Twin]]` in folder/Relative.md names its sibling.
+    assert!(!orphans.contains(&"folder/Twin.md"));
     assert!(!orphans.contains(&"Note.md"));
     assert!(!orphans.contains(&"Index.md"));
     assert!(!orphans.contains(&"Loop A.md"));
@@ -89,10 +90,11 @@ fn orphans_have_no_links_in_or_out() {
 fn duplicate_basenames_are_grouped() {
     let r = report("dupes", &fixture(), &[]);
     let groups = r["duplicates"].as_array().unwrap();
-    assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0]["name"], "Twin");
+    let names: Vec<&str> = groups.iter().map(|g| g["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Note", "Twin"]);
+    assert_eq!(strings(&groups[0]["paths"]), ["Note.md", "folder/Note.md"]);
     assert_eq!(
-        strings(&groups[0]["paths"]),
+        strings(&groups[1]["paths"]),
         ["folder/Twin.md", "other/Twin.md"]
     );
 }

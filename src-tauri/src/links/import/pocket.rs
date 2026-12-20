@@ -176,4 +176,16 @@ mod tests {
         assert!(entries[1].read);
         assert!(entries[1].tags.is_empty());
     }
+
+    // `İ` is 2 bytes and its Unicode lower case 3: an offset of a lower-cased copy moves on.
+    #[test]
+    fn multibyte_script_body_keeps_the_next_link() {
+        let html = format!(
+            "<ul><li><script>{}</script><a href=\"https://example.com/next\">Next</a></li></ul>",
+            "İ".repeat(12)
+        );
+        let entries = super::super::parse(&html).unwrap();
+        assert_eq!(entries.len(), 1, "{entries:?}");
+        assert_eq!(entries[0].url, "https://example.com/next");
+    }
 }

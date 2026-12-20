@@ -2,6 +2,7 @@ import { Injectable, computed, signal } from "@angular/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import { basename, toSlashes } from "../markdown/paths";
+import { remapPath } from "../workspace/file-ops";
 import { backend } from "./backend";
 
 export const MARKDOWN_FILTER = {
@@ -138,6 +139,31 @@ export class DocumentService {
     this.historyIndex.set(next.length - 1);
   }
 
+  /**
+   * The file `from` (or a folder above the note) was renamed or moved to `to` by the app: the note
+   * and the back/forward list point to the new path. Nothing is read again; the text is the same.
+   * True when the shown note moved.
+   */
+  relocate(from: string, to: string): boolean {
+    const remap = (path: string) => remapPath(path, toSlashes(from), toSlashes(to));
+    const list = this.history();
+    if (list.some((e) => remap(e.path) !== e.path))
+      this.history.set(list.map((e) => ({ ...e, path: remap(e.path) })));
+    const path = this.path();
+    if (path === null || remap(path) === path) return false;
+    const moved = remap(path);
+    this.path.set(moved);
+    this.missing.set(false);
+    // A move into another wiki resolves the links of the note there.
+    void backend
+      .findWikiRoot(moved)
+      .then((root) => {
+        if (this.path() === moved) this.wikiRoot.set(toSlashes(root));
+      })
+      .catch(() => undefined);
+    return true;
+  }
+
   /** Shows no note (the open one was deleted). */
   close(): void {
     this.path.set(null);
@@ -189,6 +215,25 @@ export class DocumentService {
     else await backend.replaceTextFile(path, expected, text);
     if (this.path() === path) this.content.set(text);
     this.tabsHook?.wrote(this, path, text);
+  }
+
+  /**
+   * Writes `text`, made from `read`, only while the disk still holds `read` (a toggle or a property
+   * edit of the reading view, #1665). When the note changed meanwhile nothing is written: the note
+   * takes the text on disk (an open editor reloads or shows the conflict bar) and the error says so.
+   */
+  async writeOver(path: string, read: string, text: string): Promise<void> {
+    try {
+      await this.write(path, text, read);
+    } catch (err) {
+      const disk = await backend.readTextFile(path).catch(() => null);
+      if (disk === null || disk === read) throw err;
+      await this.onExternalChange(path);
+      throw new Error(
+        $localize`:@@file.error.changedNotWritten:The note changed on disk, so the change was not written. The note shows the new version; make the change again.`,
+        { cause: err },
+      );
+    }
   }
 
   /** The back/forward list, for restoring the tab after a restart. */

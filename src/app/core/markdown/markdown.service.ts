@@ -9,6 +9,7 @@ import { classifyHref } from "./link-resolver";
 import { createMarkdownRenderer } from "./markdown-renderer";
 import { renderNote, type RenderedNote } from "./note";
 import { dirname, isAbsolutePath, joinPath } from "./paths";
+import { vaultRelative } from "../terminal/note-reference";
 
 export interface RenderContext {
   filePath: string | null;
@@ -56,7 +57,13 @@ export class MarkdownService {
     }
     this.current = ctx;
     try {
-      const note = renderNote(md, text, ctx.vaultFiles ?? undefined, ctx.vaultRoot ?? undefined);
+      const note = renderNote(
+        md,
+        text,
+        ctx.vaultFiles ?? undefined,
+        ctx.vaultRoot ?? undefined,
+        vaultRelative(ctx.vaultRoot ?? null, ctx.filePath) ?? undefined,
+      );
       return {
         ...note,
         html: DOMPurify.sanitize(note.html, SANITIZE),
@@ -74,8 +81,7 @@ export class MarkdownService {
   async expandEmbeds(root: HTMLElement, ctx: RenderContext): Promise<void> {
     const { vaultRoot, vaultFiles } = ctx;
     if (!vaultRoot || !vaultFiles || !root.querySelector(".embed[data-embed]")) return;
-    const prefix = vaultRoot.endsWith("/") ? vaultRoot : `${vaultRoot}/`;
-    const current = ctx.filePath?.startsWith(prefix) ? ctx.filePath.slice(prefix.length) : "";
+    const current = vaultRelative(vaultRoot, ctx.filePath) ?? "";
     await expandEmbeds(
       root,
       {

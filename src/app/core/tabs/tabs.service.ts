@@ -14,25 +14,27 @@ import {
 
 import { BaseSourceService } from "../editor/base-source.service";
 import { EditorService } from "../editor/editor.service";
-import { backend, type Highlight } from "../file/backend";
+import { backend, type Highlight, type VaultChange } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
-import { isImagePath, isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
-import { remapPath } from "../workspace/file-ops";
+import { isImagePath, isPdfPath, isRemoteEpubUrl, joinPath, toSlashes } from "../markdown/paths";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
 import { highlightIdOf } from "../highlights/highlight-link";
 import { HighlightsService } from "../highlights/highlights.service";
 import { MobileDrawerService } from "../shell/mobile-drawer.service";
+import { closeFileTabs, flushFileTabs, relocateFileTabs } from "./file-tabs";
+import { SaveQueue } from "./save-queue";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
-import { TAB_VIEWS } from "./layout";
-import { MAX_TABS, clampRatio } from "./layout";
+import { MAX_TABS, TAB_VIEWS, clampRatio } from "./layout";
+import { MobileShellService } from "../shell/mobile-shell.service";
+import { ShownOrder } from "./tab-limit";
 import type { BaseChoice, CloseScope, Pane, Tab } from "./tab";
-import { CURRENT_TAB } from "./tab";
+import { CURRENT_TAB, lineOf } from "./tab";
 
 export { CURRENT_TAB } from "./tab";
 export type { BaseChoice, CloseScope, Pane, Tab, ViewerHandle } from "./tab";
@@ -135,6 +137,8 @@ export class TabsService {
 
   /** Set by the vault operations: called after the editor of any tab wrote the file at `path`. */
   savedHook: ((path: string) => void) | null = null;
+  private readonly saves = new SaveQueue();
+  private readonly order = new ShownOrder();
 
   /** The tabs that were given a PDF; their documents are destroyed when the tabs let go of them. */
   private readonly pdfTabs = new Set<Tab>();
@@ -165,9 +169,10 @@ export class TabsService {
     return this.addTab(this.focusedPane(), true);
   }
 
+  /** At the limit the phone closes its oldest clean tab (`ShownOrder.victim`); else it fails. */
   private addTab(pane: Pane, pinned: boolean): Tab {
-    if (pane.tabs.length >= MAX_TABS)
-      throw new Error($localize`:@@tabs.error.maxTabs:At most ${MAX_TABS}:max: tabs can be open.`);
+    const phone = this.injector.get(MobileShellService).active();
+    if (pane.tabs.length >= MAX_TABS) this.closeTab(pane.id, this.order.victim(pane, phone).id);
     const tab = this.createTab(pinned);
     this.leave(this.shownTab(pane));
     this.updatePane(pane.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeId: tab.id }));
@@ -177,14 +182,23 @@ export class TabsService {
 
   /** Shows a view as a tab: the one that exists (in either pane) is focused, else a new tab opens. */
   openView(view: TabView): Tab {
+    return this.focusOrOpen(view);
+  }
+
+  /**
+   * Focuses the tab (in either pane) of `view` that `match` accepts; else a new tab opens that
+   * `fill` sets up before it shows `view`.
+   */
+  private focusOrOpen(view: TabView, match = (_: Tab) => true, fill = (_: Tab) => {}): Tab {
     for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === view);
+      const found = pane.tabs.find((t) => t.view() === view && match(t));
       if (found) {
         this.activate(pane.id, found.id);
         return found;
       }
     }
     const tab = this.newTab();
+    fill(tab);
     tab.view.set(view);
     return tab;
   }
@@ -340,84 +354,54 @@ export class TabsService {
 
   private showBase(path: string): Tab {
     path = toSlashes(path);
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "base" && t.base() === path);
-      if (found) {
-        this.activate(pane.id, found.id);
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.base.set(path);
-    tab.view.set("base");
-    return tab;
+    return this.focusOrOpen(
+      "base",
+      (t) => t.base() === path,
+      (t) => t.base.set(path),
+    );
   }
 
   /** Opens the image at `path` in its own tab; the tab that shows it already is focused. */
   openImage(path: string): Tab {
     path = toSlashes(path);
     this.drawer.close();
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "image" && t.image() === path);
-      if (found) {
-        this.activate(pane.id, found.id);
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.image.set(path);
-    tab.view.set("image");
-    return tab;
+    return this.focusOrOpen(
+      "image",
+      (t) => t.image() === path,
+      (t) => t.image.set(path),
+    );
   }
 
   /** Opens the skill whose `SKILL.md` is `file` (vault-relative) in its own tab; the tab that shows it already is focused. */
   openSkill(file: string): Tab {
     file = toSlashes(file);
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "skill" && t.skill() === file);
-      if (found) {
-        this.activate(pane.id, found.id);
-        this.drawer.close();
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.skill.set(file);
-    tab.view.set("skill");
+    const tab = this.focusOrOpen(
+      "skill",
+      (t) => t.skill() === file,
+      (t) => t.skill.set(file),
+    );
     this.drawer.close();
     return tab;
   }
 
   /** Opens the mind map of `start` in its own tab; the tab that shows that start already is focused. */
   openMindMap(start: MindMapStart): Tab {
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "mind-map" && sameStart(t.mindMap(), start));
-      if (found) {
-        this.activate(pane.id, found.id);
-        this.drawer.close();
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.mindMap.set(start);
-    tab.view.set("mind-map");
+    const tab = this.focusOrOpen(
+      "mind-map",
+      (t) => sameStart(t.mindMap(), start),
+      (t) => t.mindMap.set(start),
+    );
     this.drawer.close();
     return tab;
   }
 
   /** Opens the manifest of the own profile `id` in its own tab; the tab that shows it already is focused. */
   openProfile(id: string): Tab {
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "profile" && t.profile() === id);
-      if (found) {
-        this.activate(pane.id, found.id);
-        this.drawer.close();
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.profile.set(id);
-    tab.view.set("profile");
+    const tab = this.focusOrOpen(
+      "profile",
+      (t) => t.profile() === id,
+      (t) => t.profile.set(id),
+    );
     this.drawer.close();
     return tab;
   }
@@ -438,28 +422,20 @@ export class TabsService {
     return tab;
   }
 
-  /** Writes the typed YAML of the base tabs at `path` or below it, before the file moves (#969). */
-  async flushBases(path: string): Promise<void> {
-    for (const tab of this.allTabs()) {
-      const file = tab.base();
-      if (tab.view() === "base" && file && remapPath(file, path, "") !== file)
-        await tab.injector.get(BaseSourceService).flush();
-    }
+  /** Writes the unsaved YAML and text of the tabs of `path` (or below it) before it moves or goes. */
+  flushFiles(path: string): Promise<void> {
+    return flushFileTabs(this.allTabs(), path);
   }
 
-  /** The base and image tabs of `from` (or below it) follow it to `to` (#969). */
+  /** Every tab of `from` (or below it), with its history, follows it to `to` (#969, #1595). */
   renameFileTabs(from: string, to: string): void {
-    for (const tab of this.allTabs()) {
-      const image = tab.image();
-      if (tab.view() === "image" && image) tab.image.set(remapPath(image, from, to));
-      const file = tab.base();
-      if (tab.view() !== "base" || !file) continue;
-      const next = remapPath(file, from, to);
-      if (next === file) continue;
-      // The YAML session of the tab writes to the new path from now on.
-      tab.injector.get(BaseSourceService).relocate(next);
-      tab.base.set(next);
-    }
+    // The watcher follows the shown note to its new path.
+    if (relocateFileTabs(this.allTabs(), from, to).includes(this.activeTab())) this.watch();
+  }
+
+  /** Empties the note tabs of trashed files in either pane, after `flushFiles`; returns them. */
+  closeFileTabs(paths: readonly string[]): Tab[] {
+    return closeFileTabs(this.allTabs(), paths);
   }
 
   /**
@@ -475,15 +451,8 @@ export class TabsService {
   /** Moves a tab of a pane to position `to` (the position it has after the move). */
   moveTab(paneId: number, from: number, to: number): void {
     const pane = this.panes().find((p) => p.id === paneId);
-    if (
-      !pane ||
-      from === to ||
-      from < 0 ||
-      from >= pane.tabs.length ||
-      to < 0 ||
-      to >= pane.tabs.length
-    )
-      return;
+    const count = pane?.tabs.length ?? 0;
+    if (!pane || from === to || from < 0 || to < 0 || from >= count || to >= count) return;
     const tabs = [...pane.tabs];
     const [tab] = tabs.splice(from, 1);
     tabs.splice(to, 0, tab);
@@ -822,10 +791,13 @@ export class TabsService {
   /** Shows a tab and focuses its pane. */
   activate(paneId: number, tabId: number): void {
     const pane = this.panes().find((p) => p.id === paneId);
-    if (!pane || !pane.tabs.some((t) => t.id === tabId)) return;
+    const tab = pane?.tabs.find((t) => t.id === tabId);
+    if (!pane || !tab) return;
     if (pane.activeId !== tabId) {
       this.leave(this.shownTab(pane));
       this.updatePane(paneId, (p) => ({ ...p, activeId: tabId }));
+      // Its note may have changed on disk while the tab was hidden (#1594).
+      void tab.doc.onExternalChange(tab.doc.path() ?? "");
     }
     this.focusPane(paneId);
     this.watch();
@@ -866,7 +838,7 @@ export class TabsService {
       await copy.doc.open(path, { addToHistory: false, watch: false });
       const { history, index } = source.doc.historyState();
       copy.doc.restoreHistory(history, index);
-      const line = this.lineOf(source);
+      const line = lineOf(source);
       copy.editor.copyModeFrom(source.editor);
       if (source.editor.editing()) {
         copy.editor.startLine.set(line);
@@ -917,6 +889,15 @@ export class TabsService {
   async onExternalChange(path: string): Promise<void> {
     const tabs = this.tabsOf(path);
     await Promise.all(tabs.map((t) => t.doc.onExternalChange(path)));
+  }
+
+  /**
+   * A batch of the vault watcher (paths relative to `root`): a modified note reaches every tab
+   * that shows it, also a hidden one and the other pane; a clean tab reloads, a dirty one asks.
+   */
+  async onVaultChanged(root: string, changes: readonly VaultChange[]): Promise<void> {
+    const modified = changes.filter((c) => c.kind === "modify");
+    await Promise.all(modified.map((c) => this.onExternalChange(joinPath(root, c.path))));
   }
 
   /** The tabs and the split, as stored per vault. */
@@ -1032,22 +1013,14 @@ export class TabsService {
       history,
       index,
       editing: path !== null && tab.editor.editing(),
-      line: this.lineOf(tab),
+      line: lineOf(tab),
       preview: path !== null && view === null && !tab.pinned(),
     };
   }
 
-  private lineOf(tab: Tab): number | null {
-    return (
-      tab.viewer?.topLine() ??
-      tab.editor.handle?.topLine() ??
-      tab.scrollLine ??
-      tab.doc.pendingLine()
-    );
-  }
-
-  /** Remembers where the tab is scrolled to, so it comes back there when it is shown again. */
+  /** Writes the typed text before the watch moves on; keeps the scroll position for the return. */
   private leave(tab: Tab): void {
+    this.saves.awaitSave(tab.editor.handle?.flush());
     const line = tab.viewer?.topLine() ?? tab.editor.handle?.topLine() ?? null;
     if (line === null) return;
     tab.scrollLine = line;
@@ -1069,8 +1042,9 @@ export class TabsService {
 
   /** Only one file is watched: the note of the shown tab of the focused pane. */
   private watch(): void {
+    this.order.mark(this.activeTab());
     const path = this.activeTab().doc.path();
-    if (path) backend.watchFile(path).catch(() => undefined);
+    if (path) this.saves.run(() => backend.watchFile(path));
     // Only the watched note reports a deletion: look at the others when the focus moves.
     for (const tab of this.allTabs()) void tab.doc.checkMissing();
   }

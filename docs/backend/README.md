@@ -60,20 +60,60 @@ Continue with [tauri-commands.md](tauri-commands.md) for the full IPC surface, o
 ## `vault::meta` and `vault::resolve`
 
 `vault/meta.rs` turns the text of one note into `NoteMeta` (`extract`): wikilinks and embeds
-(target, heading, block, alias), Markdown links to notes, inline and frontmatter tags, headings,
+(target, heading, block, alias), Markdown links to notes, the other uses of files (`file_links`:
+Markdown images, links to other files, link reference definitions, HTML `img src` and `a href`;
+URLs and folders are left out; the index stores them as kind `markdown`, so they give backlinks,
+broken links and count against unused attachments), inline and frontmatter tags, headings,
 block ids, tasks (the line rule of `task-toggle.ts`), typed frontmatter properties (text, number, checkbox, date, list) and aliases. Code
 spans, fences and `%%comments%%` are skipped. Invalid frontmatter gives a note without
-properties and the warning `invalid-frontmatter`, never an error. `vault/resolve.rs` resolves a
-link target to a file (exact path, then unique basename, case-insensitive) like
-`wikilink-resolver.ts`. Links inside frontmatter values are not extracted.
+properties and the warning `invalid-frontmatter`, never an error. Links inside frontmatter
+values are not extracted. In a table Obsidian writes the alias separator as `\|`
+(`[[Note\|Alias]]`): the `\` is not part of the target, and the rename rewrite keeps it.
+
+`vault/resolve.rs` resolves a link target to a file. `Resolver::resolve_from(source, target)`
+takes the note that holds a wikilink, `resolve_markdown_from(source, path)` the one that holds a
+Markdown link; the index (`scan`, `reresolve_all`), the rename rewrite (`vault::relink`) and the
+published site use them. Paths and targets are compared in NFC, so a file stored in NFD (old
+macOS volumes, zip archives) is found by a link typed in NFC; the result is the path as stored.
+Of two files that differ only in normalization, the one with the typed bytes wins. The order:
+
+1. A target starting with `./` or `../` resolves against the folder of the source note only
+   (exact, then ignoring case); one that leaves the vault resolves to nothing.
+2. A Markdown link path without a leading `/` is tried relative to the folder of the source
+   first, so `[x](Note.md)` in `folder/A.md` names `folder/Note.md` before a root `Note.md`.
+   A leading `/` starts at the vault root.
+3. Otherwise: the exact path from the vault root, then the path ignoring case, then the path or
+   basename anywhere in the vault, case-insensitive.
+4. Several matches: the file nearest to the source wins, counted in folder steps up to the common
+   folder and down again (a sibling is 0). A tie, as from the root to `a/X.md` and `b/X.md`,
+   resolves to nothing and is reported as a broken link.
+
+The rename rewrite writes a link in the form of `newLinkFormat` only when that text resolves by
+these rules from the note that holds it to the moved file. Otherwise it writes `./` before a
+relative path, a root-anchored `/path` in a Markdown link (so `[x](/Note.md)` in `folder/X.md`
+when `folder/Note.md` exists) and the full path in a wikilink.
+
+`Resolver::resolve(target)` (and `resolve_link`) is for callers without a source note: no
+relative path, and an ambiguous name resolves to nothing. `resolveWikilink` of
+`wikilink-resolver.ts` follows `resolve_from` when it gets the source note, `resolve` without one
+([frontend](../frontend/markdown-pipeline.md#wikilinks-and-embeds-resolved-from-their-note)).
 
 ## Vault index (`index/`)
 
 A SQLite file per vault at `<app-data>/index/<vault-hash>.sqlite` (`rusqlite`, bundled). It holds
 `files` (scan state, size, modification and creation time), `notes`, `links` (target, resolved path, kind `link`/`embed`/`markdown`),
-`tags`, `headings`, `tasks` (line, state, text, source line, heading, tags as JSON; `index/tasks.rs` lists them), typed `properties` and the FTS5 table `notes_fts` (rowid = note id). The
+`tags`, `headings`, `tasks` (line, state, text, source line, heading, tags as JSON; `index/tasks.rs` lists them), typed `properties` and the FTS5 table `notes_fts` (rowid = note id; columns `title`, `aliases`,
+`body`). The search ranks with `bm25`, weighting title over aliases over body (`index/search.rs`
+`RANK`); a hit in the title or an alias alone has no body snippet. The match ranges of the snippets
+fold case and diacritics like the tokenizer (`diacritics::fold_match`), so `uber` marks `über`. A
+highlight file is indexed with
+its body only. The
 schema version is `PRAGMA user_version`; a different version, or a file that is not a database,
 is deleted and rebuilt. The index is derived data and is never written into the vault.
+
+Tags compare without regard to case, by Unicode rules (`index::tags::fold_case`; SQLite's `lower` folds
+ASCII only). `tags` stores each tag as written and folded; filters, related notes and the tag list
+use the folded form. The list shows the spelling that sorts first by bytes (`Work` before `work`).
 
 `scan` walks the vault (`vault::walk_vault`, which skips `.obsidian/`, `.git/`, `.trash/` and
 `.gitignore`d paths) and re-extracts only notes whose mtime or size changed, in one transaction.

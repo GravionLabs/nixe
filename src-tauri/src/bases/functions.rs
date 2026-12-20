@@ -9,7 +9,7 @@ use super::date::{Date, Duration, Part};
 use super::eval::{bare_target, equal, order, Link, Value};
 use super::expr::{Global, Method};
 use super::formula::clip;
-use crate::vault::resolve::Resolver;
+use crate::{moment::Now, vault::resolve::Resolver};
 
 /// Most bytes of text plus items a function or an operator may build.
 const MAX_SIZE: usize = 100_000;
@@ -111,15 +111,12 @@ pub fn text_of(value: &Value) -> String {
             .map(|(key, value)| format!("{key}: {}", text_of(value)))
             .collect::<Vec<_>>()
             .join(", "),
-        Value::Link(link) => match &link.display {
-            Some(display) => format!("[[{}|{display}]]", link.target),
-            None => format!("[[{}]]", link.target),
-        },
+        Value::Link(link) => link.written(),
     }
 }
 
 /// The global functions but `if` and `link`, which need more than their values.
-pub fn global(function: Global, args: Vec<Value>, now: i64) -> Result<Value, String> {
+pub fn global(function: Global, args: Vec<Value>, now: Now) -> Result<Value, String> {
     let mut args = args.into_iter();
     match function {
         Global::List => match args.next().unwrap_or(Value::Null) {
@@ -130,8 +127,8 @@ pub fn global(function: Global, args: Vec<Value>, now: i64) -> Result<Value, Str
         Global::Number => number(args.next().unwrap_or(Value::Null)),
         Global::Date => date(args.next().unwrap_or(Value::Null)),
         Global::Duration => duration(args.next().unwrap_or(Value::Null)),
-        Global::Now => Ok(Date::at(now).map_or(Value::Null, Value::Date)),
-        Global::Today => Ok(Date::at(now)
+        Global::Now => Ok(Date::at(now.millis).map_or(Value::Null, Value::Date)),
+        Global::Today => Ok(Date::at(now.millis)
             .and_then(Date::day)
             .map_or(Value::Null, Value::Date)),
         Global::Min | Global::Max => {
@@ -229,6 +226,7 @@ pub fn link(args: &[Value], resolver: &Resolver) -> Result<Value, String> {
         display,
         path,
         url,
+        listed: false,
     }))
 }
 
@@ -252,7 +250,7 @@ pub fn length(value: &Value) -> Result<Value, String> {
 }
 
 /// `receiver.method(args)`; the parser checked the number of arguments.
-pub fn method(receiver: Value, method: Method, args: &[Value], now: i64) -> Result<Value, String> {
+pub fn method(receiver: Value, method: Method, args: &[Value], now: Now) -> Result<Value, String> {
     match method {
         Method::IsTruthy => Ok(Value::Bool(receiver.is_true())),
         Method::ToString => bounded(Value::Text(text_of(&receiver))),
@@ -301,7 +299,7 @@ pub fn method(receiver: Value, method: Method, args: &[Value], now: i64) -> Resu
     }
 }
 
-fn date_method(receiver: Value, method: Method, args: &[Value], now: i64) -> Result<Value, String> {
+fn date_method(receiver: Value, method: Method, args: &[Value], now: Now) -> Result<Value, String> {
     let date = match receiver {
         Value::Null => return Ok(Value::Null),
         Value::Date(date) => date,
@@ -311,13 +309,13 @@ fn date_method(receiver: Value, method: Method, args: &[Value], now: i64) -> Res
     bounded(match method {
         Method::Date => date.day().map_or(Value::Null, Value::Date),
         Method::Time => text(date.time()),
-        Method::Relative => Value::Text(date.relative(now)),
+        Method::Relative => Value::Text(date.relative(now.millis)),
         _ => match args.first() {
             None | Some(Value::Null) => Value::Null,
             Some(Value::Text(format)) if format.len() > MAX_FORMAT => {
                 return Err("the format is too long".into())
             }
-            Some(Value::Text(format)) => text(date.format(format)),
+            Some(Value::Text(format)) => text(date.format(format, now.locale)),
             Some(other) => {
                 return Err(format!(
                     "`format` takes a text, found a {}",
@@ -381,7 +379,7 @@ fn list_method(mut items: Vec<Value>, method: Method, args: &[Value]) -> Result<
             Value::List(items)
         }
         Method::Sort => {
-            items.sort_by(ascending);
+            items.sort_by(super::arrange::ascending);
             Value::List(items)
         }
         Method::Reverse => {

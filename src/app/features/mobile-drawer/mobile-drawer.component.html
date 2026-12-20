@@ -112,9 +112,9 @@
         optionValue="id"
         fluid
         optionTooltip
-        [options]="sections"
+        [options]="sections()"
         [allowEmpty]="false"
-        [value]="drawer.section()"
+        [value]="section()"
         (valueChange)="showSection($event)"
       >
         <ng-template hxSelectButtonOption let-option>
@@ -127,12 +127,24 @@
   }
 
   <div class="section">
-    @switch (inVault() ? drawer.section() : "files") {
+    @switch (section()) {
       @case ("search") {
         <app-search class="fill" (failed)="failed.emit($event)" />
       }
       @case ("bookmarks") {
         <app-bookmarks class="fill" />
+      }
+      @case ("tasks") {
+        <app-tasks class="fill" (failed)="failed.emit($event)" />
+      }
+      @case ("bases") {
+        <app-bases class="fill" (failed)="failed.emit($event)" />
+      }
+      @case ("git") {
+        <app-git class="fill" (failed)="failed.emit($event)" (committed)="warned.emit(savedText)" />
+      }
+      @case ("history") {
+        <app-history class="fill" />
       }
       @default {
         @if (workspace.root() !== null) {

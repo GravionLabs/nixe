@@ -111,8 +111,43 @@ editor inside need no knowledge of tabs.
 The app-wide `DocumentService`, `EditorService` and `OutlineService` (`ACTIVE_TAB_PROVIDERS` in
 `app.config.ts`) are stand-ins that forward to the shown tab of the focused pane. Everything outside
 the panes (backlinks, outline, commands, the toolbar, the vault operations) therefore follows the
-focus without change. A click or focus inside a pane focuses it. Only the note of the focused pane
-is watched for external changes; the watcher event goes to every tab showing that note.
+focus without change. A click or focus inside a pane focuses it.
+
+External changes reach every tab of a note, shown or hidden, in either pane (#1594). Two sources
+report them: the file watcher of the note of the focused pane (`file-changed`, to
+`TabsService.onExternalChange`) and the vault watcher (`vault-changed`): `AppEventsService` hands its
+batches with the vault root to `TabsService.onVaultChanged`, which takes the `modify` entries. They
+cover the app's own vault-wide writes too (relink after a rename, replace, undo, a pulled version), not
+only the tabs' own saves. Each tab's `DocumentService.onExternalChange` reads the disk text: a tab
+without an open editor (hidden, or in the reading view) takes it as its content; an open editor
+reloads when it is clean and shows the conflict bar when it has unsaved text; its own writes are
+ignored (`ExternalChangeTracker`). An editor that is still opening its note takes the disk text as
+the content it is built from. Activating a tab reads its note again, so a change no event reported
+is shown too, and the editor that is built then and its autosave start from the text on disk.
+
+No save of the editor overwrites a change it has not seen (#1666). Every write of its `AutoSaver`
+passes the disk text it expects (`checked`: the text the editor was built from, last wrote or took
+over, `ExternalChangeTracker.shared`), and the core writes only while the disk holds it
+(`replace_text_file`). A refused save keeps the text unsaved and shows the conflict bar with the disk
+text: "Reload" takes it, "Keep mine" writes over exactly that text (refused again when the disk
+changed once more). A note that is left while its save is refused gets the typing as a copy next to
+it, as with any open conflict.
+
+A rename, move or trash made in the app reaches every tab of the file, shown or hidden, in either pane
+(#1595). Before the file moves or goes, `TabsService.flushFiles` writes what the tabs of it (or below a
+folder) hold unsaved: the YAML of base tabs and the text of every open editor, so no editor writes to
+the old path afterwards and recreates the note. After a rename or move, `VaultOpsService.follow` calls
+`TabsService.renameFileTabs`: base and image tabs take the new path, and each tab's
+`DocumentService.relocate` points its note and its back/forward entries to the new path without
+reading the note again; the file watcher follows the shown note. A trashed file empties its note tabs
+in both panes (`TabsService.closeFileTabs`). Renames made outside the app reach the tabs through the
+watcher only.
+
+Leaving a tab (switching, adding or showing another tab in its pane) writes its editor's unsaved text
+first: the file watcher moves to the newly shown note only after that write (#1597). The core allows a
+write outside the vault only in the folder of the watched note, so the last edits of a note outside the
+vault would otherwise be refused once the watch has moved. A failed write does not hold the watch back.
+Focusing the other pane of a split does not write the unfocused pane's editor (follow-up).
 
 - Preview and pinned tabs (#416): a tab is *preview* (`Tab.pinned` is false; its title is italic, the
   tooltip adds "(preview)") or pinned. A click on a note (file tree, search, backlinks, related notes, bookmarks,
@@ -134,6 +169,13 @@ is watched for external changes; the watcher event goes to every tab showing tha
   `closeAll`); *Close all* takes one of two panes with it and leaves one empty tab in the last one.
   `canClose` hides an entry that has nothing to close. Typed text is written as with *Close*: the
   editor of the shown tab writes it when it goes, and a hidden tab wrote it when it was left.
+- Tab limit (#1622): a pane holds at most `MAX_TABS` (50, `core/tabs/layout.ts`) tabs. On the desktop,
+  opening one more fails with "At most 50 tabs can be open". In the phone shell (`MobileShellService.active`),
+  which shows no tab bar, `addTab` first closes the tab shown least recently that is clean, pinned or not:
+  not the shown one, none with unsaved text or YAML (`EditorService.unsaved`) and no profile tab (its form
+  keeps its edits in the view). `ShownOrder` (`core/tabs/tab-limit.ts`) marks the shown tab on every
+  `watch`; a tab restored with the layout and never shown counts as the oldest, in its order. Only when no
+  tab qualifies does the open fail as on the desktop.
 - Commands: `new-tab` (⌘/Ctrl+T), `close-tab` (⌘/Ctrl+W; closes the window when only an empty tab is
   left), `close-other-tabs`, `close-tabs-right` and `close-all-tabs` (for the shown tab of the focused
   pane; they never close the window), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`,
@@ -167,6 +209,24 @@ is watched for external changes; the watcher event goes to every tab showing tha
 - Restoring: the tabs, their history, mode, scroll line, the split and the divider are stored in the
   vault state (`VaultState.layout`, `core/tabs/layout.ts`) and opened again by `WorkspaceService.openFolder`;
   notes that are gone are left out.
+
+## Closing the window
+
+Tauri destroys the window as soon as one `onCloseRequested` listener returns without
+`preventDefault`, so only `CloseCoordinatorService` (`core/shell/close-coordinator.service.ts`)
+listens; `AppEventsService.initDesktopIntegration` starts it. What must land before the window
+closes registers with it and unregisters when it is gone:
+
+- `register(flush)`: the writes. Each `EditorComponent` writes its note (`settle`, a conflict goes
+  to a copy), each `BaseComponent` with a YAML source its typed YAML, `FoldStateService` the folds.
+- `registerLast(step)`: runs after every flush has landed. `AutoSyncService` registers the sync on
+  quit (`onQuit`: it also awaits the last save of a closed editor, then syncs; off unless the
+  settings ask for it).
+
+A close request prevents the default, awaits all flushes together, then the last steps, and destroys
+the window once; a request that comes while closing waits for the first. A step that rejects or does
+not end within its time (flushes 10 s, last steps 20 s; the sync holds itself to 15 s) is logged as a
+warning and the window closes anyway. Phones send no close request.
 
 ## Settings
 
@@ -218,7 +278,7 @@ is watched for external changes; the watcher event goes to every tab showing tha
   its own state (token field, location form) as long as the row is shown; a shortcut row cancels its
   recording and drops its unsaved shortcut when it goes.
 - **Obsidian settings** (new-note folder, attachment folder, link format, templates, daily notes) are
-  read from `.nixe/config.json`, else `.obsidian/`, by `obsidian_settings` and shown read-only with their source file.
+  read from `.nixe/config.json` (else their default) by `obsidian_settings` and shown read-only with their source file.
 - **Apply at once.** Items read and write the `SettingsService` signals with the same sanitizers as
   before, so changes need no restart. The search (`hxFilterSettings`) matches the group, page and
   section titles, the label, the description and the keywords.

@@ -30,41 +30,36 @@ pub(crate) async fn undo_vault_operation(
     crate::command_error::blocking(move || git::undo_operation(&root, fallback.as_ref())).await
 }
 
-/// The notes whose links a rename of `from` to `to` would rewrite; changes nothing.
+/// The notes whose links a rename of `from` to `to` would rewrite; changes nothing. Walks the
+/// vault on the blocking pool (#1647).
 #[tauri::command]
-pub(crate) fn relink_preview(
+pub(crate) async fn relink_preview(
+    app: AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     from: String,
     to: String,
 ) -> Result<Vec<vault::relink::Change>, CommandError> {
-    Ok(vault::relink::preview(
-        &vault_root_of(&state)?,
-        Path::new(&from),
-        Path::new(&to),
-        |targets| index.referrers(targets),
-    ))
+    let (root, referrers) = (vault_root_of(&state)?, referrers_of(app));
+    let preview =
+        move || vault::relink::preview(&root, Path::new(&from), Path::new(&to), referrers);
+    blocking(move || Ok(preview())).await
 }
 
-/// The notes an extraction would change; changes nothing.
+/// The notes an extraction would change; changes nothing. Runs on the blocking pool (#1647).
 #[tauri::command]
-pub(crate) fn extract_preview(
+pub(crate) async fn extract_preview(
+    app: AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     source: String,
     target: String,
     what: vault::composer::What,
     embed: bool,
 ) -> Result<Vec<vault::composer::Change>, CommandError> {
-    (vault::composer::preview_extract(
-        &vault_root_of(&state)?,
-        &source,
-        &what,
-        &target,
-        embed,
-        |t| index.referrers(t),
-    ))
-    .map_err(CommandError::from)
+    let root = vault_root_of(&state)?;
+    blocking(move || {
+        vault::composer::preview_extract(&root, &source, &what, &target, embed, referrers_of(app))
+    })
+    .await
 }
 
 /// Moves a selection or a section of `source` into the note `target` (created when missing) and
@@ -108,18 +103,18 @@ pub(crate) async fn extract_text(
     .await
 }
 
-/// The notes a merge of `source` into `target` would change; changes nothing.
+/// The notes a merge of `source` into `target` would change; changes nothing. Runs on the
+/// blocking pool (#1647).
 #[tauri::command]
-pub(crate) fn merge_preview(
+pub(crate) async fn merge_preview(
+    app: AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     source: String,
     target: String,
 ) -> Result<Vec<vault::composer::Change>, CommandError> {
-    (vault::composer::preview_merge(&vault_root_of(&state)?, &source, &target, |t| {
-        index.referrers(t)
-    }))
-    .map_err(CommandError::from)
+    let root = vault_root_of(&state)?;
+    blocking(move || vault::composer::preview_merge(&root, &source, &target, referrers_of(app)))
+        .await
 }
 
 /// Appends `source` to `target`, rewrites the links to it and moves it to `.trash/`.
@@ -213,7 +208,7 @@ pub(crate) fn link_mention(
     (write::write_text_file(&root, &path, &linked)).map_err(CommandError::from)
 }
 
-/// Where a new note goes, from `.nixe/config.json` or else `.obsidian/app.json` of the vault.
+/// Where a new note goes, from `.nixe/config.json` of the vault or else the vault root.
 #[tauri::command]
 pub(crate) fn new_note_location(
     state: State<'_, AppState>,
@@ -221,13 +216,13 @@ pub(crate) fn new_note_location(
     Ok(fileops::new_note_location(&vault_root_of(&state)?))
 }
 
-/// The template folder from `.nixe/config.json` or else `.obsidian/templates.json` of the vault; `None` when it names none.
+/// The template folder from `.nixe/config.json` of the vault; `None` when it names none.
 #[tauri::command]
 pub(crate) fn template_folder(state: State<'_, AppState>) -> Result<Option<String>, CommandError> {
     Ok(fileops::template_folder(&vault_root_of(&state)?))
 }
 
-/// The Daily notes settings from `.nixe/config.json`, each missing key from `.obsidian/daily-notes.json`.
+/// The Daily notes settings from `.nixe/config.json` of the vault.
 #[tauri::command]
 pub(crate) fn daily_notes_config(
     state: State<'_, AppState>,
@@ -400,7 +395,7 @@ pub(crate) fn import_attachment(
     .map_err(CommandError::from)
 }
 
-/// How links to notes are written, from `.obsidian/app.json` of the vault.
+/// How links to notes are written, from `.nixe/config.json` of the vault.
 #[tauri::command]
 pub(crate) fn link_format(
     state: State<'_, AppState>,

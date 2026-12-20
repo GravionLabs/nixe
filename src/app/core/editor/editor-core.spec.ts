@@ -169,7 +169,103 @@ describe("AutoSaver onDirtyChange", () => {
   });
 });
 
+describe("AutoSaver checked writes (#1666)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** A saver whose disk holds `disk` and was built from `base`; a write over another text fails. */
+  function checkedSaver(state: { base: string; disk: string | null }) {
+    const changed = vi.fn();
+    const onError = vi.fn();
+    const write = vi.fn(async (text: string, expected?: string) => {
+      if (expected !== state.disk) throw new Error("the note changed on disk");
+      state.disk = text;
+      state.base = text;
+    });
+    const saver = new AutoSaver({
+      write,
+      onError,
+      checked: {
+        base: () => state.base,
+        readDisk: async () => {
+          if (state.disk === null) throw new Error("gone");
+          return state.disk;
+        },
+        changed,
+      },
+    });
+    return { saver, write, changed, onError };
+  }
+
+  it("passes the base as the expected disk text to the autosave", async () => {
+    const { saver, write } = checkedSaver({ base: "built", disk: "built" });
+    saver.change("typed");
+    await vi.advanceTimersByTimeAsync(SAVE_IDLE_MS);
+    expect(write).toHaveBeenCalledWith("typed", "built");
+    expect(saver.dirty).toBe(false);
+  });
+
+  it("expects what the write before wrote", async () => {
+    const { saver, write } = checkedSaver({ base: "built", disk: "built" });
+    saver.change("one");
+    await saver.flush();
+    saver.change("two");
+    await saver.flush();
+    expect(write).toHaveBeenLastCalledWith("two", "one");
+  });
+
+  it("a write over a changed disk is refused, reports the disk text and stays dirty", async () => {
+    const state = { base: "stale", disk: "relinked" };
+    const { saver, changed, onError } = checkedSaver(state);
+    saver.change("stale plus typing");
+    await saver.flush();
+    expect(changed).toHaveBeenCalledWith("relinked");
+    expect(onError).not.toHaveBeenCalled();
+    expect(saver.pendingText).toBe("stale plus typing");
+    expect(state.disk).toBe("relinked");
+  });
+
+  it("a write that fails while the disk holds the base is an error, not a change", async () => {
+    const state = { base: "same", disk: "same" };
+    const { saver, write, changed, onError } = checkedSaver(state);
+    write.mockRejectedValueOnce(new Error("disk full"));
+    saver.change("typed");
+    await saver.flush();
+    expect(onError).toHaveBeenCalledWith(new Error("disk full"));
+    expect(changed).not.toHaveBeenCalled();
+    expect(saver.dirty).toBe(true);
+  });
+
+  it("an unreadable note after a failed write is an error", async () => {
+    const { saver, changed, onError } = checkedSaver({ base: "built", disk: null });
+    saver.change("typed");
+    await saver.flush();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("the write of `exclusive` expects its own text and judges a refusal itself", async () => {
+    const { saver, write, changed, onError } = checkedSaver({ base: "base", disk: "other" });
+    saver.change("edited");
+    await saver.exclusive((w) => w("checked"));
+    expect(write).toHaveBeenCalledWith("edited", "checked");
+    expect(changed).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("ExternalChangeTracker", () => {
+  it("shares the opened, the written and the accepted text", () => {
+    const tracker = new ExternalChangeTracker("opened");
+    expect(tracker.shared).toBe("opened");
+    tracker.willWrite("w");
+    expect(tracker.shared).toBe("opened");
+    tracker.written("w");
+    expect(tracker.shared).toBe("w");
+    tracker.accept("disk");
+    expect(tracker.shared).toBe("disk");
+  });
+
   it("ignores the opened text and writes in flight", () => {
     const tracker = new ExternalChangeTracker("opened");
     expect(tracker.classify("opened", false)).toBe("ignore");

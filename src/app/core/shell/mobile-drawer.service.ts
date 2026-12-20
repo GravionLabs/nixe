@@ -1,7 +1,22 @@
 import { Injectable, signal } from "@angular/core";
 
-/** The section the drawer of the phone layout (#152, #1407) shows: one at a time. */
-export type DrawerSection = "files" | "search" | "bookmarks";
+/** The sections of the drawer of the phone layout (#152, #1407, #1624), named like the views of the sidebar. */
+export const DRAWER_SECTIONS = [
+  "files",
+  "search",
+  "bookmarks",
+  "tasks",
+  "bases",
+  "git",
+  "history",
+] as const;
+
+/** The section the drawer shows: one at a time. */
+export type DrawerSection = (typeof DRAWER_SECTIONS)[number];
+
+export function isDrawerSection(id: unknown): id is DrawerSection {
+  return (DRAWER_SECTIONS as readonly unknown[]).includes(id);
+}
 
 /** Width (CSS px) from the left edge in which a swipe to the right opens the drawer. */
 export const DRAWER_EDGE = 32;

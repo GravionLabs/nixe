@@ -123,8 +123,24 @@ The command "Export folder as site" (it asks for the folder and for where to wri
   (`_nixe/search-index.js` and `_nixe/search.js`, no server).
 - Excluded: a folder named by `--exclude` (relative to the exported folder or to the vault) and every
   note with `publish: false` (or `no`) in its frontmatter.
+- Comments (`%%…%%`) are removed from the note before it is rendered (`site::comments::strip_comments`),
+  also those over several lines or with Markdown inside; a `%%` in a fenced block or a code span
+  stays. Neither the page nor the search index has them.
+- Left out with a warning (CLI: `nixe: warning: …` on stderr; app: the log) and counted as left out:
+  a note that is not UTF-8, and a note whose page path another note already has (`Note.md` and
+  `Note.markdown` both give `Note.html`; the first in path order keeps the page). One such note does
+  not stop the export.
 - Every link is relative and the output has no server part: it works from a subpath (GitHub Pages) and
   from `file://`. The file `.nojekyll` keeps GitHub Pages from dropping the `_nixe` folder.
+- `_nixe/manifest.json` lists every file the export wrote (`{"version": 1, "files": [...]}`, paths
+  relative to the output, `/`-separated; `site::manifest`). The next export into the same folder
+  first removes the files of that manifest it does not write again (a note set to `publish: false`,
+  excluded, deleted or renamed, and a file no page uses any more), then the folders this left empty,
+  and writes the new manifest. Nothing else is touched: a file the manifest does not name (a
+  `CNAME`, a page of your own) stays, and a first export into a folder without a manifest removes
+  nothing. A manifest entry that is not a plain relative path, leads through a symbolic link or is
+  not a regular file is skipped. An unreadable manifest removes nothing and is named in a warning.
+  The CLI prints the count (`… left out, 2 removed`); the app logs it.
 - Raw HTML in a note is shown as text. Mermaid diagrams stay code blocks, a `base` block becomes a note that it is shown in the
   reading view, math stays source text and
   embedded notes become links.

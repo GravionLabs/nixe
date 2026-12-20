@@ -60,6 +60,8 @@ svg {
   padding-right: var(--h-space-2);
   cursor: pointer;
   white-space: nowrap;
+  /* The long press opens the menu of the row, not the one of iOS. */
+  -webkit-touch-callout: none;
 }
 
 .row:hover {

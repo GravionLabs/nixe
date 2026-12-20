@@ -2,7 +2,8 @@
 //! note with working wikilinks, a navigation tree, backlinks and a client-side search. The output
 //! has no server-side part: every link is relative, so the site works from a subpath (GitHub
 //! Pages) and from `file://`. The search index is a script (`search-index.js`), not a JSON file
-//! to fetch, for the same reason.
+//! to fetch, for the same reason. `_nixe/manifest.json` lists the files of the export; the next one
+//! removes those it does not write again (`manifest`).
 //!
 //! Left out of a page: Mermaid (the source stays a code block), math (the source stays text),
 //! callout styling, and the content of `![[note]]` embeds (they become a link).
@@ -20,6 +21,12 @@ use serde_json::Value;
 use crate::vault::meta::{extract, split_frontmatter};
 use crate::vault::resolve::{is_markdown_path, parse_target, Resolver};
 use crate::vault::walk_vault;
+use comments::strip_comments;
+use percent::{decode, encode_path};
+
+mod comments;
+mod manifest;
+mod percent;
 
 /// Directory of the generated files inside the output; the vault's own paths cannot collide with it
 /// unless a note folder is named the same.
@@ -45,6 +52,20 @@ pub struct SiteSummary {
     pub pages: usize,
     pub files: usize,
     pub excluded: usize,
+    /// Files of the last export into the same folder that this one did not write again, removed
+    /// (`site::manifest`).
+    pub removed: usize,
+    /// Notes left out for a reason the user should see: not UTF-8, or a page path another note
+    /// already has. One line each, naming the note.
+    pub warnings: Vec<String>,
+}
+
+/// The counts as the CLI prints them: `3 pages, 1 files, 2 left out, 0 removed`.
+impl std::fmt::Display for SiteSummary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (pages, files, n, r) = (self.pages, self.files, self.excluded, self.removed);
+        write!(f, "{pages} pages, {files} files, {n} left out, {r} removed")
+    }
 }
 
 struct Note {
@@ -90,6 +111,7 @@ pub fn export_site(opts: &SiteOptions) -> Result<SiteSummary, String> {
     // Which notes are published.
     let mut included: BTreeMap<String, (String, String, String)> = BTreeMap::new();
     let mut excluded = 0;
+    let mut warnings = Vec::new();
     for path in all
         .iter()
         .filter(|p| is_markdown_path(p) && p.starts_with(&prefix))
@@ -99,10 +121,13 @@ pub fn export_site(opts: &SiteOptions) -> Result<SiteSummary, String> {
             excluded += 1;
             continue;
         }
-        let text = fs::read_to_string(root.join(path))
-            .map_err(|e| format!("{path}: {e}"))?
-            .trim_start_matches('\u{feff}')
-            .to_string();
+        let bytes = fs::read(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
+        let Ok(text) = String::from_utf8(bytes) else {
+            warnings.push(format!("{path}: not UTF-8, left out"));
+            excluded += 1;
+            continue;
+        };
+        let text = text.trim_start_matches('\u{feff}').to_string();
         if is_unpublished(&text) {
             excluded += 1;
             continue;
@@ -116,13 +141,26 @@ pub fn export_site(opts: &SiteOptions) -> Result<SiteSummary, String> {
             .filter(|t| !t.trim().is_empty())
             .unwrap_or_else(|| stem(rel));
         let body = split_frontmatter(&text).map_or(text.as_str(), |(_, b)| b);
-        included.insert(path.clone(), (rel.to_string(), title, body.to_string()));
+        included.insert(path.clone(), (rel.to_string(), title, strip_comments(body)));
     }
 
+    // Two notes with one page path (`Note.md` and `Note.markdown`): the first in path order keeps
+    // the page, the other is left out and named.
     let mut pages: BTreeMap<String, String> = BTreeMap::new();
-    for (vault, (rel, _, _)) in &included {
-        pages.insert(vault.clone(), page_path(rel));
-    }
+    let mut owners: HashMap<String, String> = HashMap::new();
+    included.retain(|vault, (rel, _, _)| {
+        let page = page_path(rel);
+        if let Some(owner) = owners.get(&page) {
+            warnings.push(format!(
+                "{vault}: its page {page} belongs to {owner}, left out"
+            ));
+            excluded += 1;
+            return false;
+        }
+        owners.insert(page.clone(), vault.clone());
+        pages.insert(vault.clone(), page);
+        true
+    });
     let has_home = pages.values().any(|p| p == "index.html");
 
     let ctx = Ctx {
@@ -159,8 +197,38 @@ pub fn export_site(opts: &SiteOptions) -> Result<SiteSummary, String> {
         .folder
         .file_name()
         .map_or_else(|| "Notes".to_string(), |n| n.to_string_lossy().into_owned());
-    fs::create_dir_all(opts.out.join(ASSET_DIR))
-        .map_err(|e| format!("{}: {e}", opts.out.display()))?;
+    let index: Vec<Value> = notes
+        .iter()
+        .map(|n| {
+            serde_json::json!({
+                "t": n.title,
+                "p": encode_path(&n.page),
+                "x": n.plain.chars().take(SEARCH_TEXT_MAX).collect::<String>(),
+            })
+        })
+        .collect();
+    let index_js = format!(
+        "window.NIXE_SEARCH = {};\n",
+        serde_json::to_string(&index).map_err(|e| e.to_string())?
+    );
+    let generated: [(&str, &[u8]); 4] = [
+        ("_nixe/search-index.js", index_js.as_bytes()),
+        ("_nixe/search.js", SEARCH_JS.as_bytes()),
+        ("_nixe/site.css", CSS.as_bytes()),
+        // GitHub Pages would run Jekyll over files that start with an underscore otherwise.
+        (".nojekyll", b""),
+    ];
+
+    // Every file this run writes, `/`-separated. The stale files of the last run go first, so that
+    // on a case-insensitive disk `Note.html` is removed before `note.html` replaces it.
+    let mut written: BTreeSet<String> = notes.iter().map(|n| n.page.clone()).collect();
+    if !has_home {
+        written.insert("index.html".into());
+    }
+    written.extend(files.iter().map(|v| asset_path(&prefix, v)));
+    written.extend(generated.iter().map(|(p, _)| p.to_string()));
+    let removed = manifest::replace(&opts.out, &written, &mut warnings)?;
+
     let titles: HashMap<&str, &str> = notes
         .iter()
         .map(|n| (n.vault.as_str(), n.title.as_str()))
@@ -223,36 +291,16 @@ pub fn export_site(opts: &SiteOptions) -> Result<SiteSummary, String> {
         copied += 1;
     }
 
-    let index: Vec<Value> = notes
-        .iter()
-        .map(|n| {
-            serde_json::json!({
-                "t": n.title,
-                "p": encode_path(&n.page),
-                "x": n.plain.chars().take(SEARCH_TEXT_MAX).collect::<String>(),
-            })
-        })
-        .collect();
-    let index_js = format!(
-        "window.NIXE_SEARCH = {};\n",
-        serde_json::to_string(&index).map_err(|e| e.to_string())?
-    );
-    write(
-        &opts.out.join(ASSET_DIR).join("search-index.js"),
-        index_js.as_bytes(),
-    )?;
-    write(
-        &opts.out.join(ASSET_DIR).join("search.js"),
-        SEARCH_JS.as_bytes(),
-    )?;
-    write(&opts.out.join(ASSET_DIR).join("site.css"), CSS.as_bytes())?;
-    // GitHub Pages would run Jekyll over files that start with an underscore otherwise.
-    write(&opts.out.join(".nojekyll"), b"")?;
+    for (path, bytes) in generated {
+        write(&opts.out.join(path), bytes)?;
+    }
 
     Ok(SiteSummary {
         pages: notes.len() + usize::from(!has_home),
         files: copied,
         excluded,
+        removed,
+        warnings,
     })
 }
 
@@ -371,37 +419,6 @@ fn relative(from: &str, to: &str) -> String {
     format!("{}{}", "../".repeat(depth), encode_path(to))
 }
 
-fn encode_path(path: &str) -> String {
-    let mut out = String::new();
-    for b in path.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b'/') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-fn decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
-                out.push(h * 16 + l);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -445,7 +462,6 @@ fn join_vault(vault: &str, link: &str) -> Option<String> {
 
 fn render(ctx: &Ctx, vault: &str, body: &str) -> Rendered {
     let wiki = Regex::new(r"(!?)\[\[([^\[\]\n|]+)(?:\|([^\[\]\n]*))?\]\]").unwrap();
-    let comment = Regex::new(r"%%[^\n]*?%%").unwrap();
     let scheme = Regex::new(r"^[A-Za-z][A-Za-z0-9+.\-]*:").unwrap();
     let page = ctx.pages[vault].clone();
     let mut links = BTreeSet::new();
@@ -565,7 +581,6 @@ fn render(ctx: &Ctx, vault: &str, body: &str) -> Rendered {
                 out.push(Event::Text(text));
             }
             Event::Text(text) => {
-                let text = comment.replace_all(&text, "").into_owned();
                 let mut last = 0;
                 for m in wiki.captures_iter(&text) {
                     let whole = m.get(0).unwrap();
@@ -589,15 +604,15 @@ fn render(ctx: &Ctx, vault: &str, body: &str) -> Rendered {
                         },
                         str::to_string,
                     );
-                    let dest = if parsed.note.is_empty() {
-                        Dest::Page(page.clone())
-                    } else {
-                        ctx.dest(ctx.resolver.resolve(target))
-                    };
                     let resolved = if parsed.note.is_empty() {
                         Some(vault.to_string())
                     } else {
-                        ctx.resolver.resolve(target)
+                        ctx.resolver.resolve_from(vault, target)
+                    };
+                    let dest = if parsed.note.is_empty() {
+                        Dest::Page(page.clone())
+                    } else {
+                        ctx.dest(resolved.clone())
                     };
                     let html = match dest {
                         Dest::Page(p) => {
@@ -826,64 +841,4 @@ fn layout(site: &str, title: &str, page: &str, content: &str, entries: &[(&str, 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_base_block_is_a_placeholder_on_the_published_page() {
-        let dir = crate::test_dir::TestDir::new("nixe-site-base-");
-        let (vault, out) = (dir.join("vault"), dir.join("out"));
-        fs::create_dir_all(&vault).unwrap();
-        fs::write(
-            vault.join("Index.md"),
-            "```Base\nviews:\n  - type: table\n```\n\n```yaml\nkept: 1\n```\n\nafter\n",
-        )
-        .unwrap();
-        export_site(&SiteOptions {
-            root: vault.clone(),
-            folder: vault,
-            out: out.clone(),
-            exclude: Vec::new(),
-        })
-        .unwrap();
-        let page = fs::read_to_string(out.join("index.html")).unwrap();
-        assert!(page.contains(BASE_PLACEHOLDER), "{page}");
-        assert!(!page.contains("type: table"), "{page}");
-        assert!(page.contains("kept: 1") && page.contains("after"), "{page}");
-    }
-
-    #[test]
-    fn paths_are_encoded_and_decoded() {
-        assert_eq!(encode_path("a b/Ü.html"), "a%20b/%C3%9C.html");
-        assert_eq!(decode("a%20b/%C3%9C%"), "a b/Ü%");
-        assert_eq!(decode("%zz%4"), "%zz%4");
-    }
-
-    #[test]
-    fn pages_are_relative_to_the_output() {
-        assert_eq!(page_path("a/B.md"), "a/B.html");
-        assert_eq!(page_path("Index.md"), "index.html");
-        assert_eq!(relative("a/b/C.html", "D.html"), "../../D.html");
-        assert_eq!(relative("C.html", "a b/D.html"), "a%20b/D.html");
-    }
-
-    #[test]
-    fn links_are_joined_inside_the_vault() {
-        assert_eq!(join_vault("a/B.md", "../C.md").as_deref(), Some("C.md"));
-        assert_eq!(join_vault("a/B.md", "/x/C.md").as_deref(), Some("x/C.md"));
-        assert_eq!(join_vault("a/B.md", "../../C.md"), None);
-    }
-
-    #[test]
-    fn headings_get_anchors() {
-        assert_eq!(slug("Second heading!"), "second-heading");
-        assert_eq!(slug("  A_b -- c "), "a-b-c");
-    }
-
-    #[test]
-    fn publish_false_is_recognised() {
-        assert!(is_false(&Value::Bool(false)));
-        assert!(is_false(&Value::String("No".into())));
-        assert!(!is_false(&Value::Bool(true)));
-    }
-}
+mod tests;

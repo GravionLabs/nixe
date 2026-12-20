@@ -409,6 +409,68 @@ pub fn set_comment(vault: &Path, id: &str, comment: &str) -> Result<Highlight, S
     Ok(h)
 }
 
+/// Moves the EPUB and PDF highlights of the root `root` from the source `from` to `to` (#1651); with
+/// `folder` those of every source below the folder `from`. Each file keeps its id and goes into the
+/// folder of the new key with the new `path`; an emptied folder is removed. A damaged file stays, as
+/// does one whose id the new folder holds already. Link highlights stay: they are found by their
+/// URL. Returns the number of highlights moved.
+pub fn rename(
+    vault: &Path,
+    root: &str,
+    from: &str,
+    to: &str,
+    folder: bool,
+) -> Result<usize, String> {
+    let dirs = if folder {
+        folders(vault)
+    } else {
+        folder_of(vault, root, from).into_iter().collect()
+    };
+    let mut moved = 0;
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        files.sort();
+        let mut emptied = false;
+        for file in files {
+            let Some(mut h) = read_file(&file) else {
+                continue;
+            };
+            if h.kind == Kind::Link || h.root != root {
+                continue;
+            }
+            let Some(path) = crate::reading::renamed(&h.path, from, to).filter(|p| *p != h.path)
+            else {
+                continue;
+            };
+            // Only a file in the folder of its own key: `list` reads no other.
+            if folder_of(vault, root, &h.path).ok().as_ref() != Some(&dir) {
+                continue;
+            }
+            h.path = path;
+            let target_dir = folder_of(vault, root, &h.path)?;
+            let text = render(&h)?;
+            fs::create_dir_all(&target_dir)
+                .map_err(|e| format!("{}: {e}", target_dir.display()))?;
+            let target = target_dir.join(format!("{}.md", h.id));
+            match write_atomic(&target, &text, false) {
+                Ok(()) => {}
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(format!("{}: {e}", target.display())),
+            }
+            fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            emptied = true;
+            moved += 1;
+        }
+        if emptied {
+            let _ = fs::remove_dir(&dir);
+        }
+    }
+    Ok(moved)
+}
+
 /// Deletes the file of the highlight `id` (Git history keeps it); an empty folder goes with it.
 pub fn remove(vault: &Path, id: &str) -> Result<(), String> {
     let file = file_of_id(vault, id)?.ok_or_else(|| format!("no highlight {id}"))?;
@@ -420,356 +482,4 @@ pub fn remove(vault: &Path, id: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-
-    fn tmp(name: &str) -> TestDir {
-        TestDir::new(&format!("nixe-highlights-{name}-"))
-    }
-
-    fn epub(quote: &str, comment: &str) -> NewHighlight {
-        NewHighlight {
-            kind: Some(Kind::Epub),
-            root: "Books".into(),
-            path: "a/b.epub".into(),
-            cfi: Some("epubcfi(/6/4[chap01]!/4/2[p:1],/1:0,/1:12)".into()),
-            quote: quote.into(),
-            comment: comment.into(),
-            ..Default::default()
-        }
-    }
-
-    fn link(path: &str, url: &str) -> NewHighlight {
-        NewHighlight {
-            kind: Some(Kind::Link),
-            root: "Notes".into(),
-            path: path.into(),
-            url: Some(url.into()),
-            prefix: Some("before ".into()),
-            suffix: Some(" after".into()),
-            quote: "the quote".into(),
-            ..Default::default()
-        }
-    }
-
-    /// Highlights of the same second are listed in the order of their ids.
-    fn sorted(mut list: Vec<Highlight>) -> Vec<Highlight> {
-        list.sort_by(|a, b| a.id.cmp(&b.id));
-        list
-    }
-
-    fn files(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        names.sort();
-        names
-    }
-
-    #[test]
-    fn a_highlight_reads_back_the_same() {
-        let vault = tmp("round");
-        let quote = "First line: \"quoted\"\n\n  indented: with 'colons'\n> nested";
-        let comment = "A comment\nover: two lines\n\n> and a quote of its own";
-        let added = add(&vault, epub(quote, comment)).unwrap();
-        assert!(valid_id(&added.id), "{}", added.id);
-        assert_eq!(added.quote, quote);
-        assert_eq!(added.comment, comment);
-        assert_eq!(get(&vault, &added.id).unwrap(), Some(added.clone()));
-        assert_eq!(list(&vault, "Books", "a/b.epub", None), vec![added.clone()]);
-        let dir = folder_of(&vault, "Books", "a/b.epub").unwrap();
-        assert!(dir
-            .file_name()
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .starts_with("b.epub-"));
-        assert_eq!(files(&dir), vec![format!("{}.md", added.id)]);
-        let text = fs::read_to_string(dir.join(format!("{}.md", added.id))).unwrap();
-        assert!(
-            text.starts_with("---\ntype: highlight\nkind: epub\n"),
-            "{text}"
-        );
-        assert!(text.contains("\n> First line"), "{text}");
-        assert!(!text.contains("url:") && !text.contains("page:"), "{text}");
-    }
-
-    #[test]
-    fn frontmatter_values_with_quotes_colons_and_newlines_read_back() {
-        let vault = tmp("yaml");
-        let mut new = link("Links/a: \"b\".md", "https://example.com/a?b=c#d");
-        new.root = "My: Root".into();
-        new.prefix = Some("ends with: \n".into());
-        new.suffix = Some(" '#start' - [x]".into());
-        let pdf = NewHighlight {
-            kind: Some(Kind::Pdf),
-            root: "Papers".into(),
-            path: "doc.pdf".into(),
-            page: Some(3),
-            prefix: Some("---".into()),
-            suffix: None,
-            quote: "q".into(),
-            ..Default::default()
-        };
-        for new in [new, pdf] {
-            let added = add(&vault, new).unwrap();
-            assert_eq!(get(&vault, &added.id).unwrap(), Some(added));
-        }
-    }
-
-    #[test]
-    fn a_highlight_without_its_anchor_or_quote_is_refused() {
-        let vault = tmp("refuse");
-        let mut no_cfi = epub("q", "");
-        no_cfi.cfi = None;
-        let mut no_url = link("a.md", "x");
-        no_url.url = Some(" ".into());
-        let no_page = NewHighlight {
-            kind: Some(Kind::Pdf),
-            root: "P".into(),
-            path: "a.pdf".into(),
-            page: Some(0),
-            quote: "q".into(),
-            ..Default::default()
-        };
-        let mut no_kind = epub("q", "");
-        no_kind.kind = None;
-        let mut no_path = epub("q", "");
-        no_path.path = " ".into();
-        let big = epub(&"x".repeat(MAX_BYTES), "");
-        for new in [
-            no_cfi,
-            no_url,
-            no_page,
-            no_kind,
-            no_path,
-            epub(" \n", ""),
-            big,
-        ] {
-            assert!(add(&vault, new.clone()).is_err(), "{new:?}");
-        }
-        assert!(!vault.join(".nixe").exists());
-    }
-
-    #[test]
-    fn set_comment_and_remove_touch_only_the_named_highlight() {
-        let vault = tmp("edit");
-        let a = add(&vault, epub("a", "old")).unwrap();
-        let b = add(&vault, epub("b", "")).unwrap();
-        let changed = set_comment(&vault, &a.id, "new\ncomment\n").unwrap();
-        assert_eq!(changed.comment, "new\ncomment");
-        assert_eq!(get(&vault, &a.id).unwrap(), Some(changed.clone()));
-        assert_eq!(get(&vault, &b.id).unwrap(), Some(b.clone()));
-        let cleared = set_comment(&vault, &a.id, "").unwrap();
-        assert_eq!(get(&vault, &a.id).unwrap().unwrap().comment, "");
-        assert_eq!(cleared.quote, "a");
-        remove(&vault, &a.id).unwrap();
-        assert_eq!(get(&vault, &a.id).unwrap(), None);
-        assert_eq!(list(&vault, "Books", "a/b.epub", None), vec![b.clone()]);
-        assert!(remove(&vault, &a.id).is_err());
-        assert!(set_comment(&vault, &a.id, "x").is_err());
-        remove(&vault, &b.id).unwrap();
-        assert!(folders(&vault).is_empty(), "the empty folder is removed");
-    }
-
-    #[test]
-    fn add_never_overwrites_and_leaves_no_temp_file() {
-        let vault = tmp("new");
-        let dir = folder_of(&vault, "Books", "a/b.epub").unwrap();
-        fs::create_dir_all(&dir).unwrap();
-        let target = dir.join("20260101T000000Z-abcdef.md");
-        fs::write(&target, "mine").unwrap();
-        let err = write_atomic(&target, "other", false).unwrap_err();
-        assert_eq!(err.kind(), ErrorKind::AlreadyExists);
-        assert_eq!(fs::read_to_string(&target).unwrap(), "mine");
-        let ids: Vec<_> = (0..5)
-            .map(|i| add(&vault, epub(&format!("q{i}"), "")).unwrap().id)
-            .collect();
-        let mut unique = ids.clone();
-        unique.sort();
-        unique.dedup();
-        assert_eq!(unique.len(), 5, "{ids:?}");
-        assert!(files(&dir).iter().all(|f| !f.starts_with('.')));
-        assert_eq!(files(&dir).len(), 6);
-    }
-
-    #[test]
-    fn a_damaged_file_stays_and_is_skipped() {
-        let vault = tmp("damaged");
-        let good = add(&vault, epub("good", "")).unwrap();
-        let dir = folder_of(&vault, "Books", "a/b.epub").unwrap();
-        let text = fs::read_to_string(dir.join(format!("{}.md", good.id))).unwrap();
-        let conflict = text.replace(
-            "> good\n",
-            "<<<<<<< HEAD\n> good\n=======\n> other\n>>>>>>> theirs\n",
-        );
-        let damaged = [
-            "".to_string(),
-            "no frontmatter".into(),
-            "---\ntype: highlight\nkind: epub\n".into(),
-            "---\n: : :\n---\n> q\n".into(),
-            text.replace("type: highlight", "type: note"),
-            text.replace("kind: epub", "kind: video"),
-            text.replace("> good\n", ""),
-            text.replace("cfi:", "cfx:"),
-            conflict,
-        ];
-        let mut names = Vec::new();
-        for (i, bad) in damaged.iter().enumerate() {
-            let name = format!("2026010{}T000000Z-00000{i}.md", i % 9 + 1);
-            fs::write(dir.join(&name), bad).unwrap();
-            names.push(name);
-        }
-        fs::write(dir.join("20260101T000000Z-ffffff.md"), [0xff, 0xfe, 0]).unwrap();
-        fs::write(dir.join("not-an-id.md"), &text).unwrap();
-        fs::create_dir(dir.join("20260101T000000Z-eeeeee.md")).unwrap();
-        assert_eq!(list(&vault, "Books", "a/b.epub", None), vec![good.clone()]);
-        for name in &names {
-            assert!(dir.join(name).exists(), "{name} is left on disk");
-            let id = name.trim_end_matches(".md");
-            assert_eq!(get(&vault, id).unwrap(), None, "{name}");
-            assert!(set_comment(&vault, id, "x").is_err(), "{name}");
-        }
-        assert_eq!(fs::read_to_string(dir.join(&names[0])).unwrap(), "");
-    }
-
-    #[test]
-    fn an_id_or_source_cannot_leave_the_folder() {
-        let vault = tmp("escape");
-        let outside = vault.join(".nixe/x.md");
-        fs::create_dir_all(vault.join(".nixe/highlights/a")).unwrap();
-        fs::write(&outside, "keep").unwrap();
-        for id in [
-            "../x",
-            "../../x",
-            "..",
-            "a/20260101T000000Z-abcdef",
-            "20260101T000000Z-abcdef/../../x",
-            "20260101T000000Z-ABCDEF",
-            "20260101T000000Z-abcdef.md",
-            "",
-        ] {
-            assert!(get(&vault, id).is_err(), "{id}");
-            assert!(set_comment(&vault, id, "x").is_err(), "{id}");
-            assert!(remove(&vault, id).is_err(), "{id}");
-        }
-        assert_eq!(fs::read_to_string(&outside).unwrap(), "keep");
-        for (root, path) in [
-            ("..", "../../x"),
-            ("V", "../../../etc/passwd"),
-            ("a/..", "\\..\\b"),
-        ] {
-            let mut new = epub("q", "");
-            (new.root, new.path) = (root.into(), path.into());
-            let added = add(&vault, new).unwrap();
-            let file = file_of_id(&vault, &added.id).unwrap().unwrap();
-            assert_eq!(file.parent().unwrap().parent().unwrap(), base(&vault));
-            assert_eq!(list(&vault, root, path, None), vec![added]);
-        }
-    }
-
-    #[test]
-    fn a_link_highlight_is_found_by_its_url_after_a_move() {
-        let vault = tmp("moved");
-        let url = "https://example.com/article";
-        let old = add(&vault, link("Links/Old name.md", url)).unwrap();
-        let other = add(&vault, link("Links/Other.md", "https://example.com/other")).unwrap();
-        let mut pdf = link("Links/Old name.md", url);
-        pdf.kind = Some(Kind::Pdf);
-        pdf.page = Some(1);
-        pdf.path = "x.pdf".into();
-        add(&vault, pdf).unwrap();
-        let new = add(&vault, link("Links/New name.md", url)).unwrap();
-        assert_eq!(
-            list(&vault, "Notes", "Links/New name.md", None),
-            vec![new.clone()]
-        );
-        assert_eq!(
-            list(&vault, "Notes", "Links/New name.md", Some(url)),
-            sorted(vec![old, new])
-        );
-        assert_eq!(
-            list(
-                &vault,
-                "Notes",
-                "Links/Other.md",
-                Some("https://example.com/other")
-            ),
-            vec![other]
-        );
-    }
-
-    #[test]
-    fn a_vault_without_highlights_lists_none() {
-        assert!(list(&tmp("none"), "V", "a.epub", Some("u")).is_empty());
-        assert!(list(Path::new("/nonexistent-nixe"), "V", "a.epub", None).is_empty());
-        assert!(list(&tmp("none2"), "", "", None).is_empty());
-        assert_eq!(get(&tmp("none3"), "20260101T000000Z-abcdef").unwrap(), None);
-    }
-
-    #[test]
-    fn two_branches_that_each_add_a_highlight_merge_without_conflict() {
-        use git2::{Repository, Signature};
-        let dir = tmp("git");
-        let (one, two) = (dir.join("one"), dir.join("two"));
-        let repo = Repository::init(&one).unwrap();
-        let sig = Signature::now("Nixe", "nixe@localhost").unwrap();
-        fs::write(one.join("Home.md"), "# Home\n").unwrap();
-        add(&one, epub("first", "")).unwrap();
-        let mut index = repo.index().unwrap();
-        index
-            .add_all(["*"], git2::IndexAddOption::DEFAULT, None)
-            .unwrap();
-        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
-        repo.commit(Some("HEAD"), &sig, &sig, "base", &tree, &[])
-            .unwrap();
-        Repository::clone(one.to_str().unwrap(), &two).unwrap();
-
-        let a = add(&one, epub("from one", "")).unwrap();
-        crate::gitsync::commit_all(&one, "one").unwrap();
-        let b = add(&two, epub("from two", "a comment")).unwrap();
-        crate::gitsync::commit_all(&two, "two").unwrap();
-
-        let repo_two = Repository::open(&two).unwrap();
-        repo_two
-            .find_remote("origin")
-            .unwrap()
-            .fetch(&["HEAD:refs/remotes/origin/one"], None, None)
-            .unwrap();
-        let ours = repo_two.head().unwrap().peel_to_commit().unwrap();
-        let theirs = repo_two
-            .find_reference("refs/remotes/origin/one")
-            .unwrap()
-            .peel_to_commit()
-            .unwrap();
-        let mut merged = repo_two.merge_commits(&ours, &theirs, None).unwrap();
-        assert!(!merged.has_conflicts());
-        let tree = repo_two
-            .find_tree(merged.write_tree_to(&repo_two).unwrap())
-            .unwrap();
-        let folder = folder_of(&two, "Books", "a/b.epub").unwrap();
-        let rel = folder.strip_prefix(&two).unwrap();
-        for id in [&a.id, &b.id] {
-            assert!(
-                tree.get_path(&rel.join(format!("{id}.md"))).is_ok(),
-                "{id} in the merge"
-            );
-        }
-        repo_two
-            .checkout_tree(
-                &repo_two.find_object(tree.id(), None).unwrap(),
-                Some(git2::build::CheckoutBuilder::new().force()),
-            )
-            .unwrap();
-        let quotes: Vec<_> = list(&two, "Books", "a/b.epub", None)
-            .into_iter()
-            .map(|h| h.quote)
-            .collect();
-        assert_eq!(quotes.len(), 3, "{quotes:?}");
-        assert!(
-            quotes.contains(&"from one".to_string()) && quotes.contains(&"from two".to_string())
-        );
-    }
-}
+mod tests;

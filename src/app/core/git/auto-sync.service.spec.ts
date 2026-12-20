@@ -185,13 +185,14 @@ describe("AutoSyncService", () => {
     expect(calls).toEqual(["save"]);
   });
 
-  it("does nothing with automatic sync off", async () => {
+  it("saves the open note on hidden but syncs nothing with automatic sync off", async () => {
     autoSync.set(false);
     await start(IPHONE);
     await show("visible");
     await show("hidden");
     await settle(AUTO_SYNC_IDLE_MS);
     expect(sync).not.toHaveBeenCalled();
+    expect(calls).toEqual(["save"]);
   });
 
   it("follows the settings for the open and for the background", async () => {
@@ -201,6 +202,24 @@ describe("AutoSyncService", () => {
     expect(sync).not.toHaveBeenCalled();
     onQuit.set(false);
     await show("hidden");
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it("saves the open note on hidden with sync on quit off", async () => {
+    onQuit.set(false);
+    await start(ANDROID);
+    reset();
+    dirty = true;
+    await show("hidden");
+    expect(calls).toEqual(["save"]);
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it("saves the open note on hidden in a vault without Git", async () => {
+    isRepo.set(false);
+    await start(IPHONE);
+    await show("hidden");
+    expect(calls).toEqual(["save"]);
     expect(sync).not.toHaveBeenCalled();
   });
 

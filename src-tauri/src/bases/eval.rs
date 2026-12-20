@@ -15,8 +15,12 @@ use super::functions;
 
 /// Most size of the values of all formulas of one note, which are kept while its row is built.
 const MAX_NOTE_SIZE: usize = 1_000_000;
+
+mod links;
 use crate::index::read::{IndexedProperty, NoteFile};
-use crate::vault::resolve::{parse_target, Resolver};
+use crate::{moment::Now, vault::resolve::parse_target, vault::resolve::Resolver};
+pub use links::{bare_target, Link};
+use links::{holds_link, listed_links};
 
 /// A value of the language.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,25 +35,6 @@ pub enum Value {
     /// `file.properties` and mappings in the frontmatter.
     Object(Vec<(String, Value)>),
     Link(Link),
-}
-
-/// What `link()` makes.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Link {
-    /// The target as written, without `[[…]]`; a URL for a web link.
-    pub target: String,
-    pub display: Option<String>,
-    /// The file of the vault the target names.
-    pub path: Option<String>,
-    /// True for a web, mail or phone address.
-    pub url: bool,
-}
-
-impl Link {
-    /// The text the link shows.
-    pub fn text(&self) -> &str {
-        self.display.as_deref().unwrap_or(&self.target)
-    }
 }
 
 impl Value {
@@ -101,8 +86,8 @@ pub struct Context<'a> {
     /// Resolves link targets against the files of the vault.
     resolver: &'a Resolver,
     formulas: &'a Formulas,
-    /// The current time, in milliseconds since the Unix epoch.
-    now: i64,
+    /// The current time and the locale of `format()`.
+    now: Now,
     /// The file of `this`; without one `this` has no value.
     this: Option<&'a NoteFile>,
     /// The formulas evaluated on this note so far, by index.
@@ -124,7 +109,7 @@ impl<'a> Context<'a> {
         note: &'a NoteFile,
         resolver: &'a Resolver,
         formulas: &'a Formulas,
-        now: i64,
+        now: Now,
     ) -> Self {
         Context {
             note,
@@ -157,24 +142,8 @@ impl<'a> Context<'a> {
                 display: Some(this.title.clone()),
                 path: Some(this.path.clone()),
                 url: false,
+                listed: false,
             })
-        })
-    }
-
-    /// A text that is a wikilink (`[[Note]]`), also inside a list, as the link it names, so that a
-    /// property can be compared with `this`.
-    fn as_links(&self, value: Value) -> Result<Value, String> {
-        Ok(match value {
-            Value::Text(s) if s.trim().starts_with("[[") && s.trim().ends_with("]]") => {
-                functions::link(&[Value::Text(s)], self.resolver)?
-            }
-            Value::List(items) => Value::List(
-                items
-                    .into_iter()
-                    .map(|item| self.as_links(item))
-                    .collect::<Result<_, _>>()?,
-            ),
-            other => other,
         })
     }
 
@@ -289,7 +258,7 @@ impl<'a> Context<'a> {
                 match op {
                     Op::And => Value::Bool(left.is_true() && self.eval(expr_right)?.is_true()),
                     Op::Or => Value::Bool(left.is_true() || self.eval(expr_right)?.is_true()),
-                    _ => self.operate(*op, (expr_left, left), expr_right)?,
+                    _ => self.operate(*op, left, expr_right)?,
                 }
             }
         })
@@ -305,19 +274,25 @@ impl<'a> Context<'a> {
         Ok(match expr {
             Expr::Method(receiver, method, args) => {
                 let mut value = self.eval(receiver)?;
-                // A list is searched for `this` with its wikilinks as links; a single text, as
-                // a property with one entry is often written, is a list of itself.
+                let mut args = all(args)?;
                 let searches = matches!(
                     method,
                     Method::Contains | Method::ContainsAll | Method::ContainsAny
                 );
-                if searches && args.contains(&Expr::This) {
-                    if let Value::Text(_) = value {
+                // A search among or for links reads wikilinks as links; a single text searched
+                // for a link, as a property with one entry is often written, is a list of itself.
+                let for_link = args.iter().any(holds_link);
+                if searches && (for_link || holds_link(&value)) {
+                    if for_link && matches!(value, Value::Text(_)) {
                         value = Value::List(vec![value]);
                     }
-                    value = self.as_links(value)?;
+                    value = links::as_links(value, self.resolver)?;
+                    args = args
+                        .into_iter()
+                        .map(|arg| links::as_links(arg, self.resolver))
+                        .collect::<Result<_, _>>()?;
                 }
-                functions::method(value, *method, &all(args)?, self.now)?
+                functions::method(value, *method, &args, self.now)?
             }
             Expr::This => self.this_link(),
             Expr::ThisProperty(name) => self
@@ -335,22 +310,13 @@ impl<'a> Context<'a> {
     }
 
     /// Every operator but `&&` and `||`, on the value of the left side. What `==` and `!=`
-    /// compare with `this` is read as a link.
+    /// compare with a link is read as a link.
     #[inline(never)]
-    fn operate(
-        &self,
-        op: Op,
-        (left_expr, mut left): (&Expr, Value),
-        right_expr: &Expr,
-    ) -> Result<Value, String> {
+    fn operate(&self, op: Op, mut left: Value, right_expr: &Expr) -> Result<Value, String> {
         let mut right = self.eval(right_expr)?;
-        if matches!(op, Op::Eq | Op::Ne) {
-            if *right_expr == Expr::This {
-                left = self.as_links(left)?;
-            }
-            if *left_expr == Expr::This {
-                right = self.as_links(right)?;
-            }
+        if matches!(op, Op::Eq | Op::Ne) && (holds_link(&left) || holds_link(&right)) {
+            left = links::as_links(left, self.resolver)?;
+            right = links::as_links(right, self.resolver)?;
         }
         functions::bounded(binary(op, &left, &right))
     }
@@ -383,12 +349,14 @@ impl<'a> Context<'a> {
         };
         // A link of a note to one of its own headings is none to a file.
         let links = |embeds: bool| {
-            list(
+            listed_links(
                 note.links
                     .iter()
                     .filter(|l| l.embed == embeds && !l.target.is_empty())
-                    .map(|l| l.resolved.as_deref().unwrap_or(&l.target))
-                    .collect(),
+                    .map(|l| match l.resolved.as_deref() {
+                        Some(path) => (path, Some(path)),
+                        None => (l.target.as_str(), None),
+                    }),
             )
         };
         match field {
@@ -403,7 +371,11 @@ impl<'a> Context<'a> {
             Field::Tags => list(note.tags.iter().map(String::as_str).collect()),
             Field::Links => links(false),
             Field::Embeds => links(true),
-            Field::Backlinks => list(note.backlinks.iter().map(String::as_str).collect()),
+            Field::Backlinks => listed_links(
+                note.backlinks
+                    .iter()
+                    .map(|p| (p.as_str(), Some(p.as_str()))),
+            ),
             Field::Properties => Value::Object(
                 note.properties
                     .iter()
@@ -517,16 +489,6 @@ fn name_of(value: &Value) -> Option<Cow<'_, str>> {
     }
 }
 
-/// The target of a link written as a path, a name, `[[…]]` or `![[…]]`.
-pub fn bare_target(target: &str) -> &str {
-    let target = target.trim();
-    let target = target.strip_prefix('!').unwrap_or(target);
-    target
-        .strip_prefix("[[")
-        .and_then(|t| t.strip_suffix("]]"))
-        .map_or(target, |t| t.split('|').next().unwrap_or(t))
-}
-
 /// Every operator but `&&` and `||`.
 fn binary(op: Op, left: &Value, right: &Value) -> Value {
     use std::cmp::Ordering::{Equal, Greater, Less};
@@ -594,7 +556,7 @@ fn arithmetic(op: Op, left: &Value, right: &Value) -> Value {
     }
 }
 
-/// Same type and same content; a date equals the text that names the same instant, a duration the
+/// Same type and same content; a link of a `file.` field equals the text of its target, a date the text that names the same instant, a duration the
 /// text of one of the same length.
 pub fn equal(left: &Value, right: &Value) -> bool {
     match (left, right) {
@@ -612,6 +574,9 @@ pub fn equal(left: &Value, right: &Value) -> bool {
             (None, None) => a.target.to_lowercase() == b.target.to_lowercase(),
             (a, b) => a == b,
         },
+        (Value::Link(link), Value::Text(text)) | (Value::Text(text), Value::Link(link)) => {
+            link.listed && link.target == *text
+        }
         _ => left == right,
     }
 }

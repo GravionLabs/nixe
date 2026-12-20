@@ -53,6 +53,19 @@ This is the same classification (`classifyHref` in `link-resolver.ts`) used for 
 clicks, so an image path and a link path follow identical rules (see
 [state-management.md](state-management.md) for the click side).
 
+## Wikilinks and embeds: resolved from their note
+
+`resolveWikilink(target, files, source)` (`wikilink-resolver.ts`) follows the rules of the core
+(`Resolver::resolve_from`, see [the backend](../backend/README.md#vaultmeta-and-vaultresolve) and
+`vault/resolve.rs`), so the reading view, embeds, the link preview and a click agree with the
+index: `[[./X]]` and `[[../X]]` resolve against the folder of `source` only, and of several files
+with the same name the one nearest to `source` wins (a tie resolves to nothing). `source` is the
+vault-relative path of the note that holds the link: `MarkdownService` passes the path of the
+rendered note to the plugins (`env.notePath`), an embed resolves from the note that embeds it, the
+link preview from the note it was opened from. Without `source` (bases, scripts, plugins) there is
+no relative path and an ambiguous name resolves to nothing. `wikilink-resolver.spec.ts` runs the
+cases of the Rust tests over `fixtures/vault/`.
+
 ## Link preview on hover
 
 Hovering a resolved `[[wikilink]]` shows a popover with the rendered target (the section of
