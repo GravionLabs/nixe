@@ -1,7 +1,7 @@
 # Backend (`src-tauri/`)
 
-The Rust core is a single crate, `nixe_lib`, exposing `run()` from `lib.rs`. It has
-almost no business logic — its job is to give the frontend safe, narrow access to the
+The Rust core is a single crate, `nixe_lib`, exposing `run()` from `lib.rs`. It holds the
+logic of the vault (index, Git, links, export) and gives the frontend safe, narrow access to the
 filesystem and the OS.
 
 ```mermaid
@@ -10,7 +10,7 @@ flowchart TB
 
     subgraph lib["lib.rs"]
         Builder["tauri::Builder"]
-        State["AppState\n(pending_file, watcher)"]
+        State["AppState"]
         Commands["commands/\n#[tauri::command] fns"]
     end
 
@@ -27,19 +27,32 @@ flowchart TB
 ```rust
 struct AppState {
     pending_file: Mutex<Option<String>>,
-    watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
+    pending_export: Mutex<Option<cli_export::ExportRequest>>, // desktop
+    headless_export: AtomicBool,                              // desktop
+    watcher: Mutex<Option<watcher::Watch>>,
+    roots_watcher: Mutex<Option<watcher::Watch>>,
+    vault_root: Mutex<Option<PathBuf>>,
+    open_file: Mutex<Option<PathBuf>>,
+    clone_cancel: Arc<AtomicBool>,
 }
 ```
 
-Two pieces of mutable state, both behind a `Mutex` because Tauri commands may run on
-any thread:
+The state is behind a `Mutex` or an atomic because Tauri commands may run on any thread:
 
-- `pending_file` — a path waiting to be picked up by `take_pending_file`, set by
-  `queue_file()` from the CLI-args parser, the file-association handler, or a second
-  app instance.
-- `watcher` — the currently active file watcher. Opening a new file *replaces* it, so
-  only ever one file is watched at a time (see
-  [file-watching.md](file-watching.md)).
+- `pending_file` — a path waiting to be picked up by `take_pending_file`, set by the CLI-args
+  parser, the file-association handler or a second app instance.
+- `pending_export` — the export that `nixe export` asked for.
+- `headless_export` — the process runs only for a `nixe export` into a file and ends with it.
+- `watcher` — watches the folder of the open note (`watch_file`). Opening another file replaces it.
+- `roots_watcher` — watches the further roots of the workspace (`watch_roots`), so the file tree
+  follows the disk ([workspaces](../workspaces.md)).
+- `vault_root` — the vault root that `find_vault_root` returned last; notes below it may be written.
+- `open_file` — the note last passed to `watch_file`; it and its siblings may be written.
+- `clone_cancel` — set by `git_clone_cancel`, stops the running clone.
+
+A third watcher covers the whole vault and keeps the index current. It is not part of `AppState`
+but of the index state (`index_start`, `index/commands.rs`); see
+[file-watching.md](file-watching.md).
 
 ## Modules
 
