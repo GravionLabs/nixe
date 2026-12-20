@@ -5,6 +5,57 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.57.0] — 2026-12-20
+
+### Bug Fixes
+- **tabs**: Modify changes of the vault watcher reach every open tab of the file (#1594) (#1698)
+- Rename, trash, merge, extract, relink, role-folder and site-export commands run off the main thread (#1647) (#1702)
+- **tabs**: Rename, move and trash follow only the active tab (#1595) (#1708)
+- Index read commands run off the main thread and share a read connection (#1659) (#1709)
+- **shell**: The close handlers race and cut off the sync on quit (#1596) (#1710)
+- **editor**: The last edits of a note outside the vault are lost on a fast tab switch (#1597) (#1712)
+- **viewer**: Task toggle and property edit write only over the text they read (#1665) (#1711)
+- **editor**: The autosave passes the expected disk text, so the core refuses a blind overwrite (#1666) (#1713)
+- **links**: The bookmark import can panic on a multibyte character (#1648) (#1714)
+- **highlights**: Renaming a book or PDF loses its highlights and reading position (#1651) (#1716)
+- **index**: The core resolves a link from its source note and the index and relink use it (#1610) (#1717)
+- **moment**: ISO week-year and ordinal tokens in Rust and TS (#1653) (#1715)
+- **index**: A wikilink with an escaped pipe in a table gets the wrong target (#1611) (#1719)
+- **markdown**: Wikilink-resolver.ts resolves from the source note like the core (#1672) (#1718)
+- **index**: Tag filters and the tag list fold case with Unicode rules (#1612) (#1720)
+- **export**: %% comments never reach the site, a non-UTF-8 note is skipped, colliding page paths are reported (#1644) (#1722)
+- **bases**: File.links.contains(this.file) is always false (#1615) (#1725)
+- **export**: The site export keeps a manifest and removes only the stale files of its own earlier runs (#1675) (#1726)
+- **index**: File names in NFD are not found by links typed in NFC (#1614) (#1728)
+- **search,bases**: Snippets and base sorting fold diacritics like FTS5 (#1673) (#1727)
+- **health**: Daily notes in the vault's daily format are no orphans (#1655) (#1729)
+- **plugins**: View registrations and notices of a plugin outlive it (#1619) (#1732)
+- **tabs**: On the phone, opening at the tab limit closes the oldest clean tab instead of failing (#1622) (#1734)
+- **android**: System back exits the app from a view tab or under a dialog (#1623) (#1735)
+- **mobile**: The last edits are saved on going to the background only when sync on quit is on (#1625) (#1737)
+- **health**: Files in use are listed as unused attachments (#1613) (#1743)
+
+
+### Documentation
+- ADR how plugin code runs under the CSP of the packaged app (#1616) (#1731)
+- **ios**: Docs/ios.md names Xcode 27.2, the runner xcode-27 and llvm-tools (#1569) (#1745)
+
+
+### Features
+- **moment**: Locale tokens (gggg, ww, w, e, L, LL, LT) for English and German (#1677) (#1721)
+- **search**: Note titles and aliases are searchable (#1654) (#1724)
+- **config**: .nixe/config.json holds the link format, the new-note location and a note-relative attachment folder (#1621) (#1723)
+- **plugins**: A confirmation holds only for the code it was given for (#1617) (#1733)
+- **mobile**: Palette and view entries for tasks, bases, Git and history on the phone (#1624) (#1736)
+- **mobile**: Long press on a tree entry opens its context menu (#1668) (#1738)
+- **ios**: Texts, support and privacy pages for the App Store product page (#1295) (#1744)
+- **ios**: IPhone store screenshots with pnpm screenshots:store (#1741) (#1747)
+
+
+### Refactoring
+- Nixe reads no vault settings from .obsidian/ anymore (#1674) (#1730)
+
+
 ## [1.56.0] — 2026-12-19
 
 ### Bug Fixes
