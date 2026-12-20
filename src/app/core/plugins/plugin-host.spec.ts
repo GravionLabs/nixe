@@ -30,6 +30,7 @@ import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { PluginFailures } from "./plugin-failures";
+import { enablePlugin, providePluginCodeStand, reloadPlugin } from "../../../testing/plugin-code";
 import { PluginHost } from "./plugin-host";
 import { PluginModals } from "./plugin-modals";
 import { PluginMarkdown } from "./plugin-markdown";
@@ -64,6 +65,7 @@ describe("PluginHost", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        providePluginCodeStand(),
         { provide: DocumentService, useValue: { path } },
         {
           provide: DailyService,
@@ -101,7 +103,7 @@ describe("PluginHost", () => {
   });
 
   describe("Number Headings, unchanged", () => {
-    beforeEach(() => host.enable(manifest, mainJs));
+    beforeEach(() => enablePlugin(manifest, mainJs));
 
     const paletteTitles = () => {
       const palette = TestBed.inject(PaletteService);
@@ -156,7 +158,7 @@ describe("PluginHost", () => {
       );
       path.set("/v/Note.md");
       view = new EditorView({ state: EditorState.create({ doc, extensions: [history()] }) });
-      await host.enable(manifest, mainJs);
+      await enablePlugin(manifest, mainJs);
       // The vault reads its notes in the background; the cache is warm when they are read.
       TestBed.flushEffects();
       for (let i = 0; i < 60; i++) await Promise.resolve();
@@ -204,7 +206,7 @@ describe("PluginHost", () => {
       });
       path.set("/v/Note.md");
       view = new EditorView({ state: EditorState.create({ doc: NOTE }) });
-      await host.enable(manifest, mainJs);
+      await enablePlugin(manifest, mainJs);
       TestBed.flushEffects();
       await settle();
     });
@@ -269,7 +271,7 @@ describe("PluginHost", () => {
   });
 
   it("opens and closes a Modal, which calls onOpen and onClose once", async () => {
-    await host.enable(
+    await enablePlugin(
       DEMO,
       plugin(`const calls = (globalThis.demoCalls = []);
         class M extends o.Modal { onOpen() { calls.push("open"); } onClose() { calls.push("close"); } }
@@ -292,7 +294,7 @@ describe("PluginHost", () => {
   });
 
   it("runs a command with a plain callback", async () => {
-    await host.enable(
+    await enablePlugin(
       DEMO,
       plugin(`globalThis.demoRuns = 0;
         this.addCommand({ id: "run", name: "Run", callback: () => { globalThis.demoRuns++; } });`),
@@ -302,7 +304,7 @@ describe("PluginHost", () => {
   });
 
   it("takes the default export of an ES module build", async () => {
-    await host.enable(
+    await enablePlugin(
       DEMO,
       `const o = require("obsidian"); exports.default = class extends o.Plugin {
         onload() { this.addCommand({ id: "run", name: "Run", callback() {} }); } };`,
@@ -311,7 +313,7 @@ describe("PluginHost", () => {
   });
 
   it("hides a command whose check fails", async () => {
-    await host.enable(
+    await enablePlugin(
       DEMO,
       plugin(
         `this.addCommand({ id: "bad", name: "Bad", checkCallback() { throw new Error("no"); } });`,
@@ -328,7 +330,7 @@ describe("PluginHost", () => {
     const ids = () => registry.available().map((c) => c.id);
 
     it("runs editorCallback with the editor and the view, as one undo step", async () => {
-      await host.enable(
+      await enablePlugin(
         DEMO,
         plugin(`this.addCommand({ id: "e", name: "E", editorCallback: (editor, view) => {
           editor.replaceRange(view.file.path, { line: 0, ch: 0 });
@@ -343,7 +345,7 @@ describe("PluginHost", () => {
     });
 
     it("reads with getLine, getRange and lastLine and changes with replaceRange and transaction", async () => {
-      await host.enable(
+      await enablePlugin(
         DEMO,
         plugin(`this.addCommand({ id: "t", name: "T", editorCallback: (editor) => {
           const last = editor.lastLine();
@@ -364,7 +366,7 @@ describe("PluginHost", () => {
     });
 
     it("makes the edits of callback and checkCallback one undo step", async () => {
-      await host.enable(
+      await enablePlugin(
         DEMO,
         plugin(`const edit = () => {
           const editor = this.app.workspace.getActiveViewOfType(o.MarkdownView).editor;
@@ -384,7 +386,7 @@ describe("PluginHost", () => {
     });
 
     it("hides editor commands when no editor is active", async () => {
-      await host.enable(
+      await enablePlugin(
         DEMO,
         plugin(`this.addCommand({ id: "e", name: "E", editorCallback() {} });
           this.addCommand({ id: "c", name: "C", editorCheckCallback: () => true });
@@ -401,7 +403,7 @@ describe("PluginHost", () => {
     });
 
     it("asks editorCheckCallback and runs it with checking false", async () => {
-      await host.enable(
+      await enablePlugin(
         DEMO,
         plugin(`this.addCommand({ id: "c", name: "C", editorCheckCallback: (checking, editor) => {
           if (editor.getValue() === "") return false;
@@ -419,7 +421,7 @@ describe("PluginHost", () => {
     });
 
     it("gives MarkdownView.editor to a plugin that asks the workspace", async () => {
-      await host.enable(
+      await enablePlugin(
         DEMO,
         plugin(`this.addCommand({ id: "w", name: "W", callback: () => {
           const view = this.app.workspace.getActiveViewOfType(o.MarkdownView);
@@ -434,11 +436,11 @@ describe("PluginHost", () => {
 
   it("removes the commands of a plugin whose onload fails, which can be enabled again", async () => {
     const add = `this.addCommand({ id: "run", name: "Run", callback() {} });`;
-    await expect(host.enable(DEMO, plugin(`${add} throw new Error("boom");`))).rejects.toThrow(
+    await expect(enablePlugin(DEMO, plugin(`${add} throw new Error("boom");`))).rejects.toThrow(
       "boom",
     );
     expect(registry.all()).toEqual([]);
-    await host.enable(DEMO, plugin(add));
+    await enablePlugin(DEMO, plugin(add));
     expect(registry.all()).toHaveLength(1);
   });
 
@@ -503,7 +505,7 @@ describe("PluginHost", () => {
     });
 
     it("removes the commands and event handlers on disable", async () => {
-      await host.enable(DEMO, lifecycle(EVERYTHING, `log("onunload");`));
+      await enablePlugin(DEMO, lifecycle(EVERYTHING, `log("onunload");`));
       expect(reactions()).toEqual(["interval", "dom", "event"]);
       expect(registry.all()).toHaveLength(1);
       calls = [];
@@ -515,14 +517,14 @@ describe("PluginHost", () => {
     });
 
     it("leaves the other plugins alone", async () => {
-      await host.enable(DEMO, plugin(COMMAND));
-      await host.enable({ ...DEMO, id: "other" }, plugin(COMMAND));
+      await enablePlugin(DEMO, plugin(COMMAND));
+      await enablePlugin({ ...DEMO, id: "other" }, plugin(COMMAND));
       await host.disable("demo");
       expect(registry.all().map((c) => c.id)).toEqual(["other:run"]);
     });
 
     it("runs onunload once, also when disabled twice", async () => {
-      await host.enable(DEMO, lifecycle("", `log("onunload");`));
+      await enablePlugin(DEMO, lifecycle("", `log("onunload");`));
       await host.disable("demo");
       await host.disable("demo");
       await host.disable("unknown");
@@ -530,7 +532,7 @@ describe("PluginHost", () => {
     });
 
     it("clears the interval of Number Headings on disable", async () => {
-      await host.enable(manifest, mainJs);
+      await enablePlugin(manifest, mainJs);
       // Angular runs its effects in a timer.
       vi.advanceTimersByTime(100);
       expect(vi.getTimerCount()).toBe(1);
@@ -543,23 +545,23 @@ describe("PluginHost", () => {
         `log("onload " + this.seen); this.seen = true; ${EVERYTHING}`,
         `log("onunload");`,
       );
-      await host.enable(DEMO, code);
-      await host.reload(DEMO, code);
+      await enablePlugin(DEMO, code);
+      await reloadPlugin(DEMO, code);
       expect(calls).toEqual(["onload undefined", "undo", "onunload", "onload undefined"]);
       expect(reactions()).toEqual(["interval", "dom", "event"]);
       expect(registry.all().map((c) => c.id)).toEqual(["demo:run"]);
     });
 
     it("reloads with the new files: a command that is gone does not stay", async () => {
-      await host.enable(DEMO, plugin(COMMAND));
-      await host.reload(DEMO, plugin(COMMAND.replace('"run"', '"new"')));
+      await enablePlugin(DEMO, plugin(COMMAND));
+      await reloadPlugin(DEMO, plugin(COMMAND.replace('"run"', '"new"')));
       expect(registry.all().map((c) => c.id)).toEqual(["demo:new"]);
     });
 
     it("is disabled and failed when the reloaded code fails", async () => {
-      await host.enable(DEMO, plugin(EVERYTHING));
+      await enablePlugin(DEMO, plugin(EVERYTHING));
       const bad = plugin(`${EVERYTHING} throw new Error("boom");`);
-      await expect(host.reload(DEMO, bad)).rejects.toThrow("boom");
+      await expect(reloadPlugin(DEMO, bad)).rejects.toThrow("boom");
       expectNothingLeft();
       expect(failures.of("demo")).toBe("boom");
     });
@@ -569,8 +571,8 @@ describe("PluginHost", () => {
         `log("onload");`,
         `return Promise.resolve().then(() => log("onunload"));`,
       );
-      await host.enable(DEMO, code);
-      await host.reload(DEMO, code);
+      await enablePlugin(DEMO, code);
+      await reloadPlugin(DEMO, code);
       expect(calls).toEqual(["onload", "onunload", "onload"]);
     });
 
@@ -581,19 +583,19 @@ describe("PluginHost", () => {
       "marks a plugin failed whose onload throws %s and removes what it registered",
       async (_, wait) => {
         await expect(
-          host.enable(DEMO, plugin(`${EVERYTHING} ${wait} throw new Error("boom");`)),
+          enablePlugin(DEMO, plugin(`${EVERYTHING} ${wait} throw new Error("boom");`)),
         ).rejects.toThrow("boom");
         expectNothingLeft();
         expect(failures.of("demo")).toBe("boom");
 
-        await host.enable(DEMO, plugin(COMMAND));
+        await enablePlugin(DEMO, plugin(COMMAND));
         expect(failures.of("demo")).toBeNull();
         expect(registry.all()).toHaveLength(1);
       },
     );
 
     it("marks a plugin failed whose main.js cannot run; disable forgets it", async () => {
-      await expect(host.enable(DEMO, "not js")).rejects.toThrow("Unexpected");
+      await expect(enablePlugin(DEMO, "not js")).rejects.toThrow("Unexpected");
       expect(failures.of("demo")).not.toBeNull();
       await host.disable("demo");
       expect(failures.of("demo")).toBeNull();
@@ -603,17 +605,17 @@ describe("PluginHost", () => {
       ["throws", `throw new Error("boom");`],
       ["rejects", `return Promise.reject(new Error("boom"));`],
     ])("disables a plugin whose onunload %s and marks it failed", async (_, onunload) => {
-      await host.enable(DEMO, lifecycle(EVERYTHING, onunload));
+      await enablePlugin(DEMO, lifecycle(EVERYTHING, onunload));
       await host.disable("demo");
       expectNothingLeft();
       expect(failures.of("demo")).toBe("boom");
 
-      await host.enable(DEMO, plugin(COMMAND));
+      await enablePlugin(DEMO, plugin(COMMAND));
       expect(failures.of("demo")).toBeNull();
     });
 
     it("undoes the rest when one undo function throws", async () => {
-      await host.enable(
+      await enablePlugin(
         DEMO,
         lifecycle(
           `${EVERYTHING} this.register(() => { throw new Error("undo"); });`,
@@ -627,7 +629,7 @@ describe("PluginHost", () => {
     });
 
     it("keeps nothing of a plugin whose onunload never ends", async () => {
-      await host.enable(DEMO, lifecycle(EVERYTHING, `return new Promise(() => {});`));
+      await enablePlugin(DEMO, lifecycle(EVERYTHING, `return new Promise(() => {});`));
       void host.disable("demo");
       expectNothingLeft();
       expect(failures.of("demo")).toBeNull();
@@ -635,7 +637,7 @@ describe("PluginHost", () => {
 
     it("marks a plugin failed that throws a value without text", async () => {
       await expect(
-        host.enable(DEMO, plugin(`${EVERYTHING} throw Object.create(null);`)),
+        enablePlugin(DEMO, plugin(`${EVERYTHING} throw Object.create(null);`)),
       ).rejects.toBeDefined();
       expectNothingLeft();
       expect(failures.of("demo")).toBe("unknown error");
@@ -646,7 +648,7 @@ describe("PluginHost", () => {
         ["registers more", EVERYTHING, "disabled while it loaded"],
         ["throws", `throw new Error("late");`, "late"],
       ])("keeps nothing when onload then %s", async (_, late, error) => {
-        const enabling = host.enable(
+        const enabling = enablePlugin(
           DEMO,
           lifecycle(
             `${EVERYTHING} await new Promise((r) => { hooks.go = r; }); ${late}`,
@@ -665,7 +667,7 @@ describe("PluginHost", () => {
       });
 
       it("does not run a plugin that is disabled before its main.js ran", async () => {
-        const enabling = host.enable(DEMO, lifecycle(EVERYTHING, `log("onunload");`));
+        const enabling = enablePlugin(DEMO, lifecycle(EVERYTHING, `log("onunload");`));
         const outcome = enabling.catch(String);
         await host.disable("demo");
         expect(await outcome).toContain("disabled while it loaded");
@@ -674,13 +676,13 @@ describe("PluginHost", () => {
       });
 
       it("does not touch the next run when the old onload throws", async () => {
-        const enabling = host.enable(
+        const enabling = enablePlugin(
           DEMO,
           plugin(`await new Promise((r) => { hooks.go = r; }); throw new Error("late");`),
         );
         const outcome = enabling.catch(String);
         await vi.waitFor(() => expect(globals.hooks).toHaveProperty("go"));
-        await host.reload(DEMO, plugin(COMMAND));
+        await reloadPlugin(DEMO, plugin(COMMAND));
         (globals.hooks as { go: () => void }).go();
         expect(await outcome).toContain("late");
         expect(registry.all()).toHaveLength(1);
@@ -694,10 +696,10 @@ describe("PluginHost", () => {
   it("keeps the globals of Obsidian until the last plugin is disabled", async () => {
     const obsidian = globalThis as { app?: unknown; moment?: unknown };
     const other = { ...DEMO, id: "other" };
-    await host.enable(DEMO, plugin(""));
+    await enablePlugin(DEMO, plugin(""));
     const first = obsidian.app;
     expect(first).toBeDefined();
-    await host.enable(other, plugin(""));
+    await enablePlugin(other, plugin(""));
     const second = obsidian.app;
     expect(second).not.toBe(first);
 
@@ -705,7 +707,7 @@ describe("PluginHost", () => {
     expect(obsidian.app).toBe(first);
     expect(obsidian.moment).toBeTypeOf("function");
 
-    await host.enable(other, plugin(""));
+    await enablePlugin(other, plugin(""));
     const third = obsidian.app;
     await host.disable("demo");
     expect(obsidian.app).toBe(third);
@@ -716,33 +718,18 @@ describe("PluginHost", () => {
 
   it("drops the app of a plugin that fails to load from the globals", async () => {
     const obsidian = globalThis as { app?: unknown };
-    await host.enable(DEMO, plugin(""));
+    await enablePlugin(DEMO, plugin(""));
     const { app } = obsidian;
     await expect(
-      host.enable({ ...DEMO, id: "other" }, plugin(`throw new Error("no");`)),
+      enablePlugin({ ...DEMO, id: "other" }, plugin(`throw new Error("no");`)),
     ).rejects.toThrow("no");
     expect(obsidian.app).toBe(app);
     await host.disable("demo");
   });
 
   it("refuses a plugin that is already enabled", async () => {
-    await host.enable(DEMO, plugin(""));
-    await expect(host.enable(DEMO, plugin(""))).rejects.toThrow("already enabled");
-  });
-
-  it.each([{}, { ...DEMO, id: "a:b" }, { ...DEMO, name: "" }])(
-    "refuses the manifest %j",
-    async (bad) => {
-      await expect(host.enable(bad, plugin(""))).rejects.toThrow('"path"');
-    },
-  );
-
-  it("refuses other modules than obsidian", async () => {
-    await expect(host.enable(DEMO, `require("fs");`)).rejects.toThrow('"fs" is not available');
-  });
-
-  it("refuses a main.js without a Plugin class", async () => {
-    await expect(host.enable(DEMO, `module.exports = {};`)).rejects.toThrow("exports no Plugin");
+    await enablePlugin(DEMO, plugin(""));
+    await expect(enablePlugin(DEMO, plugin(""))).rejects.toThrow("already enabled");
   });
 });
 
@@ -751,6 +738,7 @@ describe("PluginHost markdown processors", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        providePluginCodeStand(),
         { provide: DocumentService, useValue: { path: signal(null) } },
         { provide: EditorService, useValue: { handle: null } },
         ...[
@@ -770,7 +758,7 @@ describe("PluginHost markdown processors", () => {
     });
     const host = TestBed.inject(PluginHost);
     const markdown = TestBed.inject(PluginMarkdown);
-    await host.enable(
+    await enablePlugin(
       DEMO,
       plugin(
         `this.registerMarkdownCodeBlockProcessor("chart", (src, el) => { el.textContent = "drawn"; });

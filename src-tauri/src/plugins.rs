@@ -1,5 +1,6 @@
 //! The plugins of the vault (#910, docs/plugins.md): the folders of `.nixe/plugins/` and which of
-//! them the user enabled on this machine. Nothing here runs a plugin.
+//! them the user enabled on this machine. Nothing here runs a plugin; [`code`] serves the code of
+//! a confirmed one to the main window (ADR 0023).
 //!
 //! The enabled ids are in `.nixe/local/plugins.json` of the vault. A vault from Git may bring that
 //! file along, so it alone enables nothing: an id counts only when the app data directory of this
@@ -211,10 +212,12 @@ fn confirmed_here(vault: &Path, key: &str, confirmed: &Confirmed) -> Hashes {
         .collect()
 }
 
-/// A plugin folder as read: the text of `manifest.json` and the SHA-256 over the files of
-/// `CODE_FILES` (each with its name and length, a missing one marked), from the same bytes.
+/// A plugin folder as read: the text of `manifest.json`, the bytes of `main.js` and the SHA-256
+/// over the files of `CODE_FILES` (each with its name and length, a missing one marked), all from
+/// the same bytes.
 struct FolderRead {
     manifest: String,
+    main: Vec<u8>,
     sha256: String,
 }
 
@@ -256,7 +259,11 @@ fn read_folder(dir: &Path) -> Result<FolderRead, PluginFault> {
         .map(|b| format!("{b:02x}"))
         .collect();
     let manifest = String::from_utf8(manifest).map_err(|_| PluginFault::Unreadable)?;
-    Ok(FolderRead { manifest, sha256 })
+    Ok(FolderRead {
+        manifest,
+        main,
+        sha256,
+    })
 }
 
 /// The plugin folders of `vault`, sorted by id; `store` is the app data directory.
@@ -464,6 +471,9 @@ pub async fn plugin_set_enabled(
     })
     .await
 }
+
+#[cfg(desktop)]
+pub(crate) mod code;
 
 #[cfg(test)]
 mod tests;

@@ -21,11 +21,13 @@ import {
   type PluginManifest,
   createObsidianApi,
 } from "./obsidian-api";
+import type { PluginCode } from "./plugin-code";
 import { PLUGIN_MANIFEST } from "./plugin-discovery";
 import { PluginFailures } from "./plugin-failures";
 import { PluginMarkdown } from "./plugin-markdown";
 import { PluginModals } from "./plugin-modals";
 import { PluginRegistrations } from "./plugin-registrations";
+import { PLUGIN_CODE_LOADER } from "./plugin-script.service";
 import { type PluginSettingTabLike, domSink, tooltipOf } from "./plugin-settings";
 import { PluginTooltips } from "./plugin-tooltips";
 import { PluginVault } from "./plugin-vault";
@@ -55,6 +57,7 @@ export class PluginHost {
   private readonly editorService = inject(EditorService);
   private readonly facade = new EditorFacade(() => this.editorService.handle?.view?.() ?? null);
 
+  private readonly code = inject(PLUGIN_CODE_LOADER);
   private readonly vault = inject(PluginVault);
   private readonly failures = inject(PluginFailures);
   private readonly markdown = inject(PluginMarkdown);
@@ -85,11 +88,12 @@ export class PluginHost {
   private apps: object[] = [];
 
   /**
-   * Runs a plugin: `manifest` is its parsed `manifest.json`, `mainJs` the text of its `main.js`.
-   * Rejects when one of them is invalid, `onload` fails or the plugin is disabled meanwhile;
-   * nothing it registered is left then.
+   * Runs a plugin: `manifest` is its parsed `manifest.json`; its `main.js` comes from the loader of
+   * `PLUGIN_CODE_LOADER`. Rejects when the manifest is invalid, the code cannot be loaded or does
+   * not parse, `onload` fails or the plugin is disabled meanwhile; nothing it registered is left
+   * then.
    */
-  async enable(manifest: unknown, mainJs: string): Promise<void> {
+  async enable(manifest: unknown): Promise<void> {
     const parsed = PLUGIN_MANIFEST.parse(manifest);
     const { id } = parsed;
     if (this.running.has(id)) throw new Error(`The plugin "${id}" is already enabled`);
@@ -169,8 +173,9 @@ export class PluginHost {
     registrations.add(this.provideGlobals(api.app));
     try {
       await this.loadDaily(daily);
+      const code = await this.code.load(id);
       if (registrations.closed) throw new Error(`The plugin "${id}" was disabled while it loaded`);
-      const main = evaluate(mainJs, api.module);
+      const main = evaluate(code, api.module);
       if (typeof main !== "function" || !(main.prototype instanceof api.Plugin))
         throw new Error(`The main.js of the plugin "${id}" exports no Plugin class`);
       plugin.instance = new (main as typeof api.Plugin)(api.app, parsed);
@@ -208,10 +213,10 @@ export class PluginHost {
     if (errors.length > 0 && !this.running.has(id)) this.failures.set(id, errors[0]);
   }
 
-  /** Disables the plugin and enables it with the given files; rejects like `enable`. */
-  async reload(manifest: unknown, mainJs: string): Promise<void> {
+  /** Disables the plugin and enables it with its current files; rejects like `enable`. */
+  async reload(manifest: unknown): Promise<void> {
     await this.disable(PLUGIN_MANIFEST.parse(manifest).id);
-    await this.enable(manifest, mainJs);
+    await this.enable(manifest);
   }
 
   /** The Obsidian API a plugin touched so far that Nixe does not map, sorted. */
@@ -421,26 +426,13 @@ function canRun(checkCallback: (checking: boolean) => boolean | void): boolean {
   }
 }
 
-/**
- * Runs a CommonJS `main.js` and returns its main export. The CSP of the packaged app
- * (`script-src 'self'`) refuses `new Function`: how plugins get past it is still open.
- */
-function evaluate(mainJs: string, obsidian: object): unknown {
+/** Runs the CommonJS shim around the code of a `main.js` and returns its main export. */
+function evaluate(run: PluginCode, obsidian: object): unknown {
   const module: { exports: unknown } = { exports: {} };
   const require = (name: string): unknown => {
     if (name === "obsidian") return obsidian;
     throw new Error(`The module "${name}" is not available to plugins`);
   };
-  // oxlint-disable-next-line typescript/no-implied-eval -- running the plugin's code is the purpose
-  const run = new Function(
-    "module",
-    "exports",
-    "require",
-    "createEl",
-    "createDiv",
-    "createSpan",
-    mainJs,
-  ) as (m: typeof module, exports: unknown, req: typeof require, ...elements: unknown[]) => void;
   // The global helpers of Obsidian make elements; a settings page has none (domSink).
   const element = () => domSink();
   run(module, module.exports, require, element, element, element);

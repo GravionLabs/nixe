@@ -21,6 +21,7 @@ import { TabsService } from "../tabs/tabs.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
+import { enablePlugin, providePluginCodeStand } from "../../../testing/plugin-code";
 import { PluginHost } from "./plugin-host";
 import { PluginModals } from "./plugin-modals";
 import { PluginViewRegistry } from "./plugin-views";
@@ -114,6 +115,7 @@ describe("plugin workspace", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        providePluginCodeStand(),
         { provide: CommandRegistry, useValue: { register: () => () => {} } },
         { provide: DailyService, useValue: { config: () => Promise.resolve({ ...daily }) } },
         { provide: EditorService, useValue: { handle: null } },
@@ -145,7 +147,7 @@ describe("plugin workspace", () => {
     });
     await TestBed.inject(IndexService).init();
     host = TestBed.inject(PluginHost);
-    await host.enable(DEMO, MAIN);
+    await enablePlugin(DEMO, MAIN);
     TestBed.tick();
   });
 
@@ -334,7 +336,7 @@ describe("plugin workspace", () => {
 
     /** Enables Calendar and returns the element of a day of January 2026. */
     async function dayOf(day: number): Promise<HTMLElement> {
-      await host.enable(manifest, mainJs);
+      await enablePlugin(manifest, mainJs);
       const find = () =>
         TestBed.inject(PluginViewRegistry)
           .panels()
@@ -388,7 +390,7 @@ describe("plugin workspace", () => {
 
     it("still opens it after a plugin that was enabled later is disabled", async () => {
       const day = await dayOf(2);
-      await host.enable({ ...DEMO, id: "later" }, MAIN);
+      await enablePlugin({ ...DEMO, id: "later" }, MAIN);
       await host.disable("later");
       day.click();
       await vi.waitFor(() =>
