@@ -32,7 +32,7 @@ import type { Crumb } from "./breadcrumb";
 import { breadcrumb } from "./breadcrumb";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { TOOLBAR_MENU, visibleCount } from "./toolbar-commands";
-import { VIEW_MODES, viewModeDisabled } from "./view-modes";
+import { viewModeDisabled, viewModes } from "./view-modes";
 
 /**
  * The slim bar of the open note: back and forward, the title, the view mode and properties controls,
@@ -60,7 +60,7 @@ export class ToolbarComponent {
 
   readonly failed = output<string>();
 
-  protected readonly modes = VIEW_MODES;
+  protected readonly modes = viewModes();
 
   /** The commands with a button and the separators before them; the terminal toggle only where the terminal is available. */
   protected readonly buttons = computed<ToolbarButton[]>(() =>

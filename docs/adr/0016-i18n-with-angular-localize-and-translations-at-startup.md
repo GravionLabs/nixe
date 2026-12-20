@@ -31,16 +31,18 @@ user of the app.
 - Translation files live in the frontend source tree under the translation directory of the project,
   one file per language, in the XLIFF format that `@angular/localize` extracts from the templates.
   The Rust core keeps only the error codes; its menu labels are in the same per-language files.
-- A missing translation is found by the extraction step: a message id in the source without a
-  translation in a language file is listed by the extraction tool and fails the check of that language.
-  At runtime a missing translation shows the English text; the check, not the user, finds the gap.
+- A missing translation is found by a check after the extraction step: a marked message without a
+  translation in a language file fails it. The extraction only sees marked texts; a ratchet counts the
+  unmarked ones. At runtime a missing translation shows the English text; the check, not the user,
+  finds the gap.
 
 ## Consequences
 
 - The frontend build produces one bundle that loads one translation at startup. A restart is needed to
   change the language, which keeps the code paths simple.
-- Every user-visible text needs an id from the start. A new text without one fails the extraction
-  check.
+- Every user-visible text needs an id from the start. `ng extract-i18n` does not report a text that
+  is not marked; the `i18n-unmarked` ratchet ([ratchets.md](../ratchets.md)) fails on a new one it
+  recognizes.
 - The Rust core must return codes, not sentences, for every error the user sees.
 - The CLI and the MCP server are out of scope and need no translation work.
 

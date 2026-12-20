@@ -26,6 +26,10 @@ On **App Information**:
 
 `en-US/claim.txt` is no field: it is the short claim on the header image (#1742).
 
+## Pictures
+
+`pnpm screenshots:store` writes the screenshots (`en-US/screenshots/<device>/`, #1741) and the header image `en-US/header.png` (#1742). The header image is the universal asset (5244×2950), which App Store Connect uses for the header of the product page and for the search results; upload it there.
+
 ## The version
 
 The version page is named after the version of the build it ships, and the build gets it from GitVersion in the TestFlight workflow (`docs/ios.md`). So there is no file for it: create the version page with the version of the TestFlight build you submit.
@@ -36,4 +40,4 @@ The review notes send the reviewer to the public repository [GravionLabs/nixe-de
 
 ## Not here
 
-The screenshots (#1741) and the header image (#1742); the answers on app privacy, the age rating, the price and the category, which the owner gives in App Store Connect.
+The answers on app privacy, the age rating, the price and the category, which the owner gives in App Store Connect.
