@@ -41,7 +41,8 @@ the result of the last sync as its value too. Sync also runs when the app comes 
 ([vault-git.md](vault-git.md#sync-on-ios), `AutoSyncService`):
 
 - A vault opens, or the app becomes visible: a sync starts after 5 s without input (`autoSyncOnFocus`).
-- The app is hidden: the open notes are saved and one sync starts at once (`autoSyncOnQuit`).
+- The app is hidden: the open notes are always saved, also with sync on quit or automatic sync off
+  and in a vault without Git; then one sync starts at once (`autoSyncOnQuit`).
 - Conflicts show as on the desktop: the remote version stays in the note and the local one is written next to it as a conflict copy.
 
 There is **no guaranteed background sync**. iOS gives a background app little time and may suspend it

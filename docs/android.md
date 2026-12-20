@@ -42,8 +42,8 @@ To check it on an emulator: store a token for a host, stop and start the app
 ## Sync
 
 As on iOS ([ios.md](ios.md#sync)): a sync starts when a vault opens or the app becomes visible, and
-when the app is hidden the open notes are saved and one sync starts at once. There is no guaranteed
-background sync.
+when the app is hidden the open notes are saved (always, whatever the sync settings) and one sync
+starts at once (`autoSyncOnQuit`). There is no guaranteed background sync.
 
 ## Share to Nixe
 
