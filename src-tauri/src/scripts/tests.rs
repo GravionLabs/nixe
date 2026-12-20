@@ -32,10 +32,12 @@ impl Fixture {
     }
 
     /// A file of the fake harness: it appends a line for every call.
+    #[cfg(unix)]
     fn calls(&self) -> PathBuf {
         self.root.join("calls")
     }
 
+    #[cfg(unix)]
     fn started(&self) -> PathBuf {
         self.root.join("started")
     }
@@ -67,6 +69,7 @@ impl Fixture {
             .unwrap_or_else(|| panic!("{file} is not listed"))
     }
 
+    #[cfg(unix)]
     fn run(&self, host: &Host, file: &str, cancel: &AtomicBool) -> RunResult {
         run(
             &self.vault(),

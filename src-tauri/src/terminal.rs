@@ -485,7 +485,7 @@ impl Sessions {
         sessions.into_iter().for_each(finish);
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn len(&self) -> usize {
         self.map.lock().unwrap().len()
     }

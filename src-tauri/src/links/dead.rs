@@ -528,16 +528,18 @@ mod tests {
 
     #[test]
     fn host_gate_spaces_requests_to_one_host() {
+        // Long enough that a slow runner does not look like a second pause (macOS).
+        let delay = Duration::from_millis(500);
         let gate = HostGate {
-            delay: Duration::from_millis(60),
+            delay,
             next: Mutex::new(HashMap::new()),
         };
         let start = Instant::now();
         gate.wait("a.example");
         gate.wait("a.example");
         gate.wait("b.example");
-        assert!(start.elapsed() >= Duration::from_millis(60));
-        assert!(start.elapsed() < Duration::from_millis(120));
+        assert!(start.elapsed() >= delay);
+        assert!(start.elapsed() < delay * 2);
     }
 
     #[test]
