@@ -80,9 +80,23 @@ on the desktop: rename, delete, folder role and the rest (`features/sidebar/long
 A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
 dragging it with a mouse or trackpad.
 
+## Desktop-only views and actions
+
+The phone does not have these; [Views](#views) says where the other views are.
+
+- **Graph and local graph.**
+- **Mind maps**: of a note, a folder's note and a search.
+- **Scripts, Skills and the terminal panel.** The iOS build has no script commands and buttons
+  ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
+- **Related notes.** The note sheet has the outline, the links and the properties of the desktop's right
+  panel only; *Toggle related notes panel* in the command palette shows nothing.
+- **Views of plugins** ([plugins.md](plugins.md#views)).
+- **Splits**: *Split tab to the right*, *Merge the split panes* and *Focus the other pane*.
+- **Move by finger**: a file or folder is moved only by dragging it with a mouse or trackpad
+  ([File tree](#file-tree)).
+
 ## Limits against the desktop app
 
-- **No terminal and no agent scripts.** The terminal panel, the Scripts view and the Skills view are desktop only; the iOS build has no script commands and buttons ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
 - **No PDF tab** ([ADR 0013](adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md#platforms)). A PDF goes to the system opener ([pdf.md](frontend/pdf.md)); whether that opens a file of the vault on iOS is not checked on a device.
 - **No folder picker.** iOS has none (`open({ directory: true })` answers `FolderPickerNotImplemented`), so `Open folder`, `New vault`, `Add folder to workspace` and `Export folder as site` are not offered (`isMobileOs` in `core/appearance/appearance-core.ts`).
 - **Vaults only in the app's Documents folder.** A vault in iCloud Drive or in the folder of another app needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)); it is not there yet.

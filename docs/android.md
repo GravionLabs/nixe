@@ -203,9 +203,22 @@ on the desktop: rename, delete, folder role and the rest (`features/sidebar/long
 A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
 dragging it with a mouse or trackpad.
 
+## Desktop-only views and actions
+
+The phone does not have these; [Views](#views) says where the other views are.
+
+- **Graph and local graph.**
+- **Mind maps**: of a note, a folder's note and a search.
+- **Scripts, Skills and the terminal panel**, with the script commands and buttons.
+- **Related notes.** The note sheet has the outline, the links and the properties of the desktop's right
+  panel only; *Toggle related notes panel* in the command palette shows nothing.
+- **Views of plugins** ([plugins.md](plugins.md#views)).
+- **Splits**: *Split tab to the right*, *Merge the split panes* and *Focus the other pane*.
+- **Move by finger**: a file or folder is moved only by dragging it with a mouse or trackpad
+  ([File tree](#file-tree)).
+
 ## Limits against the desktop app
 
-- No terminal, no agent scripts and no Skills view.
 - No folder picker: vaults live in the app's storage only, and no folder can be added to a workspace.
 - No PDF tab, no app actions and no status bar.
 - No tab bar: the app still keeps up to 50 tabs; at that limit, opening a note or a view closes the
