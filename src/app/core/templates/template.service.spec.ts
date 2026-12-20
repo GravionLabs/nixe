@@ -104,4 +104,17 @@ describe("TemplateService", () => {
     expect(read).toHaveBeenCalledWith("/v/Templates/Daily.md");
     expect(inserted).toEqual([`# Trip plan ${new Date().getFullYear()}`]);
   });
+
+  it("inserts the locale tokens in the language of the vault", async () => {
+    vi.spyOn(backend, "templateFolder").mockResolvedValue("Templates");
+    vi.spyOn(backend, "vaultLayout").mockResolvedValue({
+      language: "de-CH",
+      folders: {},
+      files: {},
+      inboxConvert: true,
+    });
+    vi.spyOn(backend, "readTextFile").mockResolvedValue("{{date:L}}");
+    await templates.insert((await templates.list())[0]);
+    expect(inserted[0]).toMatch(/^\d\d\.\d\d\.\d{4}$/);
+  });
 });

@@ -50,6 +50,54 @@ describe("DocumentService writing", () => {
     expect(doc.content()).toBe("old");
   });
 
+  it("writes over the read text and keeps the written text as content", async () => {
+    const doc = await opened();
+    await doc.writeOver("/v/a.md", "old", "new");
+    expect(invoke).toHaveBeenCalledWith("replace_text_file", {
+      path: "/v/a.md",
+      expected: "old",
+      content: "new",
+    });
+    expect(doc.content()).toBe("new");
+  });
+
+  it("writes nothing over a note that changed on disk and shows the text on disk", async () => {
+    const doc = await opened();
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "replace_text_file")
+        throw "/v/a.md: the note changed on disk; nothing was written";
+      return cmd === "read_text_file" ? "from elsewhere" : undefined;
+    });
+    await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toThrow(
+      "The note changed on disk, so the change was not written.",
+    );
+    expect(doc.content()).toBe("from elsewhere");
+  });
+
+  it("hands the text on disk to an open editor when the write over it is refused", async () => {
+    const doc = await opened();
+    const hook = vi.fn();
+    doc.editorHook = hook;
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "replace_text_file") throw "changed";
+      return cmd === "read_text_file" ? "from elsewhere" : undefined;
+    });
+    await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toThrow(
+      "The note changed on disk",
+    );
+    expect(hook).toHaveBeenCalledWith("/v/a.md", "from elsewhere");
+  });
+
+  it("passes on the error of a write that failed for another reason", async () => {
+    const doc = await opened();
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "replace_text_file") throw "denied";
+      return cmd === "read_text_file" ? "old" : undefined;
+    });
+    await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toBe("denied");
+    expect(doc.content()).toBe("old");
+  });
+
   it("hands external changes to the editor instead of the content", async () => {
     const doc = await opened();
     const hook = vi.fn();

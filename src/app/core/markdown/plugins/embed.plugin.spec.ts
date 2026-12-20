@@ -17,6 +17,18 @@ describe("embed plugin", () => {
   it("marks unresolved note embeds", () => {
     expect(render("![[Gone]]")).toContain('class="embed unresolved"');
   });
+  it("resolves embeds from the rendered note, like the index (#1672)", () => {
+    const env = {
+      vaultFiles: ["Note.md", "a/pic.png", "b/pic.png"],
+      vaultRoot: "/v",
+      notePath: "a/Here.md",
+    };
+    expect(md.render("![[../Note]]", env)).toContain('<div class="embed" data-embed="../Note">');
+    expect(md.render("![[pic.png]]", env)).toContain('src="/v/a/pic.png"');
+    expect(md.render("![[../Note]]", { ...env, notePath: undefined })).toContain(
+      'class="embed unresolved"',
+    );
+  });
   it("renders images by basename with sizes", () => {
     expect(render("![[image.png]]")).toContain('src="/v/assets/image.png"');
     expect(render("![[image.png|300]]")).toContain('width="300"');

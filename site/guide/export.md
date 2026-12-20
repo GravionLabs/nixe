@@ -53,6 +53,8 @@ Every note becomes a page. Links between notes work, and every page has the list
 
 The site needs no server: open its `index.html` in a browser, or put it on [GitHub Pages](https://pages.github.com).
 
+Export into the same folder again to update the site. Pages of notes you deleted, renamed or hid since the last export are removed; other files you put into the folder yourself stay.
+
 To keep a note out, give it this property:
 
 ```markdown
@@ -61,7 +63,9 @@ publish: false
 ---
 ```
 
-Mermaid diagrams and math stay as text on the site; embedded notes become links.
+Comments (`%%…%%`) never reach the site, also those over several lines. Mermaid diagrams and math stay as text on the site; embedded notes become links.
+
+A note that is not saved as UTF-8 is left out, and so is the second of two notes that would get the same page, such as `Note.md` and `Note.markdown`. The terminal names each one in a warning.
 
 ## From the terminal
 

@@ -1,7 +1,10 @@
-//! Vault-wide full-text search: query translation to FTS5 and result snippets.
+//! Vault-wide full-text search over titles, aliases and bodies: query translation to FTS5 and
+//! result snippets.
 
 use rusqlite::{params_from_iter, types::Value as Sql, Connection};
 use serde::Serialize;
+
+use crate::diacritics::fold_match;
 
 /// Notes returned per search.
 pub const MAX_HITS: usize = 50;
@@ -9,6 +12,9 @@ pub const MAX_HITS: usize = 50;
 const MAX_SNIPPETS: usize = 3;
 /// Characters kept around a match.
 const CONTEXT_CHARS: usize = 60;
+/// Order of the text hits, lower is better: BM25 with the weights of `title`, `aliases` and `body`.
+/// The weights are large so that a title or alias hit beats a term the body merely repeats.
+const RANK: &str = "bm25(notes_fts, 100.0, 50.0, 1.0)";
 
 /// A user query split into its parts.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -17,7 +23,7 @@ pub struct Query {
     pub fts: Option<String>,
     /// Lower-cased words and phrases to highlight.
     pub terms: Vec<String>,
-    /// `tag:` operands without `#`, lower-cased.
+    /// `tag:` operands without `#`, case-folded.
     pub tags: Vec<String>,
     /// `path:` operands: a vault-relative prefix.
     pub paths: Vec<String>,
@@ -92,7 +98,7 @@ pub fn parse_query(input: &str) -> Query {
         } else if let Some(tag) = token.strip_prefix("tag:") {
             let tag = tag.trim_start_matches('#').trim_end_matches('/');
             if !tag.is_empty() {
-                q.tags.push(tag.to_lowercase());
+                q.tags.push(super::tags::fold_case(tag));
             }
         } else if let Some(root) = token.strip_prefix("root:") {
             let root = root.trim();
@@ -264,11 +270,7 @@ fn candidates(
     limit: Option<usize>,
 ) -> rusqlite::Result<Vec<Candidate>> {
     // Operands that only name a root leave every note of the root.
-    let rank = if q.fts.is_some() {
-        "notes_fts.rank"
-    } else {
-        "0.0"
-    };
+    let rank = if q.fts.is_some() { RANK } else { "0.0" };
     let mut sql = format!(
         "SELECT n.id, n.path, n.title, COALESCE(f.mtime_ns / 1000000, 0), {rank} FROM notes n \
          LEFT JOIN files f ON f.path = n.path"
@@ -283,7 +285,7 @@ fn candidates(
     for tag in &q.tags {
         wheres.push(
             "EXISTS (SELECT 1 FROM tags t WHERE t.note_id = n.id \
-             AND (lower(t.tag) = ? OR lower(t.tag) LIKE ? ESCAPE '\\'))"
+             AND (t.folded = ? OR t.folded LIKE ? ESCAPE '\\'))"
                 .into(),
         );
         args.push(tag.clone().into());
@@ -298,11 +300,8 @@ fn candidates(
     }
     sql.push_str(" WHERE ");
     sql.push_str(&wheres.join(" AND "));
-    sql.push_str(if q.fts.is_some() {
-        " ORDER BY notes_fts.rank, n.path"
-    } else {
-        " ORDER BY n.path"
-    });
+    // Without text terms the rank is the same for every note.
+    sql.push_str(&format!(" ORDER BY {rank}, n.path"));
     if let Some(limit) = limit {
         sql.push_str(&format!(" LIMIT {limit}"));
     }
@@ -379,8 +378,18 @@ fn snippets(body: &str, terms: &[String]) -> (Vec<SearchSnippet>, usize) {
     let mut matches = 0;
     for (i, line) in body.lines().enumerate() {
         let chars: Vec<char> = line.chars().collect();
-        let lower: Vec<char> = chars.iter().map(|c| fold(*c)).collect();
-        let ranges = match_ranges(&lower, terms);
+        // The line as the index compares it, with the position of each char in the line.
+        let (folded, at): (Vec<char>, Vec<usize>) = chars
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| Some((fold_match(*c)?, i)))
+            .unzip();
+        // A range ends before the next kept char, so it takes the marks of its last letter.
+        let position = |i: usize| at.get(i).copied().unwrap_or(chars.len());
+        let ranges: Vec<(usize, usize)> = match_ranges(&folded, terms)
+            .into_iter()
+            .map(|(s, e)| (position(s), position(e)))
+            .collect();
         if ranges.is_empty() {
             continue;
         }
@@ -418,21 +427,12 @@ fn snippets(body: &str, terms: &[String]) -> (Vec<SearchSnippet>, usize) {
     (out, matches)
 }
 
-/// Single-char lower-casing, so char positions stay aligned with the original line.
-fn fold(c: char) -> char {
-    let mut l = c.to_lowercase();
-    match (l.next(), l.next()) {
-        (Some(x), None) => x,
-        _ => c,
-    }
-}
-
-/// Sorted, non-overlapping `[start, end)` char ranges where a term occurs. A word term also
-/// matches as a prefix, like the FTS query does.
+/// Sorted, non-overlapping `[start, end)` char ranges where a term occurs in a folded line. A word
+/// term also matches as a prefix, like the FTS query does.
 fn match_ranges(line: &[char], terms: &[String]) -> Vec<(usize, usize)> {
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     for term in terms {
-        let t: Vec<char> = term.chars().collect();
+        let t: Vec<char> = term.chars().filter_map(fold_match).collect();
         if t.is_empty() || t.len() > line.len() {
             continue;
         }

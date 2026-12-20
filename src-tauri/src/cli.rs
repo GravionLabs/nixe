@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::index::{self, read, scan, search, tasks};
 use crate::vault::{find_vault_root, resolve::resolve_link};
 use crate::workspace::WorkspaceRoot;
-use crate::APP_IDENTIFIER;
+use crate::{moment::DailyPattern, APP_IDENTIFIER};
 
 const SUBCOMMANDS: &[&str] = &[
     "search",
@@ -216,15 +216,11 @@ fn export_site(p: &Parsed, cwd: &Path, out: &mut dyn Write) -> Result<(), CliErr
         exclude: p.exclude.clone(),
     })
     .map_err(CliError::Failed)?;
-    writeln!(
-        out,
-        "{}: {} pages, {} files, {} left out",
-        crate::path_to_string(&cwd.join(site)),
-        summary.pages,
-        summary.files,
-        summary.excluded
-    )
-    .map_err(|e| CliError::Failed(e.to_string()))
+    for warning in &summary.warnings {
+        eprintln!("nixe: warning: {warning}");
+    }
+    let site = crate::path_to_string(&cwd.join(site));
+    writeln!(out, "{site}: {summary}").map_err(|e| CliError::Failed(e.to_string()))
 }
 
 /// The export the arguments after `export` ask for.
@@ -832,17 +828,11 @@ fn execute_roots(
             })
         }
         _ => {
-            let mut sums: std::collections::BTreeMap<String, usize> = Default::default();
-            for conn in &conns {
-                for t in read::tags(conn)? {
-                    *sums.entry(t.tag).or_default() += t.count;
-                }
-            }
-            let mut tags: Vec<read::TagCount> = sums
-                .into_iter()
-                .map(|(tag, count)| read::TagCount { tag, count })
-                .collect();
-            tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.tag.cmp(&b.tag)));
+            let lists = conns
+                .iter()
+                .map(read::tags)
+                .collect::<Result<Vec<_>, _>>()?;
+            let tags = crate::index::tags::merge_tags(lists);
             emit(out, p.json, &tags, |t| {
                 format!("{:>5}  #{}\n", t.count, t.tag)
             })
@@ -855,7 +845,7 @@ fn check(p: &Parsed, cwd: &Path, app_data: &Path, out: &mut dyn Write) -> Result
     let root = one_root("check", p, cwd, app_data)?;
     let mut conn = index::open(&index::index_path(app_data, &root))?;
     scan(&mut conn, &root, |_| {})?;
-    let report = index::health::report(&conn, &p.exclude)?;
+    let report = index::health::report(&conn, &p.exclude, &DailyPattern::of_vault(&root))?;
     // Opt-in: the only part of `check` that uses the network.
     let dead = if p.links {
         let notes = index::health::link_notes(&conn, &p.exclude)?;

@@ -17,6 +17,7 @@ import { MarkdownService } from "../../core/markdown/markdown.service";
 import { MermaidRenderer } from "../../core/markdown/mermaid-renderer";
 import { isMarkdownPath, joinPath } from "../../core/markdown/paths";
 import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
+import { vaultRelative } from "../../core/terminal/note-reference";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { placePopover } from "../../core/preview/preview-core";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -96,8 +97,12 @@ export class LinkPreviewComponent {
     if (wiki !== null) {
       const root = this.workspace.vaultRoot();
       const files = this.workspace.vaultFiles();
+      // The link resolves from the previewed note that holds it.
+      const source = vaultRelative(root, shown?.path ?? null);
       const rel =
-        root && files && parseWikilinkTarget(wiki).note ? resolveWikilink(wiki, files) : null;
+        root && files && parseWikilinkTarget(wiki).note
+          ? resolveWikilink(wiki, files, source)
+          : null;
       if (!root || !rel || !isMarkdownPath(rel)) return;
       this.preview.close();
       await this.open(joinPath(root, rel), parseWikilinkTarget(wiki).heading, newTab);

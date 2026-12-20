@@ -2,14 +2,17 @@
 //! one SQLite file below the app data directory. Derived data only: it is rebuilt from the
 //! vault when missing or when `SCHEMA_VERSION` changes, and nothing is ever written into the vault.
 
+pub mod base_commands;
 pub mod commands;
 pub mod graph;
 pub mod health;
+pub mod health_commands;
 pub mod mind_map;
 pub mod read;
 mod reader;
 mod scan;
 pub mod search;
+pub mod tags;
 pub mod tasks;
 pub mod watch;
 
@@ -36,7 +39,11 @@ pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 /// Bump on every schema change; a different version on disk means "drop and rebuild".
 /// 4: highlight files carry no links, tags or properties; an older index still holds them.
 /// 5: the table `tasks`.
-pub const SCHEMA_VERSION: i32 = 5;
+/// 6: `[[Note\|Alias]]` links `Note`; an older index holds the target `Note/`.
+/// 7: `tags.folded`.
+/// 8: `notes_fts` holds `title` and `aliases` next to `body`.
+/// 9: `links` holds Markdown images, links to any file and HTML `img`/`a` (#1613).
+pub const SCHEMA_VERSION: i32 = 9;
 
 const SCHEMA: &str = "
 CREATE TABLE files (
@@ -68,10 +75,11 @@ CREATE INDEX links_source ON links(source_id);
 CREATE INDEX links_resolved ON links(resolved);
 CREATE TABLE tags (
     note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
-    tag TEXT NOT NULL
+    tag TEXT NOT NULL,
+    folded TEXT NOT NULL
 );
 CREATE INDEX tags_note ON tags(note_id);
-CREATE INDEX tags_tag ON tags(tag);
+CREATE INDEX tags_folded ON tags(folded);
 CREATE TABLE headings (
     note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     position INTEGER NOT NULL,
@@ -96,7 +104,7 @@ CREATE TABLE properties (
     value TEXT NOT NULL
 );
 CREATE INDEX properties_note ON properties(note_id);
-CREATE VIRTUAL TABLE notes_fts USING fts5(body);
+CREATE VIRTUAL TABLE notes_fts USING fts5(title, aliases, body);
 ";
 
 /// `<app-data>/index/<vault-hash>.sqlite` for the vault at `root`.
@@ -226,4 +234,12 @@ fn remove_files(path: &Path) {
 }
 
 #[cfg(test)]
+mod file_uses_tests;
+#[cfg(test)]
+mod resolve_tests;
+#[cfg(test)]
+mod snippet_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod title_search_tests;

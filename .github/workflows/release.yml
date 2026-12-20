@@ -333,6 +333,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Restores the Gradle dependencies and the wrapper distribution, so Maven Central and the Plugin Portal
+      # are not asked on every run (#1697); also checks the wrapper jar. Before `pnpm install`: the key hashes
+      # every Gradle file below the checkout. `basic` is the MIT cache of gradle/actions.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          # Only main saves the cache (#1203).
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       # build-tools for apksigner.
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:

@@ -22,6 +22,21 @@ describe("wikilink plugin", () => {
     expect(html).toContain('class="wikilink unresolved" data-target="Gone"');
     expect(html).toContain('class="wikilink unresolved" data-target="Dup"');
   });
+  it("resolves links from the rendered note, like the index (#1672)", () => {
+    const files = ["Note.md", "a/Twin.md", "b/Twin.md", "a/Note.md"];
+    const html = md.render("[[../Note]] [[./Note]] [[Twin]] [[./Gone]]", {
+      vaultFiles: files,
+      notePath: "a/Here.md",
+    });
+    expect(html).toContain('class="wikilink" data-target="../Note"');
+    expect(html).toContain('class="wikilink" data-target="./Note"');
+    expect(html).toContain('class="wikilink" data-target="Twin"');
+    expect(html).toContain('class="wikilink unresolved" data-target="./Gone"');
+    // Without the note, a relative path and an ambiguous name name nothing.
+    const bare = render("[[../Note]] [[Twin]]", files);
+    expect(bare).toContain('class="wikilink unresolved" data-target="../Note"');
+    expect(bare).toContain('class="wikilink unresolved" data-target="Twin"');
+  });
   it("leaves code spans and fences alone", () => {
     expect(render("`[[Note]]`")).not.toContain("wikilink");
     expect(render("```\n[[Note]]\n```")).not.toContain("wikilink");

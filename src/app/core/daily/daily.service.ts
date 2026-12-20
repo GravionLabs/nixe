@@ -6,6 +6,7 @@ import { DocumentService } from "../file/document.service";
 import { dirname, joinPath } from "../markdown/paths";
 import { SettingsService } from "../settings/settings.service";
 import { expandTemplate } from "../templates/template-core";
+import { vaultDateLocale } from "../templates/template.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { DailyConfig } from "./daily-core";
 import { dailyPath, neighborDaily, parseDailyPath, trimSlashes } from "./daily-core";
@@ -18,13 +19,14 @@ export class DailyService {
   private readonly editor = inject(EditorService);
   private readonly settings = inject(SettingsService);
 
-  /** Each key from `.obsidian/daily-notes.json`, else from the settings. */
+  /** Each key from `.nixe/config.json`, else from the settings. */
   async config(): Promise<DailyConfig> {
     const vault = await backend.dailyNotesConfig().catch(() => null);
     return {
       folder: trimSlashes(vault?.folder ?? "") || trimSlashes(this.settings.dailyFolder()),
       format: vault?.format?.trim() || this.settings.dailyFormat().trim(),
       template: trimSlashes(vault?.template ?? "") || trimSlashes(this.settings.dailyTemplate()),
+      locale: await vaultDateLocale(),
     };
   }
 
@@ -82,7 +84,11 @@ export class DailyService {
     const title = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/iu, "");
     await backend.createDir(dirname(path));
     await backend.createFile(path);
-    if (text) await backend.writeTextFile(path, expandTemplate(text, { title, now }));
+    if (text)
+      await backend.writeTextFile(
+        path,
+        expandTemplate(text, { title, now, locale: config.locale }),
+      );
     await this.workspace.reloadTree();
   }
 

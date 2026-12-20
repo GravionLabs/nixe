@@ -11,6 +11,8 @@ import { PluginViewRegistry } from "../plugins/plugin-views";
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { MobileDrawerService } from "./mobile-drawer.service";
+import { MobileShellService } from "./mobile-shell.service";
 import { ShellService } from "./shell.service";
 
 const platform = vi.hoisted(() => ({ kind: "desktop" }));
@@ -54,6 +56,38 @@ describe("ShellService", () => {
     });
     commands = TestBed.inject(CommandRegistry);
     shell = TestBed.inject(ShellService);
+  });
+
+  describe("on the phone, which has no sidebar (#1624)", () => {
+    it.each([
+      ["note-history", "history"],
+      ["git-changes", "git"],
+    ])("opens the drawer with the view of %s", (command, section) => {
+      TestBed.inject(MobileShellService).active.set(true);
+      const drawer = TestBed.inject(MobileDrawerService);
+      expect(commands.execute(command)).toBe(true);
+      expect(drawer.visible()).toBe(true);
+      expect(drawer.section()).toBe(section);
+    });
+
+    it.each(["tasks", "bases"])("opens the drawer when %s is shown", (id) => {
+      TestBed.inject(MobileShellService).active.set(true);
+      const drawer = TestBed.inject(MobileDrawerService);
+      shell.show(id);
+      expect(drawer.visible()).toBe(true);
+      expect(drawer.section()).toBe(id);
+    });
+
+    it("keeps the drawer closed for a view it has no section for", () => {
+      TestBed.inject(MobileShellService).active.set(true);
+      shell.show("scripts");
+      expect(TestBed.inject(MobileDrawerService).visible()).toBe(false);
+    });
+
+    it("keeps the drawer closed on the desktop", () => {
+      shell.show("tasks");
+      expect(TestBed.inject(MobileDrawerService).visible()).toBe(false);
+    });
   });
 
   describe("agent scripts", () => {

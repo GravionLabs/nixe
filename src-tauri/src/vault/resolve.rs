@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use unicode_normalization::UnicodeNormalization;
+
 /// A wikilink target split into note, heading and block id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkTarget {
@@ -52,71 +54,42 @@ pub fn is_markdown_path(path: &str) -> bool {
 }
 
 /// Maps a wikilink target to a path in `files` (vault-relative, forward slashes): an exact
-/// relative path first, then a unique basename anywhere in the vault; case-insensitive.
-/// Returns `None` when the target is missing or ambiguous.
+/// relative path first, then a unique basename anywhere in the vault; case-insensitive, names
+/// compared in NFC. Returns the path as stored, `None` when the target is missing or ambiguous.
 pub fn resolve_link<S: AsRef<str>>(target: &str, files: &[S]) -> Option<String> {
-    let note = parse_target(target).note;
-    if note.is_empty() {
-        return None;
-    }
-    let names: Vec<String> = if is_markdown_path(&note) {
-        vec![note]
-    } else {
-        vec![format!("{note}.md"), note]
-    };
+    Resolver::new(files).resolve(target)
+}
 
-    for name in &names {
-        if let Some(f) = files.iter().find(|f| f.as_ref() == name) {
-            return Some(f.as_ref().to_string());
-        }
-    }
-    for name in &names {
-        let lower = name.to_lowercase();
-        let exact: Vec<&str> = files
-            .iter()
-            .map(AsRef::as_ref)
-            .filter(|f| f.to_lowercase() == lower)
-            .collect();
-        match exact.len() {
-            1 => return Some(exact[0].to_string()),
-            0 => {}
-            _ => return None,
-        }
-        // "folder/Note" or "Note": the path or basename anywhere in the vault.
-        let suffix_key = format!("/{lower}");
-        let suffix: Vec<&str> = files
-            .iter()
-            .map(AsRef::as_ref)
-            .filter(|f| f.to_lowercase().ends_with(&suffix_key))
-            .collect();
-        match suffix.len() {
-            1 => return Some(suffix[0].to_string()),
-            0 => {}
-            _ => return None,
-        }
-    }
-    None
+/// The key paths are compared by ignoring case: lowercased, then NFC (a file name may be
+/// stored decomposed, a link is usually typed composed).
+pub(super) fn fold(path: &str) -> String {
+    path.to_lowercase().nfc().collect()
+}
+
+fn nfc(path: &str) -> String {
+    path.nfc().collect()
 }
 
 /// `resolve_link` with the file list indexed once, for resolving many links against one vault.
 pub struct Resolver {
     files: Vec<String>,
-    exact: HashMap<String, usize>,
-    /// Lowercased path to the files with that path.
+    /// NFC path to the files with that path.
+    exact: HashMap<String, Vec<usize>>,
+    /// Folded path (`fold`) to the files with that path.
     lower: HashMap<String, Vec<usize>>,
-    /// Lowercased tail after each `/` to the files ending with it.
+    /// Folded tail after each `/` to the files ending with it.
     tails: HashMap<String, Vec<usize>>,
 }
 
 impl Resolver {
     pub fn new<S: AsRef<str>>(files: &[S]) -> Self {
         let files: Vec<String> = files.iter().map(|f| f.as_ref().to_string()).collect();
-        let mut exact = HashMap::new();
+        let mut exact: HashMap<String, Vec<usize>> = HashMap::new();
         let mut lower: HashMap<String, Vec<usize>> = HashMap::new();
         let mut tails: HashMap<String, Vec<usize>> = HashMap::new();
         for (i, f) in files.iter().enumerate() {
-            exact.entry(f.clone()).or_insert(i);
-            let l = f.to_lowercase();
+            exact.entry(nfc(f)).or_default().push(i);
+            let l = fold(f);
             for (pos, _) in l.match_indices('/') {
                 tails.entry(l[pos + 1..].to_string()).or_default().push(i);
             }
@@ -130,34 +103,157 @@ impl Resolver {
         }
     }
 
-    /// Same result as `resolve_link(target, files)`.
+    /// Same result as `resolve_link(target, files)`. For callers without a source note: no
+    /// relative path, and an ambiguous name resolves to nothing.
     pub fn resolve(&self, target: &str) -> Option<String> {
         let note = parse_target(target).note;
         if note.is_empty() {
             return None;
         }
-        let names: Vec<String> = if is_markdown_path(&note) {
-            vec![note]
-        } else {
-            vec![format!("{note}.md"), note]
-        };
+        self.find(&note, None)
+    }
+
+    /// The target of a wikilink written in the note `source` (vault-relative): a path starting
+    /// with `./` or `../` resolves against the folder of `source` only; any other target as
+    /// `resolve` does, except that an ambiguous name resolves to the file nearest to `source`.
+    pub fn resolve_from(&self, source: &str, target: &str) -> Option<String> {
+        let note = parse_target(target).note;
+        if note.is_empty() {
+            return None;
+        }
+        if is_relative(&note) {
+            return self.at_path(&join(source, &note)?, source);
+        }
+        self.find(&note, Some(source))
+    }
+
+    /// The target of a Markdown link path (already percent-decoded, without `#fragment`) written
+    /// in the note `source`: a leading `/` starts at the vault root; any other path is relative
+    /// to the folder of `source` first, so a sibling wins over a note of the same name elsewhere.
+    /// A path without `./` or `../` that names no file there falls back to `resolve_from`.
+    pub fn resolve_markdown_from(&self, source: &str, path: &str) -> Option<String> {
+        let unified = path.trim().replace('\\', "/");
+        if unified.starts_with('/') {
+            return self.resolve_from(source, &unified);
+        }
+        if let Some(found) = join(source, &unified).and_then(|p| self.at_path(&p, source)) {
+            return Some(found);
+        }
+        if is_relative(&unified) {
+            return None;
+        }
+        self.resolve_from(source, &unified)
+    }
+
+    /// The file at the vault path `path` (with `.md` added for a name without a Markdown
+    /// extension), exact first, then ignoring case.
+    fn at_path(&self, path: &str, source: &str) -> Option<String> {
+        let names = candidate_names(path);
         for name in &names {
-            if let Some(&i) = self.exact.get(name) {
-                return Some(self.files[i].clone());
+            if let Some(hits) = self.exact.get(&nfc(name)) {
+                return self.pick_exact(name, hits, Some(source));
+            }
+        }
+        names.iter().find_map(|name| {
+            let hits = self.lower.get(&fold(name))?;
+            self.pick(hits, Some(source))
+        })
+    }
+
+    /// An exact path first, then the path ignoring case, then the path or basename anywhere.
+    /// More than one match: the nearest to `source`, or nothing without one.
+    fn find(&self, note: &str, source: Option<&str>) -> Option<String> {
+        let names = candidate_names(note);
+        for name in &names {
+            if let Some(hits) = self.exact.get(&nfc(name)) {
+                return self.pick_exact(name, hits, source);
             }
         }
         for name in &names {
-            let lower = name.to_lowercase();
+            let lower = fold(name);
             for map in [&self.lower, &self.tails] {
-                match map.get(&lower).map(Vec::as_slice) {
-                    Some([only]) => return Some(self.files[*only].clone()),
-                    Some(more) if more.len() > 1 => return None,
+                match map.get(&lower) {
+                    Some(hits) if !hits.is_empty() => return self.pick(hits, source),
                     _ => {}
                 }
             }
         }
         None
     }
+
+    /// Of the files whose path equals `name` in NFC, the byte-identical one, else as `pick`.
+    fn pick_exact(&self, name: &str, hits: &[usize], source: Option<&str>) -> Option<String> {
+        match hits.iter().find(|&&i| self.files[i] == name) {
+            Some(&i) => Some(self.files[i].clone()),
+            None => self.pick(hits, source),
+        }
+    }
+
+    /// The only hit; of several, the one nearest to `source` when no other is as near.
+    fn pick(&self, hits: &[usize], source: Option<&str>) -> Option<String> {
+        if let [only] = hits {
+            return Some(self.files[*only].clone());
+        }
+        let source = source?;
+        let mut by_distance: Vec<(usize, &str)> = hits
+            .iter()
+            .map(|&i| (distance(source, &self.files[i]), self.files[i].as_str()))
+            .collect();
+        by_distance.sort_unstable();
+        match by_distance.as_slice() {
+            [(a, best), (b, _), ..] if a < b => Some(best.to_string()),
+            _ => None,
+        }
+    }
+}
+
+/// `note.md` and `note` for a name without a Markdown extension, else the name alone.
+fn candidate_names(note: &str) -> Vec<String> {
+    if is_markdown_path(note) {
+        vec![note.to_string()]
+    } else {
+        vec![format!("{note}.md"), note.to_string()]
+    }
+}
+
+/// True for `.`, `..` and paths starting with `./` or `../`.
+fn is_relative(path: &str) -> bool {
+    path == "." || path == ".." || path.starts_with("./") || path.starts_with("../")
+}
+
+/// `path` relative to the folder of the note `source`, folded; `None` when it leaves the vault.
+fn join(source: &str, path: &str) -> Option<String> {
+    let dir = source.rsplit_once('/').map_or("", |(d, _)| d);
+    normalize(&format!("{dir}/{path}"))
+}
+
+/// Folds `.` and `..`; `None` when the path leaves the vault.
+pub fn normalize(path: &str) -> Option<String> {
+    let unified = path.replace('\\', "/");
+    let mut parts: Vec<&str> = Vec::new();
+    for part in unified.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            p => parts.push(p),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// Folder steps from the folder of `source` to the folder of `file`: up to their common
+/// folder, then down. 0 for a sibling.
+fn distance(source: &str, file: &str) -> usize {
+    let folders = |p: &str| -> Vec<String> {
+        fold(p).rsplit_once('/').map_or(Vec::new(), |(d, _)| {
+            d.split('/').map(str::to_string).collect()
+        })
+    };
+    let (from, to) = (folders(source), folders(file));
+    let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    from.len() + to.len() - 2 * common
 }
 
 #[cfg(test)]
@@ -219,26 +315,129 @@ mod tests {
         assert_eq!(r("other/Twin").as_deref(), Some("other/Twin.md"));
     }
 
+    /// The files of `fixtures/vault/`.
+    fn fixture() -> Resolver {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/vault");
+        Resolver::new(&super::super::list_vault_files(&root))
+    }
+
     #[test]
-    fn resolver_agrees_with_resolve_link() {
-        let resolver = Resolver::new(FILES);
-        for t in [
-            "Note",
-            "folder/Deep",
-            "Deep",
-            "Deep.md",
-            "image.svg",
-            "note",
-            "note.MD",
-            "FOLDER/deep",
-            "Missing",
-            "Twin",
-            "#Heading",
-            "other/Twin",
-            "Note#H",
-            "doc.pdf",
-        ] {
-            assert_eq!(resolver.resolve(t), resolve_link(t, FILES), "{t}");
+    fn a_wikilink_with_dot_segments_resolves_from_the_source_folder() {
+        let r = fixture();
+        let from = |t: &str| r.resolve_from("folder/Relative.md", t);
+        assert_eq!(from("./Twin").as_deref(), Some("folder/Twin.md"));
+        assert_eq!(from("../Note").as_deref(), Some("Note.md"));
+        assert_eq!(from("../other/Twin#Twin").as_deref(), Some("other/Twin.md"));
+        assert_eq!(from("./deep.MD").as_deref(), Some("folder/Deep.md"));
+        // Without a source the same targets name nothing.
+        assert_eq!(r.resolve("../Note"), None);
+        // Only the source folder counts: no fallback to a name elsewhere.
+        assert_eq!(from("./Index"), None);
+        assert_eq!(from("../../Note"), None, "leaves the vault");
+    }
+
+    #[test]
+    fn a_wikilink_without_dot_segments_starts_at_the_root() {
+        let r = fixture();
+        assert_eq!(
+            r.resolve_from("folder/Relative.md", "Note").as_deref(),
+            Some("Note.md")
+        );
+        assert_eq!(
+            r.resolve_from("folder/Relative.md", "folder/Note")
+                .as_deref(),
+            Some("folder/Note.md")
+        );
+    }
+
+    #[test]
+    fn an_ambiguous_name_resolves_to_the_nearest_file() {
+        let r = fixture();
+        assert_eq!(
+            r.resolve_from("folder/Relative.md", "Twin").as_deref(),
+            Some("folder/Twin.md")
+        );
+        assert_eq!(
+            r.resolve_from("other/Twin.md", "twin").as_deref(),
+            Some("other/Twin.md")
+        );
+        // From the root both are one folder away: no nearest, no target.
+        assert_eq!(r.resolve_from("Index.md", "Twin"), None);
+        assert_eq!(r.resolve("Twin"), None);
+        let deep = Resolver::new(&["a/b/X.md", "a/c/d/X.md", "e/X.md"]);
+        assert_eq!(
+            deep.resolve_from("a/b/c/S.md", "X").as_deref(),
+            Some("a/b/X.md")
+        );
+        assert_eq!(
+            deep.resolve_from("a/c/S.md", "X").as_deref(),
+            Some("a/c/d/X.md")
+        );
+        assert_eq!(deep.resolve_from("S.md", "X").as_deref(), Some("e/X.md"));
+    }
+
+    #[test]
+    fn a_markdown_link_prefers_the_sibling_over_the_root() {
+        let r = fixture();
+        let md = |p: &str| r.resolve_markdown_from("folder/Relative.md", p);
+        assert_eq!(md("Note.md").as_deref(), Some("folder/Note.md"));
+        assert_eq!(md("/Note.md").as_deref(), Some("Note.md"));
+        assert_eq!(md("../Note.md").as_deref(), Some("Note.md"));
+        assert_eq!(md("./Deep.md").as_deref(), Some("folder/Deep.md"));
+        // From the root the same path names the root note.
+        assert_eq!(
+            r.resolve_markdown_from("Index.md", "Note.md").as_deref(),
+            Some("Note.md")
+        );
+        // Not in the folder: found by name anywhere, the nearest of several.
+        assert_eq!(md("Index.md").as_deref(), Some("Index.md"));
+        assert_eq!(
+            r.resolve_markdown_from("other/X.md", "Twin.md").as_deref(),
+            Some("other/Twin.md")
+        );
+        assert_eq!(md("./Index.md"), None);
+        assert_eq!(md("../../Note.md"), None);
+    }
+
+    #[test]
+    fn nfc_and_nfd_name_the_same_file() {
+        const NFC: &str = "\u{dc}bersicht";
+        const NFD: &str = "U\u{308}bersicht";
+        for (stored, typed) in [(NFD, NFC), (NFC, NFD)] {
+            for folder in ["", "a/"] {
+                let file = format!("{folder}{stored}.md");
+                let files = [file.as_str()];
+                for target in [typed.to_string(), typed.to_lowercase()] {
+                    assert_eq!(resolve_link(&target, &files), Some(file.clone()));
+                    let r = Resolver::new(&files);
+                    assert_eq!(r.resolve_from("S.md", &target), Some(file.clone()));
+                }
+            }
         }
+        // A folder stored in NFD: the source folder and the typed path still match.
+        let r = Resolver::new(&["U\u{308}/Note.md", "b/Note.md"]);
+        let nearest = r.resolve_from("\u{dc}/S.md", "Note");
+        assert_eq!(nearest.as_deref(), Some("U\u{308}/Note.md"));
+        let relative = r.resolve_from("\u{dc}/S.md", "./Note");
+        assert_eq!(relative.as_deref(), Some("U\u{308}/Note.md"));
+    }
+
+    #[test]
+    fn of_two_normalization_forms_the_typed_bytes_win() {
+        let files = ["\u{dc}.md", "U\u{308}.md"];
+        assert_eq!(resolve_link("\u{dc}", &files).as_deref(), Some("\u{dc}.md"));
+        assert_eq!(
+            resolve_link("U\u{308}", &files).as_deref(),
+            Some("U\u{308}.md")
+        );
+        // Neither form is byte-identical to the lowercase name.
+        assert_eq!(resolve_link("\u{fc}", &files), None);
+    }
+
+    #[test]
+    fn normalize_folds_dot_segments() {
+        assert_eq!(normalize("a/./b/../c.md").as_deref(), Some("a/c.md"));
+        assert_eq!(normalize("a\\b.md").as_deref(), Some("a/b.md"));
+        assert_eq!(normalize("../a.md"), None);
     }
 }

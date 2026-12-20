@@ -118,6 +118,15 @@ pub(crate) async fn export_site(
             out: PathBuf::from(out),
             exclude,
         })?;
+        for warning in &summary.warnings {
+            log::warn!("site export: {warning}");
+        }
+        if summary.removed > 0 {
+            log::info!(
+                "site export: {} stale files of the last export removed",
+                summary.removed
+            );
+        }
         Ok(summary.pages)
     })
     .await

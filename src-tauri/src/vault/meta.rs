@@ -8,7 +8,10 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::resolve::{is_markdown_path, parse_target};
+use super::resolve::parse_target;
+use file_links::{file_link, html_links, link_destination, markdown_link, reference_definition};
+
+mod file_links;
 
 /// A `[[wikilink]]` or `![[embed]]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -25,7 +28,7 @@ pub struct Link {
     pub line: usize,
 }
 
-/// A Markdown link `[text](Note.md#heading)` to a note.
+/// A link to a path: `[text](Note.md#heading)`, `![](pic.png)` or `<img src="pic.png">`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MarkdownLink {
     pub target: String,
@@ -84,6 +87,10 @@ pub struct NoteMeta {
     pub links: Vec<Link>,
     /// Markdown links to notes (`.md` targets, no URLs).
     pub markdown_links: Vec<MarkdownLink>,
+    /// The other uses of files (#1613): Markdown images, Markdown links to other files, link
+    /// reference definitions and HTML `img`/`a`. Not part of the shared fixtures.
+    #[serde(skip)]
+    pub file_links: Vec<MarkdownLink>,
     /// Frontmatter tags first, then inline tags; without `#`, no duplicates.
     pub tags: Vec<String>,
     pub headings: Vec<Heading>,
@@ -295,7 +302,7 @@ fn push_unique(list: &mut Vec<String>, item: String) {
 // Body
 // ---------------------------------------------------------------------------------------------
 
-pub(super) struct Fence {
+pub(crate) struct Fence {
     marker: u8,
     len: usize,
 }
@@ -410,6 +417,9 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
     let mut nested_fence: Option<NestedFence> = None;
     // The inline tags are merged at the end, so these are the ones of the frontmatter.
     let frontmatter_tags = meta.tags.clone();
+    // The prose lines at their line offsets: an HTML tag may span several.
+    let mut html = String::new();
+    let mut html_lines = 0;
 
     for (offset, line) in body.lines().enumerate() {
         if let Some(open) = &fence {
@@ -451,10 +461,20 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
             push_unique(&mut meta.blocks, id);
         }
         let (links, markdown_links) = (meta.links.len(), meta.markdown_links.len());
+        let file_links = meta.file_links.len();
+        if !in_code {
+            html.extend(std::iter::repeat_n('\n', offset - html_lines));
+            html_lines = offset;
+            html.push_str(&plain);
+            meta.file_links.extend(reference_definition(&plain));
+        }
         let rest = scan_links(&plain, meta, false);
         let number = first_line + offset;
         meta.links[links..].iter_mut().for_each(|l| l.line = number);
         meta.markdown_links[markdown_links..]
+            .iter_mut()
+            .for_each(|l| l.line = number);
+        meta.file_links[file_links..]
             .iter_mut()
             .for_each(|l| l.line = number);
         let first_tag = inline_tags.len();
@@ -481,6 +501,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
     for tag in inline_tags {
         push_unique(&mut meta.tags, tag);
     }
+    html_links(&html, first_line, &mut meta.file_links);
 }
 
 /// The prose of a note for text search: `(line number, line)` for every line outside the
@@ -593,7 +614,7 @@ fn fence_start(line: &str) -> Option<(u8, usize, &str)> {
     (len >= 3).then(|| (marker, len, &trimmed[len..]))
 }
 
-pub(super) fn opens_fence(line: &str) -> Option<Fence> {
+pub(crate) fn opens_fence(line: &str) -> Option<Fence> {
     let (marker, len, info) = fence_start(line)?;
     // An info string with a backtick makes it an inline code span instead of a fence.
     if marker == b'`' && info.contains('`') {
@@ -602,7 +623,7 @@ pub(super) fn opens_fence(line: &str) -> Option<Fence> {
     Some(Fence { marker, len })
 }
 
-pub(super) fn closes_fence(line: &str, open: &Fence) -> bool {
+pub(crate) fn closes_fence(line: &str, open: &Fence) -> bool {
     fence_start(line).is_some_and(|(marker, len, rest)| {
         marker == open.marker && len >= open.len && rest.trim().is_empty()
     })
@@ -653,7 +674,7 @@ fn mask(line: &str, in_comment: &mut bool) -> (String, String) {
 }
 
 /// Offset of the next run of exactly `n` backticks.
-pub(super) fn find_backtick_run(s: &str, n: usize) -> Option<usize> {
+pub(crate) fn find_backtick_run(s: &str, n: usize) -> Option<usize> {
     let bytes = s.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -726,12 +747,13 @@ fn scan_links(line: &str, meta: &mut NoteMeta, whole_links: bool) -> String {
             b'[' => open_brackets.push(i),
             b']' if bytes.get(i + 1) == Some(&b'(') => {
                 if let Some(open) = open_brackets.pop() {
-                    if let Some((dest, end)) = link_destination(line, i + 2) {
+                    if let Some((dest, well_formed, end)) = link_destination(line, i + 2) {
                         let image = open > 0 && bytes[open - 1] == b'!';
-                        if !image {
-                            if let Some(link) = markdown_link(&dest) {
-                                meta.markdown_links.push(link);
-                            }
+                        match markdown_link(&dest).filter(|_| !image) {
+                            Some(link) => meta.markdown_links.push(link),
+                            // `(my file.png)` is no link: only a title may follow the path.
+                            None if well_formed => meta.file_links.extend(file_link(&dest)),
+                            None => {}
                         }
                         blank[if whole_links { open } else { i + 1 }..end].fill(true);
                         i = end;
@@ -760,7 +782,11 @@ fn wikilink(line: &str, start: usize) -> Option<(Link, usize)> {
         return None;
     }
     let (target, alias) = match inner.split_once('|') {
-        Some((t, a)) => (t.trim(), Some(a.trim()).filter(|a| !a.is_empty())),
+        // A table needs the pipe escaped (`[[Note\|Alias]]`): the `\` is not part of the target.
+        Some((t, a)) => (
+            t.strip_suffix('\\').unwrap_or(t).trim(),
+            Some(a.trim()).filter(|a| !a.is_empty()),
+        ),
         None => (inner.trim(), None),
     };
     if target.is_empty() {
@@ -776,38 +802,6 @@ fn wikilink(line: &str, start: usize) -> Option<(Link, usize)> {
         line: 0,
     };
     Some((link, end + 2))
-}
-
-/// The destination of `(…)` after `](` at `from`, and the offset after the closing `)`.
-fn link_destination(line: &str, from: usize) -> Option<(String, usize)> {
-    let rest = &line[from..];
-    let close = rest.find(')')?;
-    let inside = rest[..close].trim_start();
-    let dest = if let Some(angle) = inside.strip_prefix('<') {
-        angle.split('>').next()?
-    } else {
-        inside.split_whitespace().next().unwrap_or("")
-    };
-    Some((dest.to_string(), from + close + 1))
-}
-
-fn markdown_link(dest: &str) -> Option<MarkdownLink> {
-    if has_scheme(dest) {
-        return None;
-    }
-    let (path, fragment) = match dest.split_once('#') {
-        Some((p, f)) => (p, Some(f)),
-        None => (dest, None),
-    };
-    let path = percent_decode(path);
-    if !is_markdown_path(&path) {
-        return None;
-    }
-    Some(MarkdownLink {
-        target: path,
-        heading: fragment.filter(|f| !f.is_empty()).map(str::to_string),
-        line: 0,
-    })
 }
 
 pub(super) fn has_scheme(dest: &str) -> bool {
@@ -910,6 +904,24 @@ mod tests {
             ("", Some("Same"))
         );
         assert_eq!(got.len(), 7);
+    }
+
+    #[test]
+    fn an_escaped_pipe_in_a_table_separates_the_alias() {
+        let meta = extract("| [[Note\\|Alias]] | [[Note#Head\\|x]] | ![[f.png\\|100]] |");
+        let got: Vec<(&str, Option<&str>, Option<&str>)> = meta
+            .links
+            .iter()
+            .map(|l| (l.target.as_str(), l.heading.as_deref(), l.alias.as_deref()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("Note", None, Some("Alias")),
+                ("Note", Some("Head"), Some("x")),
+                ("f.png", None, Some("100"))
+            ]
+        );
     }
 
     #[test]
@@ -1132,106 +1144,4 @@ mod line_tests {
 }
 
 #[cfg(test)]
-mod task_tests {
-    use super::*;
-
-    fn texts(note: &str) -> Vec<String> {
-        extract(note).tasks.into_iter().map(|t| t.text).collect()
-    }
-
-    #[test]
-    fn every_list_marker_indent_and_quote_makes_a_task() {
-        let note = "- [ ] a\n* [ ] b\n+ [ ] c\n1. [ ] d\n12) [ ] e\n    - [ ] f\n\t- [ ] g\n\
-                    > - [ ] h\n> > 1. [ ] i\n- [ ]";
-        assert_eq!(
-            texts(note),
-            ["a", "b", "c", "d", "e", "f", "g", "h", "i", ""]
-        );
-    }
-
-    #[test]
-    fn only_a_blank_or_an_x_in_the_box_is_a_task() {
-        let tasks = extract(
-            "- [ ] open\n- [x] done\n- [X] done too\n- [/] half\n- [-] dropped\n- [] none\n\
-             -[ ] no space\n[ ] no list\n- text [ ] later\n- `[ ]` code",
-        )
-        .tasks;
-        let got: Vec<(&str, bool)> = tasks.iter().map(|t| (t.text.as_str(), t.done)).collect();
-        assert_eq!(got, [("open", false), ("done", true), ("done too", true)]);
-    }
-
-    #[test]
-    fn frontmatter_code_and_comments_hold_no_tasks() {
-        let note = "---\nlist:\n  - [ ]\n---\n```\n- [ ] no\n```\n~~~\n- [ ] no\n~~~\n\
-                    %%\n- [ ] no\n%%\n%% - [ ] no %%\n%%\n- [ ] no %% - [ ] no\n- [ ] yes %% no %%";
-        assert_eq!(texts(note), ["yes"]);
-    }
-
-    #[test]
-    fn code_in_a_quote_or_a_list_item_holds_no_tasks() {
-        let note = "> ```\n> - [ ] no\n> ```\n> - [ ] quote\n\n> ```\n> - [ ] no\n\n- [ ] after\n\
-                    1. item\n\n    ```md\n    - [ ] no\n\n    - [ ] no\n    ```\n    - [ ] nested\n\
-                    - x\n    ```\n    - [ ] no\n- [ ] last";
-        assert_eq!(texts(note), ["quote", "after", "nested", "last"]);
-    }
-
-    #[test]
-    fn a_fence_on_the_line_of_a_list_marker_holds_no_tasks() {
-        for body in [
-            "- ```sh\n  # no heading\n  - [ ] code\n  > - [ ] code\n  ```\n\n- [ ] real\n- [ ] real2",
-            "1. ```bash\n   - [ ] code\n   ```\n- [ ] real\n- [ ] real2",
-            "- a\n  - ~~~\n    - [ ] code\n    ~~~\n- [ ] real\n- [ ] real2",
-            "- - ```\n    - [ ] code\n    ```\n- [ ] real\n- [ ] real2",
-            "-\t```\n\t- [ ] code\n\t```\n- [ ] real\n- [ ] real2",
-            "> - ```\n>   - [ ] code\n>   ```\n> - [ ] real\n\n- [ ] real2",
-            "- > ```\n  > - [ ] code\n  > ```\n- [ ] real\n- [ ] real2",
-            // Never closed: the fence ends with the list item.
-            "- ```\n  - [ ] code\n- [ ] real\n- [ ] real2",
-        ] {
-            let meta = extract(body);
-            let texts: Vec<_> = meta.tasks.iter().map(|t| t.text.as_str()).collect();
-            assert_eq!(texts, ["real", "real2"], "{body}");
-            assert!(meta.headings.is_empty(), "{body}");
-        }
-    }
-
-    #[test]
-    fn a_percent_comment_in_nested_code_hides_no_tasks() {
-        for body in [
-            "> ```mermaid\n> %% c\n> ```\n\n- [ ] real",
-            "- a\n\n    ```mermaid\n    %% c\n    ```\n\n- [ ] real",
-            "- ```mermaid\n  %% c\n  ```\n- [ ] real",
-        ] {
-            let meta = extract(body);
-            let texts: Vec<_> = meta.tasks.iter().map(|t| t.text.as_str()).collect();
-            assert_eq!(texts, ["real"], "{body}");
-        }
-    }
-
-    #[test]
-    fn a_task_knows_its_line_heading_source_and_tags() {
-        let note = "---\r\ntags: [work, home]\r\n---\r\n- [ ] first\r\n# One #inline\r\n## Two\r\n\
-                    text #elsewhere\r\n  - [x] second #Work/a and #home [[N#x]]\r\n";
-        assert_eq!(
-            extract(note).tasks,
-            [
-                Task {
-                    line: 4,
-                    done: false,
-                    text: "first".into(),
-                    source: "- [ ] first".into(),
-                    heading: None,
-                    tags: vec!["work".into(), "home".into()],
-                },
-                Task {
-                    line: 8,
-                    done: true,
-                    text: "second #Work/a and #home [[N#x]]".into(),
-                    source: "  - [x] second #Work/a and #home [[N#x]]".into(),
-                    heading: Some("Two".into()),
-                    tags: vec!["Work/a".into(), "home".into(), "work".into()],
-                },
-            ]
-        );
-    }
-}
+mod task_tests;

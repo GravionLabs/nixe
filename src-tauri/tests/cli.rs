@@ -61,13 +61,10 @@ fn the_vault_argument_wins_over_the_current_directory() {
 
 #[test]
 fn notes_json_shape() {
-    let notes = json_of("notes", &["notes", "--path", "folder/"]);
+    let notes = json_of("notes", &["notes", "--path", "other/"]);
     assert_eq!(
         notes,
-        json!([
-            {"path": "folder/Deep.md", "title": "Deep", "aliases": []},
-            {"path": "folder/Twin.md", "title": "Twin", "aliases": []},
-        ])
+        json!([{"path": "other/Twin.md", "title": "Twin", "aliases": []}])
     );
 }
 
@@ -86,7 +83,8 @@ fn notes_filter_by_tag() {
 #[test]
 fn notes_text_prints_one_line_per_note() {
     let text = run("notes-text", &["notes", "--path", "folder/"]).unwrap();
-    assert_eq!(text, "folder/Deep.md  Deep\nfolder/Twin.md  Twin\n");
+    let lines = ["Deep", "Note", "Relative", "Twin"].map(|n| format!("folder/{n}.md  {n}\n"));
+    assert_eq!(text, lines.concat());
 }
 
 #[test]
@@ -296,10 +294,10 @@ fn new_uses_the_folder_option_and_the_vault_setting() {
     let root = scratch("new-folder");
     write_cmd("nf", &root, &["new", "A", "--folder", "x/y"], "").unwrap();
     assert!(root.join("x/y/A.md").is_file());
-    std::fs::create_dir_all(root.join(".obsidian")).unwrap();
+    std::fs::create_dir_all(root.join(".nixe")).unwrap();
     std::fs::write(
-        root.join(".obsidian/app.json"),
-        r#"{"newFileLocation":"folder","newFileFolderPath":"Notes"}"#,
+        root.join(".nixe/config.json"),
+        r#"{"newNotes":{"folder":"Notes"}}"#,
     )
     .unwrap();
     write_cmd("nf", &root, &["new", "B"], "").unwrap();
@@ -391,10 +389,10 @@ fn append_inbox_writes_to_the_inbox_folder() {
         std::fs::read_to_string(root.join("Inbox/Inbox.md")).unwrap(),
         "first\nsecond\n"
     );
-    std::fs::create_dir_all(root.join(".obsidian")).unwrap();
+    std::fs::create_dir_all(root.join(".nixe")).unwrap();
     std::fs::write(
-        root.join(".obsidian/app.json"),
-        r#"{"newFileLocation":"folder","newFileFolderPath":"Capture"}"#,
+        root.join(".nixe/config.json"),
+        r#"{"newNotes":{"folder":"Capture"}}"#,
     )
     .unwrap();
     write_cmd("i", &root, &["append", "--inbox", "third"], "").unwrap();
@@ -773,7 +771,7 @@ mod site {
         );
         let search = fs::read_to_string(out.join("_nixe/search-index.js")).unwrap();
         assert!(!search.contains("secret") && !search.contains("hidden"));
-        assert!(String::from_utf8(sink).unwrap().contains("2 left out"));
+        assert!(String::from_utf8_lossy(&sink).contains("2 left out, 0 removed"));
     }
 
     #[test]
@@ -1088,7 +1086,7 @@ fn task_vault(name: &str) -> TestDir {
         ("Workshop.md", "no tasks, #urgent\n"),
         ("Templates/Day.md", "- [ ] from the template\n"),
         ("Templates2/Day.md", "- [ ] kept\n"),
-        (".obsidian/templates.json", "{\"folder\": \"Templates\"}"),
+        (".nixe/config.json", r#"{"templates":{"folder":"Templates"}}"#),
     ] {
         let file = base.join("vault").join(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();

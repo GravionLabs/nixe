@@ -16,34 +16,11 @@ use serde::Serialize;
 
 use super::meta::{closes_fence, find_backtick_run, has_scheme, opens_fence, percent_decode};
 use super::meta::{split_frontmatter, Fence};
-use super::resolve::{is_markdown_path, Resolver};
+use super::resolve::{fold, is_markdown_path, normalize, Resolver};
 use crate::write;
 
-/// The path form of new links, from `newLinkFormat` of `.obsidian/app.json`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LinkFormat {
-    /// The shortest path that still names the note (Obsidian's default).
-    #[default]
-    Shortest,
-    /// Relative to the note that holds the link.
-    Relative,
-    /// From the vault root.
-    Absolute,
-}
-
-/// `newLinkFormat` of the vault; `Shortest` when the file or the key is missing or unknown.
-pub fn link_format(root: &Path) -> LinkFormat {
-    let value = fs::read_to_string(root.join(".obsidian").join("app.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .and_then(|j| j.get("newLinkFormat")?.as_str().map(str::to_string));
-    match value.as_deref() {
-        Some("relative") => LinkFormat::Relative,
-        Some("absolute") => LinkFormat::Absolute,
-        _ => LinkFormat::Shortest,
-    }
-}
+mod format;
+pub use format::{link_format, LinkFormat};
 
 /// A file that changes its path; both vault-relative with forward slashes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,10 +76,7 @@ pub fn plan(
         moved: &moved,
         format,
         old_files: files.iter().map(String::as_str).collect(),
-        old_lower: files
-            .iter()
-            .map(|f| (f.to_lowercase(), f.as_str()))
-            .collect(),
+        old_lower: files.iter().map(|f| (fold(f), f.as_str())).collect(),
         old: Resolver::new(files),
         new: Resolver::new(&new_files),
     };
@@ -248,7 +222,7 @@ fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> 
                         && !inner.contains('[')
                         && !inner.trim().eq_ignore_ascii_case("_toc_")
                     {
-                        edits.extend(wikilink_edit(line, i + 2, end, to, ctx));
+                        edits.extend(wikilink_edit(line, i + 2, end, from, to, ctx));
                         i = end + 2;
                         continue;
                     }
@@ -295,22 +269,23 @@ fn wikilink_edit(
     line: &str,
     inner_start: usize,
     inner_end: usize,
+    from: &str,
     to: &str,
     ctx: &Context,
 ) -> Option<Edit> {
     let inner = &line[inner_start..inner_end];
     let target_end = inner.find(['#', '|']).unwrap_or(inner.len());
-    let raw = &inner[..target_end];
+    let raw = inner[..target_end].trim_end_matches('\\'); // the `\` of `\|` in a table stays
     let target = raw.trim();
     if target.is_empty() {
         return None;
     }
-    let old = ctx.old.resolve(target)?;
+    let old = ctx.old.resolve_from(from, target)?;
     let new = ctx.moved.get(old.as_str())?;
     let start = inner_start + (raw.len() - raw.trim_start().len());
     // A note is written without `.md` unless the link had an extension.
     let strip = new.to_lowercase().ends_with(".md") && !is_markdown_path(target);
-    let text = path_text(new, to, strip, ctx);
+    let text = path_text(new, to, strip, Kind::Wikilink, ctx);
     (text != target).then_some(Edit {
         start,
         end: start + target.len(),
@@ -334,7 +309,7 @@ fn markdown_edit(
     let path = percent_decode(&dest[..path_len]);
     let (old, relative) = match relative_target(&path, from, ctx) {
         Some(found) => (found, true),
-        None => (ctx.old.resolve(&path)?, false),
+        None => (ctx.old.resolve_from(from, &path)?, false),
     };
     let target_moved = ctx.moved.get(old.as_str()).copied();
     // A moved note keeps its relative links working by recomputing them.
@@ -344,7 +319,7 @@ fn markdown_edit(
         None if source_moved => old.as_str(),
         None => return None,
     };
-    let text = path_text(new, to, false, ctx);
+    let text = path_text(new, to, false, Kind::Markdown, ctx);
     let angle = line[..start].ends_with('<');
     let text = if angle {
         text
@@ -359,7 +334,7 @@ fn markdown_edit(
 }
 
 /// The file a Markdown link path names relative to the note `from` (or the vault root for a
-/// leading `/`), found by exact path first, then ignoring case.
+/// leading `/`), found by exact path first, then ignoring case (and NFC/NFD).
 fn relative_target(path: &str, from: &str, ctx: &Context) -> Option<String> {
     let joined = match path.strip_prefix('/') {
         Some(rooted) => normalize(rooted)?,
@@ -371,36 +346,21 @@ fn relative_target(path: &str, from: &str, ctx: &Context) -> Option<String> {
     if ctx.old_files.contains(joined.as_str()) {
         return Some(joined);
     }
-    ctx.old_lower
-        .get(&joined.to_lowercase())
-        .map(|f| f.to_string())
+    ctx.old_lower.get(&fold(&joined)).map(|f| f.to_string())
 }
 
-/// Folds `.` and `..`; `None` when the path leaves the vault.
-fn normalize(path: &str) -> Option<String> {
-    let mut parts: Vec<&str> = Vec::new();
-    let unified = path.replace('\\', "/");
-    for part in unified.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            p => parts.push(p),
-        }
-    }
-    // `parts` borrows from the temporary above, so join through owned strings.
-    Some(
-        parts
-            .iter()
-            .map(|p| p.to_string())
-            .collect::<Vec<_>>()
-            .join("/"),
-    )
+/// The kind of link a path is written into; each resolves by its own rules from the source.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Wikilink,
+    Markdown,
 }
 
-/// How `target` (vault-relative, after the move) is written in the note `source` (after the move).
-fn path_text(target: &str, source: &str, strip_md: bool, ctx: &Context) -> String {
+/// How `target` (vault-relative, after the move) is written in the note `source` (after the move):
+/// the form of `newLinkFormat` when it resolves from `source` to `target` (the index reads it
+/// from there), else a form that does: `./` before a relative path, a root-anchored `/path` for a
+/// Markdown link, the full path for a wikilink.
+fn path_text(target: &str, source: &str, strip_md: bool, kind: Kind, ctx: &Context) -> String {
     let unextended = |p: &str| {
         if strip_md {
             p[..p.len() - ".md".len()].to_string()
@@ -408,20 +368,38 @@ fn path_text(target: &str, source: &str, strip_md: bool, ctx: &Context) -> Strin
             p.to_string()
         }
     };
-    match ctx.format {
-        LinkFormat::Absolute => unextended(target),
-        LinkFormat::Relative => unextended(&relative_path(source, target)),
+    let names_target = |text: &str| {
+        let found = match kind {
+            Kind::Wikilink => ctx.new.resolve_from(source, text),
+            Kind::Markdown => ctx.new.resolve_markdown_from(source, text),
+        };
+        found.as_deref() == Some(target)
+    };
+    let absolute = unextended(target);
+    let relative = unextended(&relative_path(source, target));
+    let mut candidates: Vec<String> = match ctx.format {
+        LinkFormat::Absolute => vec![absolute.clone()],
+        LinkFormat::Relative => {
+            let mut forms = vec![relative.clone()];
+            if !relative.starts_with("../") {
+                forms.push(format!("./{relative}"));
+            }
+            forms
+        }
         LinkFormat::Shortest => {
             let parts: Vec<&str> = target.split('/').collect();
-            for k in 1..parts.len() {
-                let candidate = unextended(&parts[parts.len() - k..].join("/"));
-                if ctx.new.resolve(&candidate).as_deref() == Some(target) {
-                    return candidate;
-                }
-            }
-            unextended(target)
+            (1..=parts.len())
+                .map(|k| unextended(&parts[parts.len() - k..].join("/")))
+                .collect()
         }
+    };
+    if kind == Kind::Markdown {
+        candidates.push(format!("/{absolute}"));
     }
+    candidates
+        .into_iter()
+        .find(|c| names_target(c))
+        .unwrap_or(absolute)
 }
 
 /// `target` as seen from the folder of `source`; both vault-relative.
@@ -474,7 +452,7 @@ pub(super) fn link_text(
         old: Resolver::new(&[] as &[String]),
         new: Resolver::new(files),
     };
-    path_text(target, source, strip_md, &ctx)
+    path_text(target, source, strip_md, Kind::Wikilink, &ctx)
 }
 
 /// `text`, written in `from`, as it reads in `to`: Markdown links with a path relative to the
@@ -491,10 +469,7 @@ pub(super) fn relocate_links(
         moved: &moved,
         format,
         old_files: files.iter().map(String::as_str).collect(),
-        old_lower: files
-            .iter()
-            .map(|f| (f.to_lowercase(), f.as_str()))
-            .collect(),
+        old_lower: files.iter().map(|f| (fold(f), f.as_str())).collect(),
         old: Resolver::new(files),
         new: Resolver::new(files),
     };
@@ -609,392 +584,4 @@ pub fn rename_with_links(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-
-    fn files(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| s.to_string()).collect()
-    }
-
-    fn mv(from: &str, to: &str) -> Vec<Move> {
-        vec![Move {
-            from: from.into(),
-            to: to.into(),
-        }]
-    }
-
-    /// Rewrites `text` in `a.md` (which stays) after `from` moved to `to`.
-    fn run(vault: &[&str], from: &str, to: &str, format: LinkFormat, text: &str) -> String {
-        let vault = files(vault);
-        let source = "a.md".to_string();
-        let texts = HashMap::from([(source.clone(), text.to_string())]);
-        let got = plan(&vault, &mv(from, to), format, &[source], |p| {
-            texts.get(p).cloned()
-        });
-        got.into_iter()
-            .next()
-            .map_or_else(|| text.to_string(), |r| r.content)
-    }
-
-    fn shortest(vault: &[&str], from: &str, to: &str, text: &str) -> String {
-        run(vault, from, to, LinkFormat::Shortest, text)
-    }
-
-    #[test]
-    fn renames_wikilinks_and_keeps_alias_heading_and_block() {
-        let v = ["a.md", "Old.md"];
-        let got = shortest(
-            &v,
-            "Old.md",
-            "New.md",
-            "[[Old]] [[Old|shown]] [[Old#Head]] [[Old#^abc|x]] [[ Old#H | y ]] ![[Old]] [[Other]]",
-        );
-        assert_eq!(
-            got,
-            "[[New]] [[New|shown]] [[New#Head]] [[New#^abc|x]] [[ New#H | y ]] ![[New]] [[Other]]"
-        );
-    }
-
-    #[test]
-    fn an_explicit_extension_stays() {
-        let got = shortest(
-            &["a.md", "Old.md"],
-            "Old.md",
-            "New.md",
-            "[[Old.md]] [[Old]]",
-        );
-        assert_eq!(got, "[[New.md]] [[New]]");
-    }
-
-    #[test]
-    fn matches_case_insensitively_and_by_path() {
-        let v = ["a.md", "d/Old.md"];
-        let got = shortest(&v, "d/Old.md", "d/New.md", "[[old]] [[d/Old]] [[D/old|x]]");
-        assert_eq!(got, "[[New]] [[New]] [[New|x]]");
-    }
-
-    #[test]
-    fn rewrites_markdown_links_and_images() {
-        let v = ["a.md", "Old note.md", "img.png"];
-        let got = shortest(
-            &v,
-            "Old note.md",
-            "My note.md",
-            "[t](Old%20note.md#Head) [u](<Old note.md>) ![i](img.png) [web](https://x.y/Old%20note.md)",
-        );
-        assert_eq!(
-            got,
-            "[t](My%20note.md#Head) [u](<My note.md>) ![i](img.png) [web](https://x.y/Old%20note.md)"
-        );
-        let got = shortest(
-            &["a.md", "img.png"],
-            "img.png",
-            "pics/img.png",
-            "![i](img.png) ![[img.png]]",
-        );
-        assert_eq!(got, "![i](img.png) ![[img.png]]");
-        let got = run(
-            &["a.md", "img.png"],
-            "img.png",
-            "pics/img.png",
-            LinkFormat::Absolute,
-            "![i](img.png) ![[img.png]]",
-        );
-        assert_eq!(got, "![i](pics/img.png) ![[pics/img.png]]");
-    }
-
-    #[test]
-    fn shortest_adds_folders_only_when_the_name_is_taken() {
-        let v = ["a.md", "Old.md", "x/Twin.md"];
-        assert_eq!(shortest(&v, "Old.md", "y/Moved.md", "[[Old]]"), "[[Moved]]");
-        assert_eq!(shortest(&v, "Old.md", "y/Twin.md", "[[Old]]"), "[[y/Twin]]");
-        let deep = ["a.md", "Old.md", "p/q/Twin.md", "r/q/Twin.md"];
-        assert_eq!(
-            shortest(&deep, "Old.md", "s/q/Twin.md", "[[Old]]"),
-            "[[s/q/Twin]]"
-        );
-    }
-
-    #[test]
-    fn absolute_and_relative_forms() {
-        let v = ["d/a.md", "Old.md"];
-        let text = "[[Old#H|x]] [m](Old.md)";
-        let abs = run(
-            &["a.md", "Old.md"],
-            "Old.md",
-            "x/y/New.md",
-            LinkFormat::Absolute,
-            text,
-        );
-        assert_eq!(abs, "[[x/y/New#H|x]] [m](x/y/New.md)");
-        // The source is d/a.md in this vault, so a.md below is not the note.
-        let vault = files(&v);
-        let texts = HashMap::from([("d/a.md".to_string(), text.to_string())]);
-        let rel = plan(
-            &vault,
-            &mv("Old.md", "x/y/New.md"),
-            LinkFormat::Relative,
-            &["d/a.md".to_string()],
-            |p| texts.get(p).cloned(),
-        );
-        assert_eq!(rel[0].content, "[[../x/y/New#H|x]] [m](../x/y/New.md)");
-        let sibling = plan(
-            &vault,
-            &mv("Old.md", "d/New.md"),
-            LinkFormat::Relative,
-            &["d/a.md".to_string()],
-            |p| texts.get(p).cloned(),
-        );
-        assert_eq!(sibling[0].content, "[[New#H|x]] [m](New.md)");
-    }
-
-    #[test]
-    fn leaves_code_comments_and_frontmatter_alone() {
-        let v = ["a.md", "Old.md"];
-        let text = "---\nrelated: \"[[Old]]\"\n---\n`[[Old]]` and [[Old]]\n```\n[[Old]]\n```\n%% [[Old]] %%\n%%\n[[Old]]\n%%\n``a `[[Old]]` b``\n[[Old]]\n";
-        let got = shortest(&v, "Old.md", "New.md", text);
-        let expect = "---\nrelated: \"[[Old]]\"\n---\n`[[Old]]` and [[New]]\n```\n[[Old]]\n```\n%% [[Old]] %%\n%%\n[[Old]]\n%%\n``a `[[Old]]` b``\n[[New]]\n";
-        assert_eq!(got, expect);
-    }
-
-    #[test]
-    fn non_ascii_text_around_links_is_kept() {
-        let got = shortest(
-            &["a.md", "Old.md"],
-            "Old.md",
-            "New.md",
-            "café 日本 😀 [[Old]] `é` %% ü %% [[Old|ä]]",
-        );
-        assert_eq!(got, "café 日本 😀 [[New]] `é` %% ü %% [[New|ä]]");
-    }
-
-    #[test]
-    fn keeps_line_endings_and_bom() {
-        let got = shortest(
-            &["a.md", "Old.md"],
-            "Old.md",
-            "New.md",
-            "\u{feff}x [[Old]]\r\ny\r\n[[Old]]",
-        );
-        assert_eq!(got, "\u{feff}x [[New]]\r\ny\r\n[[New]]");
-    }
-
-    #[test]
-    fn ambiguous_or_missing_targets_are_left_alone() {
-        let v = ["a.md", "Old.md", "d/Twin.md", "e/Twin.md"];
-        let text = "[[Missing]] [[Twin]] [[#Head]] [[Old]]";
-        assert_eq!(
-            shortest(&v, "Old.md", "New.md", text),
-            "[[Missing]] [[Twin]] [[#Head]] [[New]]"
-        );
-        assert_eq!(
-            shortest(&v, "d/Twin.md", "d/Other.md", "[[Twin]] [[e/Twin]]"),
-            "[[Twin]] [[e/Twin]]"
-        );
-    }
-
-    #[test]
-    fn a_moved_note_updates_its_own_links() {
-        let vault = files(&["a.md", "d/Old.md", "d/Sib.md"]);
-        let texts = HashMap::from([(
-            "d/Old.md".to_string(),
-            "[[Old#H]] [s](Sib.md) [[Sib]]".to_string(),
-        )]);
-        let got = plan(
-            &vault,
-            &mv("d/Old.md", "e/New.md"),
-            LinkFormat::Shortest,
-            &[],
-            |p| texts.get(p).cloned(),
-        );
-        assert_eq!(got.len(), 1);
-        assert_eq!(
-            (got[0].from.as_str(), got[0].to.as_str()),
-            ("d/Old.md", "e/New.md")
-        );
-        // `Sib.md` still resolves from e/ by its name, so only the wikilink to the note itself changes.
-        assert_eq!(got[0].content, "[[New#H]] [s](Sib.md) [[Sib]]");
-        assert_eq!(got[0].links, 1);
-    }
-
-    #[test]
-    fn a_moved_note_keeps_relative_markdown_links_working() {
-        let vault = files(&["d/Old.md", "d/Sib.md"]);
-        let texts = HashMap::from([(
-            "d/Old.md".to_string(),
-            "[s](./Sib.md) [t](../d/Sib.md)".to_string(),
-        )]);
-        let got = plan(
-            &vault,
-            &mv("d/Old.md", "e/Old.md"),
-            LinkFormat::Relative,
-            &[],
-            |p| texts.get(p).cloned(),
-        );
-        assert_eq!(got[0].content, "[s](../d/Sib.md) [t](../d/Sib.md)");
-    }
-
-    #[test]
-    fn a_folder_move_rewrites_links_to_every_note_in_it() {
-        let vault = files(&["a.md", "dir/One.md", "dir/sub/Two.md"]);
-        let moves = moves_of(&vault, "dir", "moved");
-        assert_eq!(moves.len(), 2);
-        let texts = HashMap::from([(
-            "a.md".to_string(),
-            "[[dir/One]] [[Two|2]] ![[sub/Two]]".to_string(),
-        )]);
-        let got = plan(
-            &vault,
-            &moves,
-            LinkFormat::Absolute,
-            &["a.md".to_string()],
-            |p| texts.get(p).cloned(),
-        );
-        assert_eq!(
-            got[0].content,
-            "[[moved/One]] [[moved/sub/Two|2]] ![[moved/sub/Two]]"
-        );
-        assert_eq!(got[0].links, 3);
-    }
-
-    #[test]
-    fn notes_without_changes_are_not_returned() {
-        let vault = files(&["a.md", "Old.md", "b.md"]);
-        let texts = HashMap::from([("a.md".to_string(), "[[b]]".to_string())]);
-        let got = plan(
-            &vault,
-            &mv("Old.md", "New.md"),
-            LinkFormat::Shortest,
-            &["a.md".to_string()],
-            |p| texts.get(p).cloned(),
-        );
-        assert!(got.is_empty());
-    }
-
-    #[test]
-    fn the_link_format_serializes_in_lowercase() {
-        let names: Vec<String> = [
-            LinkFormat::Shortest,
-            LinkFormat::Relative,
-            LinkFormat::Absolute,
-        ]
-        .iter()
-        .map(|f| serde_json::to_string(f).unwrap())
-        .collect();
-        assert_eq!(names, [r#""shortest""#, r#""relative""#, r#""absolute""#]);
-    }
-
-    #[test]
-    fn reads_the_link_format_from_app_json() {
-        let root = TestDir::new("nixe-relink-fmt-");
-        fs::create_dir_all(root.join(".obsidian")).unwrap();
-        assert_eq!(link_format(&root), LinkFormat::Shortest);
-        for (value, want) in [
-            ("relative", LinkFormat::Relative),
-            ("absolute", LinkFormat::Absolute),
-            ("shortest", LinkFormat::Shortest),
-            ("odd", LinkFormat::Shortest),
-        ] {
-            fs::write(
-                root.join(".obsidian/app.json"),
-                format!("{{\"newLinkFormat\":\"{value}\"}}"),
-            )
-            .unwrap();
-            assert_eq!(link_format(&root), want, "{value}");
-        }
-        fs::write(root.join(".obsidian/app.json"), "not json").unwrap();
-        assert_eq!(link_format(&root), LinkFormat::Shortest);
-    }
-
-    fn vault(name: &str, notes: &[(&str, &str)]) -> TestDir {
-        let root = TestDir::new(&format!("nixe-relink-{name}-"));
-        for (path, text) in notes {
-            let p = root.join(path);
-            fs::create_dir_all(p.parent().unwrap()).unwrap();
-            fs::write(p, text).unwrap();
-        }
-        root
-    }
-
-    #[test]
-    fn renames_on_disk_and_updates_the_referring_notes() {
-        let root = vault(
-            "disk",
-            &[
-                ("Old.md", "# Old\n[[Old#Old]] itself\n"),
-                ("a.md", "see [[Old|the note]] and [[Other]]\n"),
-                ("sub/b.md", "![[Old]] [x](../Old.md)\n"),
-                ("c.md", "no links\n"),
-            ],
-        );
-        let seen = std::cell::RefCell::new(Vec::new());
-        let changes = rename_with_links(&root, &root.join("Old.md"), &root.join("New.md"), |t| {
-            seen.borrow_mut().extend(t.iter().cloned());
-            Some(vec!["a.md".into(), "sub/b.md".into()])
-        })
-        .unwrap();
-        assert_eq!(*seen.borrow(), ["Old.md"]);
-        let read = |p: &str| fs::read_to_string(root.join(p)).unwrap();
-        assert!(!root.join("Old.md").exists());
-        assert_eq!(read("New.md"), "# Old\n[[New#Old]] itself\n");
-        assert_eq!(read("a.md"), "see [[New|the note]] and [[Other]]\n");
-        assert_eq!(read("sub/b.md"), "![[New]] [x](New.md)\n");
-        assert_eq!(read("c.md"), "no links\n");
-        let mut paths: Vec<_> = changes.iter().map(|c| c.path.as_str()).collect();
-        paths.sort_unstable();
-        assert_eq!(paths, ["New.md", "a.md", "sub/b.md"]);
-    }
-
-    #[test]
-    fn without_an_index_every_note_is_checked() {
-        let root = vault(
-            "noindex",
-            &[("Old.md", ""), ("a.md", "[[Old]]"), ("b.md", "[[Old]]")],
-        );
-        rename_with_links(&root, &root.join("Old.md"), &root.join("New.md"), |_| None).unwrap();
-        assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "[[New]]");
-        assert_eq!(fs::read_to_string(root.join("b.md")).unwrap(), "[[New]]");
-    }
-
-    #[test]
-    fn a_folder_rename_previews_and_rewrites() {
-        let root = vault(
-            "folder",
-            &[
-                ("dir/One.md", "x"),
-                ("dir/Two.md", "[[One]]"),
-                ("a.md", "[[dir/One]] [[Two]]"),
-            ],
-        );
-        let referrers = |_: &[String]| Some(vec!["a.md".to_string()]);
-        let preview = preview(&root, &root.join("dir"), &root.join("new"), referrers);
-        // dir/Two.md moves and links to One, which moves along: nothing to rewrite there.
-        assert_eq!(
-            preview,
-            vec![Change {
-                path: "a.md".into(),
-                links: 1
-            }]
-        );
-        assert!(root.join("dir").exists(), "a preview changes nothing");
-        rename_with_links(&root, &root.join("dir"), &root.join("new"), referrers).unwrap();
-        assert_eq!(
-            fs::read_to_string(root.join("a.md")).unwrap(),
-            "[[One]] [[Two]]"
-        );
-    }
-
-    #[test]
-    fn a_failed_rename_writes_nothing() {
-        let root = vault(
-            "fail",
-            &[("Old.md", ""), ("Taken.md", ""), ("a.md", "[[Old]]")],
-        );
-        let err = rename_with_links(&root, &root.join("Old.md"), &root.join("Taken.md"), |_| {
-            None
-        });
-        assert!(err.is_err());
-        assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "[[Old]]");
-    }
-}
+mod tests;

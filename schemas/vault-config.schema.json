@@ -7,7 +7,7 @@
   "properties": {
     "schemaVersion": {
       "title": "Schema version",
-      "description": "The version of this file. Nixe does not write a file with a newer version than it knows.",
+      "description": "The version of this file (2 since newNotes.linkFormat, newNotes.location and attachments.folder). Nixe does not write a file with a newer version than it knows.",
       "type": "integer",
       "minimum": 1
     },
@@ -64,6 +64,27 @@
         "folder": {
           "title": "Folder",
           "description": "The vault-relative folder of new notes; without it the role inbox decides.",
+          "type": "string"
+        },
+        "location": {
+          "title": "Location",
+          "description": "Where a new note goes: folder (newNotes.folder, else the role inbox, else the vault root) or current (the folder of the current note).",
+          "enum": ["folder", "current"]
+        },
+        "linkFormat": {
+          "title": "Link format",
+          "description": "The path form of new links and of links a rename rewrites: shortest (the shortest path that names the note, the default), relative (relative to the note) or absolute (from the vault root).",
+          "enum": ["shortest", "relative", "absolute"]
+        }
+      }
+    },
+    "attachments": {
+      "title": "Attachments",
+      "type": "object",
+      "properties": {
+        "folder": {
+          "title": "Folder",
+          "description": "Where pasted and dropped files go: a vault-relative folder, or ./ (the folder of the note) and ./<sub> (a subfolder of it). Wins over the role attachments.",
           "type": "string"
         }
       }

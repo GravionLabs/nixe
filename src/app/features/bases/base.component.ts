@@ -31,7 +31,6 @@ import {
   HxToggleButton,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
@@ -62,6 +61,7 @@ import type {
 import { backend } from "../../core/file/backend";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { IndexService } from "../../core/index/index.service";
+import { CloseCoordinatorService } from "../../core/shell/close-coordinator.service";
 import {
   basename,
   isBasePath,
@@ -812,15 +812,17 @@ export class BaseComponent {
   /** Counts the queries: only the answer of the newest one is shown. */
   private request = 0;
   private shown: string | null = null;
-  private unlistenClose: (() => void) | undefined;
-  private destroyed = false;
 
   constructor() {
+    const source = this.source;
+    // The window closes only after the typed YAML is written.
+    const unlistenClose = source
+      ? inject(CloseCoordinatorService).register(() => this.settle(source))
+      : undefined;
     inject(DestroyRef).onDestroy(() => {
       // An answer that arrives after the component is gone is dropped.
       this.request++;
-      this.destroyed = true;
-      this.unlistenClose?.();
+      unlistenClose?.();
       // The tab closes or another one is shown: the typed YAML is written.
       if (this.source) void this.settle(this.source);
     });
@@ -870,17 +872,6 @@ export class BaseComponent {
       this.key();
       untracked(() => void this.refresh());
     });
-    if (this.source) void this.watchWindowClose(this.source);
-  }
-
-  private async watchWindowClose(source: BaseSourceService): Promise<void> {
-    try {
-      const unlisten = await getCurrentWindow().onCloseRequested(() => this.settle(source));
-      if (this.destroyed) unlisten();
-      else this.unlistenClose = unlisten;
-    } catch {
-      // No window API (tests, mobile): closing the tab still writes.
-    }
   }
 
   /**

@@ -141,9 +141,15 @@ pub(super) fn insert_note(
         ],
     )?;
     let id = tx.last_insert_rowid();
+    // The hit of a highlight file shows its source, not the id the file is named by.
+    let (fts_title, fts_aliases) = if super::is_highlight(path) {
+        ("", String::new())
+    } else {
+        (title, meta.aliases.join("\n"))
+    };
     tx.execute(
-        "INSERT INTO notes_fts (rowid, body) VALUES (?1, ?2)",
-        params![id, body],
+        "INSERT INTO notes_fts (rowid, title, aliases, body) VALUES (?1, ?2, ?3, ?4)",
+        params![id, fts_title, fts_aliases, body],
     )?;
     // A highlight file is searchable, nothing more: no links, tags, properties, headings or tasks.
     if super::is_highlight(path) {
@@ -169,7 +175,7 @@ pub(super) fn insert_note(
         let resolved = if l.target.is_empty() {
             Some(path.to_string())
         } else {
-            resolver.resolve(&l.target)
+            resolver.resolve_from(path, &l.target)
         };
         let kind = if l.embed { "embed" } else { "link" };
         link.execute(params![
@@ -184,8 +190,8 @@ pub(super) fn insert_note(
             context(l.line)
         ])?;
     }
-    for l in &meta.markdown_links {
-        let resolved = resolver.resolve(&l.target);
+    for l in meta.markdown_links.iter().chain(&meta.file_links) {
+        let resolved = resolver.resolve_markdown_from(path, &l.target);
         link.execute(params![
             id,
             l.target,
@@ -198,9 +204,10 @@ pub(super) fn insert_note(
             context(l.line)
         ])?;
     }
-    let mut tag = tx.prepare_cached("INSERT INTO tags (note_id, tag) VALUES (?1, ?2)")?;
+    let mut tag =
+        tx.prepare_cached("INSERT INTO tags (note_id, tag, folded) VALUES (?1, ?2, ?3)")?;
     for t in &meta.tags {
-        tag.execute(params![id, t])?;
+        tag.execute(params![id, t, super::tags::fold_case(t)])?;
     }
     let mut heading = tx.prepare_cached(
         "INSERT INTO headings (note_id, position, level, text) VALUES (?1, ?2, ?3, ?4)",
@@ -238,19 +245,23 @@ pub(super) fn insert_note(
 
 /// Files appeared or vanished, so any link may now resolve differently.
 pub(super) fn reresolve_all(tx: &Transaction, resolver: &Resolver) -> rusqlite::Result<()> {
-    let rows: Vec<(i64, String, Option<String>, String)> = {
+    let rows: Vec<(i64, String, Option<String>, String, String)> = {
         let mut stmt = tx.prepare(
-            "SELECT l.id, l.target, l.resolved, n.path FROM links l JOIN notes n ON n.id = l.source_id",
+            "SELECT l.id, l.target, l.resolved, n.path, l.kind FROM links l JOIN notes n ON n.id = l.source_id",
         )?;
-        let mapped = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        let mapped = stmt.query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })?;
         mapped.collect::<Result<_, _>>()?
     };
     let mut update = tx.prepare_cached("UPDATE links SET resolved = ?1 WHERE id = ?2")?;
-    for (id, target, current, source) in rows {
+    for (id, target, current, source, kind) in rows {
         let now = if target.is_empty() {
             Some(source)
+        } else if kind == "markdown" {
+            resolver.resolve_markdown_from(&source, &target)
         } else {
-            resolver.resolve(&target)
+            resolver.resolve_from(&source, &target)
         };
         if now != current {
             update.execute(params![now, id])?;

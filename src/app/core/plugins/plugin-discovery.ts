@@ -21,6 +21,10 @@ export interface PluginEntry {
   error: string | null;
   /** Never true with an `error`. */
   enabled: boolean;
+  /** Enabled once, but the files changed since: enabling asks again (#1617). Never with an `error`. */
+  changed: boolean;
+  /** The hash of the files the list was read for; enabling sends it back. Null with an `error`. */
+  sha256: string | null;
 }
 
 /** The entry of a plugin folder; an invalid manifest gives one with its error. */
@@ -32,11 +36,17 @@ export function pluginEntry(folder: PluginFolder): PluginEntry {
     version: "",
     error,
     enabled: false,
+    changed: false,
+    sha256: null,
   });
   if (folder.fault === "link")
     return invalid($localize`:@@plugins.error.link:The folder is a link; links are not followed.`);
   if (folder.fault === "missing")
     return invalid($localize`:@@plugins.error.missing:The folder has no manifest.json.`);
+  if (folder.fault === "code")
+    return invalid(
+      $localize`:@@plugins.error.code:main.js is missing, or main.js or styles.css cannot be read.`,
+    );
   if (folder.fault !== null || folder.manifest === null)
     return invalid($localize`:@@plugins.error.unreadable:manifest.json cannot be read.`);
 
@@ -62,5 +72,13 @@ export function pluginEntry(folder: PluginFolder): PluginEntry {
     return invalid(
       $localize`:@@plugins.error.id:The id "${data.id}:id:" in manifest.json is not the name of the folder.`,
     );
-  return { id, name: data.name, version: data.version, error: null, enabled: folder.enabled };
+  return {
+    id,
+    name: data.name,
+    version: data.version,
+    error: null,
+    enabled: folder.enabled,
+    changed: folder.changed,
+    sha256: folder.sha256,
+  };
 }

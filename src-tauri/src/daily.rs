@@ -1,5 +1,5 @@
-//! `nixe daily` (#80): the daily note of today, from `.obsidian/daily-notes.json` (folder, date
-//! format, template). The date format is Moment.js, as in `src/app/core/templates/template-core.ts`.
+//! `nixe daily` (#80): the daily note of today, from the `daily` section of `.nixe/config.json`
+//! (folder, date format, template). The date format is Moment.js, as in `src/app/core/templates/template-core.ts`.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,15 +9,17 @@ use chrono::{DateTime, FixedOffset};
 use crate::cli::CliError;
 use crate::cli_write::{appended, open_in_viewer};
 use crate::moment::DEFAULT_FORMAT;
-pub use crate::moment::{expand_template, format_moment};
+pub use crate::moment::{expand_template, format_moment, Locale};
 use crate::{fileops, write};
 
 /// The vault-relative path of the daily note of `now`; refuses a path outside the vault.
 pub fn daily_path(
+    root: &Path,
     config: &fileops::DailyNotesConfig,
     now: &DateTime<FixedOffset>,
 ) -> Result<String, CliError> {
-    let name = format_moment(now, config.format.as_deref().unwrap_or(DEFAULT_FORMAT));
+    let format = config.format.as_deref().unwrap_or(DEFAULT_FORMAT);
+    let name = format_moment(now, format, Locale::of_vault(root));
     let rel = match &config.folder {
         Some(folder) => format!("{folder}/{name}"),
         None => name,
@@ -50,7 +52,7 @@ pub(crate) fn ensure_with(
     config: &fileops::DailyNotesConfig,
     now: &DateTime<FixedOffset>,
 ) -> Result<PathBuf, CliError> {
-    let rel = daily_path(config, now)?;
+    let rel = daily_path(root, config, now)?;
     let target = root.join(&rel);
     if target.is_file() {
         return Ok(target);
@@ -88,7 +90,8 @@ pub(crate) fn new_text(
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    Ok(expand_template(&template, &title, now))
+    let locale = Locale::of_vault(root);
+    Ok(expand_template(&template, &title, now, locale))
 }
 
 /// `nixe daily [--append text]`: prints the path of today's daily note. With text it is appended
@@ -132,20 +135,111 @@ mod tests {
     #[test]
     fn formats_moment_tokens() {
         let d = at(2026, 3, 2, 14, 7);
-        assert_eq!(format_moment(&d, "YYYY-MM-DD"), "2026-03-02");
+        assert_eq!(format_moment(&d, "YYYY-MM-DD", Locale::En), "2026-03-02");
         assert_eq!(
-            format_moment(&d, "YYYY/MM/YYYY-MM-DD"),
+            format_moment(&d, "YYYY/MM/YYYY-MM-DD", Locale::En),
             "2026/03/2026-03-02"
         );
         assert_eq!(
-            format_moment(&d, "dddd, MMMM Do YYYY"),
+            format_moment(&d, "dddd, MMMM Do YYYY", Locale::En),
             "Monday, March 2nd 2026"
         );
         assert_eq!(
-            format_moment(&d, "[Week] W · hh:mm A Z"),
+            format_moment(&d, "[Week] W · hh:mm A Z", Locale::En),
             "Week 10 · 02:07 PM +01:00"
         );
-        assert_eq!(format_moment(&d, "DDDD YY E"), "061 26 1");
+        assert_eq!(format_moment(&d, "DDDD YY E", Locale::En), "061 26 1");
+    }
+
+    #[test]
+    fn formats_the_iso_week_year_across_the_year_boundary() {
+        // 2026 has 53 ISO weeks, so 1 January 2027 is still in 2026-W53.
+        for (date, format, expected) in [
+            (at(2027, 1, 1, 9, 0), "GGGG-[W]WW", "2026-W53"),
+            (at(2026, 12, 31, 9, 0), "GGGG-[W]WW", "2026-W53"),
+            (at(2027, 1, 1, 9, 0), "GG YYYY", "26 2027"),
+            (at(2024, 12, 30, 9, 0), "GGGG GG YYYY", "2025 25 2024"),
+        ] {
+            assert_eq!(
+                format_moment(&date, format, Locale::En),
+                expected,
+                "{format}"
+            );
+        }
+    }
+
+    #[test]
+    fn formats_the_ordinal_tokens() {
+        // Monday 2 March 2026: ISO week 10, day 61 of the year.
+        let d = at(2026, 3, 2, 14, 7);
+        for (format, expected) in [
+            ("Wo", "10th"),
+            ("Qo", "1st"),
+            ("DDDo", "61st"),
+            ("do", "1st"),
+        ] {
+            assert_eq!(format_moment(&d, format, Locale::En), expected, "{format}");
+        }
+        // Sunday is day 0 of the week.
+        assert_eq!(
+            format_moment(&at(2026, 3, 1, 14, 7), "do", Locale::En),
+            "0th"
+        );
+    }
+
+    #[test]
+    fn formats_the_locale_tokens_in_english_and_german() {
+        // Sunday 1 March 2026: the first day of an English week, the last of a German one.
+        let d = at(2026, 3, 1, 14, 7);
+        for (format, english, german) in [
+            ("gggg", "2026", "2026"),
+            ("gg", "26", "26"),
+            ("ww", "10", "09"),
+            ("w", "10", "9"),
+            ("wo", "10th", "9."),
+            ("e", "0", "6"),
+            ("L", "03/01/2026", "01.03.2026"),
+            ("LL", "March 1, 2026", "1. März 2026"),
+            ("LT", "2:07 PM", "14:07"),
+            // Not supported: as they are.
+            ("LLL LLLL LTS", "LLL LLLL LTS", "LLL LLLL LTS"),
+            ("[w L] dddd", "w L Sunday", "w L Sunday"),
+        ] {
+            assert_eq!(format_moment(&d, format, Locale::En), english, "{format}");
+            assert_eq!(format_moment(&d, format, Locale::De), german, "{format}");
+        }
+    }
+
+    #[test]
+    fn the_locale_week_follows_the_locale_across_the_year_boundary() {
+        for (date, english, german) in [
+            (at(2026, 12, 26, 9, 0), "2026-W52 6", "2026-W52 5"),
+            (at(2026, 12, 27, 9, 0), "2027-W01 0", "2026-W52 6"),
+            (at(2026, 12, 31, 9, 0), "2027-W01 4", "2026-W53 3"),
+            (at(2027, 1, 1, 9, 0), "2027-W01 5", "2026-W53 4"),
+            (at(2027, 1, 3, 9, 0), "2027-W02 0", "2026-W53 6"),
+            (at(2027, 1, 4, 9, 0), "2027-W02 1", "2027-W01 0"),
+        ] {
+            let format = "gggg-[W]ww e";
+            assert_eq!(format_moment(&date, format, Locale::En), english, "{date}");
+            assert_eq!(format_moment(&date, format, Locale::De), german, "{date}");
+        }
+    }
+
+    #[test]
+    fn the_daily_note_is_named_in_the_language_of_the_vault() {
+        let root = tmp("locale");
+        std::fs::create_dir_all(root.join(".nixe")).unwrap();
+        std::fs::write(
+            root.join(".nixe/config.json"),
+            r#"{"language":"de","daily":{"format":"gggg-[W]ww"}}"#,
+        )
+        .unwrap();
+        let config = fileops::daily_notes_config(&root);
+        assert_eq!(
+            daily_path(&root, &config, &at(2027, 1, 1, 9, 0)).unwrap(),
+            "2026-W53.md"
+        );
     }
 
     #[test]
@@ -153,7 +247,7 @@ mod tests {
         let d = at(2026, 3, 2, 14, 7);
         let t = "# {{title}} {{date}} {{ time }} {{date:dddd}} {{unknown}} {{";
         assert_eq!(
-            expand_template(t, "2026-03-02", &d),
+            expand_template(t, "2026-03-02", &d, Locale::En),
             "# 2026-03-02 2026-03-02 14:07 Monday {{unknown}} {{"
         );
     }
@@ -162,20 +256,24 @@ mod tests {
     fn builds_the_path_and_refuses_escapes() {
         let d = at(2026, 3, 2, 14, 7);
         let mut config = fileops::DailyNotesConfig::default();
-        assert_eq!(daily_path(&config, &d).unwrap(), "2026-03-02.md");
+        assert_eq!(
+            daily_path(Path::new(""), &config, &d).unwrap(),
+            "2026-03-02.md"
+        );
         config.folder = Some("Journal".into());
         config.format = Some("YYYY/MM/YYYY-MM-DD".into());
         assert_eq!(
-            daily_path(&config, &d).unwrap(),
+            daily_path(Path::new(""), &config, &d).unwrap(),
             "Journal/2026/03/2026-03-02.md"
         );
         config.folder = Some("../out".into());
-        assert!(daily_path(&config, &d).is_err());
+        assert!(daily_path(Path::new(""), &config, &d).is_err());
     }
 
     fn tmp(name: &str) -> TestDir {
         let dir = TestDir::new(&format!("nixe-daily-{name}-"));
         std::fs::create_dir_all(dir.join(".obsidian")).unwrap();
+        std::fs::create_dir_all(dir.join(".nixe")).unwrap();
         dir
     }
 
@@ -183,8 +281,8 @@ mod tests {
     fn creates_from_the_template_then_appends() {
         let root = tmp("run");
         std::fs::write(
-            root.join(".obsidian/daily-notes.json"),
-            r#"{"folder":"Journal","format":"YYYY/MM/YYYY-MM-DD","template":"Templates/Daily"}"#,
+            root.join(".nixe/config.json"),
+            r#"{"daily":{"folder":"Journal","format":"YYYY/MM/YYYY-MM-DD","template":"Templates/Daily"}}"#,
         )
         .unwrap();
         std::fs::create_dir_all(root.join("Templates")).unwrap();
@@ -207,8 +305,8 @@ mod tests {
     fn a_missing_template_fails_without_creating_the_note() {
         let root = tmp("missing");
         std::fs::write(
-            root.join(".obsidian/daily-notes.json"),
-            r#"{"template":"Nope"}"#,
+            root.join(".nixe/config.json"),
+            r#"{"daily":{"template":"Nope"}}"#,
         )
         .unwrap();
         let err = run(&root, Some("x"), at(2026, 3, 2, 1, 1), &mut Vec::new()).unwrap_err();

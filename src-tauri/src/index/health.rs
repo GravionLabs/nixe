@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use super::NOT_HIGHLIGHT;
 use crate::links::dead::LinkNote;
+use crate::moment::DailyPattern;
 use crate::vault::resolve::is_markdown_path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,19 +74,6 @@ pub(super) fn in_folder(path: &str, folder: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// `YYYY-MM-DD`, the default name of a daily note.
-fn is_daily_note(title: &str) -> bool {
-    let b = title.as_bytes();
-    b.len() == 10
-        && b.iter().enumerate().all(|(i, c)| {
-            if i == 4 || i == 7 {
-                *c == b'-'
-            } else {
-                c.is_ascii_digit()
-            }
-        })
-}
-
 /// A `.base` file is opened itself, like a note: nothing has to link to it.
 fn is_base(path: &str) -> bool {
     path.rsplit_once('.')
@@ -97,9 +85,20 @@ fn is_hidden(path: &str) -> bool {
 }
 
 /// The report for the indexed vault. Paths in a folder of `exclude` (vault-relative, for
-/// example templates or an archive) are left out of every list.
-pub fn report(conn: &Connection, exclude: &[String]) -> rusqlite::Result<HealthReport> {
-    report_with(conn, exclude, LARGE_ATTACHMENT_BYTES)
+/// example templates or an archive) are left out of every list. `daily` is the daily notes of the
+/// vault, which are no orphans.
+pub fn report(
+    conn: &Connection,
+    exclude: &[String],
+    daily: &DailyPattern,
+) -> rusqlite::Result<HealthReport> {
+    report_with(conn, exclude, LARGE_ATTACHMENT_BYTES, daily)
+}
+
+/// `report` of the whole vault with the default daily notes.
+#[cfg(test)]
+pub(super) fn plain_report(conn: &Connection) -> rusqlite::Result<HealthReport> {
+    report(conn, &[], &DailyPattern::default())
 }
 
 /// `report` with the size above which an attachment counts as large.
@@ -107,6 +106,7 @@ pub fn report_with(
     conn: &Connection,
     exclude: &[String],
     large_bytes: u64,
+    daily: &DailyPattern,
 ) -> rusqlite::Result<HealthReport> {
     let excluded = |path: &str| exclude.iter().any(|f| in_folder(path, f));
     let mut out = HealthReport::default();
@@ -146,7 +146,7 @@ pub fn report_with(
         })
     })? {
         let note = row?;
-        if !excluded(&note.path) && !is_daily_note(&note.title) {
+        if !excluded(&note.path) && !daily.matches(&note.path) {
             out.orphans.push(note);
         }
     }
@@ -264,7 +264,13 @@ mod tests {
                ('archive/old.pdf', 30000, 0, 0);",
         )
         .unwrap();
-        let r = report_with(&conn, &["archive".to_string()], 1000).unwrap();
+        let r = report_with(
+            &conn,
+            &["archive".to_string()],
+            1000,
+            &DailyPattern::default(),
+        )
+        .unwrap();
         let got: Vec<_> = r
             .large_attachments
             .iter()
@@ -274,10 +280,19 @@ mod tests {
     }
 
     #[test]
-    fn daily_notes_are_dated_names() {
-        assert!(is_daily_note("2026-11-16"));
-        assert!(!is_daily_note("2026-11-1"));
-        assert!(!is_daily_note("2026_11_16"));
-        assert!(!is_daily_note("Meeting 2026-11-16"));
+    fn orphans_leave_out_the_daily_notes_of_the_vaults_format() {
+        let dir = crate::test_dir::TestDir::new("nixe-health-");
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(vault.join(".nixe")).unwrap();
+        let config = r#"{"daily":{"format":"DD.MM.YYYY"}}"#;
+        std::fs::write(vault.join(".nixe/config.json"), config).unwrap();
+        std::fs::write(vault.join("19.12.2026.md"), "today").unwrap();
+        std::fs::write(vault.join("2026-12-19.md"), "other").unwrap();
+        let mut conn = crate::index::open(&dir.join("index.db")).unwrap();
+        crate::index::scan(&mut conn, &vault, |_| {}).unwrap();
+        let daily = DailyPattern::of_vault(&vault);
+        let r = report_with(&conn, &[], LARGE_ATTACHMENT_BYTES, &daily).unwrap();
+        let got: Vec<_> = r.orphans.iter().map(|n| n.path.as_str()).collect();
+        assert_eq!(got, ["2026-12-19.md"]);
     }
 }

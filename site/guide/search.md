@@ -106,7 +106,7 @@ nixe search 'tag:#recipe path:Kitchen/'  # with operators
 
 ## Good to know
 
-- Bookmarks are stored on this computer. To share them through the vault, turn on **Settings → Vault → Files and links → Write bookmarks into the vault**. Nixe also reads the bookmarks of Obsidian.
+- Bookmarks are stored on this computer. To share them through the vault, turn on **Settings → Vault → Files and links → Write bookmarks into the vault**. The bookmarks of Obsidian are copied into the vault once, when Nixe first opens it.
 - The list of recent searches is forgotten when you quit Nixe.
 
 ## When something goes wrong

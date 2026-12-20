@@ -36,6 +36,9 @@ export const LINK_COLORS = [
   "pink",
 ] as const;
 
+export const LINK_FORMATS = ["shortest", "relative", "absolute"] as const;
+export const NEW_NOTE_LOCATIONS = ["folder", "current"] as const;
+
 /** A role name: letters, digits, `-` and `_`. */
 const ROLE_NAME = /^[\p{L}\p{N}_-]+$/u;
 
@@ -94,7 +97,14 @@ export const vaultConfigSchema = z.looseObject({
   language: z.string().optional(),
   folders: folders.optional(),
   files: files.optional(),
-  newNotes: folderSection.optional(),
+  newNotes: z
+    .looseObject({
+      folder: z.string().optional(),
+      location: z.enum(NEW_NOTE_LOCATIONS).optional(),
+      linkFormat: z.enum(LINK_FORMATS).optional(),
+    })
+    .optional(),
+  attachments: folderSection.optional(),
   templates: folderSection.optional(),
   daily: z
     .looseObject({

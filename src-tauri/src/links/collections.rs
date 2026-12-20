@@ -479,7 +479,7 @@ mod tests {
 
     #[test]
     fn a_newer_configuration_is_not_written_and_is_reported_once() {
-        let config = r#"{"schemaVersion":2,"links":{"colors":{"A":"red"}}}"#;
+        let config = r#"{"schemaVersion":3,"links":{"colors":{"A":"red"}}}"#;
         let root = vault(&[
             (".nixe/config.json", config),
             ("Links/A/x.md", ""),

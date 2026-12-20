@@ -25,6 +25,7 @@ import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppActionsService } from "./app-actions.service";
+import { CloseCoordinatorService } from "./close-coordinator.service";
 import { FocusService } from "./focus.service";
 
 const sharedSaved = (count: number): string =>
@@ -46,6 +47,7 @@ export class AppEventsService {
   private readonly index = inject(IndexService);
   private readonly bookmarks = inject(BookmarksService);
   private readonly autoSync = inject(AutoSyncService);
+  private readonly close = inject(CloseCoordinatorService);
   private readonly editor = inject(EditorService);
   private readonly settings = inject(SettingsService);
   private readonly recent = inject(RecentPickerService);
@@ -90,6 +92,9 @@ export class AppEventsService {
       await this.autoSync
         .listenWindow()
         .catch((err: unknown) => console.warn("window events unavailable", err));
+      await this.close
+        .listen()
+        .catch((err: unknown) => console.warn("window close unavailable", err));
       await listen<string>(MENU_EVENT, (e) => this.commands.execute(e.payload));
 
       await getCurrentWebview().onDragDropEvent((event) => {

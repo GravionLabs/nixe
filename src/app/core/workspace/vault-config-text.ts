@@ -2,6 +2,8 @@ import type { ConfigFault } from "./vault-config-schema";
 import {
   LINK_ARCHIVE_FORMATS,
   LINK_COLORS,
+  LINK_FORMATS,
+  NEW_NOTE_LOCATIONS,
   STANDARD_FOLDER_ROLES,
   vaultConfigSchema,
 } from "./vault-config-schema";
@@ -235,13 +237,15 @@ const KEYS: Record<string, readonly string[]> = {
     "folders",
     "files",
     "newNotes",
+    "attachments",
     "templates",
     "daily",
     "links",
     "inbox",
   ],
   folders: STANDARD_FOLDER_ROLES,
-  newNotes: ["folder"],
+  newNotes: ["folder", "location", "linkFormat"],
+  attachments: ["folder"],
   templates: ["folder"],
   daily: ["folder", "format", "template"],
   links: ["archive", "colors"],
@@ -250,6 +254,8 @@ const KEYS: Record<string, readonly string[]> = {
 const ROLE_KEYS = ["path", "description"];
 const VALUES: Record<string, readonly string[]> = {
   "links.archive": LINK_ARCHIVE_FORMATS,
+  "newNotes.location": NEW_NOTE_LOCATIONS,
+  "newNotes.linkFormat": LINK_FORMATS,
 };
 
 /** Where the cursor is: the container it is in and whether it types a key or a value. */
@@ -324,6 +330,7 @@ export function configCompletions(
     return options ? { from: place.from, options: [...options] } : null;
   }
   if (at === "links.colors") return { from: place.from, options: [...LINK_COLORS] };
-  const options = VALUES[at];
+  // A value of a list is found by the list, the value of a member by the member.
+  const options = VALUES[place.member === undefined ? at : `${at}.${place.member}`];
   return options ? { from: place.from, options: [...options] } : null;
 }

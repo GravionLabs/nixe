@@ -61,6 +61,7 @@ mod conflict;
 mod credentials;
 #[cfg(desktop)]
 mod daily;
+mod diacritics;
 mod epub;
 mod fileops;
 mod folds;

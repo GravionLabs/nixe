@@ -1,8 +1,8 @@
 // Interaction tests on the scripted fake variant: the page answers only what `FAKE_VAULT` gives, and
 // a test asserts an action by the call it made (#401, #405).
 import { test, expect } from "./fixtures";
-import { FAKE_NOTE, FAKE_VAULT } from "./fake-vault";
-import { openNote, openPalette, ready, takeCalls } from "./steps";
+import { FAKE_NOTE, FAKE_TEXT, FAKE_VAULT } from "./fake-vault";
+import { openNote, openPalette, ready, takeCalls, type Call } from "./steps";
 
 test.beforeEach(async ({ page }) => {
   await ready(page, { fake: true, script: FAKE_VAULT });
@@ -46,16 +46,29 @@ for (const width of [1280, 720]) {
   });
 }
 
-test("editing a note saves it with write_text_file", async ({ page }) => {
+test("editing a note saves it with replace_text_file over the text it was opened with", async ({
+  page,
+}) => {
   await openNote(page, "Home.md");
   const editor = page.locator(".cm-content");
   await expect(editor).toContainText("A note of the fake vault.");
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
+  await takeCalls(page);
   await page.keyboard.type("Added by the test.");
+  // A checked write: it goes through only while the disk holds what the editor showed (#1666).
+  const writes: Call[] = [];
   await expect
-    .poll(async () => (await takeCalls(page, "write_text_file")).at(-1)?.args)
-    .toEqual({ path: FAKE_NOTE, content: expect.stringContaining("Added by the test.") });
+    .poll(async () => {
+      writes.push(...(await takeCalls(page, "replace_text_file")));
+      return writes.at(-1)?.args;
+    })
+    .toEqual({
+      path: FAKE_NOTE,
+      expected: expect.any(String),
+      content: expect.stringContaining("Added by the test."),
+    });
+  expect(writes[0]!.args!["expected"]).toBe(FAKE_TEXT);
 });
 
 test("the clone dialog focuses the URL, Enter clones and only Escape closes it, not the mask", async ({

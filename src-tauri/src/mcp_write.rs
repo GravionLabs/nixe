@@ -225,7 +225,7 @@ fn append_daily(
     now: &DateTime<FixedOffset>,
 ) -> Result<Written, String> {
     let config = fileops::daily_notes_config(root);
-    let path = checked_rel(&daily::daily_path(&config, now).map_err(message)?)?;
+    let path = checked_rel(&daily::daily_path(root, &config, now).map_err(message)?)?;
     if target.read(root, &path)?.is_some() {
         append_to(target, root, &path, text)?;
         return Ok(Written {
@@ -258,7 +258,7 @@ fn append_daily(
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            daily::expand_template(&template, &title, now)
+            daily::expand_template(&template, &title, now, daily::Locale::of_vault(root))
         }
     };
     let path = target.create(root, &path, &cli_write::appended(start, text))?;
@@ -531,14 +531,11 @@ impl VaultServer {
             resolve(&canonical, &checked)?;
         }
         let title = name.strip_suffix(".md").unwrap_or(&name);
-        let template = match a.template.as_deref() {
-            Some(t) => Some(daily::expand_template(
-                &template_text(&target, &canonical, t)?,
-                title,
-                &chrono::Local::now().fixed_offset(),
-            )),
-            None => None,
-        };
+        let (now, locale) = (chrono::Local::now(), daily::Locale::of_vault(&canonical));
+        let template = (a.template.as_deref())
+            .map(|t| template_text(&target, &canonical, t))
+            .transpose()?
+            .map(|t| daily::expand_template(&t, title, &now.fixed_offset(), locale));
         let text = note_text(template, a.content.as_deref());
         // Held to the end: two writes of this server do not run into each other.
         let mut conn = root.conn.lock().map_err(|_| "index is unavailable")?;
@@ -719,11 +716,11 @@ mod tests {
     #[test]
     fn a_template_must_lie_in_the_template_folder() {
         let dir = TestDir::new("nixe-mcp-write-template-");
-        fs::create_dir_all(dir.join(".obsidian")).unwrap();
+        fs::create_dir_all(dir.join(".nixe")).unwrap();
         fs::create_dir_all(dir.join("Templates")).unwrap();
         fs::write(
-            dir.join(".obsidian/templates.json"),
-            r#"{"folder": "Templates"}"#,
+            dir.join(".nixe/config.json"),
+            r#"{"templates": {"folder": "Templates"}}"#,
         )
         .unwrap();
         fs::write(dir.join("Templates/Meeting.md"), "# {{title}}\n").unwrap();
@@ -868,17 +865,14 @@ mod tests {
 
     #[test]
     fn the_daily_note_needs_its_template_inside_the_vault_and_a_visible_folder() {
-        // `.obsidian/daily-notes.json` keeps `..` as written, so the write path has to refuse it.
         for config in [
-            r#"{"template": "Nope"}"#,
-            r#"{"template": "../secret"}"#,
-            r#"{"folder": ".hidden"}"#,
-            r#"{"folder": "../out"}"#,
+            r#"{"daily": {"template": "Nope"}}"#,
+            r#"{"daily": {"folder": ".hidden"}}"#,
         ] {
             let base = TestDir::new("nixe-mcp-write-daily-bad-");
             let vault = base.join("vault");
-            fs::create_dir_all(vault.join(".obsidian")).unwrap();
-            fs::write(vault.join(".obsidian/daily-notes.json"), config).unwrap();
+            fs::create_dir_all(vault.join(".nixe")).unwrap();
+            fs::write(vault.join(".nixe/config.json"), config).unwrap();
             fs::write(base.join("secret.md"), "secret").unwrap();
             assert!(
                 append_daily(&Target::WorkingTree, &vault, "x", &noon()).is_err(),
