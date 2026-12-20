@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Added to the MSI (`bundle.windows.wix.fragmentPaths`).
+
+  The publisher names the registry key that keeps the install folder, `Software\<publisher>\Nixe`.
+  MSIs before #1638 had no publisher and used `Software\nixe\Nixe`, so an upgrade would move an
+  installation from a folder the user chose to the default one (#1782). The template's own search of
+  the new key wins; the two searches of the old key mirror it.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- Empty: `componentGroupRefs` names it, which links this fragment into the installer. -->
+    <ComponentGroup Id="NixeKeepInstallDir" />
+
+    <Property Id="NIXE_OLD_INSTALLDIR" Secure="yes">
+      <RegistrySearch Id="NixeOldNsisInstallDir" Root="HKCU" Key="Software\nixe\Nixe" Type="raw" />
+      <RegistrySearch Id="NixeOldMsiInstallDir" Root="HKCU" Key="Software\nixe\Nixe" Name="InstallDir" Type="raw" />
+    </Property>
+
+    <!-- In both sequences: an update runs `msiexec /passive`, which has no UI sequence. -->
+    <SetProperty Id="INSTALLDIR" Value="[NIXE_OLD_INSTALLDIR]" After="AppSearch">NIXE_OLD_INSTALLDIR AND NOT INSTALLDIR</SetProperty>
+  </Fragment>
+</Wix>

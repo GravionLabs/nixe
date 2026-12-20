@@ -67,6 +67,10 @@
     "windows": {
       "nsis": {
         "installerHooks": "windows/installer-hooks.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["windows/keep-install-dir.wxs"],
+        "componentGroupRefs": ["NixeKeepInstallDir"]
       }
     },
     "icon": [

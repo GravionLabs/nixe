@@ -24,10 +24,11 @@ Releases before #1638 used `Software\nixe\Nixe`. Upgrading from one of them:
 
 - **NSIS (`setup.exe`, also through the updater):** `src-tauri/windows/installer-hooks.nsh` takes the folder over from
   the old key. Remove the hook only when no such installation is left.
-- **MSI through MSI:** the upgrade code does not depend on the publisher, so the old installation is replaced. A folder
-  the user chose is not found again: the new version goes to the default folder.
-- **`setup.exe` run by hand over an MSI installation:** the installer finds an MSI by name and publisher, so it does not
-  find one of an older release. Uninstall it first.
+- **MSI through MSI (also through the updater):** the upgrade code does not depend on the publisher, so the old
+  installation is replaced. `src-tauri/windows/keep-install-dir.wxs` takes a folder the user chose over from the old key.
+  Remove the fragment (and `bundle.windows.wix`) only when no such installation is left.
+- **`setup.exe` run by hand over an MSI installation:** the installer's own search misses an MSI of an older release, so
+  the hook uninstalls it (publisher `nixe`). As for any MSI, a silent install (`/S`) leaves it installed.
 
 ## Order of a release
 

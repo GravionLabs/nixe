@@ -19,6 +19,55 @@
   Pop $R8
 !macroend
 
+; The installer's own search for an MSI compares name and publisher, so it misses an MSI from before
+; #1638, whose publisher was `nixe`. Like that search: not in a silent install, and the MSI goes.
+; The switch `/passive` shows its progress and needs no click.
+!macro NIXE_REMOVE_OLD_MSI
+  Push $0
+  Push $1
+  Push $R0
+  Push $R1
+  Push $R2
+  StrCpy $0 0
+  nixe_msi_loop:
+    EnumRegKey $1 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" $0
+    StrCmp $1 "" nixe_msi_done
+    IntOp $0 $0 + 1
+    ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "DisplayName"
+    ReadRegStr $R1 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "Publisher"
+    StrCmp "$R0|$R1" "Nixe|nixe" 0 nixe_msi_loop
+    ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "UninstallString"
+    ${StrCase} $R1 $R0 "L"
+    ${StrLoc} $R2 $R1 "msiexec" ">"
+    StrCmp $R2 0 0 nixe_msi_loop
+
+  ${IfThen} $PassiveMode != 1 ${|} MessageBox MB_OKCANCEL|MB_ICONINFORMATION "An earlier MSI installation of Nixe was found. It is uninstalled first." IDCANCEL nixe_msi_cancel ${|}
+  ClearErrors
+  ExecWait '$R0 /passive' $R1
+  ${If} ${Errors}
+    Goto nixe_msi_failed
+  ${EndIf}
+  ; 3010: uninstalled, a restart is pending.
+  ${If} $R1 <> 0
+  ${AndIf} $R1 <> 3010
+    Goto nixe_msi_failed
+  ${EndIf}
+  ; Creates the shortcuts that went with the MSI.
+  StrCpy $WixMode 1
+  Goto nixe_msi_done
+
+  nixe_msi_failed:
+    Abort "$(unableToUninstall)"
+  nixe_msi_cancel:
+    Abort
+  nixe_msi_done:
+  Pop $R2
+  Pop $R1
+  Pop $R0
+  Pop $1
+  Pop $0
+!macroend
+
 ; Before the first page: the reinstall page runs the old uninstaller in the folder of the new key.
 !define MUI_CUSTOMFUNCTION_GUIINIT NixeKeepInstallDir
 Function NixeKeepInstallDir
@@ -28,6 +77,10 @@ FunctionEnd
 ; A silent install (`/S`) has no GUI.
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro NIXE_KEEP_INSTALL_DIR
+  ${IfNot} ${Silent}
+    !insertmacro NIXE_REMOVE_OLD_MSI
+  ${EndIf}
+  ; After the MSI is gone: its uninstall removes the folder.
   SetOutPath $INSTDIR
 !macroend
 
