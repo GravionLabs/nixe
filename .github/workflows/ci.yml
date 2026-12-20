@@ -60,7 +60,8 @@ jobs:
           pdf_inputs+='|rust-toolchain\.toml|package\.json|pnpm-lock\.yaml|patches/|angular\.json|tsconfig[^/]*\.json'
           pdf_inputs+='|src-tauri/src/(lib|main|cli|cli_export|pdf_print|pdf)\.rs|src-tauri/src/commands/(export|mod)\.rs'
           pdf_inputs+='|src-tauri/src/links/|src/app/core/(export|markdown|file|settings|workspace|i18n)/|src/[^/]+$)'
-          platform_cfg='cfg(_attr)?!?[[:space:]]*\([^;{}]*\b(target_os|target_family|windows|unix|mobile|desktop)\b'
+          # [[:space:]] beside [^;{}]: BSD grep (macOS, the test) matches no newline with a negated class.
+          platform_cfg='cfg(_attr)?!?[[:space:]]*\(([^;{}]|[[:space:]])*\b(target_os|target_family|windows|unix|mobile|desktop)\b'
           if [ "$EVENT" = pull_request ]; then
             if files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)') && [ -n "$files" ]; then
               if ! printf '%s\n' "$files" | grep -qvE '^(skills|test/skills|test/helpers|evals|docs/skills)/'; then
