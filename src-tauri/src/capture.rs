@@ -311,10 +311,10 @@ mod tests {
     #[test]
     fn the_vault_daily_settings_win_over_the_app_settings() {
         let root = tmp("daily-vault");
-        std::fs::create_dir_all(root.join(".obsidian")).unwrap();
+        std::fs::create_dir_all(root.join(".nixe")).unwrap();
         std::fs::write(
-            root.join(".obsidian/daily-notes.json"),
-            r#"{"folder":"Vault"}"#,
+            root.join(".nixe/config.json"),
+            r#"{"daily":{"folder":"Vault"}}"#,
         )
         .unwrap();
         let mut c = config(Target::Daily);

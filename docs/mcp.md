@@ -122,7 +122,7 @@ read-only. The flag combines with `--allow-clip`.
 - **Folder**: `folder` (vault-relative), else the new-note folder (as `nixe new`), else the vault
   root. A missing folder is created.
 - **Template**: a name or vault-relative path of a note in the template folder (the role
-  `templates` of `.nixe/config.json`, else `.obsidian/templates.json`); `{{title}}`, `{{date}}`
+  `templates` of `.nixe/config.json`); `{{title}}`, `{{date}}`
   and `{{time}}` are expanded. A template outside that folder, or a missing one, is an error.
   `content` follows the template text on its own line(s); without `template` the note holds
   `content` (or is empty).
