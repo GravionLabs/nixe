@@ -63,4 +63,4 @@ On macOS, *Nixe → Install Command Line Tool…* adds the `nixe` command.
 | There is no terminal button | The terminal is off, or no vault is open |
 | The shell has ended | Press any key to start a new one |
 
-There is no terminal on the iPhone.
+There is no terminal on the iPhone or on Android.

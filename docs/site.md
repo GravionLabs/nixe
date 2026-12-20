@@ -9,7 +9,7 @@
 | `site/guide/` | The user guide (#1319, #1330): one page per feature, a reference, and pages for school and teaching with steps, screenshots and examples to copy |
 | `site/guide-sidebar.ts` | The sidebar of the guide; `site/tests/guide.test.ts` fails when a page of `site/guide/` is missing from it |
 | `site/skill-catalog.ts`, `site/src/pages/guide/skills/[group].astro` | The skill catalog: one page per group of `skills/`, made from each `SKILL.md` (name, description, `argument-hint`, else the first line of its body) and `EXAMPLES.md` when the site is built |
-| `site/downloads.ts` | Which asset of the latest release is the installer of a platform (matched by kind and architecture, never by the version) |
+| `site/downloads.ts` | Which asset of the latest release is the installer of a platform, the Android APK among them (matched by kind and architecture, never by the version) |
 | `site/astro.config.mjs` | Title, navigation, logo, `site`, `base` from `SITE_BASE` (the workflow sets `/nixe/`), `og:image`; `starlight-links-validator` fails the build on a broken link or anchor |
 | `site/src/content.config.ts` | The two collections: the Markdown pages (title from the first heading) and the skill catalog |
 | `site/src/lib/` | The remark plugin of the pages (links, anchors, components), the sidebar and the pages that are a folder |
@@ -26,7 +26,7 @@ The pictures come from the app itself: `pnpm screenshots` ([frontend/demo.md](fr
 <Screenshot src="editor-dark.png" light="editor-light.png" alt="…" caption="…" />
 ```
 
-and the picture follows the theme of the site. A new picture is a new view in `views.mjs`; when a view of the app changes, run `pnpm screenshots <name>` and commit the pictures. `site/tests/screenshots.test.ts` fails when a page names a picture that does not exist or leaves out a theme or the alt text.
+and the picture follows the theme of the site. A picture of the phone layout (`phone-*`) is shown narrow. They are taken in a browser with the demo backend, so `phone-settings` also lists pages that the phone apps do not use: the guide does not show it. A new picture is a new view in `views.mjs`; when a view of the app changes, run `pnpm screenshots <name>` and commit the pictures. `site/tests/screenshots.test.ts` fails when a page names a picture that does not exist or leaves out a theme or the alt text.
 
 `pnpm screenshots` uses the demo server on port 1422 and reuses one that already answers there: stop a server of another checkout first, or the pictures show its code.
 

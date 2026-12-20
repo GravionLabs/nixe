@@ -12,7 +12,7 @@ const { src, alt, caption, light } = Astro.props;
 const folder = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/screenshots`;
 ---
 
-<figure class="shot not-content">
+<figure class:list={["shot", "not-content", { "shot-phone": src.startsWith("phone-") }]}>
   <img class:list={{ "shot-dark": light }} src={`${folder}/${src}`} alt={alt} loading="lazy" />
   {light && <img class="shot-light" src={`${folder}/${light}`} alt={alt} loading="lazy" />}
   {caption && <figcaption>{caption}</figcaption>}
@@ -26,6 +26,10 @@ const folder = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/screenshots`;
     width: 100%;
     border: 1px solid var(--vp-c-divider);
     border-radius: 8px;
+  }
+  /* A picture of the phone layout is 393 px wide: at the width of the page it would be a wall. */
+  .shot-phone {
+    max-width: 320px;
   }
   .shot figcaption {
     margin-top: 8px;

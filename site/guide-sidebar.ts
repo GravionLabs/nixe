@@ -40,6 +40,7 @@ export const guideSidebar: SidebarItem[] = [
       { text: "Git sync", link: "/guide/git-sync" },
       { text: "Changes and history", link: "/guide/changes" },
       { text: "Nixe on the iPhone", link: "/guide/iphone" },
+      { text: "Nixe on Android", link: "/guide/android" },
     ],
   },
   {

@@ -126,7 +126,7 @@ The diagram shows the tree as it was. The list below it links each note, so the 
 
 ## Good to know
 
-- The graph and mind maps are only in the desktop app, not on the iPhone.
+- The graph and mind maps are only in the desktop app, not on the iPhone or Android.
 - The choice of 2D or 3D and the filters are saved; the tab itself and the positions of the notes are gone after a restart.
 - With the keyboard, open notes with the quick switcher (`Ctrl/Cmd+O`); the graph needs a mouse.
 - The preview on pointing follows **Settings → Editor → Link preview**: always, or only with `Ctrl/Cmd` held.

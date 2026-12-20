@@ -10,7 +10,7 @@ export interface ReleaseAsset {
 }
 
 export interface Platform {
-  id: "linux" | "macos" | "windows";
+  id: "linux" | "macos" | "windows" | "android";
   label: string;
   arch: string;
   /** Installer kinds, the first is the recommended one. Tested against the asset name. */
@@ -20,7 +20,8 @@ export interface Platform {
 // The names come from tauri-action: Nixe_<version>_amd64.deb, Nixe-<version>-1.x86_64.rpm,
 // Nixe_<version>_amd64.AppImage, Nixe_<version>_aarch64.dmg, Nixe_<version>_x64.dmg,
 // Nixe_<version>_x64_en-US.msi, Nixe_<version>_x64-setup.exe. Each has a `.sig` of the updater next to
-// it, which the `$` of the patterns leaves out. Matching is by kind and architecture, never by the version.
+// it, which the `$` of the patterns leaves out. The Android job of release.yml adds
+// Nixe_<version>_android_arm64.apk. Matching is by kind and architecture, never by the version.
 export const PLATFORMS: Platform[] = [
   {
     id: "linux",
@@ -50,6 +51,12 @@ export const PLATFORMS: Platform[] = [
       { label: ".msi", pattern: /\.msi$/i },
     ],
   },
+  {
+    id: "android",
+    label: "Android",
+    arch: "arm64, Android 10 or later",
+    kinds: [{ label: ".apk", pattern: /_android_arm64\.apk$/i }],
+  },
 ];
 
 export interface ResolvedDownload {
@@ -70,10 +77,12 @@ export function resolveDownloads(platform: Platform, assets: ReleaseAsset[]): Re
   });
 }
 
-/** The platform of a browser, for highlighting; `undefined` when it is none of the three. */
+/** The platform of a browser, for highlighting; `undefined` when it is none of them. */
 export function detectPlatform(userAgent: string): Platform["id"] | undefined {
+  // Before Linux, which the user agent of Android names too.
+  if (/Android/i.test(userAgent)) return "android";
   if (/Windows/i.test(userAgent)) return "windows";
   if (/Mac OS X|Macintosh/i.test(userAgent)) return "macos";
-  if (/Linux|X11/i.test(userAgent) && !/Android/i.test(userAgent)) return "linux";
+  if (/Linux|X11/i.test(userAgent)) return "linux";
   return undefined;
 }

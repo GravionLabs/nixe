@@ -2,7 +2,7 @@
 
 Take your vault along: read and write your notes on the iPhone, and let Git carry them to and from your computer. The vault has to be on GitHub for that; see [Git sync](./git-sync).
 
-<Screenshot src="clone-dark.png" light="clone-light.png" alt="The dialog Clone vault with the field Repository URL, the hint that only HTTPS addresses work, and the buttons Close and Clone" caption="Clone vault on the desktop. On the iPhone the same dialog asks for the address only." />
+<Screenshot src="phone-editor-dark.png" light="phone-editor-light.png" alt="A note on a phone: the top bar with the menu, the sync state and the camera, the note with a table and a callout, and the note bar at the bottom" caption="A note in the phone layout (demo vault, follows the site theme)." />
 
 ## Install
 
@@ -31,6 +31,16 @@ A private repository needs a sign-in first. Nixe asks when it needs it:
 
 Or paste a [personal access token](https://github.com/settings/tokens) and tap **Save token**. Nixe keeps it in the keychain of the iPhone, never in the vault.
 
+## Find your way around
+
+The menu at the top left opens the drawer. It switches between the files, the search, the bookmarks, the tasks and the bases of the vault, and in a vault under Git also *Git* and the history of the note. At its foot are the **Sync** row with the result of the last sync and **Settings**. Every other command is in the command palette, in the **…** menu of the bar below the note.
+
+<Screenshot src="phone-drawer-dark.png" light="phone-drawer-light.png" alt="The open drawer: the vault name, the row of views, the file tree and at the foot the Sync row and Settings" caption="The drawer (demo vault, follows the site theme)." />
+
+The bar below the note switches the view mode. It also opens the note sheet, with the outline, the links and the properties of the note, and the number of open tabs opens the tab overview.
+
+<Screenshot src="phone-note-sheet-dark.png" light="phone-note-sheet-light.png" alt="The note sheet over a note, on the page Links with the backlinks and outgoing links" caption="The note sheet with the links of the note (demo vault, follows the site theme)." />
+
 ## Sync
 
 Turn it on once: **Settings → Sync & Tools → Sync**, then switch on **Sync automatically**, **Sync when the window gets focus** and **Sync when quitting**. On the iPhone these mean:
@@ -44,9 +54,17 @@ iOS gives an app in the background little time and may stop it in the middle of 
 
 A note that changed on the phone and on the computer is handled [as on the desktop](./git-sync#when-a-note-changed-on-two-computers): both versions are kept.
 
+### The sync sheet
+
+In a vault with Git the top bar shows the sync state as an icon. Tap it for the sheet: the state, the last sync, **Sync now** and the notes the last sync changed. After a conflict the sheet lists the files concerned, and you keep this version or the other one.
+
+## Photos into the inbox
+
+Tap the camera in the top bar, or **Photo to inbox** in the drawer. Take a photo or pick several from your library. Nixe writes them into the `Inbox` of your vault, and they reach the computer with the next sync, where `/vault-inbox` [files them](./school#the-week).
+
 ## Your files in the Files app
 
-The vaults are in the Files app under **On My iPhone → Nixe**. Save a photo there into the `Inbox` of your vault, and it reaches the computer with the next sync, where `/vault-inbox` [files it](./school#the-week).
+The vaults are in the Files app under **On My iPhone → Nixe**.
 
 ## Save a web page
 
