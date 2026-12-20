@@ -42,30 +42,29 @@ fn the_minimum_sdk_is_android_10() {
     );
 }
 
-/// The release key comes from the environment alone (#1528): without it the release build stays
-/// unsigned, and neither a password nor a keystore is in the repository.
+/// Gradle never signs (#1606): the release workflow signs the unsigned APK in a step that runs no
+/// dependency code, so the Gradle script has no signing config and reads no key from the environment.
 #[test]
-fn the_release_build_is_signed_from_the_environment() {
+fn gradle_never_signs_the_release_build() {
     let script = read("gen/android/app/build.gradle.kts");
-    assert!(script.contains(r#"create("release")"#));
+    for forbidden in ["signingConfig", "storeFile", "ANDROID_KEY", "System.getenv"] {
+        assert!(!script.contains(forbidden), "{forbidden}");
+    }
+}
+
+/// The wrapper runs only the Gradle distribution with this checksum (#1606).
+#[test]
+fn the_gradle_distribution_is_pinned_by_its_checksum() {
+    let properties = read("gen/android/gradle/wrapper/gradle-wrapper.properties");
+    let checksum = properties
+        .lines()
+        .find_map(|line| line.strip_prefix("distributionSha256Sum="))
+        .expect("distributionSha256Sum");
+    assert_eq!(checksum.len(), 64, "{checksum}");
     assert!(
-        script.contains(r#"val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE_PATH")"#)
+        checksum.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{checksum}"
     );
-    assert_eq!(gradle("storeFile"), "file(releaseKeystore)");
-    assert_eq!(
-        gradle("storePassword"),
-        r#"System.getenv("ANDROID_KEYSTORE_PASSWORD")"#
-    );
-    assert_eq!(gradle("keyAlias"), r#"System.getenv("ANDROID_KEY_ALIAS")"#);
-    assert_eq!(
-        gradle("keyPassword"),
-        r#"System.getenv("ANDROID_KEY_PASSWORD")"#
-    );
-    assert_eq!(
-        gradle("if (releaseKeystore != null) signingConfig"),
-        r#"signingConfigs.getByName("release")"#
-    );
-    assert!(!script.contains(".jks") && !script.contains(".keystore"));
 }
 
 /// The Tauri CLI writes the version code from the app version (1.36.0 is 1036000), so a later

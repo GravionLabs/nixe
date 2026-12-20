@@ -283,8 +283,15 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
   does not change the key: it is downloaded on every run until a Gradle file changes.
 - The job summary and the log of *Post Run gradle/actions/setup-gradle* show whether an entry was
   restored.
-- The action also checks `gradle-wrapper.jar` against the checksums of Gradle and fails on an unknown
-  one.
+
+## Gradle wrapper
+
+- `gradle-wrapper.properties` pins the distribution with `distributionSha256Sum`; the wrapper refuses a
+  download with another checksum.
+- Both jobs run `gradle/actions/wrapper-validation`, which fails on a `gradle-wrapper.jar` that Gradle did
+  not publish.
+- Renovate updates the wrapper (with its checksum), the Android Gradle plugin, Kotlin and the androidx
+  libraries (`gradle` and `gradle-wrapper` in `.github/renovate.json5`).
 
 ## Debug build
 
@@ -301,23 +308,33 @@ The release APK is built for arm64 only, minified by R8:
 pnpm tauri android build --apk --target aarch64
 ```
 
-It is signed when these four variables are set:
+Gradle never signs: `app/build.gradle.kts` has no signing config, and the result is always
+`app-universal-release-unsigned.apk`, which no device installs.
 
-| Variable | Value |
-|---|---|
-| `ANDROID_KEYSTORE_PATH` | Absolute path of the keystore |
-| `ANDROID_KEYSTORE_PASSWORD` | Password of the keystore |
-| `ANDROID_KEY_ALIAS` | Alias of the signing key |
-| `ANDROID_KEY_PASSWORD` | Password of the key |
+### Signing
 
-Without `ANDROID_KEYSTORE_PATH` the build is unsigned (`app-universal-release-unsigned.apk`), which
-no device installs. Keystore and `key.properties` never go into the repository.
+The `android` job of `release.yml` signs after the build, in the step *Sign the APK*. It alone gets the
+keystore and the passwords, and it runs only tools of the SDK (build-tools 36.0.0), so no install script,
+cargo build script or Gradle plugin sees them:
 
-To try it with a throwaway key: create one outside the repository
-(`keytool -genkeypair -keystore <dir>/release.jks -alias nixe -keyalg RSA -keysize 2048 -validity 30`),
-build with the variables set, then check `outputs/apk/universal/release/app-universal-release.apk`
-with `apksigner verify --print-certs` (in the SDK's `build-tools`). An update installs over the app
-only when it is signed with the same key.
+1. It decodes the keystore into the temporary directory of the runner (and removes it when the step ends).
+2. `zipalign -f -P 16 4` aligns the APK (before signing: a later change breaks the signature).
+3. `apksigner sign` signs it; the passwords are passed as `env:` references, not on the command line.
+
+The next step checks the certificate. Keystore and passwords never go into the repository.
+
+To sign a local build with a throwaway key, outside the repository:
+
+```sh
+keytool -genkeypair -keystore <dir>/release.jks -alias nixe -keyalg RSA -keysize 2048 -validity 30
+tools="$ANDROID_HOME/build-tools/36.0.0"
+"$tools/zipalign" -f -P 16 4 \
+  src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk <dir>/aligned.apk
+"$tools/apksigner" sign --ks <dir>/release.jks --out <dir>/nixe.apk <dir>/aligned.apk
+"$tools/apksigner" verify --print-certs <dir>/nixe.apk
+```
+
+An update installs over the app only when it is signed with the same key.
 
 ### Verify the APK
 
@@ -339,9 +356,9 @@ always has a higher code. `bundle.android.versionCode` stays unset.
 
 `applicationId` is `dev.nixe.app` and `minSdk` 29 (Android 10, also `bundle.android.minSdkVersion`
 in `tauri.conf.json`). `src-tauri/tests/android_project.rs` (`cargo test`, no SDK needed) checks
-both, the release signing and version code ([Release build](#release-build)), and the two changes
-that the build needs on top of what `tauri android init` writes. After a regeneration, set the
-`signingConfigs` of `app/build.gradle.kts` back too.
+both, that Gradle does not sign, the version code ([Release build](#release-build)), the checksum of the
+Gradle distribution and the two changes that the build needs on top of what `tauri android init` writes.
+After a regeneration, check that `distributionSha256Sum` is still set.
 
 - `buildSrc/.../BuildTask.kt` calls `pnpm`. Init writes the name of the pnpm process, which is
   `pnpm-native` with pnpm 12 and is not on the `PATH`; set it back after a regeneration.

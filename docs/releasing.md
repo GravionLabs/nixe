@@ -112,12 +112,12 @@ The `android` job of `release.yml` builds the release APK for arm64 (`pnpm tauri
 condition as `extension`; `checksums` and `publish-release` wait for it, so the APK is in `SHA256SUMS` and a release
 is published only with it.
 
-Only a push to `main` signs. The job then fails when one of the secrets `ANDROID_KEYSTORE`,
+Only a push to `main` signs. The job then fails before the build when one of the secrets `ANDROID_KEYSTORE`,
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` or the repository variable
-`ANDROID_CERT_SHA256` is empty. After `pnpm install` it decodes the keystore with `umask 077` into
-`$RUNNER_TEMP/release.jks` and exports `ANDROID_KEYSTORE_PATH` and the three others for `app/build.gradle.kts`. After
-the build, `apksigner verify --print-certs` (build-tools 36.0.0) must show exactly one signer with the SHA-256 of
-`ANDROID_CERT_SHA256`; only then is the APK uploaded to the draft release. An `always()` step removes the keystore.
+`ANDROID_CERT_SHA256` is empty. Gradle always builds the APK unsigned. The step *Sign the APK* then runs `zipalign`
+and `apksigner`, and it alone gets the secrets ([android.md](android.md#signing)). After it,
+`apksigner verify --print-certs` (build-tools 36.0.0) must show exactly one signer with the SHA-256 of
+`ANDROID_CERT_SHA256`; only then is the APK uploaded to the draft release.
 Other runs, among them the release pull request, build the APK unsigned, get no secret and upload nothing. The
 secrets, how they are made and why the key cannot be rotated: [Android signing](#android-signing).
 
