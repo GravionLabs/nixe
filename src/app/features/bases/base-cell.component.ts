@@ -36,6 +36,22 @@ export class BaseCellComponent {
   /** The text the input starts with; null while the value is shown. */
   protected readonly draft = signal<string | null>(null);
 
+  /** The label of the button that starts the edit of the value. */
+  protected get editLabel(): string {
+    const label = this.label;
+    return this.text
+      ? $localize`:@@base.cell.editValue:Edit ${label}:label:: ${this.text}:text:`
+      : $localize`:@@base.cell.edit:Edit ${label}:label:`;
+  }
+
+  protected removeLabel(item: unknown): string {
+    return $localize`:@@base.cell.remove:Remove ${String(item)}:item:`;
+  }
+
+  protected get addLabel(): string {
+    return $localize`:@@base.cell.add:Add to ${this.label}:label:`;
+  }
+
   protected get isList(): boolean {
     return this.editor === "list" || this.editor === "tags";
   }

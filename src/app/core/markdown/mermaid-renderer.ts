@@ -73,12 +73,12 @@ function errorBox(node: HTMLElement, source: string, err: unknown): HTMLElement 
   if (node.dataset["line"]) box.dataset["line"] = node.dataset["line"];
 
   const title = document.createElement("strong");
-  title.textContent = "Mermaid error";
+  title.textContent = $localize`:@@mermaid.error:Mermaid error`;
   const message = document.createElement("pre");
   message.textContent = err instanceof Error ? err.message : String(err);
   const details = document.createElement("details");
   const summary = document.createElement("summary");
-  summary.textContent = "Source";
+  summary.textContent = $localize`:@@mermaid.source:Source`;
   const code = document.createElement("pre");
   code.textContent = source;
   details.append(summary, code);

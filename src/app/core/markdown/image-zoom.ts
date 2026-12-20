@@ -63,6 +63,11 @@ export function decorateImages(root: HTMLElement): void {
     img.tabIndex = 0;
     img.setAttribute("role", "button");
     if (!img.hasAttribute("aria-label"))
-      img.setAttribute("aria-label", img.alt ? `Open image: ${img.alt}` : "Open image");
+      img.setAttribute(
+        "aria-label",
+        img.alt
+          ? $localize`:@@image.open.alt:Open image: ${img.alt}:alt:`
+          : $localize`:@@image.open:Open image`,
+      );
   }
 }

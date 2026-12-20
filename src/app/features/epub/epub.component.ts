@@ -1,4 +1,7 @@
 import type { OnDestroy } from "@angular/core";
+import { menuText } from "../../core/highlights/highlight-menu-text";
+import { HIGHLIGHT_MESSAGES } from "./epub-highlight-messages";
+export { HIGHLIGHT_MESSAGES } from "./epub-highlight-messages";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import {
   HxButton,
@@ -57,14 +60,6 @@ import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component"
 /** The keys that turn the page forward and back; Shift+Space goes back. */
 const NEXT_KEYS = new Set(["ArrowRight", "ArrowDown", "PageDown", " "]);
 const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
-
-/** The messages of the highlight commands when they write nothing (#823). */
-export const HIGHLIGHT_MESSAGES = {
-  noSelection: "Select a passage of the book first",
-  fixedLayout: "A book with a fixed layout cannot be highlighted",
-  outsideRoots: "Only a book in the vault or a folder of the workspace can be highlighted",
-  noHighlight: "The selection is in no highlight",
-} as const;
 
 /** The selected passage of a book: the section, its document and the range. */
 interface BookSelection {
@@ -280,9 +275,17 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
   }
 
   protected readonly flowOptions = [
-    { label: "Paged", value: "paginated" },
-    { label: "Scrolled", value: "scrolled" },
+    { label: $localize`:@@epub.flow.paged:Paged`, value: "paginated" },
+    { label: $localize`:@@epub.flow.scrolled:Scrolled`, value: "scrolled" },
   ] satisfies { label: string; value: EpubFlow }[];
+
+  /** The label of the button that folds or unfolds an entry of the table of contents. */
+  protected foldLabel(node: TocNode): string {
+    const label = node.label;
+    return this.folded().has(node.id)
+      ? $localize`:@@epub.toc.expand:Expand ${label}:label:`
+      : $localize`:@@epub.toc.collapse:Collapse ${label}:label:`;
+  }
 
   protected setFlow(flow: unknown): void {
     this.epub.setFlow(flow as EpubFlow);
@@ -454,7 +457,7 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     const quote = selected.range.toString();
     let comment = "";
     if (withComment) {
-      const answer = await this.store.askComment("Highlight with comment");
+      const answer = await this.store.askComment(menuText.withCommentTitle);
       if (answer === null) return;
       comment = answer;
     }
@@ -482,7 +485,7 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
 
   private async editComment(highlight: Highlight): Promise<void> {
     const run = this.generation;
-    const comment = await this.store.askComment("Edit highlight comment", highlight.comment);
+    const comment = await this.store.askComment(menuText.editCommentTitle, highlight.comment);
     if (comment === null) return;
     const updated = await this.store.setComment(highlight.id, comment);
     if (!updated || run !== this.generation) return;
@@ -519,20 +522,17 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     const items: HxMenuItem[] = [];
     if (selected) {
       items.push(
-        { label: "Highlight", command: () => void this.highlightSelection(false) },
-        { label: "Highlight with comment", command: () => void this.highlightSelection(true) },
+        { label: menuText.highlight, command: () => void this.highlightSelection(false) },
+        { label: menuText.withComment, command: () => void this.highlightSelection(true) },
       );
     }
     if (highlight) {
       const view = this.view;
       if (items.length > 0) items.push({ separator: true });
       items.push(
-        { label: highlight.comment.trim().slice(0, 200) || "No comment", disabled: true },
-        { label: "Edit comment", command: () => void this.editComment(highlight) },
-        {
-          label: "Remove highlight",
-          command: () => view && void this.removeOne(view, highlight),
-        },
+        { label: highlight.comment.trim().slice(0, 200) || menuText.noComment, disabled: true },
+        { label: menuText.editComment, command: () => void this.editComment(highlight) },
+        { label: menuText.remove, command: () => view && void this.removeOne(view, highlight) },
       );
     }
     return items;
@@ -613,16 +613,13 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
   protected openHighlightMenu(event: Event): void {
     // The commands say why nothing happens without a selection or a highlight.
     this.menuItems.set([
-      { label: "Highlight", command: () => void this.highlightSelection(false) },
-      { label: "Highlight with comment", command: () => void this.highlightSelection(true) },
+      { label: menuText.highlight, command: () => void this.highlightSelection(false) },
+      { label: menuText.withComment, command: () => void this.highlightSelection(true) },
       { separator: true },
-      { label: "Edit comment", command: () => void this.editHighlightComment() },
-      { label: "Remove highlight", command: () => void this.removeHighlight() },
+      { label: menuText.editComment, command: () => void this.editHighlightComment() },
+      { label: menuText.remove, command: () => void this.removeHighlight() },
       { separator: true },
-      {
-        label: "Create note from highlights",
-        command: () => void this.createNoteFromHighlights(),
-      },
+      { label: menuText.createNote, command: () => void this.createNoteFromHighlights() },
     ]);
     this.changes.detectChanges();
     this.highlightMenu?.toggle(event);
@@ -737,7 +734,7 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     try {
       await view.goTo(cfi);
     } catch {
-      this.store.inform("The passage of the highlight is not in the book");
+      this.store.inform(HIGHLIGHT_MESSAGES.notInBook);
     }
   }
 

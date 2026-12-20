@@ -47,7 +47,7 @@ export async function readPdfOutline(document: PDFDocumentProxy): Promise<Outlin
       const title = typeof item.title === "string" ? item.title.replace(/\s+/g, " ").trim() : "";
       out.push({
         level,
-        text: title || "Untitled",
+        text: title || $localize`:@@pdf.outline.untitled:Untitled`,
         line: 0,
         pdf: { dest, url, page: dest ? await destinationPage(document, dest) : null },
       });

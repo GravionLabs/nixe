@@ -32,7 +32,7 @@ export function createPdfLinkService(
         link.title = withoutCredentials(openable);
       } else {
         link.removeAttribute("href");
-        link.title = `Not opened: ${withoutCredentials(url)}`;
+        link.title = $localize`:@@pdf.link.notOpened:Not opened: ${withoutCredentials(url)}:url:`;
       }
       link.onclick = () => {
         if (openable) openExternal(openable);
