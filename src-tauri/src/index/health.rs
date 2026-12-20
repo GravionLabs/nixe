@@ -1,7 +1,8 @@
-//! The vault health report: broken links, orphan notes, duplicate basenames and unused
+//! The vault health report: broken links, missing headings and blocks, orphan notes, duplicate basenames and unused
 //! attachments, all computed from the index with a few queries (no file is read).
 
-use std::collections::BTreeMap;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -54,6 +55,9 @@ pub const LARGE_ATTACHMENT_BYTES: u64 = 5 * 1024 * 1024;
 pub struct HealthReport {
     /// Links that resolve to no file: the target is missing or ambiguous.
     pub broken_links: Vec<BrokenLink>,
+    /// Wikilinks and embeds whose note exists but lacks the heading or block id; `target` is
+    /// `Note#Heading` or `Note#^id` (`#Heading` for a link to the same note).
+    pub missing_anchors: Vec<BrokenLink>,
     /// Notes without any link to or from another note. Daily notes never count.
     pub orphans: Vec<NoteRef>,
     pub duplicates: Vec<DuplicateGroup>,
@@ -132,6 +136,9 @@ pub fn report_with(
         }
     }
 
+    out.missing_anchors = missing_anchors(conn)?;
+    out.missing_anchors.retain(|l| !excluded(&l.source));
+
     // No link out (self links do not count) and none in from another note.
     let mut stmt = conn.prepare(
         &format!("SELECT n.path, n.title FROM notes n
@@ -203,6 +210,83 @@ pub fn report_with(
     Ok(out)
 }
 
+/// How a heading of a link and of a note are compared: the rule of `headingKey` in
+/// `src/app/core/markdown/embed.ts`, without case and the characters a link cannot hold.
+fn heading_key(text: &str) -> String {
+    text.to_lowercase()
+        .replace([':', '#', '|', '^', '?', '%', '[', ']', '\\'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Whether a note with the heading keys `headings` has `wanted`. A path like `Outer#Inner`
+/// counts when each of its parts is a heading.
+fn has_heading(headings: &HashSet<String>, wanted: &str) -> bool {
+    headings.contains(&heading_key(wanted))
+        || (wanted.contains('#')
+            && wanted
+                .split('#')
+                .filter(|part| !part.trim().is_empty())
+                .all(|part| headings.contains(&heading_key(part))))
+}
+
+/// The wikilinks and embeds to a note that lacks their heading or block id, by source and line.
+/// Links to other files (`doc.pdf#page=2`) and passage links (`#highlight=<id>`) are no headings.
+fn missing_anchors(conn: &Connection) -> rusqlite::Result<Vec<BrokenLink>> {
+    let mut links = conn.prepare(
+        "SELECT n.path, l.line, l.target, l.kind, l.context, l.heading, l.block, t.id
+         FROM links l JOIN notes n ON n.id = l.source_id JOIN notes t ON t.path = l.resolved
+         WHERE l.kind <> 'markdown' AND (l.heading IS NOT NULL OR l.block IS NOT NULL)
+           AND n.path NOT LIKE '.nixe/highlights/%'
+         ORDER BY n.path, l.line, l.id",
+    )?;
+    let mut headings_of = conn.prepare("SELECT text FROM headings WHERE note_id = ?1")?;
+    let mut has_block =
+        conn.prepare("SELECT EXISTS (SELECT 1 FROM blocks WHERE note_id = ?1 AND block = ?2)")?;
+    let mut headings: HashMap<i64, HashSet<String>> = HashMap::new();
+    let mut out = Vec::new();
+    let mut rows = links.query([])?;
+    while let Some(r) = rows.next()? {
+        let heading: Option<String> = r.get(5)?;
+        let block: Option<String> = r.get(6)?;
+        let id: i64 = r.get(7)?;
+        let anchor = if let Some(block) = block {
+            if has_block.query_row((id, &block), |r| r.get(0))? {
+                continue;
+            }
+            format!("^{block}")
+        } else {
+            let wanted = heading.unwrap_or_default();
+            if wanted.starts_with("highlight=") {
+                continue;
+            }
+            let known = match headings.entry(id) {
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) => e.insert(
+                    headings_of
+                        .query_map([id], |r| r.get::<_, String>(0))?
+                        .map(|h| h.map(|h| heading_key(&h)))
+                        .collect::<Result<_, _>>()?,
+                ),
+            };
+            if has_heading(known, &wanted) {
+                continue;
+            }
+            wanted
+        };
+        let note: String = r.get(2)?;
+        out.push(BrokenLink {
+            source: r.get(0)?,
+            line: r.get::<_, i64>(1)? as usize,
+            target: format!("{note}#{anchor}"),
+            kind: r.get(3)?,
+            context: r.get(4)?,
+        });
+    }
+    Ok(out)
+}
+
 /// The `type: link` notes with their `url` property (see `docs/links.md`), outside the
 /// `exclude` folders, sorted by path. A note without a URL is left out.
 pub fn link_notes(conn: &Connection, exclude: &[String]) -> rusqlite::Result<Vec<LinkNote>> {
@@ -252,6 +336,44 @@ mod tests {
         assert!(!in_folder("archive2/a.md", "archive"));
         assert!(!in_folder("a.md", ""));
         assert!(!in_folder("a.md", "/"));
+    }
+
+    #[test]
+    fn missing_anchors_are_reported_apart_from_missing_notes() {
+        let dir = crate::test_dir::TestDir::new("nixe-health-");
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(vault.join("archive")).unwrap();
+        let target = "# Top: A | B?\n## Inner\nText ^b1\n```\n# Code\ncode ^code\n```\n";
+        std::fs::write(vault.join("Note.md"), target).unwrap();
+        std::fs::write(
+            vault.join("Links.md"),
+            "[[Note#top a b]] [[Note#Top: A B#Inner]] [[Note#^b1]] [[Note#highlight=x1]]\n\
+             [[Gone#Heading]] [[doc.pdf#page=2]] [x](Note.md#nope) [[Note]]\n\
+             ![[Note#Code]] [[Note#^code]] [[Note#^B1]] [[Note#Top#Nope]] [[#Own]]\n",
+        )
+        .unwrap();
+        std::fs::write(vault.join("archive/Old.md"), "[[Note#Nope]]").unwrap();
+        std::fs::write(vault.join("doc.pdf"), "pdf").unwrap();
+        let mut conn = crate::index::open(&dir.join("index.db")).unwrap();
+        crate::index::scan(&mut conn, &vault, |_| {}).unwrap();
+        let r = report(&conn, &["archive".to_string()], &DailyPattern::default()).unwrap();
+        let got: Vec<_> = r
+            .missing_anchors
+            .iter()
+            .map(|l| (l.line, l.target.as_str(), l.kind.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (3, "Note#Code", "embed"),
+                (3, "Note#^code", "link"),
+                (3, "Note#^B1", "link"),
+                (3, "Note#Top#Nope", "link"),
+                (3, "#Own", "link"),
+            ]
+        );
+        let broken: Vec<_> = r.broken_links.iter().map(|l| l.target.as_str()).collect();
+        assert_eq!(broken, ["Gone"]);
     }
 
     #[test]

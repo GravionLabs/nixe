@@ -26,6 +26,7 @@ describe("Settings of the demo", () => {
     expect(await app.backend.dailyNotesConfig()).toMatchObject({ folder: "Daily" });
     expect(await app.backend.vaultHealth([])).toEqual({
       brokenLinks: [],
+      missingAnchors: [],
       orphans: [],
       duplicates: [],
       unusedAttachments: [],

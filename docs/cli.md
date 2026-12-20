@@ -60,11 +60,13 @@ Each has a message on stderr, and a refusal writes nothing.
 
 `nixe check [--exclude <dir>]… [--json]` prints the vault health report, the same one the
 `Vault health` view shows (command palette: "Vault health"), and exits with `1` when the
-vault has broken links, so it can run in CI or a pre-commit hook.
+vault has broken links or links to a missing heading or block, so it can run in CI or a
+pre-commit hook.
 
 | Section | Lists |
 |---|---|
 | Broken links | Links, embeds and Markdown links that resolve to no file (missing or ambiguous), with note, line and the linking line. |
+| Missing headings and blocks | Wikilinks and embeds whose note exists but lacks the heading (`[[Note#Heading]]`) or block id (`[[Note#^id]]`), listed like broken links (`missingAnchors` in `--json`, `target` with the `#` part). Headings compare without case and without the characters a link cannot hold; `Outer#Inner` needs both headings. Block ids compare exactly. Markdown links with a `#fragment`, `#highlight=<id>` passage links and fragments of other files (`doc.pdf#page=2`) are not checked. |
 | Orphan notes | Notes with no link to or from another note. Daily notes never count: names in the daily format below the daily folder of the vault (`daily` in `.nixe/config.json`, else `.obsidian/daily-notes.json`; defaults `YYYY-MM-DD`, and without a folder any folder). The app settings are not read, and a format without year, month and day names no daily note. |
 | Duplicate basenames | Notes sharing a name (case-insensitive), which makes `[[name]]` ambiguous. |
 | Unused attachments | Non-Markdown files that no note links or embeds. Hidden paths (`.something/`) and `.base` files ([bases](bases.md)) are skipped. |
@@ -99,6 +101,7 @@ With `--json` the report is one object:
 ```json
 {
   "brokenLinks": [{ "source": "Index.md", "line": 8, "target": "Missing", "kind": "link", "context": "- [[Missing]] stays unresolved" }],
+  "missingAnchors": [{ "source": "Index.md", "line": 9, "target": "Note#^gone", "kind": "link", "context": "- [[Note#^gone]]" }],
   "orphans": [{ "path": "Frontmatter.md", "title": "Frontmatter" }],
   "duplicates": [{ "name": "Twin", "paths": ["folder/Twin.md", "other/Twin.md"] }],
   "unusedAttachments": []

@@ -42,7 +42,8 @@ pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 /// 6: `[[Note\|Alias]]` links `Note`; an older index holds the target `Note/`.
 /// 7: `tags.folded`.
 /// 8: `notes_fts` holds `title` and `aliases` next to `body`.
-pub const SCHEMA_VERSION: i32 = 8;
+/// 9: the table `blocks`.
+pub const SCHEMA_VERSION: i32 = 9;
 
 const SCHEMA: &str = "
 CREATE TABLE files (
@@ -86,6 +87,11 @@ CREATE TABLE headings (
     text TEXT NOT NULL
 );
 CREATE INDEX headings_note ON headings(note_id);
+CREATE TABLE blocks (
+    note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    block TEXT NOT NULL
+);
+CREATE INDEX blocks_note ON blocks(note_id);
 CREATE TABLE tasks (
     note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     line INTEGER NOT NULL,

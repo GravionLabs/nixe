@@ -151,7 +151,7 @@ pub(super) fn insert_note(
         "INSERT INTO notes_fts (rowid, title, aliases, body) VALUES (?1, ?2, ?3, ?4)",
         params![id, fts_title, fts_aliases, body],
     )?;
-    // A highlight file is searchable, nothing more: no links, tags, properties, headings or tasks.
+    // A highlight file is searchable, nothing more: no links, tags, properties, headings, blocks or tasks.
     if super::is_highlight(path) {
         return Ok(());
     }
@@ -214,6 +214,10 @@ pub(super) fn insert_note(
     )?;
     for (i, h) in meta.headings.iter().enumerate() {
         heading.execute(params![id, i as i64, h.level, h.text])?;
+    }
+    let mut block = tx.prepare_cached("INSERT INTO blocks (note_id, block) VALUES (?1, ?2)")?;
+    for b in &meta.blocks {
+        block.execute(params![id, b])?;
     }
     let mut task = tx.prepare_cached(
         "INSERT INTO tasks (note_id, line, done, text, source, heading, tags)
