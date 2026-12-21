@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vitest/config";
+import { maxWorkers } from "./test/helpers/max-workers";
 
 /**
  * Specs compile components with JIT and without the Angular resource transform, so a `templateUrl`
@@ -36,6 +37,8 @@ export default defineConfig({
     include: ["src/**/*.spec.ts", "test/**/*.test.ts"],
     // The skill tests (test/skills) start pwsh, git and node processes; a case may take longer than the default 5 s.
     testTimeout: 30000,
+    // At most 4 workers outside CI, so parallel agent sessions do not fill the memory (#1807, test/helpers/max-workers.ts).
+    maxWorkers: maxWorkers(),
     hookTimeout: 30000,
     // pwsh crashes at startup when parallel test files share its cache directory: one directory per worker slot.
     globalSetup: ["test/helpers/pwsh-cache-global.ts"],

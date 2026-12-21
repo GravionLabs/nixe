@@ -52,6 +52,11 @@ flowchart TB
 depend on neither Angular nor Tauri — they're plain functions/classes tested with
 Vitest (`*.spec.ts` next to the source), so that code could move into its own package unchanged.
 
+Outside CI, Vitest runs at most half the cores, and never more than 4, as workers (`vitest.config.mts`,
+`test/helpers/max-workers.ts`), like `pnpm check:changed`: several agent sessions running tests at once
+otherwise fill the memory of the machine (#1807). CI keeps Vitest's default. Vitest itself reads
+`VITEST_MAX_WORKERS` (a whole number, not a percentage) and lets it win over the cap, also per machine.
+
 ## Services
 
 | Service | State it owns | Notes |
