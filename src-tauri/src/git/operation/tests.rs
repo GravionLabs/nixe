@@ -359,14 +359,13 @@ fn the_error_of_a_note_named_network_plan_carries_its_own_code() {
 /// `autocrlf` the work tree has CRLF, as on Git for Windows. Returns the id of the first commit.
 fn vault_with_two_versions(name: &str, autocrlf: bool) -> (crate::test_dir::TestDir, String) {
     let (dir, backend) = repo_with_commit(name);
-    if autocrlf {
-        backend
-            .repo
-            .config()
-            .unwrap()
-            .set_str("core.autocrlf", "true")
-            .unwrap();
-    }
+    // Also set it off explicitly: the system config (Git for Windows) may turn it on.
+    backend
+        .repo
+        .config()
+        .unwrap()
+        .set_str("core.autocrlf", if autocrlf { "true" } else { "false" })
+        .unwrap();
     let eol = |text: &str| {
         if autocrlf {
             text.replace('\n', "\r\n")
