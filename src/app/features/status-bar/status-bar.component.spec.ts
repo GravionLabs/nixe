@@ -44,7 +44,7 @@ interface Options {
   linksState?: string;
   mode?: "live" | "source" | "reading";
   path?: string | null;
-  terminal?: { available: boolean; open: boolean };
+  terminal?: { offered: boolean; open: boolean };
   scripts?: string[];
   triggered?: string[];
   failed?: string[];
@@ -132,7 +132,7 @@ function render(o: Options = {}) {
       {
         provide: TerminalService,
         useValue: {
-          available: signal(o.terminal?.available ?? false),
+          offered: signal(o.terminal?.offered ?? false),
           open: signal(o.terminal?.open ?? false),
         },
       },
@@ -490,7 +490,7 @@ describe("StatusBarComponent", () => {
 
   describe("terminal button", () => {
     it("shows the hidden panel and names the shortcut", () => {
-      const r = render({ terminal: { available: true, open: false } });
+      const r = render({ terminal: { offered: true, open: false } });
       const tip = r.fixture.debugElement.query(By.css(".terminal-show")).injector.get(HxTooltip);
       expect(tip.text()).toBe("Show the terminal");
       expect(
@@ -506,12 +506,12 @@ describe("StatusBarComponent", () => {
     });
 
     it("is absent while the panel is open", () => {
-      const r = render({ terminal: { available: true, open: true } });
+      const r = render({ terminal: { offered: true, open: true } });
       expect(r.el.querySelector(".terminal-show")).toBeNull();
     });
 
-    it("is absent without a supported and enabled terminal and a vault", () => {
-      const r = render({ terminal: { available: false, open: false } });
+    it("is absent where the terminal is not supported or no vault is open", () => {
+      const r = render({ terminal: { offered: false, open: false } });
       expect(r.el.querySelector(".terminal-show")).toBeNull();
     });
   });

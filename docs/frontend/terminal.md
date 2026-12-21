@@ -54,8 +54,10 @@ panel and ends the session.
   Three buttons do the same: "Hide terminal" (close icon) at the right end of the toolbar of the panel, the
   icon button "Show the terminal" of the status bar (only while the panel is hidden) and the toggle
   "Toggle terminal" of the toolbar, which shows the state (`aria-pressed`). Their tooltips show the
-  shortcut, and each has it in `aria-keyshortcuts`. The status bar and toolbar buttons exist only while the terminal is supported and
-  enabled and a vault is open (`TerminalService.available`). Hiding keeps the component mounted, so
+  shortcut, and each has it in `aria-keyshortcuts`. The status bar button exists whenever the terminal is supported
+  and a vault is open (`TerminalService.offered`, #1788); with the terminal off a click asks to enable it, then shows
+  the panel. The toolbar button exists only while the terminal is supported and enabled and a vault is open
+  (`TerminalService.available`), and only when it is one of the chosen `toolbarCommands`. Hiding keeps the component mounted, so
   the tabs and their sessions live on and show unchanged. The visibility is stored
   (`terminalVisible`) and survives a restart.
 - **Terminal off:** `toggle-terminal`, `new-terminal-tab`, `open-claude-in-vault` and
