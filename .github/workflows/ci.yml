@@ -64,6 +64,11 @@ jobs:
           pdf_inputs+='|rust-toolchain\.toml|package\.json|pnpm-lock\.yaml|patches/|angular\.json|tsconfig[^/]*\.json'
           pdf_inputs+='|src-tauri/src/(lib|main|cli|cli_export|pdf_print|pdf)\.rs|src-tauri/src/commands/(export|mod)\.rs'
           pdf_inputs+='|src-tauri/src/links/|src/app/core/(export|markdown|file|settings|workspace|i18n)/|src/[^/]+$)'
+          # The files outside src-tauri/ that the crate embeds with `include_str!` or `include_bytes!`: a change
+          # of one runs the crate tests. `src/testing/ci-changes.spec.ts` fails when an embed is missing here.
+          crate_embeds='src/app/core/export/export-core\.ts|src/app/features/links/links-base\.json'
+          crate_embeds+='|docs/backend/tauri-commands\.md|docs/vault-git\.md|schemas/vault-(profile|config)\.schema\.json'
+          crate_embeds+='|skills/vault/vault-setup/assets/standard-roles\.json'
           # [[:space:]] beside [^;{}]: BSD grep (macOS, the test) matches no newline with a negated class.
           platform_cfg='cfg(_attr)?!?[[:space:]]*\(([^;{}]|[[:space:]])*\b(target_os|target_family|windows|unix|mobile|desktop)\b'
           # The files that neither vitest (`pnpm test`) nor the builds read (#1701), as `<status> <path>`: a doc
@@ -88,7 +93,7 @@ jobs:
               if ! printf '%s\n' "$files" | grep -qE '^(src/|e2e/|(package\.json|pnpm-lock\.yaml|angular\.json|playwright\.config\.ts|tsconfig[^/]*\.json)$)'; then
                 frontend=false
               fi
-              if ! printf '%s\n' "$files" | grep -qE '^(src-tauri/|\.cargo/|rust-toolchain\.toml$|\.github/workflows/ci\.yml$)'; then
+              if ! printf '%s\n' "$files" | grep -qE "^(src-tauri/|\.cargo/|rust-toolchain\.toml$|\.github/workflows/ci\.yml$|($crate_embeds)$)"; then
                 crate=false
               fi
               if ! printf '%s\n' "$files" | grep -qE "$pdf_inputs"; then

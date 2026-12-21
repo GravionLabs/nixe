@@ -1,7 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 /**
@@ -225,6 +233,43 @@ describe("ci changes filter", () => {
     ".github/workflows/ci.yml",
   ])("runs the crate tests on macOS and Windows for %s", (file) => {
     expect(filter({ files: [file, "docs/README.md"] })["crate"]).toBe("true");
+  });
+
+  it.each([
+    "src/app/core/export/export-core.ts",
+    "src/app/features/links/links-base.json",
+    "docs/backend/tauri-commands.md",
+    "docs/vault-git.md",
+    "schemas/vault-profile.schema.json",
+    "schemas/vault-config.schema.json",
+    "skills/vault/vault-setup/assets/standard-roles.json",
+  ])("runs the crate tests for %s, a file the crate embeds", (file) => {
+    expect(filter({ files: [file, "docs/README.md"] })["crate"]).toBe("true");
+  });
+
+  it("runs the crate tests for every file outside src-tauri/ that the crate embeds", () => {
+    const embedded = new Set<string>();
+    const scan = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== "target" && entry.name !== "node_modules") scan(path);
+        } else if (entry.name.endsWith(".rs")) {
+          const source = readFileSync(path, "utf8");
+          for (const m of source.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"/g)) {
+            const target = relative(".", resolve(dirname(path), m[1]))
+              .split(sep)
+              .join("/");
+            if (!target.startsWith("src-tauri/")) embedded.add(target);
+          }
+        }
+      }
+    };
+    scan("src-tauri");
+    expect(embedded.size).toBeGreaterThanOrEqual(6);
+    for (const file of embedded) {
+      expect(filter({ files: [file, "docs/README.md"] })["crate"], file).toBe("true");
+    }
   });
 
   it("skips the crate tests on macOS and Windows without a change of the crate", () => {
