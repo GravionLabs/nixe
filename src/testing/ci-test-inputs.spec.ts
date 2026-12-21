@@ -30,10 +30,10 @@ const withoutComments = (code: string): string =>
 const namedPaths = (code: string): string[] => [
   ...new Set(
     [
-      ...withoutComments(code)
-        .replace(/(?:\.\.\/)+/g, "")
-        .matchAll(/(?<![\w./-])(?:src-tauri|docs|site|scripts\/ratchets)\/[\w.@/-]*/g),
-    ].map((m) => m[0].replace(/[./]+$/, "")),
+      ...withoutComments(code).matchAll(
+        /(?<![\w./-])(?:\.\.\/)*((?:src-tauri|docs|site|scripts\/ratchets)\/[\w.@/-]*)/g,
+      ),
+    ].map((m) => m[1].replace(/[./]+$/, "")),
   ),
 ];
 
@@ -97,12 +97,14 @@ describe("inputs of the tests outside the skip set of ci.yml", () => {
       'const b = new URL("../../src-tauri/src/native_host.rs", import.meta.url);',
       "const c = join(dir, `scripts/ratchets/baselines/${name}.json`);",
       'const d = "site/package.json"; const e = "other/docs/x.md"; const f = "src/app/x.ts";',
+      'const g = "../docs/up.md"; const h = "....//docs/odd.md";',
     ].join("\n");
     expect(namedPaths(code)).toEqual([
       "docs/theming.md",
       "src-tauri/src/native_host.rs",
       "scripts/ratchets/baselines",
       "site/package.json",
+      "docs/up.md",
     ]);
   });
 
