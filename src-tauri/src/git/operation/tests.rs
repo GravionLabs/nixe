@@ -354,3 +354,72 @@ fn the_error_of_a_note_named_network_plan_carries_its_own_code() {
     assert_eq!(err.code, ErrorCode::NotFound, "{err}");
     let _ = fs::remove_dir_all(dir);
 }
+
+/// A vault with `a.md` committed twice (blobs with LF): the first and the second version. With
+/// `autocrlf` the work tree has CRLF, as on Git for Windows. Returns the id of the first commit.
+fn vault_with_two_versions(name: &str, autocrlf: bool) -> (crate::test_dir::TestDir, String) {
+    let (dir, backend) = repo_with_commit(name);
+    if autocrlf {
+        backend
+            .repo
+            .config()
+            .unwrap()
+            .set_str("core.autocrlf", "true")
+            .unwrap();
+    }
+    let eol = |text: &str| {
+        if autocrlf {
+            text.replace('\n', "\r\n")
+        } else {
+            text.to_owned()
+        }
+    };
+    commit_file(&dir, &backend, "a.md", &eol("alpha\nbeta\n"), "first");
+    let first = backend
+        .repo
+        .head()
+        .unwrap()
+        .peel_to_commit()
+        .unwrap()
+        .id()
+        .to_string();
+    commit_file(&dir, &backend, "a.md", &eol("alpha\ngamma\n"), "second");
+    (dir, first)
+}
+
+#[test]
+fn restore_and_undo_keep_the_line_endings_of_the_work_tree_with_and_without_autocrlf() {
+    for autocrlf in [false, true] {
+        let eol = if autocrlf { "\r\n" } else { "\n" };
+        let (dir, first) = vault_with_two_versions("restore-crlf", autocrlf);
+        assert!(changes_of(&dir).is_empty(), "autocrlf={autocrlf}");
+
+        restore_note(&dir, "a.md", "a.md", &first, None).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join("a.md")).unwrap(),
+            format!("alpha{eol}beta{eol}"),
+            "autocrlf={autocrlf}"
+        );
+        assert!(changes_of(&dir).is_empty(), "autocrlf={autocrlf}");
+
+        undo_operation(&dir, None).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join("a.md")).unwrap(),
+            format!("alpha{eol}gamma{eol}"),
+            "autocrlf={autocrlf}"
+        );
+        assert!(changes_of(&dir).is_empty(), "autocrlf={autocrlf}");
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn restore_of_the_version_the_note_has_is_refused_with_and_without_autocrlf() {
+    for autocrlf in [false, true] {
+        let (dir, _) = vault_with_two_versions("restore-same-crlf", autocrlf);
+        let err = restore_note(&dir, "a.md", "a.md", "HEAD", None).unwrap_err();
+        assert!(err.detail.contains("already"), "autocrlf={autocrlf}: {err}");
+        assert!(changes_of(&dir).is_empty(), "autocrlf={autocrlf}");
+        let _ = fs::remove_dir_all(dir);
+    }
+}

@@ -266,7 +266,7 @@ fn merge3(
     Ok(Some(String::from_utf8_lossy(result.content()).into_owned()))
 }
 
-fn autocrlf(repo: &Repository) -> bool {
+pub(crate) fn autocrlf(repo: &Repository) -> bool {
     repo.config()
         .and_then(|c| c.get_bool("core.autocrlf"))
         .unwrap_or(false)
