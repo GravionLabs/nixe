@@ -5,6 +5,31 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.59.0] — 2026-12-21
+
+### Bug Fixes
+- **mobile**: The icons of the search header lie over the title in the phone drawer (#1748) (#1795)
+- **ios**: App Store readiness of the build (#1792)
+- **i18n**: Texts built at module load stay English (#1634) (#1797)
+- **android**: Sharing many images blocks the app start (#1629) (#1801)
+- **ci**: The crate filter misses files the crate embeds with include_str (#1812) (#1814)
+- **git**: Gradlew.bat as crlf and binary fixtures marked binary in .gitattributes (#1811) (#1817)
+- **git**: Restore and undo ignore core.autocrlf (#1780) (#1818)
+- **ci**: Name the guarded paths without a multi-character replace (#1820) (#1821)
+
+
+### Features
+- **ios**: Header image of the App Store product page (#1793)
+- **plugins**: The core serves the code of a confirmed plugin and the CSP admits it (#1618) (#1799)
+- **android**: Tell APK users about a new release (#1627) (#1798)
+- **i18n**: Mark the texts of the links views (#1631) (#1800)
+- **i18n**: Mark the texts of scripts, the terminal and folder roles (#1632) (#1802)
+- **i18n**: Mark the texts of PDF, EPUB, bases and rendered notes (#1633) (#1803)
+- **i18n**: Mark the texts of highlights and the log (#1664) (#1804)
+- **terminal**: A button that shows the terminal is always there (#1788) (#1815)
+- **shell**: A button with the app icon at the bottom left opens the command palette (#1789) (#1816)
+
+
 ## [1.58.0] — 2026-12-20
 
 ### Bug Fixes
