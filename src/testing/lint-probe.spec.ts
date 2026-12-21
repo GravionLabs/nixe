@@ -37,10 +37,15 @@ function oxlint(): string[] {
 }
 
 describe("lint probe", () => {
-  it("oxlint reports the Angular class rules, the inline template, the class suffixes, one class per file and a type-aware rule", () => {
+  it("oxlint reports the Angular class rules, the inline template, the class suffixes, one class per file, $localize at module load and a type-aware rule", () => {
     expect(oxlint().sort()).toEqual([
       "inline-template.component.ts @angular-eslint(component-class-suffix)",
       "inline-template.component.ts @angular-eslint(component-max-inline-declarations)",
+      // A module constant, a static field and an immediately invoked function; none for the
+      // function, the arrow, the instance field and the method of the same file.
+      "localize-probe.ts nixe(no-module-level-localize)",
+      "localize-probe.ts nixe(no-module-level-localize)",
+      "localize-probe.ts nixe(no-module-level-localize)",
       "probe.component.ts @angular-eslint(component-selector)",
       "probe.component.ts @angular-eslint(no-empty-lifecycle-method)",
       "probe.component.ts @angular-eslint(no-output-native)",

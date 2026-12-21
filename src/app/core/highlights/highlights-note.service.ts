@@ -41,13 +41,22 @@ export interface HighlightsSource {
 
 /** The messages of *Create note from highlights* (#826). */
 export const HIGHLIGHTS_NOTE_MESSAGES = {
-  noVault: "Open a vault first: the note of the highlights goes there",
-  none: "This source has no highlights: no note was created",
-  appended:
-    "The highlights note had no complete highlights block (a marker was deleted): a new block was added at the end",
-  changed: "The highlights note changed on disk while it was written: run the command again",
-  blocked: "The highlights note has a change on disk that waits for your choice in the editor",
-} as const;
+  get noVault(): string {
+    return $localize`:@@highlights.note.noVault:Open a vault first: the note of the highlights goes there`;
+  },
+  get none(): string {
+    return $localize`:@@highlights.note.none:This source has no highlights: no note was created`;
+  },
+  get appended(): string {
+    return $localize`:@@highlights.note.appended:The highlights note had no complete highlights block (a marker was deleted): a new block was added at the end`;
+  },
+  get changed(): string {
+    return $localize`:@@highlights.note.changed:The highlights note changed on disk while it was written: run the command again`;
+  },
+  get blocked(): string {
+    return $localize`:@@highlights.note.blocked:The highlights note has a change on disk that waits for your choice in the editor`;
+  },
+};
 
 /**
  * *Create note from highlights* (#826, docs/highlights.md): writes the note of a source with every
@@ -72,7 +81,7 @@ export class HighlightsNoteService {
       return await this.write(source);
     } catch (err) {
       this.highlights.notice.set({
-        text: `Highlights note not written: ${commandErrorMessage(err)}`,
+        text: $localize`:@@highlights.note.failed:Highlights note not written: ${commandErrorMessage(err)}:detail:`,
         error: true,
       });
       return null;
@@ -177,7 +186,7 @@ export class HighlightsNoteService {
       }
     } catch (err) {
       this.highlights.notice.set({
-        text: `${HIGHLIGHTS_NOTE_MESSAGES.changed} (${commandErrorMessage(err)})`,
+        text: $localize`:@@highlights.note.changedWithError:${HIGHLIGHTS_NOTE_MESSAGES.changed}:message: (${commandErrorMessage(err)}:detail:)`,
         error: true,
       });
       return false;

@@ -18,7 +18,8 @@ import { ShellService } from "../shell/shell.service";
 import { TabsService } from "../tabs/tabs.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import { PluginHost } from "./plugin-host";
+import { enablePlugin, providePluginCodeStand } from "../../../testing/plugin-code";
+import type { PluginHost } from "./plugin-host";
 import type { ObsidianMetadataCache, ObsidianVault } from "./plugin-vault";
 import { TFile, type TFolder } from "./vault-files";
 
@@ -139,10 +140,10 @@ describe("plugin vault and metadata cache", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: CommandRegistry, useValue: {} },
+        providePluginCodeStand(),
+        ...[CommandRegistry, ShellService].map((provide) => ({ provide, useValue: {} })),
         { provide: EditorService, useValue: { handle: null } },
         { provide: DocumentService, useValue: { path: open } },
-        { provide: ShellService, useValue: {} },
         { provide: TabsService, useValue: { tabsOf: () => tabs } },
         { provide: VaultOpsService, useValue: { trash, relocate } },
         {
@@ -158,8 +159,7 @@ describe("plugin vault and metadata cache", () => {
       ],
     });
     await TestBed.inject(IndexService).init();
-    host = TestBed.inject(PluginHost);
-    await host.enable(DEMO, MAIN);
+    host = await enablePlugin(DEMO, MAIN);
     TestBed.tick();
     await settle();
   });
@@ -462,7 +462,7 @@ describe("plugin vault and metadata cache", () => {
     });
 
     it("tells when a note it was asked for is read", async () => {
-      await host.reload(DEMO, MAIN);
+      await host.reload(DEMO);
       const seen = record();
       expect(cache().getFileCache(file("Home.md"))).toBeNull();
       await settle();

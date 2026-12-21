@@ -34,7 +34,7 @@ An APK with another fingerprint does not come from a Nixe release.
 
 ## Update
 
-The app does not update itself. Install the APK of the newer release over the installed app, as above. Your vaults stay.
+The app does not update itself. To see whether there is a newer release, choose **Check for updates** under **Settings** → **About**; if there is one, **Download APK** links to it. Nixe looks only when you ask, never by itself. Install the APK of the newer release over the installed app, as above. Your vaults stay.
 
 :::caution[Uninstalling deletes your vaults]
 The vaults and the sign-in are in the app's own storage. Android does not back them up or copy them to a new phone. Sync before you uninstall Nixe or change phones.
@@ -90,6 +90,6 @@ What you share is saved when a vault is open. Without one it waits.
 | Move files by dragging | Needs a mouse or trackpad |
 | Saved pages with a screenshot, PDF and HTML copy | The text of the page only |
 | The `nixe` command line | Not there |
-| Check for updates | Install the newer APK |
+| Check for updates | **Settings** → **About** → **Check for updates**, then install the newer APK |
 | A log file for bug reports | None |
 | Your own certificate authorities for Git over HTTPS | Only the system certificates of Android |

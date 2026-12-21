@@ -62,6 +62,22 @@ export class LinkDialogComponent {
   protected readonly options = computed(() => this.choice.options(this.folders()));
   protected readonly busy = signal(false);
   protected readonly error = signal("");
+  protected readonly header =
+    this.request.mode === "edit"
+      ? $localize`:@@links.dialog.editHeader:Edit link`
+      : $localize`:@@links.dialog.moveHeader:Move to collection`;
+  protected readonly submitLabel =
+    this.request.mode === "edit"
+      ? $localize`:@@links.dialog.save:Save`
+      : $localize`:@@links.dialog.move:Move`;
+
+  protected removeTagLabel(tag: string): string {
+    return $localize`:@@links.dialog.removeTag:Remove ${tag}:tag:`;
+  }
+
+  protected newCollectionHint(): string {
+    return $localize`:@@links.dialog.newCollectionHint:In ${this.choice.parent()}:folder:`;
+  }
 
   constructor() {
     void this.load();
@@ -127,9 +143,14 @@ export class LinkDialogComponent {
     if (this.workspace.vaultRoot() !== this.root) return this.actions.close();
     this.tagInput.add();
     const changes = this.changes(note);
-    if (changes.title === "") return this.error.set("A link needs a title.");
+    if (changes.title === "")
+      return this.error.set($localize`:@@links.dialog.titleRequired:A link needs a title.`);
     if (changes.url !== undefined && !isUrl(changes.url)) {
-      return this.error.set(changes.url ? "Not an http or https address." : "A link needs a URL.");
+      return this.error.set(
+        changes.url
+          ? $localize`:@@links.dialog.urlInvalid:Not an http or https address.`
+          : $localize`:@@links.dialog.urlRequired:A link needs a URL.`,
+      );
     }
     this.error.set("");
     this.busy.set(true);

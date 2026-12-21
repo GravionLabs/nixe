@@ -84,8 +84,20 @@ A text shared along with images is not kept.
   `.partial` and renamed, so the core never reads half of one.
 - It runs in `onCreate` (not for a recreated activity) and `onNewIntent`, and replaces the intent,
   so one share is queued once, also after Android ended the process or from the recent apps.
+- On the main thread it only reads the intent and opens each image (`openAssetFileDescriptor`,
+  with its name); the copy runs on a writer thread of its own, one share after the other in the
+  order they came, so the app starts at once however many images arrive (#1629). The read grant of
+  the URIs belongs to the activity and ends when it is finished, e.g. by Back right after sharing,
+  while the copy may still run; a stream opened before stays readable, so the images are opened
+  while the grant holds and the writer reads only the open streams, closing each when the share is
+  written. A provider that delivers slowly while copying delays the entries, not the app; one that
+  only opens a photo once it has downloaded it from the cloud delays the start by that time.
 - The core reads the queue when a vault opens and when the activity resumes. Android reports the
-  latter as `WindowEvent::Resumed`, not as `RunEvent::Resumed`.
+  latter as `WindowEvent::Resumed`, not as `RunEvent::Resumed`. As the copy may still run then, the
+  writer calls the core when a share is written (`ShareTarget.shareQueued`, a JNI function of the
+  core in `links/share/clip.rs`), which reads the queue again. One run at a time
+  (`links::share::RUN`) and an entry that is renamed into place only once complete keep a share from
+  being saved twice or half.
 
 Every app can send this intent, so what it carries is not trusted:
 
@@ -93,9 +105,6 @@ Every app can send this intent, so what it carries is not trusted:
   provider of Nixe itself;
 - at most 50 MB per image, 100 images per share and 500 MB waiting in the queue; what is over is
   skipped with a line in logcat (tag `ShareTarget`), as is a stream that cannot be read.
-
-The copy runs on the main thread, so that the entry is there when the app resumes. A provider that
-delivers slowly (a photo that is only in the cloud) delays the app for that long.
 
 To check it on an emulator:
 
@@ -105,6 +114,14 @@ adb shell am start -a android.intent.action.SEND -t text/plain \
 ```
 
 For images share from the Files app: `am start` grants no access to a URI in an extra.
+
+The manual check of the copy off the main thread (#1629), on a device with a vault open: select 50
+large photos in the Files or Photos app and share them to Nixe. The app shows its view at once and
+answers taps while the copy still runs; no "app not responding" dialog appears;
+once the copy ends, the inbox holds the 50 images, each once, without leaving the app or opening
+the vault again. Then share the 50 photos again and press Back at once, back to the app that
+shared them: logcat (tag `ShareTarget`) shows no `SecurityException`, and on the next start of Nixe
+the inbox holds the 50 images of the second share as well.
 
 ## Photo to inbox
 
@@ -207,6 +224,10 @@ Every release has a signed APK for arm64 phones with Android 10 or later: `Nixe_
 Install the APK of the newer release over the installed app, as above. The vaults stay, since the
 update is signed with the same key. A debug build (`pnpm tauri android build --debug`, `adb install`)
 is signed with another key: uninstall it first, which deletes its vaults (push them before).
+
+**Check for updates** on the About page of the settings (or in the command palette) tells whether there is a newer
+release and links to its APK; Nixe never checks on its own and installs nothing
+([updater.md](updater.md#android), #1627).
 
 ## File tree
 

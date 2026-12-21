@@ -1,0 +1,14 @@
+{
+  "src/app/core/settings/builtin-sections.ts": 5,
+  "src/app/core/workspace/vault-config-schema.ts": 1,
+  "src/app/features/bases/base-edit.ts": 1,
+  "src/app/features/config-editor/config-editor.component.html": 1,
+  "src/app/features/config-editor/config-editor.component.ts": 1,
+  "src/app/features/config-editor/profile-editor.component.html": 1,
+  "src/app/features/config-editor/profile-editor.component.ts": 1,
+  "src/app/features/note-bar/note-bar.component.html": 1,
+  "src/app/features/panel-resizer/panel-resizer.component.ts": 1,
+  "src/app/features/settings/locations-setting.component.html": 1,
+  "src/app/features/start/start.component.html": 1,
+  "src/app/features/viewer/viewer.component.html": 1
+}

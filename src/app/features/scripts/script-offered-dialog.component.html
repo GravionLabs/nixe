@@ -2,6 +2,7 @@
   [visible]="true"
   (hidden)="triggers.close()"
   header="Files for folder triggers"
+  i18n-header="@@scripts.offered.header"
   position="top"
   size="lg"
 >
@@ -10,11 +11,11 @@
       <hx-message severity="error" class="error">{{ error }}</hx-message>
     }
     @if (rows().length) {
-      <p>
+      <p i18n="@@scripts.offered.intro">
         These files did not start a script by themselves. Choose the files to run, each on a review
         branch, or dismiss them until Nixe is closed.
       </p>
-      <ul aria-label="Offered files">
+      <ul aria-label="Offered files" i18n-aria-label="@@scripts.offered.list">
         @for (row of rows(); track row.key) {
           <li>
             <hx-field class="file" [label]="row.offered.file">
@@ -33,7 +34,7 @@
         }
       </ul>
     } @else {
-      <p>No files are waiting.</p>
+      <p i18n="@@scripts.offered.empty">No files are waiting.</p>
     }
   </div>
 
@@ -46,7 +47,7 @@
     severity="secondary"
     (click)="triggers.close()"
   >
-    Close
+    <ng-container i18n="@@scripts.offered.close">Close</ng-container>
   </button>
   <button
     hxDialogFooter
@@ -58,7 +59,7 @@
     [disabled]="selected().length === 0 || triggers.starting()"
     (click)="dismiss()"
   >
-    Dismiss
+    <ng-container i18n="@@scripts.offered.dismiss">Dismiss</ng-container>
   </button>
   <button
     hxDialogFooter
@@ -69,6 +70,6 @@
     [loading]="triggers.starting()"
     (click)="run()"
   >
-    Run selected
+    <ng-container i18n="@@scripts.offered.run">Run selected</ng-container>
   </button>
 </hx-dialog>

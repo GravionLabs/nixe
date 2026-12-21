@@ -14,6 +14,7 @@ export class ScriptInputsDialogComponent {
   private readonly scripts = inject(ScriptsService);
   protected readonly request = this.scripts.inputsRequest()!;
   protected readonly script = this.request.script;
+  protected readonly header = $localize`:@@scripts.inputs.header:Run ${this.script.name}:name:`;
   protected readonly values = signal<Record<string, string>>(
     Object.fromEntries(this.script.inputs.map((i) => [i.name, i.default ?? ""])),
   );
@@ -31,7 +32,8 @@ export class ScriptInputsDialogComponent {
     event.preventDefault();
     const missing = this.script.inputs.filter((i) => i.required && !this.values()[i.name]?.trim());
     if (missing.length) {
-      this.error.set(`Fill in: ${missing.map((i) => i.name).join(", ")}`);
+      const names = missing.map((i) => i.name).join(", ");
+      this.error.set($localize`:@@scripts.inputs.missing:Fill in: ${names}:names:`);
       return;
     }
     this.request.answer(this.values());

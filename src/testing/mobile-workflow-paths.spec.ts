@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join, matchesGlob, relative, resolve, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { matchesGlob, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
@@ -70,24 +70,4 @@ describe.each(WORKFLOWS)("cache writer of %s", (file) => {
   });
 });
 
-describe("mod tests declarations below src-tauri/src", () => {
-  const rustFiles = (dir: string): string[] =>
-    readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".rs"))
-      .map((entry) => join(entry.parentPath, entry.name));
-
-  it("are all under #[cfg(test)], so an excluded tests file is never compiled into the app", () => {
-    const declarations: string[] = [];
-    for (const file of rustFiles(resolve(ROOT, "src-tauri/src"))) {
-      const lines = readFileSync(file, "utf8").split("\n");
-      lines.forEach((line, i) => {
-        if (!/^\s*(pub(\([^)]*\))?\s+)?mod tests\s*[;{]/.test(line)) return;
-        declarations.push(relative(ROOT, file).split(sep).join("/"));
-        let previous = i - 1;
-        while (previous >= 0 && lines[previous].trim() === "") previous--;
-        expect(lines[previous], `${file}:${i + 1}`).toMatch(/#\[cfg\((all\()?test\b/);
-      });
-    }
-    expect(declarations.length).toBeGreaterThanOrEqual(13);
-  });
-});
+// The check of the mod tests declarations below src-tauri/src is the Rust test src-tauri/tests/test_modules.rs (#1701).

@@ -37,7 +37,11 @@ describe("app.component layout switch", () => {
 
   it("gives the desktop shell the toolbar, the activity bar, the panel, the rail and the status bar", () => {
     expect(desktop).toContain('<app-toolbar slot="toolbar"');
-    expect(desktop).toMatch(/<hx-activity-bar\s+slot="activity"/);
+    // The activity bar and the palette button share the activity slot (#1789).
+    expect(desktop).toMatch(/<div slot="activity" class="activity">\s*<hx-activity-bar\s/);
+    expect(desktop).toMatch(
+      /<hx-activity-bar[^>]*\/>\s*<div class="palette-button">\s*<hx-palette-button/,
+    );
     expect(desktop).toMatch(/@if \(showPanel\(\)\) \{\s*<div\s+slot="panel"/);
     expect(desktop).toMatch(/@if \(showRail\(\)\) \{\s*<hx-activity-bar\s+slot="activity-end"/);
     expect(desktop).toContain('(selected)="appShell.selectPanel($event)"');

@@ -4,6 +4,7 @@ pub(crate) mod access;
 pub(crate) mod export;
 pub(crate) mod files;
 pub(crate) mod reader;
+pub(crate) mod release;
 pub(crate) mod settings;
 pub(crate) mod vault_git;
 pub(crate) mod vault_ops;
@@ -15,14 +16,14 @@ mod command_docs;
 #[cfg(test)]
 mod main_thread;
 
-/// The command handler of the app: the only list of commands, the same in debug and release
-/// builds. Paths are those seen from `lib.rs`.
+/// The only list of commands, the same in debug and release builds. Paths as seen from `lib.rs`.
 macro_rules! command_handler {
     () => {
         tauri::generate_handler![
             commands::access::request_folder_access,
             commands::access::open_file,
             commands::access::reveal_path,
+            commands::release::android_release_check,
             commands::export::take_pending_file,
             #[cfg(desktop)]
             commands::export::take_pending_export,
@@ -353,8 +354,7 @@ mod tests {
         assert_eq!(registered(), expected(include_str!("handlers.release.txt")));
     }
 
-    /// The command names of the `invoke("…")` and `invoke<…>("…")` calls of a TypeScript source.
-    /// Plugin commands (`plugin:…`) are not registered by the app and left out.
+    /// The names of the `invoke("…")` and `invoke<…>("…")` calls of a TypeScript source, not `plugin:…`.
     fn invoked_names(source: &str) -> BTreeSet<String> {
         let mut out = BTreeSet::new();
         for (at, _) in source.match_indices("invoke") {

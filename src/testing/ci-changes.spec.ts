@@ -1,7 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 /**
@@ -25,7 +33,10 @@ describe("ci changes filter", () => {
 
   interface Run {
     event?: string;
-    /** The lines the files API answers (`filename` and `previous_filename`); `null`: `gh` fails. */
+    /**
+     * The changed files as `<status> <path>`, the old name of a rename as `previous <path>`; a bare path
+     * is an edited file (`modified`). `null`: `gh` fails.
+     */
     files: string[] | null;
     /** Files at the head commit; any other path is not found. */
     head?: Record<string, string>;
@@ -36,7 +47,12 @@ describe("ci changes filter", () => {
     dirs.push(dir);
     const bin = join(dir, "bin");
     mkdirSync(bin);
-    writeFileSync(join(dir, "files"), files ? `${files.join("\n")}\n` : "");
+    const lines = files?.map((line) =>
+      /^(added|modified|changed|removed|renamed|copied|previous) /.test(line)
+        ? line
+        : `modified ${line}`,
+    );
+    writeFileSync(join(dir, "files"), lines ? `${lines.join("\n")}\n` : "");
     for (const [path, content] of Object.entries(head)) {
       mkdirSync(dirname(join(dir, "head", path)), { recursive: true });
       writeFileSync(join(dir, "head", path), content);
@@ -111,11 +127,100 @@ describe("ci changes filter", () => {
       "src-tauri/src/gitsync.rs": noCfg,
       "src-tauri/src/gitsync/checkout.rs": noCfg,
     };
-    expect(filter({ files, head })).toEqual({
+    expect(filter({ files, head })).toMatchObject({
       native: "true",
       frontend: "false",
       pdf: "false",
       crate: "true",
+    });
+  });
+
+  describe("tests output (#1701): the tests and builds of the frontend job", () => {
+    const tests = (run: Run): string => filter(run)["tests"]!;
+
+    it.each([
+      [
+        "#1694 (git sync)",
+        [
+          "docs/vault-git.md",
+          "src-tauri/src/gitsync.rs",
+          "added src-tauri/src/gitsync/checkout.rs",
+          "src-tauri/src/gitsync/tests.rs",
+          "added src-tauri/src/gitsync/tests/fast_forward.rs",
+        ],
+      ],
+      [
+        "#1696 (vault lock, file-size baseline)",
+        [
+          "docs/vault-git.md",
+          "scripts/ratchets/baselines/file-size.json",
+          "src-tauri/src/commands/main_thread.rs",
+          "src-tauri/src/git/lock.rs",
+          "src-tauri/src/mcp_write/branch.rs",
+          "added src-tauri/src/mcp_write/branch/tests.rs",
+          "src-tauri/src/review.rs",
+          "added src-tauri/src/review/state.rs",
+          "src-tauri/src/review/tests.rs",
+          "added src-tauri/src/review/tests/vault_lock.rs",
+          "src-tauri/src/scripts/trigger.rs",
+          "added src-tauri/src/scripts/trigger/run.rs",
+          "src-tauri/src/scripts/trigger/tests.rs",
+          "added src-tauri/src/scripts/trigger/tests/vault_lock.rs",
+        ],
+      ],
+      ["site and crate tests", ["removed site/download.md", "src-tauri/tests/changelog.rs"]],
+    ])("skips them for the files of %s", (_, files) => {
+      expect(tests({ files })).toBe("false");
+    });
+
+    it.each([
+      [
+        "#1689 (release.yml, read by a spec)",
+        [
+          ".github/workflows/release.yml",
+          "docs/releasing.md",
+          "site/download.md",
+          "src-tauri/tests/release_workflow.rs",
+        ],
+      ],
+      [
+        "#1695 (git sync and the frontend)",
+        [
+          "docs/backend/tauri-commands.md",
+          "docs/vault-git.md",
+          "scripts/ratchets/baselines/file-size.json",
+          "src-tauri/src/command_error.rs",
+          "src-tauri/src/gitsync.rs",
+          "src/app/core/i18n/command-error.ts",
+          "src/locale/messages.json",
+        ],
+      ],
+      ["the error codes read by command-error.spec.ts", ["src-tauri/src/command_error.rs"]],
+      ["a skill script", ["skills/x/scripts/y.ps1"]],
+      ["ci.yml", [".github/workflows/ci.yml"]],
+      ["an added doc (docs-map.spec.ts reads the names)", ["added docs/new.md"]],
+      ["a removed doc", ["removed docs/old.md"]],
+      ["a renamed doc", ["renamed docs/new.md", "previous docs/old.md"]],
+      ["a doc renamed into docs/", ["renamed docs/x.md", "previous notes/x.md"]],
+      ["the docs map", ["docs/README.md"]],
+      ["a doc a spec reads", ["docs/theming.md"]],
+      ["the app-store texts", ["docs/app-store/en-US/description.txt"]],
+      ["the site package read by bundle-metadata.spec.ts", ["site/package.json"]],
+      ["the native host read by the extension build", ["src-tauri/src/native_host.rs"]],
+      ["a crate test fixture", ["src-tauri/tests/fixtures/mind/x.md"]],
+      ["the crate manifest", ["src-tauri/Cargo.toml"]],
+      ["a ratchet script", ["scripts/ratchets/check-file-size-ratchet.mts"]],
+    ])("runs them for %s", (_, files) => {
+      expect(tests({ files })).toBe("true");
+    });
+
+    it("runs them when gh fails", () => {
+      expect(tests({ files: null })).toBe("true");
+    });
+
+    it("runs them on a push and a manual run", () => {
+      expect(tests({ event: "push", files: ["docs/vault-git.md"] })).toBe("true");
+      expect(tests({ event: "workflow_dispatch", files: ["docs/vault-git.md"] })).toBe("true");
     });
   });
 
@@ -128,6 +233,43 @@ describe("ci changes filter", () => {
     ".github/workflows/ci.yml",
   ])("runs the crate tests on macOS and Windows for %s", (file) => {
     expect(filter({ files: [file, "docs/README.md"] })["crate"]).toBe("true");
+  });
+
+  it.each([
+    "src/app/core/export/export-core.ts",
+    "src/app/features/links/links-base.json",
+    "docs/backend/tauri-commands.md",
+    "docs/vault-git.md",
+    "schemas/vault-profile.schema.json",
+    "schemas/vault-config.schema.json",
+    "skills/vault/vault-setup/assets/standard-roles.json",
+  ])("runs the crate tests for %s, a file the crate embeds", (file) => {
+    expect(filter({ files: [file, "docs/README.md"] })["crate"]).toBe("true");
+  });
+
+  it("runs the crate tests for every file outside src-tauri/ that the crate embeds", () => {
+    const embedded = new Set<string>();
+    const scan = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== "target" && entry.name !== "node_modules") scan(path);
+        } else if (entry.name.endsWith(".rs")) {
+          const source = readFileSync(path, "utf8");
+          for (const m of source.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"/g)) {
+            const target = relative(".", resolve(dirname(path), m[1]))
+              .split(sep)
+              .join("/");
+            if (!target.startsWith("src-tauri/")) embedded.add(target);
+          }
+        }
+      }
+    };
+    scan("src-tauri");
+    expect(embedded.size).toBeGreaterThanOrEqual(6);
+    for (const file of embedded) {
+      expect(filter({ files: [file, "docs/README.md"] })["crate"], file).toBe("true");
+    }
   });
 
   it("skips the crate tests on macOS and Windows without a change of the crate", () => {
@@ -194,9 +336,8 @@ describe("ci changes filter", () => {
 
   it("runs the export for a renamed file whose previous name is an export file", () => {
     const head = { "src-tauri/src/print.rs": noCfg };
-    expect(pdf({ files: ["src-tauri/src/print.rs", "src-tauri/src/pdf_print.rs"], head })).toBe(
-      "true",
-    );
+    const files = ["renamed src-tauri/src/print.rs", "previous src-tauri/src/pdf_print.rs"];
+    expect(pdf({ files, head })).toBe("true");
   });
 
   it("runs the export when a changed .rs file cannot be read at the head", () => {
@@ -209,6 +350,7 @@ describe("ci changes filter", () => {
       frontend: "true",
       pdf: "true",
       crate: "true",
+      tests: "true",
     });
   });
 
@@ -218,6 +360,7 @@ describe("ci changes filter", () => {
       frontend: "true",
       pdf: "true",
       crate: "true",
+      tests: "true",
     });
   });
 
@@ -228,6 +371,7 @@ describe("ci changes filter", () => {
       frontend: "false",
       pdf: "false",
       crate: "false",
+      tests: "true",
     });
     const job = /^ {2}pdf-export:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
     expect(job).toContain(
@@ -235,8 +379,61 @@ describe("ci changes filter", () => {
     );
     expect(ci).toContain("      pdf: ${{ steps.filter.outputs.pdf }}\n");
     const gate = /^ {2}ci:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
-    expect(gate).toContain("needs: [changes, frontend, e2e, rust, rust-platform, pdf-export]");
+    expect(gate).toContain(
+      "needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export]",
+    );
     expect(gate).toContain("success|skipped) ;;");
+  });
+
+  describe("checks and frontend (#1701)", () => {
+    const job = (id: string): string =>
+      new RegExp(`^ {2}${id}:\\n(?: {3,}.*\\n|\\n| {2}#.*\\n)*`, "m").exec(ci)![0];
+    const runs = (id: string): string[] =>
+      [...job(id).matchAll(/^ {6}- run: (.+)$/gm)].map((m) => m[1]!);
+
+    it("runs every command of the former frontend job in exactly one of the two jobs", () => {
+      const former = [
+        "pnpm install --frozen-lockfile",
+        "pnpm format:check",
+        "pnpm lint",
+        "pnpm test",
+        "pnpm check:temp-dirs",
+        "node .agents/skills/ratchet/scripts/run-ratchets.mts",
+        "pnpm i18n:check",
+        "pnpm build",
+        "pnpm --filter nixe-extension build",
+      ];
+      const checks = runs("checks");
+      const frontend = runs("frontend");
+      // Both install; every other command runs once.
+      const shared = ["pnpm install --frozen-lockfile"];
+      expect(checks.filter((c) => frontend.includes(c))).toEqual(shared);
+      expect(new Set([...checks, ...frontend])).toEqual(new Set(former));
+      expect(frontend).toEqual([
+        ...shared,
+        "pnpm test",
+        "pnpm build",
+        "pnpm --filter nixe-extension build",
+      ]);
+    });
+
+    it("runs the checks on every pull request, also one that changes only src-tauri", () => {
+      const checks = job("checks");
+      expect(checks).toMatch(/^ {4}if: github\.head_ref != 'release\/next'\n/m);
+      expect(checks).not.toContain("needs:");
+      expect(checks).not.toContain("needs.changes");
+      // The ratchet runner compares the baselines with the merge base.
+      expect(checks).toContain("          fetch-depth: 0\n");
+    });
+
+    it("runs the tests and the builds only for the tests output", () => {
+      const frontend = job("frontend");
+      expect(frontend).toContain("    needs: changes\n");
+      expect(frontend).toContain(
+        "    if: github.head_ref != 'release/next'\n      && needs.changes.outputs.tests == 'true'\n",
+      );
+      expect(ci).toContain("      tests: ${{ steps.filter.outputs.tests }}\n");
+    });
   });
 
   it("lists every core folder the export imports", () => {

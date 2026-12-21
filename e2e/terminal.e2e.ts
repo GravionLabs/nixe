@@ -7,11 +7,13 @@ const toggle = (page: Page) => page.getByRole("button", { name: "Toggle terminal
 const show = (page: Page) => page.getByRole("button", { name: "Show the terminal" });
 const hide = (page: Page) => page.getByRole("button", { name: "Hide terminal" });
 
-test("the terminal has no buttons while it is not enabled", async ({ page }) => {
+test("the terminal has no toolbar buttons while it is not enabled, the status bar shows it", async ({
+  page,
+}) => {
   await ready(page);
   await expect(page.getByRole("button", { name: "Toggle properties in document" })).toBeVisible();
   await expect(toggle(page)).toHaveCount(0);
-  await expect(show(page)).toHaveCount(0);
+  await expect(show(page)).toBeVisible();
   await expect(hide(page)).toHaveCount(0);
 });
 

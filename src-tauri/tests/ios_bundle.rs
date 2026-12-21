@@ -1,5 +1,6 @@
 //! The upload rules of App Store Connect that can be checked without a Mac (#1248): the icons,
-//! the privacy manifests, the encryption answer and the versions of the app and the extension.
+//! the privacy manifests, the encryption answer, the device family, the usage texts, the document
+//! types and the versions of the app and the extension.
 
 use serde_yaml_ng::Value as Yaml;
 use std::collections::BTreeMap;
@@ -298,6 +299,70 @@ fn the_app_says_why_it_uses_the_camera() {
         .as_str()
         .expect("NSCameraUsageDescription in project.yml");
     assert_eq!(listed, text);
+}
+
+/// The first App Store build is for the iPhone only; the iPad follows once it is checked (#1626).
+#[test]
+fn the_app_and_the_extension_target_the_iphone_only() {
+    let yml = project_yml();
+    for target in ["nixe_iOS", "ShareExtension"] {
+        assert_eq!(
+            yml["targets"][target]["settings"]["base"]["TARGETED_DEVICE_FAMILY"].as_str(),
+            Some("1"),
+            "{target} in project.yml"
+        );
+    }
+    let project = read("nixe.xcodeproj/project.pbxproj");
+    let families: Vec<&str> = project
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("TARGETED_DEVICE_FAMILY = "))
+        .collect();
+    assert_eq!(
+        families, ["1;"; 4],
+        "TARGETED_DEVICE_FAMILY in project.pbxproj"
+    );
+}
+
+/// The release build reaches Git servers on the LAN, so the text names them, not the dev server (#1626).
+#[test]
+fn the_app_says_why_it_uses_the_local_network() {
+    let info = plist("nixe_iOS/Info.plist");
+    let Plist::String(text) = info.get("NSLocalNetworkUsageDescription") else {
+        panic!("NSLocalNetworkUsageDescription is not a string");
+    };
+    assert!(text.contains("Git servers"), "{text}");
+    assert!(!text.contains("development"), "{text}");
+    let yml = project_yml();
+    let listed = yml["targets"]["nixe_iOS"]["info"]["properties"]["NSLocalNetworkUsageDescription"]
+        .as_str()
+        .expect("NSLocalNetworkUsageDescription in project.yml");
+    assert_eq!(listed, text);
+}
+
+/// "Open in Nixe" for Markdown files needs content types; extensions alone are not enough on iOS (#1626).
+#[test]
+fn markdown_files_offer_open_in_nixe() {
+    let types = ["net.daringfireball.markdown", "public.plain-text"];
+    let info = plist("nixe_iOS/Info.plist");
+    let Plist::Array(documents) = info.get("CFBundleDocumentTypes") else {
+        panic!("CFBundleDocumentTypes is not an array");
+    };
+    let markdown = documents
+        .iter()
+        .find(|document| document.get("CFBundleTypeName") == &Plist::String("Markdown".into()))
+        .expect("a Markdown document type");
+    let expected = Plist::Array(types.iter().map(|t| Plist::String((*t).into())).collect());
+    assert_eq!(markdown.get("LSItemContentTypes"), &expected);
+
+    let config: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json"))
+            .expect("tauri.conf.json"),
+    )
+    .expect("tauri.conf.json is JSON");
+    assert_eq!(
+        config["bundle"]["fileAssociations"][0]["contentTypes"],
+        serde_json::json!(types)
+    );
 }
 
 #[test]

@@ -63,6 +63,7 @@
               (keydown)="viewMenuKey($event, viewMenu)"
               size="small"
               ariaLabel="View"
+              i18n-ariaLabel="Label of the choice of the view of a base@@base.view.aria"
               optionLabel="label"
               optionValue="index"
               [options]="viewOptions()"
@@ -238,8 +239,10 @@
   @if (source.conflict() !== null) {
     <hx-message severity="error" class="source-message">
       <span class="message-body">
-        <span>This base changed on disk while you were editing.</span>
-        <span>
+        <span i18n="@@base.conflict.message"
+          >This base changed on disk while you were editing.</span
+        >
+        <span i18n="@@base.conflict.choices">
           <b>Reload</b> discards your unsaved edits. <b>Keep mine</b> replaces the version on disk.
         </span>
         <span class="message-actions">
@@ -251,7 +254,7 @@
             size="small"
             (click)="source.reload()"
           >
-            Reload
+            <ng-container i18n="@@base.conflict.reload">Reload</ng-container>
           </button>
           <button
             hx-button
@@ -261,7 +264,7 @@
             size="small"
             (click)="source.keepMine()"
           >
-            Keep mine
+            <ng-container i18n="@@base.conflict.keepMine">Keep mine</ng-container>
           </button>
         </span>
       </span>
@@ -291,7 +294,7 @@
   <p class="message error" role="alert">{{ message }}</p>
 } @else if (result(); as table) {
   @if (table.unsupported.length) {
-    <p class="message" role="status">
+    <p class="message" role="status" i18n="@@base.unsupported">
       Not supported yet, so not applied: {{ table.unsupported.join(", ") }}.
     </p>
   }
@@ -326,7 +329,7 @@
                       (error)="coverFailed(image)"
                     />
                   } @else if (!cover.color) {
-                    <span class="placeholder">No image</span>
+                    <span class="placeholder" i18n="@@base.card.noImage">No image</span>
                   }
                 </div>
               }
@@ -358,7 +361,7 @@
             </article>
           }
         } @empty {
-          <p class="message">No files</p>
+          <p class="message" i18n="@@base.noFiles">No files</p>
         }
       </div>
     </div>
@@ -375,6 +378,7 @@
         (lazyLoad)="sortBy($event)"
         [ariaLabel]="name()"
         emptyMessage="No files"
+        i18n-emptyMessage="@@base.noFiles"
       >
         @for (column of columns(); track column.field) {
           <ng-template [hxColumnHeader]="column.field">
@@ -403,8 +407,8 @@
                 size="small"
                 iconOnly
                 aria-haspopup="dialog"
-                [attr.aria-label]="addColumnLabel"
-                [hx-tooltip]="addColumnLabel"
+                [attr.aria-label]="text.addColumn()"
+                [hx-tooltip]="text.addColumn()"
                 (click)="openColumns($event, columnPicker)"
               >
                 <span class="hx-button-icon" aria-hidden="true">+</span>
@@ -457,15 +461,15 @@
       </hx-data-table>
       <hx-menu popup [ariaLabel]="sortMenuLabel" [model]="sortMenuItems()" #sortMenu />
     </div>
-    <hx-popover #columnPicker [ariaLabel]="addColumnLabel">
+    <hx-popover #columnPicker [ariaLabel]="text.addColumn()">
       <hx-listbox
         #columnList
         class="column-list"
         filter
         scrollHeight="16rem"
-        [ariaLabel]="addColumnLabel"
-        [filterPlaceholder]="filterLabel"
-        [emptyMessage]="noColumnLabel"
+        [ariaLabel]="text.addColumn()"
+        [filterPlaceholder]="text.filter()"
+        [emptyMessage]="text.noColumns()"
         [options]="columnOptions()"
         optionLabel="label"
         optionValue="value"
@@ -475,7 +479,7 @@
     </hx-popover>
   }
 } @else {
-  <p class="message" role="status">Loading…</p>
+  <p class="message" role="status" i18n="@@base.loading">Loading…</p>
 }
 
 <!-- A value of a note, in a cell of the table or in a card. -->
@@ -505,14 +509,14 @@
       {{ cell.text }}
     </button>
   } @else if (cell.failed) {
-    <span class="error">Error: {{ cell.text }}</span>
+    <span class="error" i18n="@@base.cell.error">Error: {{ cell.text }}</span>
   } @else if (cell.checked !== null) {
     <input
       hx-checkbox
       type="checkbox"
       disabled
       [checked]="cell.checked"
-      [attr.aria-label]="cell.checked ? 'Yes' : 'No'"
+      [attr.aria-label]="cell.checked ? text.yes() : text.no()"
     />
   } @else {
     {{ cell.text }}

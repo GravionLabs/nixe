@@ -41,12 +41,15 @@ its tests call it, with the fixture in `fixtures/plugins/`. No part of the app l
 
 ## Loading
 
-`PluginHost.enable(manifest, mainJs)` takes the parsed `manifest.json` and the text of `main.js`:
+`PluginHost.enable(manifest)` takes the parsed `manifest.json`; the code of `main.js` comes from the loader of
+`PLUGIN_CODE_LOADER` (see [The CSP](#the-csp)):
 
 1. The manifest needs `id` (letters, digits, `-`, `_`), `name` and `version`.
-2. `main.js` runs as a CommonJS module. `require("obsidian")` returns the module of `obsidian-api.ts`; any
+2. The loader loads the code; a `main.js` that cannot be loaded or does not parse (a syntax error) fails the
+   plugin with its error.
+3. `main.js` runs as a CommonJS module. `require("obsidian")` returns the module of `obsidian-api.ts`; any
    other module is an error.
-3. The main export (`module.exports` or its `default`) must extend `Plugin`. The host creates it and awaits
+4. The main export (`module.exports` or its `default`) must extend `Plugin`. The host creates it and awaits
    `onload`.
 
 The plugin runs in the WebView with the full access of the app; there is no sandbox.
@@ -64,7 +67,7 @@ closes, at the latest on disable. All `Notice`s of a run share one undo function
 - `disable(id)` undoes every registration, the last one first, then runs `onunload`. It never rejects: a plugin
   whose `onunload` or undo function fails is disabled too and marked failed. Disabling a plugin whose `onload` is
   still pending works the same; what it registers later is undone at once, and its `enable` rejects.
-- `reload(manifest, mainJs)` is `disable`, then `enable` with a new instance.
+- `reload(manifest)` is `disable`, then `enable` with a new instance and the current code.
 
 `PluginFailures` (`plugin-failures.ts`) keeps the error of a failed plugin until it is enabled or disabled again.
 The plugin list shows it; the plugin can still be switched.
@@ -213,8 +216,34 @@ again (see [The plugin list](#the-plugin-list) and [Loading](#loading)).
 
 ## The CSP
 
-The host runs `main.js` with `new Function`. The CSP of the packaged app (`script-src 'self'` in
-`src-tauri/tauri.conf.json`) refuses that; the dev app has no CSP. So a plugin does not run in the packaged
-app yet. [ADR 0023](adr/0023-plugin-code-runs-from-a-custom-protocol-under-the-csp.md) decides how its code
-gets past the CSP: the core serves it over a custom protocol, on the desktop only at first, and only in
-the version the user confirmed. It is not implemented yet.
+Plugin code comes over the custom protocol `nixe-plugin` of the core
+([ADR 0023](adr/0023-plugin-code-runs-from-a-custom-protocol-under-the-csp.md)), the one script source the CSP
+admits besides the app: `script-src` in `src-tauri/tauri.conf.json` is
+`'self' nixe-plugin: http://nixe-plugin.localhost` (macOS and Linux, Windows), with no `'unsafe-eval'`. The dev app
+has no CSP (`devCsp` is `null`), so a plugin counts as working only when it works in the packaged app.
+
+**The core** (`src-tauri/src/plugins/code.rs`) answers `nixe-plugin://localhost/<id>` with `main.js` of
+`.nixe/plugins/<id>/` of the open vault, wrapped as a script: the code as the body of a function with the
+parameters of the CommonJS shim (`module`, `exports`, `require`, `createEl`, `createDiv`, `createSpan`), handed
+with the id to `globalThis.__nixePluginCode`. The code starts on the first line, so line numbers in errors are
+those of `main.js`. The answer is `text/javascript`, `Cache-Control: no-store` (a reload runs the current file) and
+carries `Access-Control-Allow-Origin` for the origin of the app (in a debug build also the dev server). It refuses
+with a 403 a request
+
+- from any webview but the main window,
+- of any other URL form or for an invalid id, or without an open vault,
+- for a plugin that is not in `.nixe/local/plugins.json` and confirmed on this machine,
+- when the SHA-256 of `manifest.json`, `main.js` and `styles.css` is not the one the user confirmed; the hash is
+  computed from the very bytes it answers with,
+- when a part of the path is a link, a file is no regular file or larger than 32 MiB, or `main.js` is no UTF-8.
+
+iOS and Android register no protocol (the module is built for the desktop only), and `tauri.ios.conf.json` and
+`tauri.android.conf.json` set `script-src` back to `'self'`. `src-tauri/tests/csp.rs` asserts the CSP of all three.
+
+**The host** takes the code from `PLUGIN_CODE_LOADER`. In the app that is `PluginScriptService`
+(`plugin-script.service.ts`): it adds a `<script crossorigin="anonymous">` for the protocol URL, takes the function
+the script hands over and removes the element. A syntax error throws nowhere: the script hands nothing over, and
+the service rejects with the error of the window's `error` event, so the plugin is marked failed. The parameters and
+the name of the handover function are in `plugin-code.ts` and in `code.rs`; `plugin-code.spec.ts` checks that they
+agree. The specs have no protocol: `PluginCodeStand` (`src/testing/plugin-code-stand.ts`) makes the code from the
+text of a `main.js`. No part of the app loads a plugin yet.

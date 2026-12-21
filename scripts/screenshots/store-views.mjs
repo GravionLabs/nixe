@@ -126,4 +126,16 @@ export const STORE_VIEWS = [
       await openNote(page, "Ideas.md");
     },
   },
+  {
+    // The search of the drawer with a query: its header shows the title, and the icon buttons wrap to a row below it (#1748).
+    name: "07-search",
+    theme: "light",
+    run: async (page) => {
+      await ready(page);
+      const drawer = await openDrawer(page);
+      await showSection(drawer, "Search");
+      await drawer.getByRole("searchbox", { name: "Search the vault" }).fill("plain text");
+      await drawer.getByRole("button", { name: "Bookmark this search" }).waitFor();
+    },
+  },
 ];

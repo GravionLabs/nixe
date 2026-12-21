@@ -4,12 +4,14 @@ import { HxButton, HxDialog, HxMessage } from "@gravionlabs/helix-ui";
 import type { RepositoryReview, ReviewedProfile } from "../../core/file/backend";
 import { uiLocale } from "../../core/i18n/ui-locale";
 
-const CHANGES: Record<ReviewedProfile["change"], string> = {
-  added: $localize`:@@repositoryReview.added:new`,
-  changed: $localize`:@@repositoryReview.changed:changed`,
-  removed: $localize`:@@repositoryReview.removed:removed`,
-  unchanged: $localize`:@@repositoryReview.unchanged:unchanged`,
-};
+function changeLabels(): Record<ReviewedProfile["change"], string> {
+  return {
+    added: $localize`:@@repositoryReview.added:new`,
+    changed: $localize`:@@repositoryReview.changed:changed`,
+    removed: $localize`:@@repositoryReview.removed:removed`,
+    unchanged: $localize`:@@repositoryReview.unchanged:unchanged`,
+  };
+}
 
 /**
  * What a fetched commit of a Git repository brings (#1246, ADR 0020): every text that is new or
@@ -28,7 +30,7 @@ export class RepositoryReviewComponent {
   /** The dialog also reports that it was hidden after an answer. */
   private answered = false;
 
-  protected readonly changes = CHANGES;
+  protected readonly changes = changeLabels();
   protected readonly isNew = computed(() => this.review().confirmed === null);
   /** A new repository needs a profile that can be used. */
   protected readonly canConfirm = computed(

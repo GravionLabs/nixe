@@ -1,5 +1,5 @@
 <header>
-  <span>Scripts</span>
+  <span i18n="@@scripts.list.title">Scripts</span>
   <button
     hx-button
     type="button"
@@ -9,7 +9,9 @@
     size="small"
     iconOnly
     aria-label="New agent script"
+    i18n-aria-label="@@scripts.list.new"
     hx-tooltip="New agent script"
+    i18n-hx-tooltip="@@scripts.list.new"
     (click)="scripts.askName()"
   >
     <span class="hx-button-icon" aria-hidden="true">+</span>
@@ -17,7 +19,9 @@
 </header>
 @if (scripts.listFailed()) {
   <div class="status actionable">
-    <hx-message severity="error">The agent scripts could not be listed.</hx-message>
+    <hx-message severity="error" i18n="@@scripts.list.failed"
+      >The agent scripts could not be listed.</hx-message
+    >
     <button
       hx-button
       type="button"
@@ -28,19 +32,24 @@
       [loading]="scripts.loading()"
       (click)="scripts.refresh()"
     >
-      Retry
+      <ng-container i18n="@@scripts.list.retry">Retry</ng-container>
     </button>
   </div>
 } @else if (rows().length === 0) {
   @if (scripts.listed()) {
     <div class="status actionable">
-      <p>No agent scripts in <code>.agents/scripts/</code> yet.</p>
+      <p i18n="@@scripts.list.empty">No agent scripts in <code>.agents/scripts/</code> yet.</p>
       <button hx-button type="button" class="create" size="small" (click)="scripts.askName()">
-        New agent script
+        <ng-container i18n="@@scripts.list.create">New agent script</ng-container>
       </button>
     </div>
   } @else {
-    <div class="status" role="status" aria-label="Loading agent scripts">
+    <div
+      class="status"
+      role="status"
+      aria-label="Loading agent scripts"
+      i18n-aria-label="@@scripts.list.loading"
+    >
       <hx-skeleton width="60%" />
       <hx-skeleton />
       <hx-skeleton width="80%" />
@@ -48,7 +57,7 @@
   }
 }
 <hx-list>
-  <ul aria-label="Agent scripts">
+  <ul aria-label="Agent scripts" i18n-aria-label="@@scripts.list.label">
     @for (row of rows(); track row.file) {
       <li [attr.data-file]="row.file">
         <div class="name">{{ row.name }}</div>
@@ -57,22 +66,22 @@
         }
         <dl>
           @if (row.output) {
-            <dt>Output</dt>
+            <dt i18n="@@scripts.row.output">Output</dt>
             <dd class="output">{{ row.output }}</dd>
           }
           @if (row.triggers) {
-            <dt>Trigger</dt>
+            <dt i18n="@@scripts.row.trigger">Trigger</dt>
             <dd class="triggers">{{ row.triggers }}</dd>
           }
           @if (row.folderTrigger; as trigger) {
-            <dt>Folder trigger</dt>
+            <dt i18n="@@scripts.row.folderTrigger">Folder trigger</dt>
             <dd class="folder-trigger" [attr.data-state]="trigger.state">{{ trigger.text }}</dd>
           }
           @if (row.lastRun; as last) {
-            <dt>Last run</dt>
+            <dt i18n="@@scripts.row.lastRun">Last run</dt>
             <dd class="last-run" [class.reason]="last.failed">{{ last.text }}</dd>
           }
-          <dt>Trust</dt>
+          <dt i18n="@@scripts.row.trust">Trust</dt>
           <dd class="trust">{{ row.trust }}</dd>
         </dl>
         @if (row.reason) {
@@ -87,10 +96,10 @@
             severity="secondary"
             size="small"
             [disabled]="row.blocked"
-            [attr.aria-label]="'Run ' + row.name"
+            [attr.aria-label]="row.runLabel"
             (click)="scripts.start(row.file)"
           >
-            Run
+            <ng-container i18n="@@scripts.row.run">Run</ng-container>
           </button>
           <button
             hx-button
@@ -99,10 +108,10 @@
             variant="text"
             severity="secondary"
             size="small"
-            [attr.aria-label]="'Edit ' + row.name"
+            [attr.aria-label]="row.editLabel"
             (click)="scripts.edit(row.file)"
           >
-            Edit
+            <ng-container i18n="@@scripts.row.edit">Edit</ng-container>
           </button>
           @if (row.lastRun?.branch; as branch) {
             <button
@@ -112,11 +121,11 @@
               variant="text"
               severity="secondary"
               size="small"
-              [attr.aria-label]="'Review the changes of ' + row.name"
+              [attr.aria-label]="row.reviewLabel"
               [hx-tooltip]="branch"
               (click)="triggers.openReview(branch)"
             >
-              Review changes
+              <ng-container i18n="@@scripts.row.review">Review changes</ng-container>
             </button>
           }
         </div>

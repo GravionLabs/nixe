@@ -1,7 +1,7 @@
 import { Component, inject, signal } from "@angular/core";
 import { HxButton, HxDialog, HxField, HxInput, HxRadio } from "@gravionlabs/helix-ui";
 
-import { NAME_RULE, type ScriptTemplate } from "../../core/scripts/scripts-core";
+import { nameRule, type ScriptTemplate } from "../../core/scripts/scripts-core";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { MIND_MAP_NAME } from "../../core/scripts/templates/mind-map";
 
@@ -14,7 +14,7 @@ import { MIND_MAP_NAME } from "../../core/scripts/templates/mind-map";
 })
 export class ScriptNameDialogComponent {
   private readonly scripts = inject(ScriptsService);
-  protected readonly rule = NAME_RULE.replaceAll("`", "");
+  protected readonly rule = nameRule().replaceAll("`", "");
   protected readonly templates: { label: string; value: ScriptTemplate }[] = [
     {
       label: $localize`:A new agent script without a task@@scripts.new.template.empty:Empty`,

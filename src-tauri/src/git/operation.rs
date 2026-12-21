@@ -305,6 +305,23 @@ fn discard_locked(
     last_operation(root)?.ok_or_else(|| CommandError::plain("the discard was not recorded"))
 }
 
+/// The bytes of a blob as the work tree holds them: with `core.autocrlf` (the default of Git
+/// for Windows) a text blob with LF becomes CRLF, as a checkout writes it. A blob that is
+/// binary or has a CR already stays as it is.
+fn work_tree_bytes(repo: &Repository, blob: &[u8]) -> Vec<u8> {
+    if !crate::review::autocrlf(repo) || blob.contains(&b'\r') || blob.contains(&0) {
+        return blob.to_vec();
+    }
+    let mut out = Vec::with_capacity(blob.len() + blob.len() / 16);
+    for &b in blob {
+        if b == b'\n' {
+            out.push(b'\r');
+        }
+        out.push(b);
+    }
+    out
+}
+
 /// Puts an older version of a note back (#324): the open state of the note is committed first
 /// (the current version stays in the history), then the content of `revision` is written and
 /// committed as one operation commit, so Undo brings the replaced version back. `from` is the
@@ -356,7 +373,7 @@ fn restore_locked(
             format!("{from} does not exist in {revision}"),
         )
     })?;
-    let bytes = repo.find_blob(entry.id()).map_err(e)?.content().to_vec();
+    let bytes = work_tree_bytes(repo, repo.find_blob(entry.id()).map_err(e)?.content());
     commit_path(repo, rel, "checkpoint before restore", fallback)?;
     let file = root.join(rel);
     crate::write::write_in_root(root, &file, &bytes).map_err(write_failed(&file))?;

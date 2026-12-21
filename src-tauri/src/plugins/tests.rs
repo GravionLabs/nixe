@@ -3,10 +3,10 @@ use crate::test_dir::TestDir;
 
 const MANIFEST: &str = r#"{"id":"demo","name":"Demo","version":"1.0.0"}"#;
 
-const MAIN: &str = "module.exports = class extends require('obsidian').Plugin {};";
+pub(super) const MAIN: &str = "module.exports = class extends require('obsidian').Plugin {};";
 
 /// A vault with the plugins `demo` and `other`, and the app data directory of one machine.
-fn setup() -> (TestDir, TestDir) {
+pub(super) fn setup() -> (TestDir, TestDir) {
     let vault = TestDir::new("nixe-plugins-vault-");
     for id in ["demo", "other"] {
         write(
@@ -28,14 +28,14 @@ fn folder(vault: &Path, store: &Path, id: &str) -> PluginFolder {
         .unwrap()
 }
 
-fn write(root: &Path, rel: &str, text: &str) {
+pub(super) fn write(root: &Path, rel: &str, text: &str) {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
 }
 
 /// Enables with the hash the list shows, as the frontend does.
-fn set(vault: &Path, store: &Path, id: &str, on: bool) -> Result<(), String> {
+pub(super) fn set(vault: &Path, store: &Path, id: &str, on: bool) -> Result<(), String> {
     let listed = list_with(vault, store)
         .unwrap()
         .plugins

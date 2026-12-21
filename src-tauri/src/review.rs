@@ -266,7 +266,7 @@ fn merge3(
     Ok(Some(String::from_utf8_lossy(result.content()).into_owned()))
 }
 
-fn autocrlf(repo: &Repository) -> bool {
+pub(crate) fn autocrlf(repo: &Repository) -> bool {
     repo.config()
         .and_then(|c| c.get_bool("core.autocrlf"))
         .unwrap_or(false)
@@ -340,7 +340,8 @@ fn finish_locked(
         let read = fs::read_to_string(&abs);
         // Only a file that does not exist is gone; an unreadable one is still the user's.
         let gone = matches!(&read, Err(err) if err.kind() == ErrorKind::NotFound);
-        let mut mine = read.ok();
+        let raw = read.ok();
+        let mut mine = raw.clone();
         // With `core.autocrlf` (the default of Git for Windows) the vault has CRLF and the blobs
         // LF: compare and merge in LF, write as the note was.
         let crlf = autocrlf(&repo)
@@ -367,7 +368,8 @@ fn finish_locked(
                 None => {
                     outcome.conflicts.push(ReviewConflict {
                         path: d.path.clone(),
-                        mine: mine.clone(),
+                        // The note as it is in the vault, with its own line endings.
+                        mine: raw,
                         branch: target.clone(),
                     });
                     continue;

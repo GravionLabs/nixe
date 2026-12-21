@@ -29,6 +29,7 @@ import { AppActionsService } from "./core/shell/app-actions.service";
 import { AppEventsService } from "./core/shell/app-events.service";
 import { AppCommandsService } from "./core/commands/app-commands.service";
 import { TabsService } from "./core/tabs/tabs.service";
+import { AndroidUpdateNotice } from "./core/updater/android-update-notice";
 import { ShellService } from "./core/shell/shell.service";
 import { ScriptsService } from "./core/scripts/scripts.service";
 import { ScriptTriggersService } from "./core/scripts/script-triggers.service";
@@ -91,6 +92,8 @@ export class AppComponent {
     // Created at the start as before the split, whichever shell shows.
     inject(GitService);
     inject(HxUpdateService);
+    // A phone with Android has no status bar: a notice tells the result of a manual update check.
+    if (this.platform === "android") inject(AndroidUpdateNotice);
     inject(EditorService);
     inject(PanelStateService);
     // Registers the command "Update vault skills".

@@ -9,14 +9,16 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
-const STATUS_LABELS = {
-  ok: "Finished",
-  error: "Error",
-  failed: "Failed",
-  timeout: "Timed out",
-  cancelled: "Stopped",
-  refused: "Refused",
-} as const;
+/** The state of a run in words; a function: the texts are translated after the modules load. */
+const statusLabels = () =>
+  ({
+    ok: $localize`:@@scripts.result.status.ok:Finished`,
+    error: $localize`:@@scripts.result.status.error:Error`,
+    failed: $localize`:@@scripts.result.status.failed:Failed`,
+    timeout: $localize`:@@scripts.result.status.timeout:Timed out`,
+    cancelled: $localize`:@@scripts.result.status.cancelled:Stopped`,
+    refused: $localize`:@@scripts.result.status.refused:Refused`,
+  }) as const;
 
 /** The result panel of the right panel: the text of the last run, or why nothing was applied. */
 @Component({
@@ -35,7 +37,8 @@ export class ScriptResultComponent {
   readonly failed = output<string>();
   readonly copied = output<string>();
 
-  protected readonly labels = STATUS_LABELS;
+  protected readonly labels = statusLabels();
+  protected readonly noReason = $localize`:@@scripts.result.noReason:no reason was given`;
 
   private readonly sanitizer = inject(DomSanitizer);
 
@@ -57,9 +60,11 @@ export class ScriptResultComponent {
   protected async copy(text: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
-      this.copied.emit("Copied the result.");
+      this.copied.emit($localize`:@@scripts.result.copied:Copied the result.`);
     } catch (err) {
-      this.failed.emit(`Copy failed: ${commandErrorMessage(err)}`);
+      this.failed.emit(
+        $localize`:@@scripts.result.copyFailed:Copy failed: ${commandErrorMessage(err)}:error:`,
+      );
     }
   }
 

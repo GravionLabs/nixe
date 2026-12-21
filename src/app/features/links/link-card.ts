@@ -18,10 +18,26 @@ export interface ArchiveBadge {
 }
 
 const FILES = [
-  { format: "html", label: "HTML", extension: "html" },
-  { format: "screenshot", label: "Screenshot", extension: "png" },
-  { format: "pdf", label: "PDF", extension: "pdf" },
+  { format: "html", extension: "html" },
+  { format: "screenshot", extension: "png" },
+  { format: "pdf", extension: "pdf" },
 ] as const;
+
+/** The text of the badge of a format in the UI language. */
+const badgeLabel = (format: ArchiveFormat): string => {
+  switch (format) {
+    case "reader":
+      return $localize`:@@links.badge.reader:Reader`;
+    case "html":
+      return $localize`:@@links.badge.html:HTML`;
+    case "screenshot":
+      return $localize`:@@links.badge.screenshot:Screenshot`;
+    case "pdf":
+      return $localize`:@@links.badge.pdf:PDF`;
+    case "image":
+      return $localize`:@@links.badge.image:Image`;
+  }
+};
 
 /** An image that is the page itself (`.archive/<stem>.file.<ext>`). */
 const IMAGE_FILE = /^\.archive\/[^/\\]+\.file\.(png|jpe?g|gif|webp|svg)$/;
@@ -39,7 +55,8 @@ export function archiveBadges(
   hasReaderText: boolean,
   states: NoteFormats = {},
 ): ArchiveBadge[] {
-  const files = FILES.flatMap(({ format, label, extension }): ArchiveBadge[] => {
+  const files = FILES.flatMap(({ format, extension }): ArchiveBadge[] => {
+    const label = badgeLabel(format);
     const file = archiveFile(link.archive, extension);
     // A file that exists is the copy, whatever the state file says.
     if (file !== null) return [{ format, label, file, state: "done", reason: "" }];
@@ -53,9 +70,18 @@ export function archiveBadges(
   });
   const image = imageFile(link);
   if (image !== null)
-    files.push({ format: "image", label: "Image", file: image, state: "done", reason: "" });
+    files.push({
+      format: "image",
+      label: badgeLabel("image"),
+      file: image,
+      state: "done",
+      reason: "",
+    });
   return hasReaderText
-    ? [{ format: "reader", label: "Reader", file: null, state: "done", reason: "" }, ...files]
+    ? [
+        { format: "reader", label: badgeLabel("reader"), file: null, state: "done", reason: "" },
+        ...files,
+      ]
     : files;
 }
 

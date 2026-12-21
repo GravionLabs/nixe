@@ -63,6 +63,14 @@ export class NewLinkComponent {
   protected readonly error = signal("");
   protected readonly unfetched = signal<Unfetched | null>(null);
 
+  protected removeTagLabel(tag: string): string {
+    return $localize`:@@links.dialog.removeTag:Remove ${tag}:tag:`;
+  }
+
+  protected newCollectionHint(): string {
+    return $localize`:@@links.dialog.newCollectionHint:In ${this.choice.parent()}:folder:`;
+  }
+
   constructor() {
     if (!this.url()) void this.prefill();
     void this.loadFolders();
@@ -107,7 +115,11 @@ export class NewLinkComponent {
     if (!root || this.busy() || this.unfetched()) return;
     const url = this.url().trim();
     if (!isUrl(url)) {
-      this.error.set(url ? "Not an http or https address." : "A link needs a URL.");
+      this.error.set(
+        url
+          ? $localize`:@@links.dialog.urlInvalid:Not an http or https address.`
+          : $localize`:@@links.dialog.urlRequired:A link needs a URL.`,
+      );
       return;
     }
     this.tagInput.add();
@@ -128,7 +140,9 @@ export class NewLinkComponent {
         return;
       }
       if (!saved.created) {
-        this.tabs.notice.set(`Already saved: ${saved.path.slice(saved.path.lastIndexOf("/") + 1)}`);
+        this.tabs.notice.set(
+          $localize`:@@links.paste.alreadySaved:Already saved: ${saved.path.slice(saved.path.lastIndexOf("/") + 1)}:name:`,
+        );
         await this.openNote(saved.path);
         return;
       }
@@ -140,8 +154,17 @@ export class NewLinkComponent {
         return;
       }
       // The archive copies are made in the background (`links::queue`).
-      const notice = saved.archiving ? "Saved, archiving…" : saved.warning ? "Link saved." : null;
-      if (notice) this.tabs.notice.set(saved.warning ? `${notice} ${saved.warning}` : notice);
+      if (saved.archiving) {
+        this.tabs.notice.set(
+          saved.warning
+            ? $localize`:@@links.paste.archivingWarning:Saved, archiving… ${saved.warning}:warning:`
+            : $localize`:@@links.paste.archiving:Saved, archiving…`,
+        );
+      } else if (saved.warning) {
+        this.tabs.notice.set(
+          $localize`:@@links.paste.savedWarning:Link saved. ${saved.warning}:warning:`,
+        );
+      }
       this.newLink.close();
     } catch (err) {
       this.error.set(message(err));

@@ -39,15 +39,15 @@ export async function expandEmbeds(
     // The embed resolves from the note that holds it, the last of the stack.
     const resolved = resolveWikilink(target, deps.vaultFiles, stack.at(-1));
     if (!resolved) {
-      placeholder(el, `Note not found: ${target}`);
+      placeholder(el, $localize`:@@embed.notFound:Note not found: ${target}:target:`);
       continue;
     }
     if (stack.includes(resolved)) {
-      placeholder(el, `Embed cycle: ${resolved}`);
+      placeholder(el, $localize`:@@embed.cycle:Embed cycle: ${resolved}:note:`);
       continue;
     }
     if (stack.length > MAX_EMBED_DEPTH) {
-      placeholder(el, `Embed too deep: ${resolved}`);
+      placeholder(el, $localize`:@@embed.tooDeep:Embed too deep: ${resolved}:note:`);
       continue;
     }
     const abs = joinPath(deps.vaultRoot, resolved);
@@ -55,12 +55,15 @@ export async function expandEmbeds(
     try {
       text = await deps.read(abs);
     } catch (err) {
-      placeholder(el, `Cannot read ${resolved}: ${commandErrorMessage(err)}`);
+      placeholder(
+        el,
+        $localize`:@@embed.unreadable:Cannot read ${resolved}:note:: ${commandErrorMessage(err)}:reason:`,
+      );
       continue;
     }
     const found = notePart(text, target);
     if (found === null) {
-      placeholder(el, `Section not found: ${target}`);
+      placeholder(el, $localize`:@@embed.sectionNotFound:Section not found: ${target}:target:`);
       continue;
     }
     const part = found.text;

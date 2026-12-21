@@ -17,6 +17,7 @@ export class ScriptTrustDialogComponent {
   private readonly scripts = inject(ScriptsService);
   protected readonly request = this.scripts.trustRequest()!;
   protected readonly script = this.request.script;
+  protected readonly header = $localize`:@@scripts.trust.header:Trust the script ${this.script.name}:name:?`;
   /** A folder trigger: the dialog states it, and only then it is trusted. */
   protected readonly triggers = this.script.watch.length > 0;
 

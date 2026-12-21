@@ -1,6 +1,6 @@
 # ADR 0023: Plugin code runs from a custom protocol under the CSP
 
-- Status: Proposed
+- Status: Accepted (#1618, 2026-12-20)
 - Date: 2026-12-20
 - Issues: #1616 (PBI of Feature #1582); the implementation is #1618
 

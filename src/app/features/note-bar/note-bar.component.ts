@@ -40,7 +40,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { basename } from "../../core/markdown/paths";
 import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { TabOverviewService } from "../tab-overview/tab-overview.service";
-import { VIEW_MODES, viewModeDisabled } from "../toolbar/view-modes";
+import { viewModeDisabled, viewModes } from "../toolbar/view-modes";
 
 /** The space between the bar and the last line above it, in px. */
 const GAP = 8;
@@ -146,7 +146,7 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   );
 
   protected readonly label = $localize`:Accessible name of the floating bar of the open note on a phone@@noteBar.label:Note`;
-  protected readonly modes = ORDER.map((id) => VIEW_MODES.find((mode) => mode.id === id)!);
+  protected readonly modes = ORDER.map((id) => viewModes().find((mode) => mode.id === id)!);
   protected readonly menuItems = signal<HxMenuItem[]>([]);
   /** The path of the note that is being renamed, or null. */
   protected readonly renaming = signal<string | null>(null);

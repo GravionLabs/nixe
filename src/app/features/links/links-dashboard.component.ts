@@ -39,10 +39,18 @@ export class LinksDashboardComponent {
 
   protected get tiles(): readonly { id: TileId; label: string; count: number }[] {
     return [
-      { id: "links", label: "Links", count: this.linkCount },
-      { id: "collections", label: "Collections", count: this.collectionCount },
-      { id: "tags", label: "Tags", count: this.tagCount },
-      { id: "pinned", label: "Pinned", count: this.pinnedCount },
+      { id: "links", label: $localize`:@@links.dashboard.tileLinks:Links`, count: this.linkCount },
+      {
+        id: "collections",
+        label: $localize`:@@links.dashboard.tileCollections:Collections`,
+        count: this.collectionCount,
+      },
+      { id: "tags", label: $localize`:@@links.dashboard.tileTags:Tags`, count: this.tagCount },
+      {
+        id: "pinned",
+        label: $localize`:@@links.dashboard.tilePinned:Pinned`,
+        count: this.pinnedCount,
+      },
     ];
   }
 
@@ -54,6 +62,18 @@ export class LinksDashboardComponent {
   }
 
   protected readonly swatch = swatch;
+
+  protected sectionLabel(name: string): string {
+    return $localize`:@@links.dashboard.collectionSection:Collection ${name}:name:`;
+  }
+
+  protected viewAllOf(name: string): string {
+    return $localize`:@@links.dashboard.viewAllOf:View All links of ${name}:name:`;
+  }
+
+  protected linksOf(name: string): string {
+    return $localize`:@@links.dashboard.linksOf:Links of ${name}:name:`;
+  }
 
   protected viewAll(collection: string | null): void {
     this.view.viewAll(collection);

@@ -327,18 +327,15 @@ pub fn run() {
         .manage(access::Access::default())
         .manage(index::commands::IndexState::default());
 
+    // The code of the confirmed plugins (ADR 0023): the phones run no plugin. The helix plugin
+    // registers the updater itself (twice is an error). It checks only when the user asks (frontend
+    // `check()`); nothing runs at startup.
     #[cfg(desktop)]
     {
         builder = builder
+            .register_asynchronous_uri_scheme_protocol(plugins::code::SCHEME, plugins::code::handle)
             .manage(terminal::Sessions::default())
-            .manage(scripts::Scripts::default());
-    }
-
-    // The helix plugin registers the updater itself (twice is an error). It checks only when the user
-    // asks (frontend `check()`); nothing runs at startup.
-    #[cfg(desktop)]
-    {
-        builder = builder
+            .manage(scripts::Scripts::default())
             .plugin(tauri_plugin_helix::init())
             .plugin(tauri_plugin_process::init())
             .plugin(tauri_plugin_clipboard_manager::init())
