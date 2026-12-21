@@ -37,6 +37,8 @@ export class TerminalService {
   readonly available = computed(
     () => this.supported && this.settings.terminalEnabled() && this.workspace.vaultRoot() !== null,
   );
+  /** The button that shows the panel is offered: supported and a vault is open. It also offers to enable a terminal that is off. */
+  readonly offered = computed(() => this.supported && this.workspace.vaultRoot() !== null);
   /** The panel is shown: available and wanted. */
   readonly open = computed(() => this.available() && this.settings.terminalVisible());
 

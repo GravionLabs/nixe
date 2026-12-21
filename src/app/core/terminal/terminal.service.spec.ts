@@ -173,13 +173,13 @@ describe("TerminalService", () => {
       await settled();
       expect(ask).toHaveBeenCalledTimes(2);
     });
-
     it("shows the panel after yes, also when it was stored as visible", async () => {
       terminalVisible.set(true);
       ask.mockResolvedValue(true);
       const { service } = create();
       service.toggle();
       await settled();
+      expect(ask).toHaveBeenCalledTimes(1);
       expect(service.open()).toBe(true);
     });
 
