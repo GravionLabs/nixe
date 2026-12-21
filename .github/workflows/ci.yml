@@ -26,6 +26,8 @@ jobs:
   # `src-tauri/src/` whose head content has a platform `cfg` runs it too. `src/testing/ci-changes.spec.ts` runs
   # this script.
   # A pull request that changes nothing of the crate skips `rust-platform` (#1605).
+  # A pull request whose changed files all lie in a set that neither vitest nor the builds read skips the tests
+  # and the build of `frontend` (#1701); `checks` runs for every pull request.
   # Every other run (push, manual run, any other file) runs all jobs; an error here also runs them.
   changes:
     name: changes (which jobs run)
@@ -40,6 +42,7 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       pdf: ${{ steps.filter.outputs.pdf }}
       crate: ${{ steps.filter.outputs.crate }}
+      tests: ${{ steps.filter.outputs.tests }}
     steps:
       - id: filter
         env:
@@ -53,6 +56,7 @@ jobs:
           frontend=true
           pdf=true
           crate=true
+          tests=true
           # The inputs of the export and of the platform build; src/app/core/: the folders that
           # core/export/export.service.ts and export-core.ts import, and what those render with.
           pdf_inputs='^(\.github/workflows/ci\.yml|scripts/(pdf-export-e2e|link-archive-e2e|pdf-info)\.mjs'
@@ -62,8 +66,22 @@ jobs:
           pdf_inputs+='|src-tauri/src/links/|src/app/core/(export|markdown|file|settings|workspace|i18n)/|src/[^/]+$)'
           # [[:space:]] beside [^;{}]: BSD grep (macOS, the test) matches no newline with a negated class.
           platform_cfg='cfg(_attr)?!?[[:space:]]*\(([^;{}]|[[:space:]])*\b(target_os|target_family|windows|unix|mobile|desktop)\b'
+          # The files that neither vitest (`pnpm test`) nor the builds read (#1701), as `<status> <path>`: a doc
+          # only when edited (docs-map.spec.ts reads the names below docs/), the old name of a rename never.
+          # `src/testing/ci-test-inputs.spec.ts` fails when a spec names a path of this set; such a path goes
+          # into tests_keep.
+          tests_skip='^(modified|changed) docs/|^(added|modified|changed|removed|renamed|copied) (site/|src-tauri/src/'
+          tests_skip+='|src-tauri/tests/[^/]+\.rs$|scripts/ratchets/baselines/)'
+          tests_keep='^[a-z]+ (docs/(README\.md|STYLEGUIDE\.md|cutover\.md|theming\.md|releasing\.md|android\.md'
+          tests_keep+='|adr/0016-[^/]*|app-store/|backend/README\.md|skills/vault\.md)|site/package\.json$'
+          tests_keep+='|src-tauri/src/(lib|command_error|native_host|plugins/code)\.rs$)'
           if [ "$EVENT" = pull_request ]; then
-            if files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)') && [ -n "$files" ]; then
+            # One line per file and one for the old name of a rename: `<status> <path>`, the status `previous`.
+            if entries=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | "\(.status) \(.filename)", (.previous_filename // empty | "previous \(.)")') && [ -n "$entries" ]; then
+              files=$(printf '%s\n' "$entries" | sed -E 's/^[a-z]+ //')
+              if ! printf '%s\n' "$entries" | grep -qvE "$tests_skip" && ! printf '%s\n' "$entries" | grep -qE "$tests_keep"; then
+                tests=false
+              fi
               if ! printf '%s\n' "$files" | grep -qvE '^(skills|test/skills|test/helpers|evals|docs/skills)/'; then
                 native=false
               fi
@@ -89,13 +107,14 @@ jobs:
             fi
           fi
           echo "changed files:"; printf '%s\n' "${files:-}"
-          printf 'native=%s\nfrontend=%s\npdf=%s\ncrate=%s\n' "$native" "$frontend" "$pdf" "$crate" >> "$GITHUB_OUTPUT"
+          printf 'native=%s\nfrontend=%s\npdf=%s\ncrate=%s\ntests=%s\n' "$native" "$frontend" "$pdf" "$crate" "$tests" >> "$GITHUB_OUTPUT"
 
-  frontend:
-    name: frontend (format, lint, test, build)
+  # The cheap checks of the whole repository, for every pull request (#1701): about a minute.
+  checks:
+    name: checks (format, lint, ratchets, i18n)
     if: github.head_ref != 'release/next'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       # The ignored cache-poisoning findings of setup-node: the push trigger makes zizmor expect published
       # artifacts; this workflow publishes and signs nothing.
@@ -112,11 +131,30 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm lint
-      - run: pnpm test
       - run: pnpm check:temp-dirs
       - run: node .agents/skills/ratchet/scripts/run-ratchets.mts
       # Fails (exit 1) when a text has no German translation or messages.json is out of date (#920).
       - run: pnpm i18n:check
+
+  # The tests and the builds; skipped when the pull request changes only files they do not read (#1701).
+  frontend:
+    name: frontend (test, build)
+    needs: changes
+    if: github.head_ref != 'release/next'
+      && needs.changes.outputs.tests == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
       - run: pnpm build
       - run: pnpm --filter nixe-extension build
 
@@ -287,7 +325,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, frontend, e2e, rust, rust-platform, pdf-export]
+    needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

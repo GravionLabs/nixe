@@ -10,8 +10,13 @@ describe("ci of the release pull request", () => {
   const job = (id: string): string =>
     new RegExp(`^  ${id}:\\n(?: {3,}.*\\n|\\n|  #.*\\n)*`, "m").exec(ci)![0];
 
-  it.each(["changes", "frontend", "e2e"])("skips the job %s", (id) => {
-    expect(job(id)).toContain("    if: github.head_ref != 'release/next'\n");
+  it.each(["changes", "checks", "frontend", "e2e"])("skips the job %s", (id) => {
+    expect(job(id)).toMatch(/^ {4}if: github\.head_ref != 'release\/next'\n/m);
+  });
+
+  it("needs the checks in the ci job, whose skipped result counts as passed (#1701)", () => {
+    expect(job("ci")).toMatch(/^ {4}needs: \[[^\]]*\bchecks\b[^\]]*\]\n/m);
+    expect(job("ci")).toContain("success|skipped) ;;");
   });
 
   it("waits for the run on release/next and never only looks at the skipped jobs", () => {

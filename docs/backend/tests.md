@@ -8,7 +8,7 @@ A test that needs a directory uses a guard that removes it when it drops, also w
 - A test never builds `env::temp_dir().join(format!("...{}", std::process::id()))` by hand. With the process id in the name every `cargo test` run creates a new directory, and "remove it before create" only clears the same pid. In 2026-11 thousands of such directories filled the 1,048,576 inodes of a tmpfs `/tmp` (ENOSPC, the desktop froze).
 - A fixed path of the product (`piped::file_path()`) is not written by a test: the code under test takes the path, and the test passes one below its `TestDir`.
 
-`pnpm check:temp-dirs` (`scripts/check-test-temp-dirs.mjs`, in the `frontend` CI job) fails for a tracked Rust file under `src-tauri` whose test code names `env::temp_dir()`, creates files, and has neither a guard (`TestDir`, `TempDir`, `tempdir(`, `tempfile::`) nor a `remove_dir_all` after use. It is a per-file heuristic: it does not replace the review of the guard's lifetime above. To check a run, set `TMPDIR` to an empty directory, run `cargo test` and list it.
+`pnpm check:temp-dirs` (`scripts/check-test-temp-dirs.mjs`, in the `checks` CI job, which runs on every pull request) fails for a tracked Rust file under `src-tauri` whose test code names `env::temp_dir()`, creates files, and has neither a guard (`TestDir`, `TempDir`, `tempdir(`, `tempfile::`) nor a `remove_dir_all` after use. It is a per-file heuristic: it does not replace the review of the guard's lifetime above. To check a run, set `TMPDIR` to an empty directory, run `cargo test` and list it.
 
 ## End to end in a real web view
 
@@ -18,6 +18,12 @@ The unit tests use a fake renderer. The web views are checked with a built app b
 - `scripts/link-archive-e2e.mjs`, run by the former: the PDF of a saved link on Linux and macOS and its screenshot on macOS (`AppRenderer` of `links/render.rs`). It serves a page 3000 CSS pixels high on `127.0.0.1` and checks that each PDF has at least two pages and that each PNG is at least twice as high as wide and holds the colored block of the bottom of the page.
 
 A debug build renders from the command line for it: with `NIXE_RENDER_E2E=<url>` and `NIXE_RENDER_E2E_OUT=<folder>` it starts without its main window, renders the page twice in one process (`page.pdf`, `page-2.pdf`, on macOS also `page.png`, `page-2.png`) and ends, with exit code 1 and the reason on stderr when a render failed. The code is behind `cfg(debug_assertions)`: a release build ignores both variables.
+
+## Frontend tests on a crate change
+
+The cheap checks of the whole repository (format, lint, `check:temp-dirs`, the ratchets, `i18n:check`) run in the `checks` job of `ci.yml` on every pull request. `pnpm test` (vitest, with the extension tests), `pnpm build` and the extension build run in the `frontend` job only when the `changes` job sets `tests=true` (#1701). It is `false` only when every changed file lies in a set that neither vitest nor the builds read: an edited (not added, removed or renamed) file under `docs/`, and any file below `site/`, `src-tauri/src/`, `scripts/ratchets/baselines/` and of `src-tauri/tests/*.rs`, except the files a spec reads (`tests_keep` of `ci.yml`: `docs/README.md`, the docs a spec checks, `site/package.json`, `lib.rs`, `command_error.rs`, `native_host.rs`, `plugins/code.rs`). Any other file, an error while listing the files, a push and a manual run give `true`.
+
+`src/testing/ci-test-inputs.spec.ts` fails when a spec, a test or a test helper names an existing path of that set: add the path to `tests_keep`, or, when the spec does not read it (a fixture, a test title), to the `ALLOWED` list of the guard with the reason. A spec that reads a folder by a computed path is not seen by the guard. A check of the crate's sources belongs in `src-tauri/tests/` (the `rust` job runs it for every crate change): `tests/test_modules.rs` checks that every `mod tests` below `src/` is under `#[cfg(test)]`. An edited doc that breaks the anchor check of `src/testing/docs-map.spec.ts` shows on the push run of `release/next`.
 
 ## Clippy and cargo-deny
 
