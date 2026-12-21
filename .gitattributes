@@ -2,5 +2,14 @@
 # compared byte for byte by tests.
 * text=auto eol=lf
 
+# The Gradle wrapper script for Windows runs with CRLF.
+src-tauri/gen/android/gradlew.bat eol=crlf
+
+# Binary fixtures are never treated as text (no diff, no line ending conversion).
+fixtures/**/*.png binary
+fixtures/**/*.pdf binary
+fixtures/**/*.zip binary
+docs/app-store/**/*.png binary
+
 # Third-party files, byte for byte as released (no line ending conversion).
 fixtures/plugins/** -text
