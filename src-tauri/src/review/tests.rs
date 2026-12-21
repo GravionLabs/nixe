@@ -3,6 +3,7 @@ use crate::credentials::MemoryStore;
 use crate::test_dir::TestDir;
 
 mod atomic;
+mod crlf;
 mod remote;
 mod vault_lock;
 
