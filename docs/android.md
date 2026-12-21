@@ -397,6 +397,8 @@ After a regeneration, check that `distributionSha256Sum` is still set.
   the `kotlinOptions` block that `tauri android init` writes into an error. Kotlin 2.4.20 supports Gradle 7.6.3 to
   9.7.0 and the Android Gradle plugin 8.5.2 to 9.3.1 (kotlinlang.org, Gradle configure project), so the wrapper
   (8.14.3) and the plugin (8.11.0) stay; set it again after a regeneration.
+  The Gradle scripts of the Tauri plugins use the same block until `tauri-plugin-dialog` 2.8, `-fs` 2.7 and `-opener` 2.7
+  (a build of Kotlin 2.4 with older ones fails), so keep `Cargo.lock` at or above them.
 - `.cargo/config.toml` at the root of the repository points `RANLIB_<target>` of the four targets at
   `src-tauri/gen/android/ndk-ranlib.sh`. The vendored OpenSSL of `git2` calls `<target>-ranlib`, which
   the NDK has not shipped since r23. It is at the root because Gradle runs cargo from there.
