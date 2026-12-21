@@ -1,6 +1,10 @@
 import { Component, computed, inject, viewChildren } from "@angular/core";
+import { HxPaletteButton } from "@gravionlabs/helix-app";
 import { HxActivityBar, HxAppShell, type HxActivityBarItem } from "@gravionlabs/helix-app/frame";
 
+import { ariaShortcut, shortcutKeys } from "../../core/commands/command-registry";
+import { PaletteService } from "../../core/commands/palette.service";
+import { ShortcutService } from "../../core/commands/shortcut.service";
 import { clampPanelWidth, overlaysNote } from "../../core/panel/panel-width";
 import { SettingsService } from "../../core/settings/settings.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
@@ -43,6 +47,7 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
   imports: [
     HxActivityBar,
     HxAppShell,
+    HxPaletteButton,
     NavIconDirective,
     BacklinksComponent,
     BasesViewComponent,
@@ -80,6 +85,8 @@ export class DesktopShellComponent {
   private readonly actions = inject(AppActionsService);
   private readonly events = inject(AppEventsService);
   private readonly panelState = inject(PanelStateService);
+  private readonly palette = inject(PaletteService);
+  private readonly shortcuts = inject(ShortcutService);
 
   private readonly icons = viewChildren(NavIconDirective);
 
@@ -121,6 +128,15 @@ export class DesktopShellComponent {
   protected readonly showRail = this.panelState.showRail;
   protected readonly panelTab = this.panelState.panelTab;
 
+  /** The shortcut of the command palette as the user set it. */
+  private readonly paletteBinding = computed(
+    () => this.shortcuts.bindings()["command-palette"] ?? "",
+  );
+  private readonly mac = this.shortcuts.platform === "mac";
+  protected readonly paletteKeys = computed(() => shortcutKeys(this.paletteBinding(), this.mac));
+  protected readonly paletteAria = computed(() => ariaShortcut(this.paletteBinding(), this.mac));
+  protected readonly paletteLabel = $localize`:@@command.commandPalette:Command palette`;
+
   protected readonly savedText = $localize`:@@app.saved:Saved`;
   protected readonly panelLabel = $localize`:@@app.panel.label:Note panel`;
 
@@ -134,6 +150,11 @@ export class DesktopShellComponent {
   protected setPanelOpen(open: boolean): void {
     if (open) this.settings.showPanelTab(this.panelTab());
     else this.settings.closePanel();
+  }
+
+  /** The button at the bottom left opens the palette in command mode, as the command does. */
+  protected openPalette(): void {
+    this.palette.open(">");
   }
 
   /** A short notice; messages stack and go away by themselves. */

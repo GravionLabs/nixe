@@ -50,6 +50,29 @@ main {
   overflow-y: auto;
 }
 
+/* The activity bar with the palette button under it: one column in the activity slot. */
+.activity {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  background: var(--h-surface-frame);
+}
+
+.activity hx-activity-bar {
+  flex: 1;
+  min-height: 0;
+}
+
+.palette-button {
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 48px;
+  padding: var(--h-space-1) 0;
+  border-inline-end: 1px solid var(--h-content-border-color);
+}
+
 hx-app-shell {
   position: relative;
   flex: 1;

@@ -103,15 +103,26 @@
 >
   <app-toolbar slot="toolbar" (failed)="showError($event)" />
 
-  <hx-activity-bar
-    slot="activity"
-    label="Views"
-    i18n-label="@@app.activity.label"
-    [items]="barItems()"
-    [activeId]="shell.activeView()"
-    [expanded]="shell.shownView() !== null"
-    (selected)="shell.select($event)"
-  />
+  <!-- The button of the command palette sits at the bottom left, under the activity bar (#1789). -->
+  <div slot="activity" class="activity">
+    <hx-activity-bar
+      label="Views"
+      i18n-label="@@app.activity.label"
+      [items]="barItems()"
+      [activeId]="shell.activeView()"
+      [expanded]="shell.shownView() !== null"
+      (selected)="shell.select($event)"
+    />
+    <div class="palette-button">
+      <hx-palette-button
+        [label]="paletteLabel"
+        src="brand/icon.png"
+        [shortcut]="paletteKeys()"
+        [ariaShortcuts]="paletteAria()"
+        (activated)="openPalette()"
+      />
+    </div>
+  </div>
 
   @switch (shell.shownView()) {
     @case ("files") {
