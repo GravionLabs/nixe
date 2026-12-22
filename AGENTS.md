@@ -35,7 +35,7 @@ Run `pnpm format` (oxfmt, `.oxfmtrc.json`) and `cargo fmt --manifest-path src-ta
 ## UI
 
 - Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md`, then [`docs/STYLEGUIDE.md`](docs/STYLEGUIDE.md), which lists this project's rules and deviations; read a deep-dive file of either when its condition applies. Both are binding: a deviation needs a reason in the PR description.
-- The mapping of the controls to Helix primitives: [`ng-implementation` `references/helix.md`](.agents/skills/ng-implementation/references/helix.md). Exceptions to the lint rules for UI: `scripts/lint/helix-allow.json`.
+- The mapping of the controls to Helix primitives: `node_modules/@gravionlabs/helix-ui/styleguide/components.md`, section "Which primitive replaces which raw element". Exceptions to the lint rules for UI: `scripts/lint/helix-allow.json`.
 
 ## Conventions
 
