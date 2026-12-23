@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 /**
  * #1607: Renovate ran on Mondays only, so a security fix waited up to a week and the lock file
@@ -22,5 +23,54 @@ describe("schedule of Renovate", () => {
   // Renovate reads day of month and weekday of a cron schedule as "both": days 1-7 and Monday.
   it("the lock file maintenance is on the first Monday of the month", () => {
     expect(config).toMatch(/lockFileMaintenance: \{[^}]*schedule: \["\* 0-5 1-7 \* 1"\]/);
+  });
+});
+
+/**
+ * #1836: the pull request with all non-major updates could not pass. Renovate raised crates that have to
+ * match what Tauri fixes, and the site could not install a helix release younger than 7 days.
+ */
+describe("updates of Renovate that can be installed", () => {
+  // JSON5 with comments on lines of their own is, without them, a YAML flow mapping.
+  const config = parse(
+    readFileSync(".github/renovate.json5", "utf8").replace(/^\s*\/\/.*$/gm, ""),
+  ) as {
+    vulnerabilityAlerts: Record<string, unknown>;
+    packageRules: { matchManagers?: string[]; matchPackageNames?: string[]; enabled?: boolean }[];
+  };
+
+  it("the crates that follow Tauri are not updated", () => {
+    expect(config.packageRules.filter((rule) => rule.enabled === false)).toEqual([
+      {
+        matchManagers: ["cargo"],
+        matchPackageNames: [
+          "webkit2gtk",
+          "javascriptcore-rs",
+          "gtk",
+          "cairo-rs",
+          "objc2",
+          "objc2-*",
+          "block2",
+          "webview2-com",
+          "windows-core",
+        ],
+        enabled: false,
+      },
+    ]);
+  });
+
+  // Renovate forces `vulnerabilityAlerts` on a security fix: `enabled: true` there beats the rule.
+  it("a security fix does not enable them again", () => {
+    expect(config.vulnerabilityAlerts).not.toHaveProperty("enabled");
+  });
+
+  it("the app and the site exempt the same own packages from the wait", () => {
+    const own = (path: string) =>
+      (
+        parse(readFileSync(path, "utf8")) as { minimumReleaseAgeExclude: string[] }
+      ).minimumReleaseAgeExclude.filter((name) => name.startsWith("@gravionlabs/"));
+
+    expect(own("pnpm-workspace.yaml")).toEqual(["@gravionlabs/helix-*"]);
+    expect(own("site/pnpm-workspace.yaml")).toEqual(own("pnpm-workspace.yaml"));
   });
 });

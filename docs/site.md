@@ -68,4 +68,4 @@ Every page names `logo.png` as its `og:image`. Its canonical link and `og:url` a
 
 `.github/workflows/pages.yml` calls the reusable workflow `GravionLabs/ci/.github/workflows/pages.yml`, which uploads `site/dist`. A pull request to `main` or `release/**` that touches `site/`, `skills/` or the workflow builds the site as a dry run; a push to `main` (a release) deploys it. The Pages source of the repository is "GitHub Actions" (Settings → Pages). The input `deploy: false` in `pages.yml` builds without publishing.
 
-Renovate updates the packages of `site/` with the others; `site/pnpm-workspace.yaml` holds the same 7 days minimum release age. `@gravionlabs/helix-starlight` is pinned on its own, apart from the helix packages of the app.
+Renovate updates the packages of `site/` with the others; `site/pnpm-workspace.yaml` holds the same 7 days minimum release age and, like the app's workspace, exempts `@gravionlabs/helix-*` from it. `@gravionlabs/helix-starlight` is pinned on its own, apart from the helix packages of the app.
