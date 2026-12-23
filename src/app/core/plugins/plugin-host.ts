@@ -40,6 +40,12 @@ const SETTINGS_GROUP = "plugins";
 /** How long a `Notice` stays without a duration, in ms (as in Obsidian). */
 const NOTICE_MS = 5000;
 
+/** The vault a run of a plugin belongs to. */
+interface RunVault {
+  readonly root: string | null;
+  readonly key: string;
+}
+
 /** One run of a plugin, from `enable` to `disable`. */
 interface RunningPlugin {
   readonly registrations: PluginRegistrations;
@@ -93,9 +99,10 @@ export class PluginHost {
    * Runs a plugin: `manifest` is its parsed `manifest.json`; its `main.js` comes from the loader of
    * `PLUGIN_CODE_LOADER`. Rejects when the manifest is invalid, the code cannot be loaded or does
    * not parse, `onload` fails or the plugin is disabled meanwhile; nothing it registered is left
-   * then.
+   * then. `vaultKey` is the `PluginList.vault` the plugin was listed for: `saveData` and `loadData`
+   * reject when the core has another vault open.
    */
-  async enable(manifest: unknown): Promise<void> {
+  async enable(manifest: unknown, vaultKey: string): Promise<void> {
     const parsed = PLUGIN_MANIFEST.parse(manifest);
     const { id } = parsed;
     if (this.running.has(id)) throw new Error(`The plugin "${id}" is already enabled`);
@@ -116,8 +123,9 @@ export class PluginHost {
 
     // Set below: a command reads the view when it runs, after the api exists.
     let activeView: () => MarkdownViewLike | null = () => null;
-    // The vault of this run: the core reads and writes the data of a plugin in the open one.
-    const vault = this.workspace.vaultRoot();
+    // The vault of this run: `root` as the workspace shows it, `key` for the core, which opens
+    // another one before the workspace does.
+    const vault = { root: this.workspace.vaultRoot(), key: vaultKey };
     const daily: DailyConfig = { folder: "", format: "", template: "" };
     const api = createObsidianApi({
       daily,
@@ -218,9 +226,9 @@ export class PluginHost {
   }
 
   /** Disables the plugin and enables it with its current files; rejects like `enable`. */
-  async reload(manifest: unknown): Promise<void> {
+  async reload(manifest: unknown, vaultKey: string): Promise<void> {
     await this.disable(PLUGIN_MANIFEST.parse(manifest).id);
-    await this.enable(manifest);
+    await this.enable(manifest, vaultKey);
   }
 
   /** The Obsidian API a plugin touched so far that Nixe does not map, sorted. */
@@ -262,23 +270,24 @@ export class PluginHost {
   }
 
   /** `data.json` of the plugin; null when it has none or its vault is not open any more. */
-  private async loadData(id: string, vault: string | null): Promise<unknown> {
-    if (this.workspace.vaultRoot() !== vault) return null;
-    const text = await backend.pluginDataLoad(id);
+  private async loadData(id: string, vault: RunVault): Promise<unknown> {
+    if (this.workspace.vaultRoot() !== vault.root) return null;
+    const text = await backend.pluginDataLoad(vault.key, id);
     return typeof text === "string" ? (JSON.parse(text) as unknown) : null;
   }
 
   /**
    * Writes after the earlier writes of the plugin; a failed one does not stop the next. After the
    * vault of the run was closed (a save in `onunload`) nothing is written: it would land in the
-   * other vault.
+   * other vault. While the core already has another one open, it refuses the write.
    */
-  private saveData(id: string, vault: string | null, data: unknown): Promise<void> {
+  private saveData(id: string, vault: RunVault, data: unknown): Promise<void> {
     const text = JSON.stringify(data === undefined ? null : data);
     const write = (this.saving.get(id) ?? Promise.resolve())
       .catch(() => {})
       .then(() => {
-        if (this.workspace.vaultRoot() === vault) return backend.pluginDataSave(id, text);
+        if (this.workspace.vaultRoot() === vault.root)
+          return backend.pluginDataSave(vault.key, id, text);
         console.warn(`the data of the plugin "${id}" is not saved: its vault is closed`);
         return undefined;
       });

@@ -50,7 +50,9 @@ The core reads and writes the state (`src-tauri/src/plugins.rs`); `plugin-discov
 - No plugin is waited for: one that hangs in `onload` or `onunload` holds up no other.
 - `saveData` and `loadData` belong to the vault the plugin was enabled for: after it was closed, for example in
   `onunload` on a vault switch, nothing is written (it would land in the other vault) and `loadData` answers
-  `null`.
+  `null`. The host also sends the vault of the list (`PluginList.vault`) with every read and write: while the core
+  already has another vault open (during a switch, or after one that failed halfway) it refuses them, and both
+  reject.
 - The host is loaded with the first enabled plugin. The phones and the capture window run none.
 
 ## Loading

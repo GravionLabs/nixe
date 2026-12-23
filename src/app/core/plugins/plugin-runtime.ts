@@ -9,6 +9,8 @@ import { PluginState } from "./plugin-state";
 interface WantedPlugin {
   /** The vault and the hash of the files: another value means another run. */
   readonly run: string;
+  /** `PluginList.vault` of the list: the core keeps the data of the plugin to it. */
+  readonly vault: string;
   readonly manifest: { id: string; name: string; version: string };
 }
 
@@ -38,14 +40,15 @@ export class PluginRuntime {
   }
 
   private wanted(): Map<string, WantedPlugin> {
-    const vault = this.state.vault();
+    // Null only while no plugin is listed.
+    const vault = this.state.vault() ?? "";
     return new Map(
       this.state
         .plugins()
         .filter((p) => p.enabled)
         .map(({ id, name, version, sha256 }) => [
           id,
-          { run: JSON.stringify([vault, sha256]), manifest: { id, name, version } },
+          { run: JSON.stringify([vault, sha256]), vault, manifest: { id, name, version } },
         ]),
     );
   }
@@ -77,7 +80,7 @@ export class PluginRuntime {
       this.runs.set(id, plugin.run);
       // The host marks the plugin failed; the warning goes to the log file.
       host
-        .enable(plugin.manifest)
+        .enable(plugin.manifest, plugin.vault)
         .catch((err: unknown) => console.warn(`the plugin "${id}" did not load`, err));
     }
   }

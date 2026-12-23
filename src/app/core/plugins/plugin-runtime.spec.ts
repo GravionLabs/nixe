@@ -54,6 +54,10 @@ const folder = (id: string, over: Partial<PluginFolder> = {}): PluginFolder => (
 const vaultRoot = signal<string | null>(null);
 /** The fake core: the plugin folders of each vault. */
 let vaults: Record<string, PluginFolder[]>;
+/** The vault the fake core has open when it is ahead of the workspace; else null. */
+let coreAhead: string | null;
+/** The data the fake core wrote: the vault it went to and the text. */
+let written: [string, string][];
 
 const commands = () =>
   TestBed.inject(CommandRegistry)
@@ -100,10 +104,18 @@ describe("PluginRuntime", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vaultRoot.set(null);
     vaults = { "/a": [folder(ID)], "/b": [] };
+    coreAhead = null;
+    written = [];
     invoke.mockReset().mockImplementation(async (command: string, args?: unknown) => {
       const vault = vaultRoot() ?? "";
       if (command === "plugins_list")
-        return { vault, plugins: (vaults[vault] ?? []).map((f) => ({ ...f })) };
+        return { vault: `key:${vault}`, plugins: (vaults[vault] ?? []).map((f) => ({ ...f })) };
+      if (command === "plugin_data_save" || command === "plugin_data_load") {
+        const { vault: expected, text } = args as { vault: string; text?: string };
+        const open = coreAhead ?? vault;
+        if (expected !== `key:${open}`) throw new Error("another vault is open");
+        if (text !== undefined) written.push([open, text]);
+      }
       if (command === "plugin_set_enabled") {
         const { id, enabled } = args as { id: string; enabled: boolean };
         vaults[vault] = vaults[vault].map((f) => (f.id === id ? { ...f, enabled } : f));
@@ -241,6 +253,35 @@ describe("PluginRuntime", () => {
     await settle();
     expect(calls("plugin_data_save")).toHaveLength(1);
     expect(TestBed.inject(PluginFailures).of("saver")).toBeNull();
+  });
+
+  it("lets the core refuse the data of a plugin while it already opens another vault", async () => {
+    vaults["/a"] = [folder("saver")];
+    pluginCodeStand().set(
+      "saver",
+      plugin(`await this.saveData(1);
+        this.addCommand({ id: "save", name: "Save", callback: () => {
+          this.saveData(2).catch((e) => console.warn(e.message));
+          this.loadData().catch((e) => console.warn(e.message));
+        } });`),
+    );
+    start();
+    await until(() => expect(commands()).toEqual(["saver:save"]));
+    expect(written).toEqual([["/a", "1"]]);
+    // The core has `/b` open, the workspace still shows `/a`.
+    coreAhead = "/b";
+    TestBed.inject(CommandRegistry)
+      .all()
+      .find((c) => c.id === "saver:save")!
+      .run();
+    await settle();
+    expect(written).toEqual([["/a", "1"]]);
+    expect(calls("plugin_data_save").at(-1)![1]).toMatchObject({ vault: "key:/a" });
+    expect(calls("plugin_data_load").at(-1)![1]).toMatchObject({ vault: "key:/a" });
+    expect(vi.mocked(console.warn).mock.calls).toEqual([
+      ["another vault is open"],
+      ["another vault is open"],
+    ]);
   });
 
   it("runs no plugin on a phone", async () => {

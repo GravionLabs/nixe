@@ -259,7 +259,7 @@ export interface PluginFolder {
   changed: boolean;
 }
 
-/** The plugin folders of the vault `vault`, the key `pluginSetEnabled` wants back. */
+/** The plugin folders of the vault `vault`, the key the other plugin commands want back. */
 export interface PluginList {
   vault: string;
   plugins: PluginFolder[];
@@ -277,10 +277,15 @@ export const appBackend = {
    */
   pluginSetEnabled: (vault: string, id: string, enabled: boolean, sha256: string | null) =>
     invoke<void>("plugin_set_enabled", { vault, id, enabled, sha256 }),
-  /** The text of `.nixe/plugins/<id>/data.json`; null when the plugin has no data yet. */
-  pluginDataLoad: (id: string) => invoke<string | null>("plugin_data_load", { id }),
-  /** Replaces `data.json` of the plugin; `text` must be JSON. */
-  pluginDataSave: (id: string, text: string) => invoke<void>("plugin_data_save", { id, text }),
+  /**
+   * The text of `.nixe/plugins/<id>/data.json`; null when the plugin has no data yet. Rejects when
+   * `vault` is not the open one.
+   */
+  pluginDataLoad: (vault: string, id: string) =>
+    invoke<string | null>("plugin_data_load", { vault, id }),
+  /** Replaces `data.json` of the plugin; `text` must be JSON. Rejects like `pluginDataLoad`. */
+  pluginDataSave: (vault: string, id: string, text: string) =>
+    invoke<void>("plugin_data_save", { vault, id, text }),
   skillAgents: () => invoke<SkillAgentInfo[]>("skill_agents"),
   /** Trusts the script only while it still has the hash the dialog showed. */
   scriptTrust: (file: string, sha256: string, grants: string[], trigger: boolean) =>
