@@ -12,6 +12,7 @@ import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { isMarkdownPath } from "../markdown/paths";
 import { ShellService } from "../shell/shell.service";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { EditorFacade, type ObsidianEditor } from "./editor-facade";
 import {
   type MarkdownViewLike,
@@ -48,7 +49,7 @@ interface RunningPlugin {
 
 /**
  * Loads plugins written for Obsidian (docs/plugins.md). A plugin runs with the full access of the
- * app; nothing in the app calls the host yet.
+ * app; `PluginRuntime` says which of them run.
  */
 @Injectable({ providedIn: "root" })
 export class PluginHost {
@@ -59,6 +60,7 @@ export class PluginHost {
 
   private readonly code = inject(PLUGIN_CODE_LOADER);
   private readonly vault = inject(PluginVault);
+  private readonly workspace = inject(WorkspaceService);
   private readonly failures = inject(PluginFailures);
   private readonly markdown = inject(PluginMarkdown);
   private readonly settings = inject(HxSettingsRegistry);
@@ -114,6 +116,8 @@ export class PluginHost {
 
     // Set below: a command reads the view when it runs, after the api exists.
     let activeView: () => MarkdownViewLike | null = () => null;
+    // The vault of this run: the core reads and writes the data of a plugin in the open one.
+    const vault = this.workspace.vaultRoot();
     const daily: DailyConfig = { folder: "", format: "", template: "" };
     const api = createObsidianApi({
       daily,
@@ -144,8 +148,8 @@ export class PluginHost {
       ...this.vault.api((undo) => registrations.add(undo)),
       workspace: this.notes.api((undo) => registrations.add(undo)),
       unmapped: (name) => touched.add(name),
-      loadData: () => this.loadData(id),
-      saveData: (data) => this.saveData(id, data),
+      loadData: () => this.loadData(id, vault),
+      saveData: (data) => this.saveData(id, vault, data),
       addSettingTab: (tab) => {
         if (!registrations.closed)
           registrations.add(
@@ -257,18 +261,27 @@ export class PluginHost {
     Object.assign(daily, await this.injector.get(DailyService).config());
   }
 
-  /** `data.json` of the plugin; null when it has none. */
-  private async loadData(id: string): Promise<unknown> {
+  /** `data.json` of the plugin; null when it has none or its vault is not open any more. */
+  private async loadData(id: string, vault: string | null): Promise<unknown> {
+    if (this.workspace.vaultRoot() !== vault) return null;
     const text = await backend.pluginDataLoad(id);
     return typeof text === "string" ? (JSON.parse(text) as unknown) : null;
   }
 
-  /** Writes after the earlier writes of the plugin; a failed one does not stop the next. */
-  private saveData(id: string, data: unknown): Promise<void> {
+  /**
+   * Writes after the earlier writes of the plugin; a failed one does not stop the next. After the
+   * vault of the run was closed (a save in `onunload`) nothing is written: it would land in the
+   * other vault.
+   */
+  private saveData(id: string, vault: string | null, data: unknown): Promise<void> {
     const text = JSON.stringify(data === undefined ? null : data);
     const write = (this.saving.get(id) ?? Promise.resolve())
       .catch(() => {})
-      .then(() => backend.pluginDataSave(id, text));
+      .then(() => {
+        if (this.workspace.vaultRoot() === vault) return backend.pluginDataSave(id, text);
+        console.warn(`the data of the plugin "${id}" is not saved: its vault is closed`);
+        return undefined;
+      });
     this.saving.set(id, write);
     // Forget the chain once it is idle.
     void write

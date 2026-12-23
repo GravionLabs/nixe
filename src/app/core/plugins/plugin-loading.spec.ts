@@ -72,8 +72,8 @@ describe("PluginHost loading", () => {
           TabsService,
           TemplateService,
           VaultOpsService,
-          WorkspaceService,
         ].map((provide) => ({ provide, useValue: {} })),
+        { provide: WorkspaceService, useValue: { vaultRoot: () => null } },
       ],
     });
     host = TestBed.inject(PluginHost);

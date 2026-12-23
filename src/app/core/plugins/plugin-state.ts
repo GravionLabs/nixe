@@ -19,9 +19,9 @@ export class PluginState {
   readonly plugins = signal<readonly PluginEntry[]>([]);
   /** Why the list could not be read or the last change not be saved. */
   readonly error = signal<string | null>(null);
+  /** The vault of `plugins`, as the core names it; null while none is listed. */
+  readonly vault = signal<string | null>(null);
 
-  /** The vault of `plugins`, as the core names it. */
-  private vault: string | null = null;
   private listing = 0;
 
   constructor() {
@@ -46,7 +46,7 @@ export class PluginState {
       const list = await backend.pluginsList();
       // A newer request has the say, also one for another vault.
       if (request !== this.listing) return;
-      this.vault = list.vault;
+      this.vault.set(list.vault);
       this.plugins.set(list.plugins.map(pluginEntry));
       this.error.set(null);
     } catch (err) {
@@ -64,7 +64,7 @@ export class PluginState {
   async setEnabled(id: string, enabled: boolean): Promise<void> {
     const plugin = this.plugins().find((p) => p.id === id);
     // The vault the user answers for: the core refuses the change when another one is open by then.
-    const vault = this.vault;
+    const vault = this.vault();
     if (!plugin || vault === null || plugin.error !== null || plugin.enabled === enabled) return;
     if (enabled && !(await this.confirm(plugin))) return;
     let failure: string | null = null;
@@ -92,7 +92,7 @@ export class PluginState {
   }
 
   private clear(): void {
-    this.vault = null;
+    this.vault.set(null);
     this.plugins.set([]);
   }
 }
