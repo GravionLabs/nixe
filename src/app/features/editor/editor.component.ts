@@ -744,15 +744,7 @@ export class EditorComponent implements OnDestroy {
   private onExternal(path: string, diskText: string): void {
     const session = this.session;
     if (!session || session.path !== path) return;
-    switch (session.tracker.classify(diskText, session.saver.dirty)) {
-      case "ignore":
-        return;
-      case "reload":
-        void this.reloadIfUtf8(session, diskText);
-        return;
-      case "conflict":
-        this.onRefused(session, diskText);
-    }
+    session.take(diskText, () => void this.reloadIfUtf8(session, diskText));
   }
 
   /** The disk holds `diskText`, not what the unsaved text was made from: the user chooses. */
@@ -787,7 +779,8 @@ export class EditorComponent implements OnDestroy {
     if (await backend.isUtf8File(session.path)) {
       // The user may have typed during the wait, and its save may still be running.
       await session.saver.flush();
-      if (this.session === session) this.takeOver(session, text);
+      // Judged again: text typed meanwhile is a conflict, not one to replace.
+      if (this.session === session) session.take(text, () => this.replaceText(session, text));
       return true;
     }
     this.failed.emit(
@@ -796,19 +789,6 @@ export class EditorComponent implements OnDestroy {
     session.saver.discard();
     this.editor.editing.set(false);
     return false;
-  }
-
-  /** Judges the change again: text typed meanwhile is a conflict, not one to replace. */
-  private takeOver(session: Session, diskText: string): void {
-    switch (session.tracker.classify(diskText, session.saver.dirty)) {
-      case "ignore":
-        return;
-      case "reload":
-        this.replaceText(session, diskText);
-        return;
-      case "conflict":
-        this.onRefused(session, diskText);
-    }
   }
 
   protected async reloadFromDisk(): Promise<void> {

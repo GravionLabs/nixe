@@ -3,7 +3,7 @@
 // editor is built from the content, so the content takes the disk text and typing starts from it.
 import "@angular/compiler";
 import { signal } from "@angular/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
@@ -103,13 +103,19 @@ function reloading() {
   };
   const reload = async () => {
     answer();
-    await new Promise((resolve) => setTimeout(resolve));
+    await vi.advanceTimersByTimeAsync(0);
   };
   return { self, session, disk, type, reload, text: () => text };
 }
 
 describe("a reload that waits for the UTF-8 check", () => {
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it("shows the conflict bar instead of overwriting when the user typed meanwhile", async () => {
     const e = reloading();

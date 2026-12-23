@@ -75,7 +75,7 @@
   "src/app/features/bases/base-edit.ts": 784,
   "src/app/features/bases/base.component.spec.ts": 2796,
   "src/app/features/bases/base.component.ts": 1543,
-  "src/app/features/editor/editor.component.ts": 989,
+  "src/app/features/editor/editor.component.ts": 984,
   "src/app/features/epub/epub.component.spec.ts": 1616,
   "src/app/features/epub/epub.component.ts": 765,
   "src/app/features/graph/graph.component.spec.ts": 1119,
