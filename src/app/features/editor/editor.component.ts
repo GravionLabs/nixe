@@ -785,7 +785,9 @@ export class EditorComponent implements OnDestroy {
   /** Loading lossy text would let the next save destroy the original bytes. */
   private async reloadIfUtf8(session: Session, text: string): Promise<boolean> {
     if (await backend.isUtf8File(session.path)) {
-      if (this.session === session) this.replaceText(session, text);
+      // The user may have typed during the wait, and its save may still be running.
+      await session.saver.flush();
+      if (this.session === session) this.takeOver(session, text);
       return true;
     }
     this.failed.emit(
@@ -794,6 +796,19 @@ export class EditorComponent implements OnDestroy {
     session.saver.discard();
     this.editor.editing.set(false);
     return false;
+  }
+
+  /** Judges the change again: text typed meanwhile is a conflict, not one to replace. */
+  private takeOver(session: Session, diskText: string): void {
+    switch (session.tracker.classify(diskText, session.saver.dirty)) {
+      case "ignore":
+        return;
+      case "reload":
+        this.replaceText(session, diskText);
+        return;
+      case "conflict":
+        this.onRefused(session, diskText);
+    }
   }
 
   protected async reloadFromDisk(): Promise<void> {
