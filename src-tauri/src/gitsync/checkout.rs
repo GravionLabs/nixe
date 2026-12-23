@@ -58,9 +58,10 @@ fn undo_partial_checkout(
     let mut opts = DiffOptions::new();
     opts.include_untracked(true)
         .recurse_untracked_dirs(true)
-        .disable_pathspec_match(true);
+        .disable_pathspec_match(true)
+        .update_index(false);
     for path in &changed {
-        opts.pathspec(path);
+        opts.pathspec(path)?;
     }
     let differs: HashSet<_> = repo
         .diff_tree_to_workdir(Some(&new_tree), Some(&mut opts))?
@@ -86,7 +87,7 @@ fn undo_partial_checkout(
         .remove_untracked(true)
         .disable_pathspec_match(true);
     for path in &written {
-        checkout.path(path);
+        checkout.path(path)?;
     }
     repo.checkout_tree(old.as_object(), Some(&mut checkout))
 }

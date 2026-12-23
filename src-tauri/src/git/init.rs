@@ -47,8 +47,9 @@ pub fn init_vault(
         Err(e) => return Err(write_failed(Path::new(".gitignore"))(e)),
     }
     // Always `main`, whatever `init.defaultBranch` says: the first sync pushes this branch.
-    let repo = Repository::init_opts(root, RepositoryInitOptions::new().initial_head("main"))
-        .map_err(e)?;
+    let mut options = RepositoryInitOptions::new();
+    options.initial_head("main").map_err(e)?;
+    let repo = Repository::init_opts(root, &options).map_err(e)?;
     if let Some(url) = remote.map(str::trim).filter(|u| !u.is_empty()) {
         repo.remote("origin", url).map_err(e)?;
     }

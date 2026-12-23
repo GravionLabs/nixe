@@ -7,7 +7,7 @@ use super::*;
 fn empty_remote(name: &str) -> (TestDir, String) {
     let bare = tmp(&format!("{name}-bare"));
     let mut opts = git2::RepositoryInitOptions::new();
-    opts.bare(true).initial_head("main");
+    opts.bare(true).initial_head("main").unwrap();
     Repository::init_opts(&bare, &opts).unwrap();
     let url = crate::test_url::file_url(&bare);
     (bare, url)
@@ -41,7 +41,7 @@ fn upstream_of_main(dir: &Path) -> Option<String> {
     branch
         .upstream()
         .ok()
-        .and_then(|u| u.name().ok().flatten().map(str::to_owned))
+        .and_then(|u| u.name().ok().map(str::to_owned))
 }
 
 #[test]

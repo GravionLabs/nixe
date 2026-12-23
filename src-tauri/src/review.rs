@@ -437,7 +437,7 @@ fn delete_review_branch(
     let mut remotes: Vec<String> = Vec::new();
     for item in repo.branches(Some(BranchType::Remote)).map_err(e)? {
         let (branch, _) = item.map_err(e)?;
-        if let Some((remote, rest)) = branch.name().map_err(e)?.and_then(|n| n.split_once('/')) {
+        if let Some((remote, rest)) = branch.name().ok().and_then(|n| n.split_once('/')) {
             if rest == name {
                 remotes.push(remote.to_owned());
             }

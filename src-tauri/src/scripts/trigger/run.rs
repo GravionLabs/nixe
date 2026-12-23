@@ -52,7 +52,8 @@ fn changed(repo: &Repository) -> Result<(Vec<String>, Vec<String>), git2::Error>
     let mut opts = StatusOptions::new();
     opts.include_untracked(true)
         .recurse_untracked_dirs(true)
-        .include_ignored(false);
+        .include_ignored(false)
+        .update_index(false);
     let mut notes = Vec::new();
     let mut others = Vec::new();
     for entry in repo.statuses(Some(&mut opts))?.iter() {
