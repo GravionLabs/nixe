@@ -104,6 +104,25 @@ test("hiding the panel and closing the last tab give the focus back to the note"
   await expect(note).toBeFocused();
 });
 
+for (const run of ["click", "Enter"] as const) {
+  test(`hiding the panel by a palette command (${run}) gives the focus back to the note`, async ({
+    page,
+  }) => {
+    const { note, input } = await openTerminal(page);
+    await page.getByRole("tab", { name: "Terminal 1" }).focus();
+    await openPalette(page);
+    await page.getByRole("combobox").fill(">Toggle terminal");
+    const option = page.getByRole("option", { name: /Toggle terminal/ });
+    if (run === "click") await option.click();
+    else {
+      await expect(option).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("Enter");
+    }
+    await expect(input).toBeHidden();
+    await expect(note).toBeFocused();
+  });
+}
+
 test("hiding the panel leaves a focus outside it where it is", async ({ page }) => {
   const { input } = await openTerminal(page);
   const file = page.getByRole("treeitem").first();

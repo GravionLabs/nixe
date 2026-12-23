@@ -13,9 +13,10 @@ describe("panelFocus", () => {
   let panel: HTMLElement;
   let focus: ReturnType<typeof panelFocus>;
 
-  /** A focusable field inside a new element of `tag` in the body. */
-  function field(tag = "div"): HTMLInputElement {
-    const around = document.body.appendChild(document.createElement(tag));
+  /** A focusable field inside a new element of the body, as in an overlay. */
+  function field(panelClass = ""): HTMLInputElement {
+    const around = document.body.appendChild(document.createElement("div"));
+    around.className = panelClass;
     return around.appendChild(document.createElement("input"));
   }
   const press = (target: Element) =>
@@ -48,7 +49,7 @@ describe("panelFocus", () => {
 
   it("counts the focus the panel had before the palette took it", () => {
     inPanel().focus();
-    const search = field("app-palette");
+    const search = field("palette-panel");
     press(search);
     search.focus();
     expect(focus.inPanel()).toBe(true);
