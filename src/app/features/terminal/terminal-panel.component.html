@@ -42,6 +42,7 @@
           iconOnly
           [attr.aria-label]="closeLabel(tab.title)"
           [hx-tooltip]="closeLabel(tab.title)"
+          (mousedown)="$event.preventDefault()"
           (click)="terminal.closeTab(tab.key)"
         >
           <span aria-hidden="true">×</span>
@@ -98,6 +99,7 @@
       i18n-hx-tooltip="@@terminal.hide"
       [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
       [attr.aria-keyshortcuts]="shortcuts.aria('toggle-terminal')"
+      (mousedown)="$event.preventDefault()"
       (click)="terminal.hide()"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
