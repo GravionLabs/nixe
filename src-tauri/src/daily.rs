@@ -302,6 +302,19 @@ mod tests {
     }
 
     #[test]
+    fn creates_the_note_in_the_vault_root_without_a_folder() {
+        let root = TestDir::new("nixe-daily-root-");
+        let note = ensure_with(
+            &root,
+            &fileops::DailyNotesConfig::default(),
+            &at(2026, 3, 2, 14, 7),
+        )
+        .unwrap();
+        assert_eq!(note, root.join("2026-03-02.md"));
+        assert!(note.is_file());
+    }
+
+    #[test]
     fn a_missing_template_fails_without_creating_the_note() {
         let root = tmp("missing");
         std::fs::write(
