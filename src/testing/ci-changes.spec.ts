@@ -206,6 +206,7 @@ describe("ci changes filter", () => {
       ["a doc a spec reads", ["docs/theming.md"]],
       ["the app-store texts", ["docs/app-store/en-US/description.txt"]],
       ["the site package read by bundle-metadata.spec.ts", ["site/package.json"]],
+      ["the site workspace file read by renovate-schedule.spec.ts", ["site/pnpm-workspace.yaml"]],
       ["the native host read by the extension build", ["src-tauri/src/native_host.rs"]],
       ["a crate test fixture", ["src-tauri/tests/fixtures/mind/x.md"]],
       ["the crate manifest", ["src-tauri/Cargo.toml"]],
