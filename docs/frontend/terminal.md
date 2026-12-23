@@ -15,6 +15,7 @@ The PTY lives in the Rust core (`terminal_open`, `terminal_open_skill`, `termina
 | `core/terminal/terminal-backend.ts` | `invoke` and `listen` wrappers for the commands (also `terminal_skill_check` and `terminal_open_skill` of a skill run) and the events `terminal-output-<id>` (base64 bytes) and `terminal-exit-<id>`. A spec replaces it by a fake. |
 | `core/terminal/terminal-look.ts` | The font and colors of a terminal, read from the CSS variables ([Look](#look)). |
 | `core/terminal/terminal-height.ts` | Pure height rules: default 240, minimum 80, the note keeps 160px, sanitising. |
+| `features/terminal/terminal-panel-focus.ts` | Where the focus of the panel goes ([Behaviour](#behaviour), Focus). |
 | `features/terminal/terminal-panel.component.ts` | The panel: the tab strip, one xterm with its addons and session per tab, the splitter on the top edge (`hx-splitter`, [Splitters](README.md#splitters)): drag it, or ↑/↓ (Shift for larger steps), Home and End. |
 
 ## Look
@@ -60,6 +61,11 @@ panel and ends the session.
   (`TerminalService.available`), and only when it is one of the chosen `toolbarCommands`. Hiding keeps the component mounted, so
   the tabs and their sessions live on and show unchanged. The visibility is stored
   (`terminalVisible`) and survives a restart.
+- **Focus:** showing the panel, opening a tab and switching tabs put the focus into the shown terminal,
+  after the render (a hidden panel has `display: none`, and the browser ignores a focus there; #1835).
+  Hiding the panel and closing the last tab give the focus back to the note (`FocusService.focusNote()`)
+  when it was in the panel, also before the command palette took it; a focus elsewhere stays. "Hide terminal" and the × of a tab leave the focus
+  where it is on mouse down (WebKit would drop it to the page before the click).
 - **Terminal off:** `toggle-terminal`, `new-terminal-tab`, `open-claude-in-vault` and
   `open-copilot-in-vault` (also "Update vault skills" and the vault setup) have the core show its
   native warning. After "Enable" the setting is saved and the action runs: the panel opens, with the
