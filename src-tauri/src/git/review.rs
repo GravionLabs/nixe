@@ -57,7 +57,8 @@ pub fn review_branches(root: &Path, prefix: &str) -> Result<Vec<ReviewBranch>, C
     let mut found: Vec<ReviewBranch> = Vec::new();
     for item in repo.branches(None).map_err(e)? {
         let (branch, kind) = item.map_err(e)?;
-        let Some(full) = branch.name().map_err(e)? else {
+        // A name that is not UTF-8 is skipped.
+        let Ok(full) = branch.name() else {
             continue;
         };
         let remote = kind == git2::BranchType::Remote;

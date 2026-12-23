@@ -1111,7 +1111,7 @@ impl Engine {
         let Ok(names) = repo.worktrees() else {
             return;
         };
-        for name in names.iter().flatten().flatten() {
+        for name in names.iter().flatten() {
             if !name.starts_with(WORKTREE_PREFIX) {
                 continue;
             }

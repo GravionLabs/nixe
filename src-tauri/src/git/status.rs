@@ -46,7 +46,8 @@ impl Git2Backend {
         let mut opts = StatusOptions::new();
         opts.include_untracked(true)
             .recurse_untracked_dirs(true)
-            .include_ignored(false);
+            .include_ignored(false)
+            .update_index(false);
         let statuses = repo.statuses(Some(&mut opts)).map_err(e)?;
         let mut changes: Vec<GitChange> = statuses
             .iter()
@@ -319,6 +320,22 @@ mod tests {
         );
         assert!(status.branch.is_some());
         assert_eq!((status.ahead, status.behind), (0, 0));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_status_leaves_the_index_untouched() {
+        let (dir, backend) = repo_with_commit("status-index");
+        // The text of the commit with another time: the status reads the file to see that.
+        let file = fs::File::options()
+            .write(true)
+            .open(dir.join("a.md"))
+            .unwrap();
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let index = fs::read(dir.join(".git/index")).unwrap();
+        assert!(backend.status().unwrap().changes.is_empty());
+        assert_eq!(fs::read(dir.join(".git/index")).unwrap(), index);
         let _ = fs::remove_dir_all(dir);
     }
 
