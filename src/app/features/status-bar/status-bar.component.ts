@@ -57,6 +57,31 @@ import { TerminalService } from "../../core/terminal/terminal.service";
     .script-stop {
       margin-inline-start: var(--h-space-2);
     }
+
+    /*
+     * Helix 23.17.0 keeps a button item at its width and shrinks the start group below its content, so
+     * that its items run under the end group (#1909). Here both groups shrink alike and the items with a
+     * text end in an ellipsis. The icons, the zoom and the version keep their width.
+     */
+    :host ::ng-deep .hx-status-start {
+      flex-shrink: 1;
+    }
+
+    :host ::ng-deep :is(.hx-status-item:not(.terminal-show, .shortcuts), hx-status-update) {
+      min-width: 0;
+    }
+
+    :host ::ng-deep hx-status-update {
+      display: flex;
+    }
+
+    :host ::ng-deep .hx-status-item:not(.terminal-show, .shortcuts) > button.hx-status-control {
+      display: block;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 18px;
+    }
   `,
 })
 export class StatusBarComponent {
