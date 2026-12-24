@@ -1,6 +1,6 @@
 // The Rust steps of `pnpm check:changed`, a `checks` entry of `.agents/config.json`. The gate runs every
 // entry on every run, so this script decides itself: it does nothing unless a file under `src-tauri/`
-// differs from the base. A pass prints nothing; a failed step prints its output and the exit is 1.
+// or one the crate embeds differs from the base. A pass prints nothing; a failed step prints its output and the exit is 1.
 // Base, as the gate: --base=<ref>, else $DELIVER_BASE, else `deliver.base` of `.agents/config.json`,
 // else origin/release/next.
 import { spawnSync } from "node:child_process";
@@ -8,6 +8,14 @@ import { existsSync, readFileSync } from "node:fs";
 
 const DIR = "src-tauri";
 const MANIFEST = ["--manifest-path", `${DIR}/Cargo.toml`];
+
+// The files outside src-tauri/ that the crate embeds: `crate_embeds` of `.github/workflows/ci.yml`.
+// `src/testing/check-changed.spec.ts` fails when the two differ.
+const CRATE_EMBEDS =
+  String.raw`src/app/core/export/export-core\.ts|src/app/features/links/links-base\.json` +
+  String.raw`|docs/backend/tauri-commands\.md|docs/vault-git\.md|schemas/vault-(profile|config)\.schema\.json` +
+  String.raw`|skills/vault/vault-setup/assets/standard-roles\.json`;
+const CRATE_INPUT = new RegExp(`^(${DIR}/|(${CRATE_EMBEDS})$)`);
 
 function git(...args: string[]): string {
   const r = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -36,12 +44,13 @@ function baseRef(argv: string[]): string {
   return named ? remoteFirst(named) : "origin/release/next";
 }
 
-/** True when a changed, deleted or untracked file lies under `src-tauri/`. */
+/** True when a changed, deleted or untracked file lies under `src-tauri/` or is embedded by the crate. */
 function rustChanged(base: string): boolean {
   const mergeBase = git("merge-base", base, "HEAD");
   // --no-renames: a file moved out of src-tauri/ counts as deleted there.
-  const changed = git("diff", "--name-only", "--no-renames", mergeBase, "--", DIR);
-  return changed !== "" || git("ls-files", "--others", "--exclude-standard", "--", DIR) !== "";
+  const changed = git("diff", "--name-only", "--no-renames", mergeBase);
+  const untracked = git("ls-files", "--others", "--exclude-standard");
+  return `${changed}\n${untracked}`.split("\n").some((file) => CRATE_INPUT.test(file));
 }
 
 function steps(): string[][] {
