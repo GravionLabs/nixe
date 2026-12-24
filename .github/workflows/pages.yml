@@ -14,6 +14,7 @@ on:
     branches: [main, "release/**"]
     paths:
       - "site/**"
+      - ".github/actions/pnpm-cache/**"
       - "skills/**"
       # The files the tests of site/ read; src/testing/site-workflow-paths.spec.ts fails when one is missing.
       - "docs/app-store/en-US/*.txt"
@@ -51,8 +52,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-          cache-dependency-path: site/pnpm-lock.yaml
+      - uses: ./.github/actions/pnpm-cache
+        with:
+          lockfile: site/pnpm-lock.yaml
+          working-directory: site
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       # Dead links fail this step.

@@ -307,8 +307,9 @@ The jobs `android (debug build)` (`android.yml`) and `android` (`release.yml`) r
 from Maven Central and the Gradle Plugin Portal again, which refuse several runs at once with `429`
 (#1697).
 
-- Only `release/next` (`android.yml`) and `main` (`release.yml`) save the cache. Pull requests only
-  restore it. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
+- Only `release/next` (`android.yml`) saves the cache; pull requests only restore it. `release.yml` saves none
+  (#1872, [releasing.md](releasing.md#caches)): a release run on `main` finds no cache of `release/next` and downloads
+  the dependencies; on a `429`, rerun the job. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
   (#1608), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
   has evicted the cache (unused for 7 days, or over the limit of the repository), start it by hand:
   `gh workflow run android.yml --ref release/next`.

@@ -6,3 +6,7 @@ rules:
       policies:
         "GravionLabs/ci/*": ref-pin
         "*": hash-pin
+  # actionlint 1.7.12, which the PR check runs beside zizmor, rejects the `$/...` syntax this rule asks for: local
+  # actions stay `./...` (#1872).
+  self-repository:
+    disable: true

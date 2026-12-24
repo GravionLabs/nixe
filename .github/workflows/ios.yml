@@ -16,6 +16,7 @@ on:
       - pnpm-lock.yaml
       - rust-toolchain.toml
       - .github/workflows/ios.yml
+      - .github/actions/pnpm-cache/**
   pull_request:
     branches: [main, "release/**"]
     paths:
@@ -27,6 +28,7 @@ on:
       - pnpm-lock.yaml
       - rust-toolchain.toml
       - .github/workflows/ios.yml
+      - .github/actions/pnpm-cache/**
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -58,7 +60,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+      - uses: ./.github/actions/pnpm-cache
       # Reads the pinned toolchain of rust-toolchain.toml.
       # llvm-tools: with Xcode 27 swift-rs 1.0.9 makes the @_cdecl symbols of the Swift plugins global again with
       # llvm-objcopy; without it the Rust link fails (`_init_plugin_dialog`, `_register_plugin`, … undefined, #1375).
