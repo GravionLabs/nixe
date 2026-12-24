@@ -61,7 +61,7 @@ For the CSP in `tauri.conf.json`:
   to the directive.
 - No other directive changes. New files `tauri.ios.conf.json` and `tauri.android.conf.json` set
   `script-src` back to `'self'`.
-- [`src-tauri/tests/csp.rs`](../../src-tauri/tests/csp.rs) asserts the whole CSP and changes with
+- [`src-tauri/tests/it/csp.rs`](../../src-tauri/tests/it/csp.rs) asserts the whole CSP and changes with
   it. The EPUB frames inherit the policy; they still run no script, because their `sandbox` has
   no `allow-scripts` ([ADR 0009](0009-epub-reader-foliate-js-sandbox-and-storage.md)).
 

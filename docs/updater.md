@@ -11,7 +11,7 @@ release; the other sections are desktop only.
 | `core/updater/save-before-install.ts` (`HX_UPDATE_BEFORE_INSTALL`) | Saves the open note before the install. |
 
 The crate is a Git dependency by tag. `helix-app`, `helix-tauri` and the tag in `src-tauri/Cargo.toml` always have the same
-version; raise them together (`src-tauri/tests/updater.rs` fails otherwise).
+version; raise them together (`src-tauri/tests/it/updater.rs` fails otherwise).
 
 ## Use
 

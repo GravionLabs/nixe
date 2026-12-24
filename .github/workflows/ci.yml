@@ -76,7 +76,7 @@ jobs:
           # `src/testing/ci-test-inputs.spec.ts` fails when a spec names a path of this set; such a path goes
           # into tests_keep.
           tests_skip='^(modified|changed) docs/|^(added|modified|changed|removed|renamed|copied) (site/|src-tauri/src/'
-          tests_skip+='|src-tauri/tests/[^/]+\.rs$|scripts/ratchets/baselines/)'
+          tests_skip+='|src-tauri/tests/(it/)?[^/]+\.rs$|scripts/ratchets/baselines/)'
           tests_keep='^[a-z]+ (docs/(README\.md|STYLEGUIDE\.md|cutover\.md|theming\.md|releasing\.md|android\.md'
           tests_keep+='|adr/0016-[^/]*|app-store/|backend/README\.md|skills/vault\.md)|site/(package\.json|pnpm-workspace\.yaml|tests/.*)$'
           tests_keep+='|src-tauri/src/(lib|command_error|native_host|plugins/code|scripts/reason)\.rs$)'

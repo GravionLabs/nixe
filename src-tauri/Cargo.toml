@@ -138,6 +138,14 @@ cairo-rs = { version = "0.18", features = ["png"] }
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 openssl = "0.10"
 
+# Debug and test builds (#1918): line tables for the crate, so a backtrace names file and line, and no
+# debuginfo for the dependencies. It keeps `target/` small and linking fast.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1
