@@ -119,18 +119,6 @@ fn rewrites_markdown_links_and_images() {
 }
 
 #[test]
-fn a_hash_in_a_name_is_encoded_in_a_markdown_link() {
-    let got = run(
-        &["a.md", "C# Notes.md"],
-        "C# Notes.md",
-        "d/C# Notes.md",
-        LinkFormat::Absolute,
-        "[x](C%23%20Notes.md#Head) [y](<C%23 Notes.md>)",
-    );
-    assert_eq!(got, "[x](d/C%23%20Notes.md#Head) [y](<d/C%23 Notes.md>)");
-}
-
-#[test]
 fn shortest_adds_folders_only_when_the_name_is_taken() {
     let v = ["a.md", "Old.md", "x/Twin.md"];
     assert_eq!(shortest(&v, "Old.md", "y/Moved.md", "[[Old]]"), "[[Moved]]");

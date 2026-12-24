@@ -1,6 +1,7 @@
 /** Pure helpers of the file operations (#69). */
 
 import { isRelative, join, parseWikilinkTarget } from "../markdown/wikilink-resolver";
+import { refuseLinkChars } from "./link-chars";
 
 const INVALID_NAME_CHARS = /[\\:*?"<>|#^[\]]/gu;
 
@@ -52,17 +53,6 @@ export function noteFromLinkTarget(
 }
 
 /**
- * Throws, naming them, when `name` holds a character that a link reads as a heading, a block or
- * its own bracket. Only for a new name: an entry that has one can still be renamed and moved.
- */
-export function refuseLinkChars(name: string): void {
-  if (/[#^[\]]/u.test(name))
-    throw new Error(
-      $localize`:@@workspace.error.linkCharsInName:A name cannot contain #, ^, [ or ], because links to it would break.`,
-    );
-}
-
-/**
  * The name typed for a rename: trimmed, without separators; a note keeps its extension when none is
  * typed. Null when it is not a file name; throws when a new name would break links.
  */
@@ -71,7 +61,7 @@ export function renamedName(oldName: string, typed: string): string | null {
   if (!name || name === "." || name === ".." || /[\\/:*?"<>|]/u.test(name)) return null;
   const ext = /^.+(\.[^./\\]+)$/u.exec(oldName)?.[1] ?? "";
   const full = /\.md$/iu.test(ext) && !/\.[^.]+$/u.test(name) ? name + ext : name;
-  if (full !== oldName) refuseLinkChars(full);
+  refuseLinkChars(oldName, full);
   return full;
 }
 

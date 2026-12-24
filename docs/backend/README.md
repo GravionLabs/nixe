@@ -118,7 +118,7 @@ quotes in HTML). Links in the frontmatter, code and `%%comments%%` stay.
 both find the same links.
 
 A rename in the app refuses a new name with `#`, `^`, `[` or `]`, for notes, files and folders
-(`refuseLinkChars` in `src/app/core/workspace/file-ops.ts`): a link reads them as a heading, a block
+(`src/app/core/workspace/link-chars.ts`): a link reads them as a heading, a block
 or its own bracket. An entry that has one already keeps working: it can be renamed to a valid name,
 moved and deleted, and a Markdown link to it writes `#` as `%23`. The backend commands and renames
 outside the app are not checked.

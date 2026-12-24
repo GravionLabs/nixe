@@ -16,14 +16,8 @@ import { DocumentService } from "../file/document.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { basename, dirname, joinPath } from "../markdown/paths";
 import { confirmRelink } from "./confirm-relink";
-import {
-  folderBase,
-  noteFromLinkTarget,
-  planMove,
-  refuseLinkChars,
-  renamedName,
-  uniqueName,
-} from "./file-ops";
+import { folderBase, noteFromLinkTarget, planMove, renamedName, uniqueName } from "./file-ops";
+import { refuseLinkChars } from "./link-chars";
 import { TabsService } from "../tabs/tabs.service";
 import { vaultRelative } from "../terminal/note-reference";
 import { LocalNoteService } from "../graph/local-note.service";
@@ -63,8 +57,7 @@ export class VaultOpsService {
     const old = from ?? this.roles.roles().find((r) => r.role === role)?.path;
     if (!vault || old === undefined)
       throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
-    const kept = new Set(old.split("/"));
-    for (const part of to.split("/")) if (!kept.has(part)) refuseLinkChars(part);
+    refuseLinkChars(old, to);
     const [abs, target] = [joinPath(vault, old), joinPath(vault, to)];
     await this.tabs.flushFiles(abs);
     try {
@@ -273,7 +266,7 @@ export class VaultOpsService {
    * runs once the user agreed to that and before the note moves. False when the user declines.
    */
   async relocate(path: string, to: string, before: () => Promise<void>): Promise<boolean> {
-    if (basename(to) !== basename(path)) refuseLinkChars(basename(to));
+    refuseLinkChars(basename(path), basename(to));
     await this.editor.handle?.flush();
     const changes = await backend.relinkPreview(path, to).catch(() => [] as RelinkChange[]);
     const verb = dirname(path) === dirname(to) ? "Rename" : "Move";
