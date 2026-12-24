@@ -11,7 +11,7 @@ calls the runner; the files stay in the vault.
 Nixe starts the installed agent CLI with your login. It has no API client and stores no key.
 
 The CLI (and the `git` of the runner) is looked up in the `PATH` of your login shell, as in the
-[terminal](terminal.md), and gets it as its `PATH`: an app started from Finder, the Dock or a
+[terminal](frontend/terminal.md), and gets it as its `PATH`: an app started from Finder, the Dock or a
 desktop launcher has only a short `PATH` of its own. When the shell cannot tell it, and on Windows,
 it is the `PATH` of Nixe.
 
