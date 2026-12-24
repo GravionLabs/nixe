@@ -12,7 +12,7 @@ describe("global styles in angular.json", () => {
     expect(styles).toContain("node_modules/@gravionlabs/helix-ui/tokens.css");
     expect(styles).toContain("node_modules/@gravionlabs/helix-ui/styles.css");
     expect(styles).toContain("node_modules/@gravionlabs/helix-app/styles.css");
-    expect(styles).toContain("node_modules/@gravionlabs/helix-app/frame.css");
+    expect(styles).toContain("node_modules/@gravionlabs/helix-app/workbench.css");
   });
 
   it("loads the tokens before the components", () => {
@@ -23,7 +23,7 @@ describe("global styles in angular.json", () => {
 
   it("loads the app styles before the frame", () => {
     expect(styles.indexOf("node_modules/@gravionlabs/helix-app/styles.css")).toBeLessThan(
-      styles.indexOf("node_modules/@gravionlabs/helix-app/frame.css"),
+      styles.indexOf("node_modules/@gravionlabs/helix-app/workbench.css"),
     );
   });
 

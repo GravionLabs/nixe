@@ -1,5 +1,5 @@
 import { Injectable, computed, inject } from "@angular/core";
-import type { HxActivityBarItem } from "@gravionlabs/helix-app/frame";
+import type { HxActivityBarItem } from "@gravionlabs/helix-app/workbench";
 
 import { CommandRegistry, formatShortcut } from "../commands/command-registry";
 import { GitService } from "../git/git.service";
