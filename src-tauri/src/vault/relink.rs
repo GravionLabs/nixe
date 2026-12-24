@@ -15,10 +15,10 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::meta::{
-    file_link, html_destinations, link_destination, markdown_link, percent_decode,
-    reference_destination,
+use super::meta::file_links::{
+    file_link, html_destinations, link_destination, markdown_link, reference_destination,
 };
+use super::meta::percent_decode;
 use super::resolve::{fold, is_markdown_path, normalize, Resolver};
 
 mod format;
@@ -489,6 +489,8 @@ pub fn preview(
         .collect()
 }
 
+#[cfg(test)]
+mod form_tests;
 #[cfg(test)]
 mod moved_tests;
 #[cfg(test)]
