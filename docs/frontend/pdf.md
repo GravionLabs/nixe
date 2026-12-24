@@ -338,7 +338,7 @@ No `.wasm` file, no ICC profile (they need wasm), no `pdf.sandbox` and no `quick
 
 `connect-src` is `'self' ipc: http://ipc.localhost`: `'self'` lets PDF.js fetch the CMaps and the
 fonts from the app. The worker and the decoder fallbacks are scripts of the app, so `script-src`
-stays `'self'`; there is no `'wasm-unsafe-eval'`. `src-tauri/tests/csp.rs` pins the policy.
+stays `'self'`; there is no `'wasm-unsafe-eval'`. `src-tauri/tests/it/csp.rs` pins the policy.
 
 In a browser, PDF.js draws a standard font that a PDF does not embed (the Helvetica of the sample
 PDF) with the system font of the same name (`useSystemFonts`), so such a page loads no file of
@@ -383,7 +383,7 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
   closing.
 - `core/switcher/switcher.service.spec.ts` and `core/commands/palette.service.spec.ts`: the PDFs in
   the quick switcher.
-- `src-tauri/tests/csp.rs`: the policy.
+- `src-tauri/tests/it/csp.rs`: the policy.
 - Highlights (#829): the specs listed in [highlights.md](../highlights.md#in-the-pdf-tab).
 - The tests of `reading.rs` (the `.nixe/pdf/` folder next to `.nixe/epub/`) and of `git/status.rs` (the
   `.gitignore` entries keep both folders in Git).

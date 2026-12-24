@@ -7,10 +7,7 @@ use std::time::Instant;
 use nixe_lib::cli::{execute, CliError};
 use serde_json::Value;
 
-// The same guard as the unit tests use: the directory is removed when it drops, also on a panic.
-#[path = "../src/test_dir.rs"]
-mod test_dir;
-use test_dir::TestDir;
+use crate::test_dir::TestDir;
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/vault")
@@ -224,12 +221,19 @@ fn the_report_of_2000_notes_takes_under_a_second_from_the_index() {
     }
     let data = temp("perf-data");
     let args: Vec<String> = ["check", "--json"].map(String::from).to_vec();
-    // The first run builds the index; the report itself is timed on the second.
+    // The first run builds the index; the report itself is timed after it, best of three: the other
+    // tests of the binary run at the same time.
     let _ = execute(&args, &vault, &data, &mut Vec::new());
-    let start = Instant::now();
     let mut out = Vec::new();
-    let _ = execute(&args, &vault, &data, &mut out);
-    let elapsed = start.elapsed();
+    let elapsed = (0..3)
+        .map(|_| {
+            out.clear();
+            let start = Instant::now();
+            let _ = execute(&args, &vault, &data, &mut out);
+            start.elapsed()
+        })
+        .min()
+        .unwrap();
     let r: Value = serde_json::from_slice(&out).unwrap();
     assert_eq!(r["brokenLinks"].as_array().unwrap().len(), 2000);
     assert_eq!(r["unusedAttachments"].as_array().unwrap().len(), 50);

@@ -4,7 +4,7 @@
 
 use dom_smoothie::{Config, Readability};
 
-const PAGE: &str = include_str!("fixtures/clip-article.html");
+const PAGE: &str = include_str!("../fixtures/clip-article.html");
 const URL: &str = "https://example.com/exercise/cable-standing-fly/";
 
 fn article() -> dom_smoothie::Article {

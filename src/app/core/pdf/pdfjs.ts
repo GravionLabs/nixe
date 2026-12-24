@@ -18,7 +18,7 @@ export const PDFJS_ASSET_DIR = "pdfjs/";
  *   JPEG 2000 decoders run instead (`wasmUrl` points at them). ICC colours need wasm and are shown
  *   without their profile, so the profiles are not bundled.
  * - No eval: PDF.js 6.5 has no `isEvalSupported` option and evaluates no code; `script-src` stays
- *   `'self'` (`src-tauri/tests/csp.rs`).
+ *   `'self'` (`src-tauri/tests/it/csp.rs`).
  * - No scripting: neither `enableScripting` nor a scripting manager, and `pdf.sandbox` is not bundled.
  * - No XFA forms.
  */

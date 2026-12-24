@@ -6,12 +6,12 @@ x86_64), signs the Android APK and creates and publishes the release.
 
 A pre-release version (GitVersion label, for example `1.1.0-beta004`) builds the Windows installer as NSIS only
 (`--bundles nsis`): WiX accepts only a numeric pre-release identifier up to 65535 for an MSI. A stable version builds
-every target. `src-tauri/tests/release_workflow.rs` fails when the workflow loses that condition.
+every target. `src-tauri/tests/it/release_workflow.rs` fails when the workflow loses that condition.
 
 Runs of `release.yml` share a concurrency group per ref. Runs on `main` are queued and never cancelled, so two releases
 cannot push the changelog commit to `main` at once (#1598). A pull request run cancels its older run. GitHub keeps one
 pending run per group: a third run queued behind a running one replaces the pending one. Every job has a
-`timeout-minutes` (`release.yml`); `src-tauri/tests/release_workflow.rs` fails when one is missing or the concurrency
+`timeout-minutes` (`release.yml`); `src-tauri/tests/it/release_workflow.rs` fails when one is missing or the concurrency
 group loses its cancel rule.
 
 ## Caches
@@ -75,7 +75,7 @@ A push to `main` (the merge of the release pull request) releases in this order 
 1. `release`: `GravionLabs/ci` `gh-release` with `publish: "false"` writes `CHANGELOG.md`, pushes the changelog commit
    and the tag `v<version>` to `main` and creates the GitHub release as a **draft** with the git-cliff notes (`cliff.toml`:
    each change once under its version; the `docs: update CHANGELOG.md` commit and the bodies of squash merges are no
-   entries, #1601; `src-tauri/tests/changelog.rs` checks the file) and the
+   entries, #1601; `src-tauri/tests/it/changelog.rs` checks the file) and the
    SBOM (`sbom.spdx.json`). A draft is not public: watchers are not notified, and `releases/latest/download/latest.json`
    still serves the previous release. Nothing is closed yet. `tauri/draft-release` then looks up the id of the
    draft in the release list by tag name and draft (`releases/tags/<tag>` does not find a draft).
@@ -102,7 +102,7 @@ A push to `main` (the merge of the release pull request) releases in this order 
 
 When a job up to `publish-release` fails, the release stays a draft and nothing is closed. The tag and the changelog
 commit are already on `main`; rerun the failed jobs, or delete the draft and the tag when the version is not shipped.
-`src-tauri/tests/release_workflow.rs` fails when `gh-release` loses `publish: "false"`, a close job no longer waits
+`src-tauri/tests/it/release_workflow.rs` fails when `gh-release` loses `publish: "false"`, a close job no longer waits
 for `publish-release` or closing moves back into that job.
 
 ### Repeating the closing by hand
@@ -134,7 +134,7 @@ provenance attestation (#1602): a signed statement that `release.yml` of this re
 with exactly this content. `checksums` creates it with `actions/attest-build-provenance`, first for every file that
 `SHA256SUMS` lists, then for `SHA256SUMS` itself; when that fails, the release stays a draft. `*.sig` and `latest.json`
 are not attested. Only `checksums` gets `id-token: write` and `attestations: write`;
-`src-tauri/tests/release_workflow.rs` checks it. Releases made before #1602 have no build provenance.
+`src-tauri/tests/it/release_workflow.rs` checks it. Releases made before #1602 have no build provenance.
 
 Check a downloaded file with the [GitHub CLI](https://cli.github.com/) (signed in with `gh auth login`):
 
