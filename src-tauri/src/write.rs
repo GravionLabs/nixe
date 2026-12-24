@@ -5,6 +5,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod update;
+#[cfg(desktop)]
+pub(crate) use update::update_text_file;
+use update::Expected;
+
 /// Largest note the editor writes.
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
 
@@ -94,7 +99,7 @@ pub fn editor_write_root(
 /// Writes `content` through a temp file in the same folder and renames it over `path`, so a
 /// crash leaves either the old or the new note, never half of one.
 pub fn write_text_file(root: &Path, path: &Path, content: &str) -> Result<(), String> {
-    write_checked(root, path, content, None)
+    write_checked(root, path, content, Expected::Any)
 }
 
 /// `write_text_file` for a note that was read before: nothing is written unless the file still
@@ -105,14 +110,14 @@ pub fn replace_text_file(
     expected: &str,
     content: &str,
 ) -> Result<(), String> {
-    write_checked(root, path, content, Some(expected))
+    write_checked(root, path, content, Expected::Text(expected))
 }
 
 fn write_checked(
     root: &Path,
     path: &Path,
     content: &str,
-    expected: Option<&str>,
+    expected: Expected,
 ) -> Result<(), String> {
     if content.len() > MAX_BYTES {
         return Err(format!("note too large: {}", path.display()));
@@ -122,18 +127,7 @@ fn write_checked(
         write_temp(&target, content.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
     let result = (|| {
         // As late as possible: right before the new text replaces the file.
-        if let Some(expected) = expected {
-            let current = fs::read(&target)?;
-            if current != expected.as_bytes() {
-                return Err(std::io::Error::other(
-                    if std::str::from_utf8(&current).is_ok() {
-                        "the note changed on disk; nothing was written"
-                    } else {
-                        "the note is not valid UTF-8; writing it would damage it"
-                    },
-                ));
-            }
-        }
+        expected.check(&target)?;
         fs::rename(&tmp, &target)
     })();
     result.map_err(|e| {

@@ -14,13 +14,14 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::meta::{closes_fence, find_backtick_run, has_scheme, opens_fence, percent_decode};
-use super::meta::{split_frontmatter, Fence};
+use super::meta::{has_scheme, percent_decode};
 use super::resolve::{fold, is_markdown_path, normalize, Resolver};
 use crate::write;
 
 mod format;
+mod lines;
 pub use format::{link_format, LinkFormat};
+pub(super) use lines::{rewrite_lines, Edit};
 
 /// A file that changes its path; both vault-relative with forward slashes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,97 +118,6 @@ fn rewrite_note(text: &str, from: &str, to: &str, ctx: &Context) -> (String, usi
     rewrite_lines(text, |line, masked| link_edits(line, masked, from, to, ctx))
 }
 
-/// `text` with the edits `find` returns for each line outside the frontmatter, code fences, code
-/// spans and comments. `find` gets the line and the same line with code and comments blanked.
-/// Returns the new text and the number of edits.
-pub(super) fn rewrite_lines(
-    text: &str,
-    mut find: impl FnMut(&str, &str) -> Vec<Edit>,
-) -> (String, usize) {
-    let (bom, text) = match text.strip_prefix('\u{feff}') {
-        Some(rest) => ("\u{feff}", rest),
-        None => ("", text),
-    };
-    let body_start = split_frontmatter(text).map_or(0, |(_, body)| text.len() - body.len());
-    let mut out = String::with_capacity(text.len() + 64);
-    out.push_str(bom);
-    out.push_str(&text[..body_start]);
-    let mut fence: Option<Fence> = None;
-    let mut in_comment = false;
-    let mut total = 0;
-    for raw in text[body_start..].split_inclusive('\n') {
-        let line = raw.trim_end_matches(['\n', '\r']);
-        let ending = &raw[line.len()..];
-        if let Some(open) = &fence {
-            if closes_fence(line, open) {
-                fence = None;
-            }
-            out.push_str(raw);
-            continue;
-        }
-        if !in_comment {
-            if let Some(open) = opens_fence(line) {
-                fence = Some(open);
-                out.push_str(raw);
-                continue;
-            }
-        }
-        let masked = mask(line, &mut in_comment);
-        let mut edits = find(line, &masked);
-        total += edits.len();
-        edits.sort_by_key(|e| e.start);
-        let mut at = 0;
-        for e in &edits {
-            out.push_str(&line[at..e.start]);
-            out.push_str(&e.text);
-            at = e.end;
-        }
-        out.push_str(&line[at..]);
-        out.push_str(ending);
-    }
-    (out, total)
-}
-
-/// `line` with code spans and `%%comments%%` replaced by spaces; same byte length, so offsets
-/// in the result are offsets in `line`. `in_comment` carries a comment across lines.
-fn mask(line: &str, in_comment: &mut bool) -> String {
-    let mut bytes = line.as_bytes().to_vec();
-    let mut i = 0;
-    while i < bytes.len() {
-        if *in_comment {
-            let end = line[i..].find("%%").map(|e| i + e + 2);
-            let stop = end.unwrap_or(bytes.len());
-            bytes[i..stop].fill(b' ');
-            *in_comment = end.is_none();
-            i = stop;
-        } else if bytes[i] == b'`' {
-            let n = bytes[i..].iter().take_while(|b| **b == b'`').count();
-            match find_backtick_run(&line[i + n..], n) {
-                Some(close) => {
-                    let end = i + n + close + n;
-                    bytes[i..end].fill(b' ');
-                    i = end;
-                }
-                None => i += n,
-            }
-        } else if bytes[i..].starts_with(b"%%") {
-            *in_comment = true;
-            bytes[i..i + 2].fill(b' ');
-            i += 2;
-        } else {
-            i += 1;
-        }
-    }
-    // Only whole characters were blanked (the delimiters are ASCII), so this stays valid UTF-8.
-    String::from_utf8(bytes).unwrap_or_else(|_| line.to_string())
-}
-
-pub(super) struct Edit {
-    pub start: usize,
-    pub end: usize,
-    pub text: String,
-}
-
 fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> Vec<Edit> {
     let bytes = masked.as_bytes();
     let mut edits = Vec::new();
@@ -281,7 +191,16 @@ fn wikilink_edit(
         return None;
     }
     let old = ctx.old.resolve_from(from, target)?;
-    let new = ctx.moved.get(old.as_str())?;
+    let source_moved = from != to;
+    let new = match ctx.moved.get(old.as_str()).copied() {
+        Some(new) => new,
+        None if source_moved => old.as_str(),
+        None => return None,
+    };
+    // A link of a moved note that still finds its file from the new place stays as written.
+    if source_moved && ctx.new.resolve_from(to, target).as_deref() == Some(new) {
+        return None;
+    }
     let start = inner_start + (raw.len() - raw.trim_start().len());
     // A note is written without `.md` unless the link had an extension.
     let strip = new.to_lowercase().ends_with(".md") && !is_markdown_path(target);
@@ -456,12 +375,14 @@ pub(super) fn link_text(
 }
 
 /// `text`, written in `from`, as it reads in `to`: Markdown links with a path relative to the
-/// note are recomputed (wikilinks name notes vault-wide and stay). `files` is the vault.
+/// note are recomputed, and so are wikilinks that would name another file or none from there.
+/// `files` is the vault, `files_after` the vault with `to` in it.
 pub(super) fn relocate_links(
     text: &str,
     from: &str,
     to: &str,
     files: &[String],
+    files_after: &[String],
     format: LinkFormat,
 ) -> String {
     let moved = HashMap::new();
@@ -471,7 +392,7 @@ pub(super) fn relocate_links(
         old_files: files.iter().map(String::as_str).collect(),
         old_lower: files.iter().map(|f| (fold(f), f.as_str())).collect(),
         old: Resolver::new(files),
-        new: Resolver::new(files),
+        new: Resolver::new(files_after),
     };
     rewrite_note(text, from, to, &ctx).0
 }
@@ -583,5 +504,7 @@ pub fn rename_with_links(
     }
 }
 
+#[cfg(test)]
+mod moved_tests;
 #[cfg(test)]
 mod tests;

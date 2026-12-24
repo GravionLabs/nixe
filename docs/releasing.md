@@ -55,14 +55,39 @@ A push to `main` (the merge of the release pull request) releases in this order 
      (not for a pre-release, which builds NSIS only), AppImage with `.sig`, deb, rpm, the APK, the 2 extension zips,
      `sbom.spdx.json` and `SHA256SUMS`.
 
-   Only then is the draft published, and afterwards `close-release-issues` and `close-milestones` of `GravionLabs/ci`
-   close the issues delivered by the release pull request and the milestones that shipped (a failure there only
-   warns: the release is out).
+   Only then is the draft published.
+5. `close-issues` and `close-milestones` (#1861): run side by side, only after `publish-release` succeeded. The first
+   runs `close-release-issues` of `GravionLabs/ci` for the issues delivered by the release pull request, the second
+   `close-milestones` for the milestones that shipped. Both work with `GH_PAT`, so their `GITHUB_TOKEN` has no
+   permission. A failure only warns: the release is out. Closing the issues can take long; its step stops after
+   20 minutes with a warning, and the run stays green.
 
-When a job fails, the release stays a draft and nothing is closed. The tag and the changelog commit are already on
-`main`; rerun the failed jobs, or delete the draft and the tag when the version is not shipped.
-`src-tauri/tests/release_workflow.rs` fails when `gh-release` loses `publish: "false"` or a close step moves before
-publishing.
+When a job up to `publish-release` fails, the release stays a draft and nothing is closed. The tag and the changelog
+commit are already on `main`; rerun the failed jobs, or delete the draft and the tag when the version is not shipped.
+`src-tauri/tests/release_workflow.rs` fails when `gh-release` loses `publish: "false"`, a close job no longer waits
+for `publish-release` or closing moves back into that job.
+
+### Repeating the closing by hand
+
+Both actions are idempotent. `close-milestones` does not wait for `close-issues`: a milestone that still had an open
+issue stays open (a notice in the run names the issues), so repeat it once they are closed. It never closes a
+milestone for a pre-release version.
+
+Rerun one job of the release run (it is possible while GitHub keeps the run, also when the job was green):
+
+```sh
+gh run view <run-id> --repo GravionLabs/nixe --json jobs --jq '.jobs[] | [.databaseId, .name] | @tsv'
+gh run rerun --repo GravionLabs/nixe --job <job-id>
+```
+
+Without the run, start the script of the action from a checkout of `GravionLabs/ci` (tag `v1`) with a signed-in `gh`.
+`DRY_RUN=true` in front only prints what it would close. `GITHUB_SHA` is the merge commit of the release pull request
+on `main`:
+
+```sh
+GITHUB_REPOSITORY=GravionLabs/nixe GITHUB_SHA=<merge-commit> VERSION=<version> bash versioning/close-release-issues/close.sh
+GITHUB_REPOSITORY=GravionLabs/nixe VERSION=<version> bash versioning/close-milestones/close.sh
+```
 
 ## Build provenance
 
