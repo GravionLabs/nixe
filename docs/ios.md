@@ -35,6 +35,13 @@ in a vault under Git also *Git* (commit, discard, review) and the note history. 
 the command palette, which the *…* menu of the note bar opens
 ([frontend/README.md](frontend/README.md#phone-layout)).
 
+## Note bar
+
+The bar floating over the end of the note holds back, the view modes (reading, live preview, source),
+*Aa* (zoom), the note sheet, the tab count and *…*. It has one row on a phone 360 px wide or wider, and
+every button is at least 44 px in both directions. On a narrower screen it wraps into a second row, so no
+button is cut off.
+
 ## Tabs
 
 The phone has no tab bar, but opening a note adds a tab and typing keeps it, as on the desktop. The
