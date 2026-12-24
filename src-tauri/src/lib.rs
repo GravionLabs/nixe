@@ -265,6 +265,9 @@ fn trust_system_certificates(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before the command line and before any thread: the limits are global to the process.
+    gitsync::set_network_timeouts();
+
     // `nixe search …` and friends answer on the terminal and never start the window.
     #[cfg(desktop)]
     if let Some(code) = cli::try_run() {

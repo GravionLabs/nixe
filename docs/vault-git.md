@@ -137,6 +137,27 @@ MCP write, a script, the CLI) is never reset by the pull (#1589). When the remot
   error. The next sync starts from the same state, so it never commits the half-old tree as a
   revert of the remote's edits.
 
+## A server that does not answer
+
+A server can accept the connection and then stay silent (network change, standby, captive portal).
+Clone, fetch and push give up then (`gitsync::set_network_timeouts`, set once when the app or the
+command line starts):
+
+| Limit | Value |
+|---|---|
+| Connect | 15 s |
+| No data received or sent | 60 s |
+
+The second limit counts the silence, not the whole transfer: a slow transfer that still makes
+progress is not cut off. The operation ends with the error code `network`: the app shows "The
+server could not be reached". The vault lock is free at once; what
+the sync committed stays, and the next sync sends it.
+
+**Windows** differs, because libgit2 uses the HTTP client of Windows there (WinHTTP), which does not
+read these limits. A connection takes up to 60 s, a server that sends no answer is given up after
+about 90 s (the default of WinHTTP, also `network`), and a transfer that stops in the middle of an
+answer is not limited: restart the app then.
+
 ## A push the server refuses
 
 The server can refuse one ref of a push while the connection succeeds: a protected branch, a file
