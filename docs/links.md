@@ -494,12 +494,12 @@ does not open it. The dialog stays for the URL, description, tags and collection
 - A new title renames the note like a [clip](#file-name) names it; another collection moves it. A
   name that a note or another archive file has there gets ` 2`, ` 3`, …. Links to the note are
   rewritten as for a rename in the file tree, which lists them first; when that is declined, nothing
-  is saved. The archive files move to the `.archive/` folder of the new place, take the name of the
-  note, and `archive` follows. A file that is not on this device keeps its entry.
+  is saved. The archive follows as for a [move in the file tree](#archive-files-follow-the-note).
 - **Delete** moves the note to `.trash/` and the archive files to `.trash/.archive/`, which is
   added to the `.gitignore` when Git does not ignore it yet.
-- Undo of such a rename, move or delete (Git vaults) brings the note back. Archive files are not in
-  Git and stay where they went, so the restored note does not find them.
+- Undo of such a rename or move (Git vaults) brings the note and its archive files back. Undo of a
+  delete from the version history brings the note back; the archive files stay in `.trash/.archive/`
+  (the **Undo** of the toast moves them back).
 
 The same actions are commands of the palette (group File) while the active tab holds a link note:
 **Edit link**, **Pin link** / **Unpin link**, **Mark link read** / **Mark link unread**, **Move link
@@ -553,15 +553,24 @@ links folder), the links to them are rewritten and the empty folder goes (comman
 `archive` entries of the notes, which are relative to the folder of the note, still find them. When
 the parent has a note, folder or file of one of the names (in any case), also in its `.archive/`,
 nothing moves and the message names the clashes. In a Git vault the move is one commit that Undo
-takes back; the ignored archive files stay in the parent, as after other [moves](#actions-on-a-link).
+takes back; the ignored archive files stay in the parent.
+
+### Archive files follow the note
+
+A link note that is renamed or moved, also in the file tree, alone or with others, takes its
+archive files into the `.archive/` folder of its new place: they are named after the note and
+`archive` follows. Nothing is overwritten; a taken name gets ` 2`, ` 3`, …. A file that another
+link note of the old folder uses stays there and the moved note gets a copy. A file that is not on
+this device keeps its entry. The files are ignored by Git, so the commit of the operation lists them
+(`Nixe-Archive:` lines) and Undo moves them back.
 
 ### Archive folders that move
 
 Deleting or renaming a collection, and renaming or moving a folder in the file tree, move the
 `.archive/` folders below it. Each one that holds files gets its new path appended to the
 `.gitignore` before the open changes are committed (`links::ignore_moved_archives`). The entry is
-therefore not part of the operation commit: no archive file is committed, and Undo keeps both the
-files and the entry. Names with `[`, `*`, `?`, `\`, or a leading `#` or `!` are escaped. The entry
+therefore not part of the operation commit: no archive file is committed, and Undo keeps the entry.
+Undo of a rename or move of a folder moves its archive files back too. Names with `[`, `*`, `?`, `\`, or a leading `#` or `!` are escaped. The entry
 of the old path stays.
 
 ### Drag and drop

@@ -592,9 +592,6 @@ export const vaultBackend = {
     url: string,
     archive: string[],
   ) => invoke<string>("link_target", { from, folder, title, url, archive }),
-  /** Moves the archive files of a link note that moved; returns its `archive` list afterwards. */
-  moveLinkArchive: (from: string, to: string, files: string[]) =>
-    invoke<{ files: string[]; failed: string[] }>("move_link_archive", { from, to, files }),
   /** Moves the archive files of a deleted link note to the trash; returns what moved and why others stayed. */
   trashLinkArchive: (note: string, files: string[]) =>
     invoke<{ trashed: TrashedArchiveFile[]; failed: string[] }>("trash_link_archive", {
