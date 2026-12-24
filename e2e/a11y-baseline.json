@@ -1,9 +1,9 @@
 {
-  "start": ["aria-input-field-name", "nested-interactive"],
-  "editor": ["aria-input-field-name", "label", "nested-interactive"],
+  "start": ["nested-interactive"],
+  "editor": ["nested-interactive"],
   "command-palette": ["nested-interactive"],
-  "search": ["aria-input-field-name", "nested-interactive"],
-  "backlinks": ["aria-input-field-name", "nested-interactive"],
+  "search": ["nested-interactive"],
+  "backlinks": ["nested-interactive"],
   "settings": ["nested-interactive"],
   "graph": ["nested-interactive"]
 }

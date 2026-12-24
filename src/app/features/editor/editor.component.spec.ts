@@ -139,6 +139,7 @@ function mount(
   fixture.detectChanges();
   return {
     fixture,
+    path: TestBed.inject(DocumentService).path,
     outline,
     preview,
     asked,
@@ -168,6 +169,29 @@ describe("EditorComponent destroy", () => {
     const { fixture, preview } = mount();
     fixture.destroy();
     expect(preview.close).toHaveBeenCalled();
+  });
+});
+
+describe("EditorComponent name of the text field", () => {
+  it("follows the note after a tab change and a rename", async () => {
+    const { fixture, path, asked, answer } = mount({ path: "/v/Ideas.md" });
+    const name = () =>
+      (fixture.nativeElement as HTMLElement)
+        .querySelector(".cm-content")
+        ?.getAttribute("aria-label");
+    const open = async (next: string, checks: number) => {
+      path.set(next);
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(checks));
+      await answer(true);
+    };
+    await open("/v/Ideas.md", 1);
+    await vi.waitFor(() => expect(name()).toBe("Note Ideas"));
+    await open("/v/other/Plans.md", 2); // another tab
+    await vi.waitFor(() => expect(name()).toBe("Note Plans"));
+    await open("/v/other/Goals.md", 3); // the same note, renamed
+    await vi.waitFor(() => expect(name()).toBe("Note Goals"));
+    fixture.destroy();
   });
 });
 

@@ -899,6 +899,8 @@
     "conflict.merge.takeBoth": "Beide nehmen",
     "conflict.merge.changeAria": "Änderung {$number}",
     "editor.find.noMatches": "Keine Treffer",
+    "editor.content.label": "Notiz {$title}",
+    "editor.task.label": "Aufgabe",
     "editor.conflict.message": "Diese Notiz hat sich auf dem Datenträger geändert, während du sie bearbeitet hast.",
     "editor.conflict.hints": "{$START_BOLD_TEXT}Neu laden{$CLOSE_BOLD_TEXT} verwirft deine nicht gespeicherten Änderungen. {$START_BOLD_TEXT}Meine behalten{$CLOSE_BOLD_TEXT} ersetzt die Version auf dem Datenträger beim nächsten Speichern.",
     "editor.conflict.reload": "Neu laden",

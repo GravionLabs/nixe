@@ -5,7 +5,7 @@ import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { matchCountLabel } from "./editor-extensions";
-import { editorBehavior, editorTheme } from "./editor-extensions";
+import { editorBehavior, editorTheme, noteName } from "./editor-extensions";
 
 /**
  * The editors whose test does not destroy them: each is destroyed after its test, so none answers a later resize of
@@ -317,5 +317,18 @@ describe("teardown (#1556)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("noteName", () => {
+  const label = (view: EditorView) => view.contentDOM.getAttribute("aria-label");
+
+  it("names the text field after the note, also in the state that replaces it", () => {
+    const view = keep(
+      new EditorView({ state: EditorState.create({ extensions: noteName("Ideas") }) }),
+    );
+    expect(label(view)).toBe("Note Ideas");
+    view.setState(EditorState.create({ extensions: noteName("Plans") }));
+    expect(label(view)).toBe("Note Plans");
   });
 });
