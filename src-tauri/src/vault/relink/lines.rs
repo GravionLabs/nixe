@@ -1,7 +1,6 @@
 //! The line-by-line rewrite of a note: the frontmatter, code and comments stay as they are.
 
-use super::super::meta::{closes_fence, find_backtick_run, opens_fence};
-use super::super::meta::{split_frontmatter, Fence};
+use super::super::meta::{find_backtick_run, split_frontmatter, CodeLines};
 
 /// `text` with the edits `find` returns for each line outside the frontmatter, code fences, code
 /// spans and comments. `find` gets the line and the same line with code and comments blanked.
@@ -18,25 +17,15 @@ pub(in crate::vault) fn rewrite_lines(
     let mut out = String::with_capacity(text.len() + 64);
     out.push_str(bom);
     out.push_str(&text[..body_start]);
-    let mut fence: Option<Fence> = None;
+    let mut code = CodeLines::default();
     let mut in_comment = false;
     let mut total = 0;
     for raw in text[body_start..].split_inclusive('\n') {
         let line = raw.trim_end_matches(['\n', '\r']);
         let ending = &raw[line.len()..];
-        if let Some(open) = &fence {
-            if closes_fence(line, open) {
-                fence = None;
-            }
+        if code.is_code(line, in_comment) {
             out.push_str(raw);
             continue;
-        }
-        if !in_comment {
-            if let Some(open) = opens_fence(line) {
-                fence = Some(open);
-                out.push_str(raw);
-                continue;
-            }
         }
         let masked = mask(line, &mut in_comment);
         let mut edits = find(line, &masked);

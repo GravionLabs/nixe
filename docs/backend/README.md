@@ -99,7 +99,16 @@ broken links and count against unused attachments), inline and frontmatter tags,
 block ids, tasks (the line rule of `task-toggle.ts`), typed frontmatter properties (text, number, checkbox, date, list) and aliases. Code
 spans, fences and `%%comments%%` are skipped. Invalid frontmatter gives a note without
 properties and the warning `invalid-frontmatter`, never an error. Links inside frontmatter
-values are not extracted. In a table Obsidian writes the alias separator as `\|`
+values are not extracted.
+
+What is code is decided in one place, the line scanner `CodeLines`
+(`vault/meta/code_lines.rs`), which four callers share: the index (`extract`), the rename rewrite
+(`vault::relink::rewrite_lines`), the text the unlinked mentions are searched in (`prose_lines`)
+and the removal of comments by the site export (`site::comments`). A fenced block of backticks or
+`~~~` counts as code also inside a quote, a callout or a list item: its links, tags and block ids
+are not read or rewritten, and a `%%` in it (a Mermaid comment) opens no comment.
+
+In a table Obsidian writes the alias separator as `\|`
 (`[[Note\|Alias]]`): the `\` is not part of the target, and the rename rewrite keeps it.
 
 `vault/resolve.rs` resolves a link target to a file. `Resolver::resolve_from(source, target)`

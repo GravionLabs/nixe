@@ -216,6 +216,13 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_mention_below_code_in_a_quote_or_a_list_and_none_inside() {
+        for (_, note) in crate::vault::meta::cases::notes() {
+            assert_eq!(lines(&note, &["plan"]), [note.lines().count()], "{note}");
+        }
+    }
+
+    #[test]
     fn counts_the_lines_of_a_note_with_frontmatter() {
         assert_eq!(lines("---\na: 1\n---\nplan\n", &["plan"]), [4]);
     }

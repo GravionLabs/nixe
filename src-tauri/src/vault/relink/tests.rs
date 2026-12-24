@@ -481,3 +481,14 @@ fn a_note_saved_between_read_and_write_keeps_the_saved_text() {
     assert_eq!(done.unlinked, None);
     assert_eq!(done.changes.len(), 2);
 }
+
+#[test]
+fn rewrites_the_link_below_code_in_a_quote_or_a_list_and_none_inside() {
+    for (block, note) in crate::vault::meta::cases::notes() {
+        let got = shortest(&["a.md", "Old.md"], "Old.md", "New.md", &note);
+        assert_eq!(
+            got,
+            format!("{block}{}", note[block.len()..].replace("Old", "New"))
+        );
+    }
+}
