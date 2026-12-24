@@ -28,6 +28,7 @@ pub(crate) const GITIGNORE: &str = "# Nixe
 /// Turns `root` into a Git repository with the `.gitignore` block and a first commit of its
 /// files on the branch `main`; the working tree is clean afterwards. `remote` becomes `origin`
 /// (nothing is pushed here: the first sync pushes `main` and makes `origin/main` its upstream).
+/// LFS files stay out of the commit and so stay open (#1854).
 /// Refuses a folder that already is a repository. Returns the id of the commit.
 pub fn init_vault(
     root: &Path,
@@ -55,7 +56,7 @@ pub fn init_vault(
         repo.remote("origin", url).map_err(e)?;
     }
     let mut index = repo.index().map_err(e)?;
-    add_all_files(&mut index).map_err(e)?;
+    add_all_files(&repo, &mut index).map_err(e)?;
     index.write().map_err(e)?;
     let tree = repo.find_tree(index.write_tree().map_err(e)?).map_err(e)?;
     let sig = super::signature(&repo, fallback)?;

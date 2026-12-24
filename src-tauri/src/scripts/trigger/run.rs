@@ -35,6 +35,10 @@ pub(super) fn commit_paths(
     let parent = repo.head()?.peel_to_commit()?;
     let mut index = repo.index()?;
     for path in paths {
+        // The raw content of an LFS file stays out of the commit (#1854).
+        if crate::git::lfs::stores_raw(repo, Path::new(path)) {
+            continue;
+        }
         if workdir.join(path).is_file() {
             index.add_path(Path::new(path))?;
         } else {
@@ -244,6 +248,10 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
         crate::git::lock::locked(&ctx.vault, || -> Result<(), Reason> {
             let (notes, others) = changed(&wt).map_err(|e| e.message().to_owned())?;
             ended.dropped_files = others;
+            // An input that LFS kept out of the input commit is not a change of the script.
+            ended
+                .dropped_files
+                .retain(|p| p != file || fs::read(wt_dir.join(file)).ok().as_ref() != Some(&input));
             if !notes.is_empty() {
                 commit_paths(&wt, &notes, &format!("script {name}: {file}")).map_err(|e| {
                     failed(

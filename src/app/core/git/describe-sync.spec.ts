@@ -8,6 +8,13 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { describeSync } from "./git.service";
 
 describe("describeSync", () => {
+  it("names the files of Git LFS that were left out", () => {
+    const report = { committed: false, pulled: true, pushed: true, conflicts: [] };
+    const text = describeSync({ ...report, leftOut: ["pic.png", "x/y.png"] });
+    expect(text).toContain("not saved, commit with Git (Git LFS): pic.png, x/y.png");
+    expect(describeSync({ ...report, leftOut: [] })).toBe("Synced (received, sent)");
+  });
+
   it("names the notes that kept both versions", () => {
     const report = { committed: false, pulled: true, pushed: true, conflicts: ["a.md"] };
     expect(describeSync(report)).toBe(

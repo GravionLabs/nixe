@@ -94,6 +94,14 @@ export class GitComponent {
       : $localize`:@@git.save.button:Save`;
   }
 
+  /** The changed files of Git LFS, which a save leaves out; empty without any. */
+  protected leftOut(): string {
+    return (this.git.status()?.changes ?? [])
+      .filter((c) => c.lfs)
+      .map((c) => c.path)
+      .join(", ");
+  }
+
   protected summary(): string {
     const status = this.git.status();
     return status ? syncSummary(status, this.git.lastSynced(), Date.now()) : "";

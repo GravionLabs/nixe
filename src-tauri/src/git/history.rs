@@ -317,6 +317,7 @@ pub(crate) fn notes_changed(
                 path: path.to_owned(),
                 kind,
                 untracked: false,
+                lfs: false,
                 pair: None,
             });
         }

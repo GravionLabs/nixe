@@ -5,6 +5,7 @@
 //! `crate::git::…` do not depend on the file:
 //! - `status`: the status of the working tree and the `.gitignore` entries of the vault
 //! - `commit`: commits of all or some changes and the author
+//! - `lfs`: the files of Git LFS, which no commit of Nixe stores (#1854)
 //! - `operation`: structural operations of the vault, Undo, discard and restore of a note
 //! - `history`: the history of a note, deleted and recent notes, the vault log
 //! - `review`: branches that wait for review and their changes
@@ -25,6 +26,7 @@ use crate::command_error::{CommandError, ErrorCode};
 mod commit;
 mod history;
 mod init;
+pub(crate) mod lfs;
 pub mod lock;
 mod operation;
 mod review;
@@ -71,6 +73,9 @@ pub struct GitChange {
     pub kind: ChangeKind,
     /// True for a new file Git does not track yet (not staged); only `status` sets it.
     pub untracked: bool,
+    /// A file of Git LFS whose raw content a commit leaves out (`lfs`); only `status` sets it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lfs: bool,
     /// The other half of a rename or move: on the deleted note the new path, on the added note
     /// the old one. Only `status` sets it, for a note whose text did not change.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -98,7 +103,8 @@ pub struct Identity {
 
 pub trait GitBackend {
     fn status(&self) -> Result<GitStatus, CommandError>;
-    /// Stages all changes and commits; returns the id of the commit.
+    /// Stages all changes and commits; returns the id of the commit. A change of an LFS file is
+    /// left out (`lfs`).
     /// `message` defaults to `vault backup: <timestamp>`.
     fn commit(
         &self,

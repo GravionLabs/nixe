@@ -5,7 +5,7 @@ use crate::gitsync::repair::Repair;
 
 /// Leaves `b` as a sync killed during its rebase does: `committed` local commits replayed onto
 /// the fetched remote branch, the next one applied but not committed, the rebase never finished.
-fn interrupt_rebase(b: &Path, committed: usize) {
+pub(super) fn interrupt_rebase(b: &Path, committed: usize) {
     let repo = Repository::open(b).unwrap();
     let tip = fetch_branch(&repo, "main", None).unwrap().unwrap();
     let upstream = repo.find_annotated_commit(tip).unwrap();

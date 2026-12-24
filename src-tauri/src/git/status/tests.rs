@@ -36,12 +36,14 @@ fn lists_added_modified_and_deleted_notes() {
                 path: "a.md".into(),
                 kind: ChangeKind::Modified,
                 untracked: false,
+                lfs: false,
                 pair: None
             },
             GitChange {
                 path: "b.md".into(),
                 kind: ChangeKind::Added,
                 untracked: true,
+                lfs: false,
                 pair: None
             },
         ]
@@ -54,6 +56,7 @@ fn lists_added_modified_and_deleted_notes() {
             path: "a.md".into(),
             kind: ChangeKind::Deleted,
             untracked: false,
+            lfs: false,
             pair: None
         }
     );
@@ -330,6 +333,7 @@ fn lists_the_conflicted_notes_of_an_unfinished_merge() {
             path: "a.md".into(),
             kind: ChangeKind::Conflicted,
             untracked: false,
+            lfs: false,
             pair: None
         }]
     );

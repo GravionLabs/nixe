@@ -43,6 +43,8 @@ fn commit(
     index.read_tree(&head.tree().map_err(e)?).map_err(e)?;
     for (path, action) in actions {
         match action {
+            // The raw content of an LFS file stays out of the commit (#1854).
+            Action::Write(_) if crate::git::lfs::stores_raw(repo, Path::new(path)) => {}
             Action::Write(_) => index.add_path(Path::new(path)).map_err(e)?,
             Action::Delete => index.remove_path(Path::new(path)).map_err(e)?,
         }

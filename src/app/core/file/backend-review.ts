@@ -80,6 +80,8 @@ export interface SyncReport {
   pulledFrom?: string | null;
   /** Vault-relative notes that both sides changed; each kept both versions. */
   conflicts: string[];
+  /** Changed files of Git LFS that no commit holds; the user commits them with Git (#1854). */
+  leftOut?: string[];
   /** What an interrupted earlier sync had left broken and this one repaired first (#1591). */
   repaired?: SyncRepair[];
 }

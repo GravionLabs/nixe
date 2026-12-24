@@ -8,6 +8,7 @@ mod errors;
 mod fast_forward;
 mod first_push;
 mod interrupted_sync;
+mod lfs;
 mod saved_during_rebase;
 // WinHTTP, the transport of Windows, does not read the stall limit (`docs/vault-git.md`).
 #[cfg(not(windows))]
@@ -188,6 +189,7 @@ fn sync_commits_pulls_and_pushes() {
     assert_eq!(
         report,
         SyncReport {
+            left_out: vec![],
             committed: true,
             pulled: true,
             pushed: true,

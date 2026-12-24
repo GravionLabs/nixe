@@ -842,3 +842,30 @@ fn a_start_refused_because_the_script_runs_elsewhere_keeps_the_file_waiting() {
     assert_eq!(fx.calls().len(), 1);
     assert_eq!(fx.states("inbox/a.md").last(), Some(&FileState::Done));
 }
+
+#[test]
+fn an_input_of_git_lfs_stays_out_of_the_input_commit() {
+    let fx = Fx::new();
+    fs::write(fx.vault().join(".gitattributes"), "*.png filter=lfs\n").unwrap();
+    fx.commit_all("lfs");
+    fx.trust_trigger(SCRIPT);
+    let engine = fx.engine();
+    fx.arrive(&engine, "inbox/photo.png", "raw");
+    fx.settle(&engine);
+
+    let branches = fx.branches();
+    assert_eq!(branches.len(), 1);
+    let repo = Repository::open(fx.vault()).unwrap();
+    let tip = repo
+        .find_branch(&branches[0], BranchType::Local)
+        .unwrap()
+        .get()
+        .peel_to_commit()
+        .unwrap();
+    for commit in [tip.parent(0).unwrap(), tip.clone()] {
+        let tree = commit.tree().unwrap();
+        assert!(tree.get_path(Path::new("inbox/photo.png")).is_err());
+    }
+    let done = fx.events().pop().unwrap();
+    assert!(done.reason.is_none(), "not named as dropped: {done:?}");
+}
