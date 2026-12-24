@@ -97,8 +97,8 @@ describe("folderChoices", () => {
 
   it("lists the links folder and its sub folders", () => {
     expect(folderChoices([vault("V")])).toEqual([
-      { vault: "V", folder: "Links", label: "Links" },
-      { vault: "V", folder: "Links/Read", label: "Links/Read" },
+      { vault: "/V", folder: "Links", label: "Links" },
+      { vault: "/V", folder: "Links/Read", label: "Links/Read" },
     ]);
   });
 
@@ -108,6 +108,41 @@ describe("folderChoices", () => {
       "A: Links/Read",
       "B: Links",
       "B: Links/Read",
+    ]);
+  });
+
+  const at = (path: string, name = "notes") => ({ name, path, folder: "Links", folders: [] });
+
+  it("sends the path, so vaults of the same name stay apart", () => {
+    const choices = folderChoices([at("/home/me/work/notes"), at("/home/me/private/notes")]);
+    expect(choices.map((f) => f.vault)).toEqual(["/home/me/work/notes", "/home/me/private/notes"]);
+    expect(buildClipMessage({ url: "https://e.com/", vault: choices[1]?.vault }).vault).toBe(
+      "/home/me/private/notes",
+    );
+  });
+
+  it("tells vaults of the same name apart by the end of their path", () => {
+    const vaults = [at("/home/me/work/notes"), at("/home/me/private/notes"), at("/x/a", "a")];
+    expect(folderChoices(vaults).map((f) => f.label)).toEqual([
+      "notes (work/notes): Links",
+      "notes (private/notes): Links",
+      "a: Links",
+    ]);
+  });
+
+  it("reads Windows paths", () => {
+    const vaults = [at("C:\\work\\notes"), at("D:\\home\\notes")];
+    expect(folderChoices(vaults).map((f) => f.label)).toEqual([
+      "notes (work/notes): Links",
+      "notes (home/notes): Links",
+    ]);
+  });
+
+  it("shows the whole path when it is the end of another one", () => {
+    const vaults = [at("/me/notes"), at("/backup/me/notes")];
+    expect(folderChoices(vaults).map((f) => f.label)).toEqual([
+      "notes (/me/notes): Links",
+      "notes (backup/me/notes): Links",
     ]);
   });
 });

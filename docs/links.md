@@ -618,8 +618,10 @@ many bytes of UTF-8 JSON. It is not meant to be run by hand.
 
 - `clip` does what `nixe clip` does: `html` is read like the file of `--html`, a URL that a link
   note holds already gives that note (`created: false`).
-- The host writes only into the vaults of the saved workspaces (`vault` is a name or a path of one
-  of them; without it the first) and `folder` must be the links folder or below it.
+- The host writes only into the vaults of the saved workspaces and `folder` must be the links
+  folder or below it. `vault` is the path (as `vaults` answers it) or the name of one of them;
+  without it the first. A name is unique only within a workspace: one that several vaults have is
+  refused with an error.
 - A message over 8 MiB (`MAX_MESSAGE_BYTES`) is answered with an error and ends the session; an
   unknown `type` answers an error.
 
@@ -646,8 +648,10 @@ nixe-extension build` writes `extension/dist/<browser>/`) saves the current tab 
 native host above.
 
 - **Toolbar popup:** the title (editable), tags (comma separated), the folder (the links folder of
-  each vault and its sub folders, from `{type: "vaults"}`) and Save. It answers "Saved: <note>" or
-  "Already saved: <note>".
+  each vault and its sub folders, from `{type: "vaults"}`) and Save. With several vaults each entry
+  starts with the vault name; vaults of the same name also show the end of their path that tells
+  them apart (`notes (work/notes): Links`). The popup sends the path of the chosen vault. It
+  answers "Saved: <note>" or "Already saved: <note>".
 - **Rendered HTML:** Save reads `document.documentElement.outerHTML` of the tab with
   `scripting.executeScript`, so a page behind a login is saved as you see it. This happens only on
   that click: the extension holds `activeTab`, no host permission.
