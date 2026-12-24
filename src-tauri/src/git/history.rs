@@ -313,13 +313,7 @@ pub(crate) fn notes_changed(
             continue;
         };
         if path.to_lowercase().ends_with(".md") {
-            out.push(GitChange {
-                path: path.to_owned(),
-                kind,
-                untracked: false,
-                lfs: false,
-                pair: None,
-            });
+            out.push(GitChange::committed(path, kind));
         }
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));

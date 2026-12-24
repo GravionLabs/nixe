@@ -82,6 +82,19 @@ pub struct GitChange {
     pub pair: Option<String>,
 }
 
+impl GitChange {
+    /// A change between two commits: it has nothing of the working tree.
+    fn committed(path: &str, kind: ChangeKind) -> Self {
+        Self {
+            path: path.to_owned(),
+            kind,
+            untracked: false,
+            lfs: false,
+            pair: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GitStatus {
     /// `None` on a detached HEAD.

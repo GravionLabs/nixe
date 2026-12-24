@@ -50,3 +50,30 @@ fn watch_entries_are_folders_with_subfolders_or_globs_inside_the_vault() {
     assert!(!candidate(".git/config"));
     assert!(!candidate("inbox/a.md.nixe-tmp"));
 }
+
+#[test]
+fn an_input_of_git_lfs_stays_out_of_the_input_commit() {
+    let fx = Fx::new();
+    fs::write(fx.vault().join(".gitattributes"), "*.png filter=lfs\n").unwrap();
+    fx.commit_all("lfs");
+    fx.trust_trigger(SCRIPT);
+    let engine = fx.engine();
+    fx.arrive(&engine, "inbox/photo.png", "raw");
+    fx.settle(&engine);
+
+    let branches = fx.branches();
+    assert_eq!(branches.len(), 1);
+    let repo = Repository::open(fx.vault()).unwrap();
+    let tip = repo
+        .find_branch(&branches[0], BranchType::Local)
+        .unwrap()
+        .get()
+        .peel_to_commit()
+        .unwrap();
+    for commit in [tip.parent(0).unwrap(), tip.clone()] {
+        let tree = commit.tree().unwrap();
+        assert!(tree.get_path(Path::new("inbox/photo.png")).is_err());
+    }
+    let done = fx.events().pop().unwrap();
+    assert!(done.reason.is_none(), "not named as dropped: {done:?}");
+}

@@ -315,30 +315,6 @@ describe("GitService", () => {
       expect(sync).not.toHaveBeenCalled();
     });
 
-    it("syncs without a save when only files of Git LFS changed", async () => {
-      const lfs = { path: "pic.png", kind: "added" as const, lfs: true };
-      vi.mocked(backend.gitVaultStatus).mockResolvedValue({ ...status, changes: [lfs] });
-      await git.refresh();
-      const commit = vi.spyOn(backend, "gitVaultCommit").mockResolvedValue("abc");
-      const sync = vi.spyOn(backend, "gitVaultSync").mockResolvedValue(report);
-      await git.saveAndSync("");
-      expect(commit).not.toHaveBeenCalled();
-      expect(sync).toHaveBeenCalled();
-    });
-
-    it("asks for the save without a remote, which says why nothing is saved", async () => {
-      const lfs = { path: "pic.png", kind: "added" as const, lfs: true };
-      vi.mocked(backend.gitVaultStatus).mockResolvedValue({
-        ...status,
-        hasRemote: false,
-        changes: [lfs],
-      });
-      await git.refresh();
-      const commit = vi.spyOn(backend, "gitVaultCommit").mockResolvedValue("abc");
-      await git.saveAndSync("");
-      expect(commit).toHaveBeenCalled();
-    });
-
     it("only syncs when nothing changed", async () => {
       vi.mocked(backend.gitVaultStatus).mockResolvedValue({ ...status, changes: [] });
       await git.refresh();

@@ -189,13 +189,11 @@ fn sync_commits_pulls_and_pushes() {
     assert_eq!(
         report,
         SyncReport {
-            left_out: vec![],
             committed: true,
             pulled: true,
             pushed: true,
             pulled_from: report.pulled_from.clone(),
-            conflicts: vec![],
-            repaired: vec![]
+            ..SyncReport::default()
         }
     );
     // The start is b's own commit of y.md; from there the pull brought x.md.
