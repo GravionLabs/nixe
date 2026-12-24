@@ -5,5 +5,10 @@
   "search": ["nested-interactive"],
   "backlinks": ["nested-interactive"],
   "settings": ["nested-interactive"],
-  "graph": ["nested-interactive"]
+  "graph": ["nested-interactive"],
+  "git-review": ["nested-interactive"],
+  "links": ["nested-interactive"],
+  "history": ["nested-interactive"],
+  "terminal": ["nested-interactive"],
+  "script-trust": ["color-contrast"]
 }

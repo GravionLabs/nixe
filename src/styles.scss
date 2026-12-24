@@ -237,6 +237,12 @@ body {
 :root:not(.app-dark) {
   @include meta.load-css("github-markdown-css/github-markdown-light.css");
   @include meta.load-css("highlight.js/styles/github.css");
+
+  // The orange of that theme has 3.5:1 on white, below the 4.5:1 of WCAG AA (#1869).
+  .hljs-built_in,
+  .hljs-symbol {
+    color: var(--h-orange-800);
+  }
 }
 
 :root.app-dark {
