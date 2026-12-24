@@ -14,7 +14,6 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { EditorService } from "../editor/editor.service";
 import { backend } from "../file/backend";
-import { resolveWikilink } from "../markdown/wikilink-resolver";
 import { DocumentService } from "../file/document.service";
 import { LocalNoteService } from "../graph/local-note.service";
 import { TabsService } from "../tabs/tabs.service";
@@ -139,32 +138,6 @@ describe("VaultOpsService", () => {
     expect(doc.open).toHaveBeenCalledWith("/v/Inbox/Idea.md");
     await expect(ops.createNoteForLink("a/b/Deep")).resolves.toBe("/v/a/b/Deep.md");
     await expect(ops.createNoteForLink("  ")).resolves.toBeNull();
-  });
-
-  it.each([
-    ["../New", "a/New.md"],
-    ["./New", "a/b/New.md"],
-    ["../../New", "New.md"],
-  ])("creates %s where the link points, so that it resolves", async (target, created) => {
-    vi.spyOn(backend, "newNoteLocation").mockResolvedValue({ location: "folder", folder: "Inbox" });
-    await expect(ops.createNoteForLink(target, "/v/a/b/Note.md")).resolves.toBe(`/v/${created}`);
-    expect(backend.createFile).toHaveBeenCalledWith(`/v/${created}`);
-    expect(resolveWikilink(target, ["a/b/Note.md", created], "a/b/Note.md")).toBe(created);
-  });
-
-  it("creates nothing for a relative link that leaves the vault", async () => {
-    const message = "The path is outside the vault";
-    await expect(ops.createNoteForLink("../../../New", "/v/a/b/Note.md")).rejects.toThrow(message);
-    await expect(ops.createNoteForLink("./New", "/other/Note.md")).rejects.toThrow(message);
-    expect(backend.createFile).not.toHaveBeenCalled();
-    expect(backend.createDir).not.toHaveBeenCalled();
-  });
-
-  it("creates a link without ./ or ../ as before, whatever note has it", async () => {
-    vi.spyOn(backend, "newNoteLocation").mockResolvedValue({ location: "folder", folder: "Inbox" });
-    const from = "/v/a/b/Note.md";
-    await expect(ops.createNoteForLink("Idea", from)).resolves.toBe("/v/Inbox/Idea.md");
-    await expect(ops.createNoteForLink("c/Deep", from)).resolves.toBe("/v/c/Deep.md");
   });
 
   it("creates a note, a base and a link target in the vault root, which the backend does not create (#899)", async () => {

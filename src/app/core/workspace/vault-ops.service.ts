@@ -209,8 +209,7 @@ export class VaultOpsService {
 
   /**
    * Creates the note a wikilink points to and opens it; null for an empty target. `from` is the
-   * absolute path of the note with the link: a `./` or `../` target leads from its folder, and one
-   * that leaves the vault throws. A target that names no folder goes where a new note goes.
+   * note with the link (absolute): `./` and `../` lead from it, and throw when they leave the vault.
    */
   async createNoteForLink(target: string, from?: string | null): Promise<string | null> {
     const vault = this.workspace.vaultRoot();
