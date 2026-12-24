@@ -1,6 +1,7 @@
 //! Keeps links working when notes or folders are renamed or moved (#70), like Obsidian's
-//! `alwaysUpdateLinks`: `[[wikilinks]]`, `![[embeds]]` and Markdown links that point to a moved
-//! file are rewritten in the notes that contain them, in the form `newLinkFormat` asks for.
+//! `alwaysUpdateLinks`: `[[wikilinks]]`, `![[embeds]]`, Markdown links and images, link reference
+//! definitions and HTML `img src` and `a href` that point to a moved file are rewritten in the
+//! notes that contain them, in the form `newLinkFormat` asks for.
 //!
 //! `plan` is pure (file lists and note texts in, new texts out). `rename_with_links` reads every
 //! affected note first, renames, then writes all rewritten notes in one burst, so the vault
@@ -9,17 +10,22 @@
 //! Not rewritten: links in the frontmatter, links inside code spans, fenced code and `%%comments%%`.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::path::Path;
 
 use serde::Serialize;
 
-use super::meta::{has_scheme, percent_decode};
+use super::meta::{
+    file_link, html_destinations, link_destination, markdown_link, percent_decode,
+    reference_destination,
+};
 use super::resolve::{fold, is_markdown_path, normalize, Resolver};
 
 mod format;
 mod lines;
 mod rename;
 pub use format::{link_format, LinkFormat};
+use lines::rewrite_whole;
 pub(super) use lines::{rewrite_lines, Edit};
 #[cfg(test)]
 use rename::finish_rename;
@@ -122,7 +128,15 @@ struct Context<'a> {
 }
 
 fn rewrite_note(text: &str, from: &str, to: &str, ctx: &Context) -> (String, usize) {
-    rewrite_lines(text, |line, masked| link_edits(line, masked, from, to, ctx))
+    let (text, links) = rewrite_lines(text, |line, masked| link_edits(line, masked, from, to, ctx));
+    // An HTML tag may span several lines.
+    let (text, html) = rewrite_whole(&text, |masked| {
+        html_destinations(masked)
+            .into_iter()
+            .filter_map(|(_, span)| destination_edit(&text, span, Form::Html, from, to, ctx))
+            .collect()
+    });
+    (text, links + html)
 }
 
 fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> Vec<Edit> {
@@ -130,6 +144,11 @@ fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> 
     let mut edits = Vec::new();
     let mut open_brackets: Vec<usize> = Vec::new();
     let mut i = 0;
+    if let Some(span) = reference_destination(masked) {
+        let angle = line[..span.start].ends_with('<');
+        let form = if angle { Form::Angle } else { Form::Bare };
+        edits.extend(destination_edit(line, span, form, from, to, ctx));
+    }
     while i < bytes.len() {
         match bytes[i] {
             b'[' if bytes.get(i + 1) == Some(&b'[') => {
@@ -148,9 +167,15 @@ fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> 
             }
             b'[' => open_brackets.push(i),
             b']' if bytes.get(i + 1) == Some(&b'(') && !open_brackets.is_empty() => {
-                open_brackets.pop();
-                if let Some((start, end, close)) = destination(masked, i + 2) {
-                    edits.extend(markdown_edit(line, start, end, from, to, ctx));
+                let open = open_brackets.pop().unwrap_or_default();
+                if let Some((span, well_formed, close)) = link_destination(masked, i + 2) {
+                    let image = open > 0 && bytes[open - 1] == b'!';
+                    // As in the index: only a title may follow the path, except in a note link.
+                    if well_formed || (!image && markdown_link(&masked[span.clone()]).is_some()) {
+                        let angle = line[..span.start].ends_with('<');
+                        let form = if angle { Form::Angle } else { Form::Bare };
+                        edits.extend(destination_edit(line, span, form, from, to, ctx));
+                    }
                     i = close;
                     continue;
                 }
@@ -163,23 +188,6 @@ fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> 
         i += 1;
     }
     edits
-}
-
-/// The destination of `(…)` after `](`: its `start..end` and the offset after the `)`.
-fn destination(line: &str, from: usize) -> Option<(usize, usize, usize)> {
-    let rest = &line[from..];
-    let close = rest.find(')')?;
-    let lead = rest[..close].len() - rest[..close].trim_start().len();
-    let inside = &rest[lead..close];
-    let (start, len) = if let Some(angle) = inside.strip_prefix('<') {
-        (from + lead + 1, angle.find('>')?)
-    } else {
-        (
-            from + lead,
-            inside.split_whitespace().next().map_or(0, str::len),
-        )
-    };
-    Some((start, start + len, from + close + 1))
 }
 
 fn wikilink_edit(
@@ -219,20 +227,34 @@ fn wikilink_edit(
     })
 }
 
-fn markdown_edit(
-    line: &str,
-    start: usize,
-    end: usize,
+/// How a destination is written; each form needs other characters escaped.
+#[derive(Clone, Copy)]
+enum Form {
+    /// `(dest)` of a Markdown link and `[label]: dest`.
+    Bare,
+    /// `<dest>` in either of them.
+    Angle,
+    /// The value of an HTML `src` or `href`.
+    Html,
+}
+
+fn destination_edit(
+    text: &str,
+    span: Range<usize>,
+    form: Form,
     from: &str,
     to: &str,
     ctx: &Context,
 ) -> Option<Edit> {
-    let dest = &line[start..end];
-    if dest.is_empty() || dest.starts_with('#') || has_scheme(dest) {
-        return None;
-    }
+    let dest = &text[span.clone()];
+    let decoded = match form {
+        Form::Html => dest.replace("&amp;", "&"),
+        Form::Bare | Form::Angle => dest.to_string(),
+    };
+    // Only what the index lists: no URL, no folder, no `#heading` of the note itself.
+    file_link(&decoded)?;
     let path_len = dest.find('#').unwrap_or(dest.len());
-    let path = percent_decode(&dest[..path_len]);
+    let path = percent_decode(&decoded[..decoded.find('#').unwrap_or(decoded.len())]);
     let (old, relative) = match relative_target(&path, from, ctx) {
         Some(found) => (found, true),
         None => (ctx.old.resolve_from(from, &path)?, false),
@@ -245,17 +267,12 @@ fn markdown_edit(
         None if source_moved => old.as_str(),
         None => return None,
     };
-    let text = path_text(new, to, false, Kind::Markdown, ctx);
-    let angle = line[..start].ends_with('<');
-    let text = if angle {
-        text
-    } else {
-        encode_destination(&text)
-    };
-    (text != dest[..path_len]).then_some(Edit {
-        start,
-        end: start + path_len,
-        text,
+    let new_path = path_text(new, to, false, Kind::Markdown, ctx);
+    // A path that already reads so stays as written, however it is escaped.
+    (new_path != path).then(|| Edit {
+        start: span.start,
+        end: span.start + path_len,
+        text: encode_destination(&new_path, form),
     })
 }
 
@@ -344,17 +361,24 @@ fn relative_path(source: &str, target: &str) -> String {
     out.join("/")
 }
 
-fn encode_destination(path: &str) -> String {
+fn encode_destination(path: &str, form: Form) -> String {
     let mut out = String::with_capacity(path.len());
     for c in path.chars() {
-        match c {
-            ' ' => out.push_str("%20"),
-            '%' => out.push_str("%25"),
-            '(' => out.push_str("%28"),
-            ')' => out.push_str("%29"),
-            '<' => out.push_str("%3C"),
-            '>' => out.push_str("%3E"),
-            c => out.push(c),
+        match (c, form) {
+            ('%', _) => out.push_str("%25"),
+            // Would start the fragment.
+            ('#', _) => out.push_str("%23"),
+            ('<', _) => out.push_str("%3C"),
+            ('>', _) => out.push_str("%3E"),
+            // Would open a code span.
+            ('`', _) => out.push_str("%60"),
+            (' ', Form::Bare | Form::Html) => out.push_str("%20"),
+            ('(', Form::Bare | Form::Html) => out.push_str("%28"),
+            (')', Form::Bare | Form::Html) => out.push_str("%29"),
+            ('"', Form::Html) => out.push_str("%22"),
+            ('\'', Form::Html) => out.push_str("%27"),
+            ('&', Form::Html) => out.push_str("&amp;"),
+            (c, _) => out.push(c),
         }
     }
     out
