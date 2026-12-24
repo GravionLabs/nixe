@@ -103,6 +103,7 @@ export class PluginVault {
   private epoch = 0;
   private root = new TFolder("/");
   private readonly entries = new Map<string, TAbstractFile>();
+  private paths: string[] | null = null; // of the files, until `entries` change
   /** Counts the changes of the entries, for whoever waits for a file the vault does not know yet. */
   private readonly changes = signal(0);
   private readonly caches = new Map<TFile, CachedMetadata>();
@@ -316,17 +317,15 @@ export class PluginVault {
     if (/^\.\.?\//.test(link)) return relative;
 
     const target = link.replace(/^\/+/, "");
-    const files = this.files();
-    const unique = resolveWikilink(
-      target,
-      files.map((f) => f.path),
-    );
+    const unique = resolveWikilink(target, (this.paths ??= this.files().map((f) => f.path)));
     // A path from the vault root comes before one from the folder of the note.
     if (unique !== null && (unique === target || unique === `${target}.md`)) return at(unique);
     if (relative) return relative;
     if (unique !== null) return at(unique);
     const names = [`${target}.md`, target].map((n) => `/${n.toLowerCase()}`);
-    const matches = files.filter((f) => names.some((n) => `/${f.path.toLowerCase()}`.endsWith(n)));
+    const matches = this.files().filter((f) =>
+      names.some((n) => `/${f.path.toLowerCase()}`.endsWith(n)),
+    );
     return (
       matches.sort((a, b) => a.path.length - b.path.length || (a.path < b.path ? -1 : 1))[0] ?? null
     );
@@ -483,6 +482,7 @@ export class PluginVault {
   }
 
   private touch(): void {
+    this.paths = null;
     untracked(() => this.changes.update((n) => n + 1));
   }
 
