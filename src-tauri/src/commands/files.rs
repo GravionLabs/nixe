@@ -124,21 +124,21 @@ pub(crate) async fn rename_path(
     to: String,
     name: Option<String>,
     email: Option<String>,
-) -> Result<Vec<vault::relink::Change>, CommandError> {
+) -> Result<vault::ops::Done<Vec<vault::relink::Change>>, CommandError> {
     let root = vault_root_of(&state)?;
     rename_in_vault(root, from, to, identity_of(name, email), referrers_of(app)).await
 }
 
-/// [`vault::ops::rename`] on the blocking pool: the thread that awaits it stays free (#1647).
+/// [`vault::ops::rename_operation`] on the blocking pool: the thread that awaits it stays free (#1647).
 async fn rename_in_vault(
     root: PathBuf,
     from: String,
     to: String,
     fallback: Option<git::Identity>,
     referrers: impl Fn(&[String]) -> Option<Vec<String>> + Send + 'static,
-) -> Result<Vec<vault::relink::Change>, CommandError> {
+) -> Result<vault::ops::Done<Vec<vault::relink::Change>>, CommandError> {
     crate::command_error::blocking(move || {
-        vault::ops::rename(
+        vault::ops::rename_operation(
             &root,
             Path::new(&from),
             Path::new(&to),
@@ -149,7 +149,7 @@ async fn rename_in_vault(
     .await
 }
 
-/// Moves a file or folder to `.trash/` in the vault; returns its new path. Runs on the blocking
+/// Moves a file or folder to `.trash/` in the vault; returns its new path and the commit. Runs on the blocking
 /// pool: it may wait for the vault lock (#1588).
 #[tauri::command]
 pub(crate) async fn trash_path(
@@ -157,7 +157,7 @@ pub(crate) async fn trash_path(
     path: String,
     name: Option<String>,
     email: Option<String>,
-) -> Result<String, CommandError> {
+) -> Result<vault::ops::Done<String>, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
     crate::command_error::blocking(move || trash_in_git(&root, &path, fallback.as_ref())).await
@@ -168,7 +168,7 @@ fn trash_in_git(
     root: &Path,
     path: &str,
     fallback: Option<&git::Identity>,
-) -> Result<String, String> {
+) -> Result<vault::ops::Done<String>, String> {
     let rel = vault::ops::display(root, Path::new(path));
     vault::ops::commit_around(
         root,
@@ -404,7 +404,7 @@ mod tests {
             }
         });
 
-        assert_eq!(changes.unwrap().len(), 5000);
+        assert_eq!(changes.unwrap().value.len(), 5000);
         assert!(
             ticks > 0,
             "the awaiting thread was blocked for the whole rename"

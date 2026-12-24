@@ -43,7 +43,7 @@ describe("DiscardService", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     order.length = 0;
-    offer.mockReset().mockImplementation(async () => void order.push("offer"));
+    offer.mockReset().mockImplementation(() => void order.push("offer"));
     vi.mocked(ask).mockResolvedValue(true);
     vi.spyOn(backend, "gitDiscardNote").mockImplementation(async () => {
       order.push("discard");
@@ -76,6 +76,11 @@ describe("DiscardService", () => {
     expect(vi.mocked(ask).mock.calls[0][0]).toContain('"a"');
     expect(backend.gitDiscardNote).toHaveBeenCalledWith("a.md", { name: "A", email: null });
     expect(order).toEqual(["flush", "discard", "git", "tabs", "offer"]);
+    expect(offer).toHaveBeenCalledWith({
+      id: "c",
+      kind: "discard",
+      message: "discard changes: a.md",
+    });
     expect(TestBed.inject(TabsService).onExternalChange).toHaveBeenCalledWith("/v/a.md");
   });
 

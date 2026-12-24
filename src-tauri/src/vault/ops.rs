@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use super::{config, relink};
-use crate::git::{self, Identity};
+use crate::git::{self, Identity, Operation};
 use crate::links::{self, follow};
 
 /// `path` relative to the vault root with forward slashes, as it appears in a commit message.
@@ -36,6 +36,15 @@ pub fn rename_kind(from: &str, to: &str) -> &'static str {
     }
 }
 
+/// The result of an operation and the commit it made.
+#[derive(Debug, serde::Serialize)]
+pub struct Done<T> {
+    pub value: T,
+    /// `None` without Git, when nothing was to commit (ignored files) or the commit failed:
+    /// there is nothing to undo then.
+    pub operation: Option<Operation>,
+}
+
 /// Runs `op` between a checkpoint and the commit of the operation. `describe` returns the kind
 /// (`rename`, ...) and the first line of the message from the result of `op`. The whole of it
 /// runs under the lock of the vault (#1588), so no sync commits half of the operation.
@@ -45,18 +54,20 @@ pub fn commit_around<T>(
     fallback: Option<&Identity>,
     op: impl FnOnce() -> Result<T, String>,
     describe: impl FnOnce(&T) -> (&'static str, String),
-) -> Result<T, String> {
+) -> Result<Done<T>, String> {
     git::lock::locked(root, || {
         let git = git::checkpoint(root, reason, fallback)?;
-        let done = op()?;
+        let value = op()?;
+        let mut operation = None;
         if git {
-            let (kind, summary) = describe(&done);
+            let (kind, summary) = describe(&value);
             // The operation is done: a failing commit must not hide it from the UI.
-            if let Err(e) = git::commit_operation(root, kind, &summary, fallback) {
+            operation = git::commit_operation(root, kind, &summary, fallback).unwrap_or_else(|e| {
                 log::warn!("the commit of the {kind} failed: {e}");
-            }
+                None
+            });
         }
-        Ok(done)
+        Ok(Done { value, operation })
     })
 }
 
@@ -71,6 +82,17 @@ pub fn rename(
     fallback: Option<&Identity>,
     referrers: impl Fn(&[String]) -> Option<Vec<String>>,
 ) -> Result<Vec<relink::Change>, String> {
+    rename_operation(root, from, to, fallback, referrers).map(|done| done.value)
+}
+
+/// [`rename`] with the commit it made.
+pub fn rename_operation(
+    root: &Path,
+    from: &Path,
+    to: &Path,
+    fallback: Option<&Identity>,
+    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
+) -> Result<Done<Vec<relink::Change>>, String> {
     let (rel_from, rel_to) = (display(root, from), display(root, to));
     let kind = rename_kind(&rel_from, &rel_to);
     // Not for paths outside the vault or into itself, which the rename refuses.
@@ -131,7 +153,11 @@ pub fn rename(
             )
         },
     );
-    match (done.map(|(changes, _)| changes), unlinked) {
+    let done = done.map(|done| Done {
+        value: done.value.0,
+        operation: done.operation,
+    });
+    match (done, unlinked) {
         (done, None) => done,
         (Ok(_), Some(unlinked)) => Err(unlinked),
         (Err(e), Some(unlinked)) => Err(format!("{unlinked}; {e}")),

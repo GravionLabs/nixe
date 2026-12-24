@@ -30,6 +30,8 @@ pub enum ErrorCode {
     PushRejected,
     Network,
     Conflict,
+    /// The operation an Undo names is not the last one any more.
+    NotLastOperation,
     NothingToSave,
     NoAuthor,
     Cancelled,
@@ -106,6 +108,7 @@ impl ErrorCode {
             ErrorCode::PushRejected => "push-rejected",
             ErrorCode::Network => "network",
             ErrorCode::Conflict => "conflict",
+            ErrorCode::NotLastOperation => "not-last-operation",
             ErrorCode::NothingToSave => "nothing-to-save",
             ErrorCode::NoAuthor => "no-author",
             ErrorCode::Cancelled => "cancelled",

@@ -103,20 +103,32 @@ fn checkpoint_locked(
 }
 
 /// Commits the changes of one operation: `summary` is the first line, the trailer marks it.
-/// Nothing to commit is fine.
+/// Returns the operation of the commit; `None` when there was nothing to commit (a change to
+/// ignored files only), so there is nothing to undo.
 pub fn commit_operation(
     root: &Path,
     kind: &str,
     summary: &str,
     fallback: Option<&Identity>,
-) -> Result<(), CommandError> {
+) -> Result<Option<Operation>, CommandError> {
     let message = operation_message(summary, kind);
     // `vault_commit` takes the lock of the vault.
-    match vault_commit(root, Some(&message), fallback) {
-        Ok(_) => Ok(()),
-        Err(m) if m.code == ErrorCode::NothingToSave => Ok(()),
-        Err(m) => Err(m),
-    }
+    committed(root, vault_commit(root, Some(&message), fallback))
+}
+
+/// The operation of the commit that was just made; `None` when there was nothing to commit.
+fn committed(
+    root: &Path,
+    commit: Result<String, CommandError>,
+) -> Result<Option<Operation>, CommandError> {
+    let id = match commit {
+        Ok(id) => git2::Oid::from_str(&id).map_err(e)?,
+        Err(m) if m.code == ErrorCode::NothingToSave => return Ok(None),
+        Err(m) => return Err(m),
+    };
+    let repo = Git2Backend::open_vault(root)?.repo;
+    let commit = repo.find_commit(id).map_err(e)?;
+    Ok(operation_of(&commit))
 }
 
 /// Like `commit_operation`, but only the notes at `paths` go into the commit; the other open
@@ -127,13 +139,10 @@ pub fn commit_operation_paths(
     summary: &str,
     paths: &[String],
     fallback: Option<&Identity>,
-) -> Result<(), CommandError> {
+) -> Result<Option<Operation>, CommandError> {
     let message = operation_message(summary, kind);
-    match super::commit::vault_commit_paths(root, paths, Some(&message), fallback) {
-        Ok(_) => Ok(()),
-        Err(m) if m.code == ErrorCode::NothingToSave => Ok(()),
-        Err(m) => Err(m),
-    }
+    let commit = super::commit::vault_commit_paths(root, paths, Some(&message), fallback);
+    committed(root, commit)
 }
 
 /// The newest operation commit that is not undone yet; `None` without Git or operations.
@@ -180,14 +189,45 @@ pub fn last_operation(root: &Path) -> Result<Option<Operation>, CommandError> {
 /// commit made outside the app. A failed Undo leaves HEAD and the index where they were, unless
 /// such a commit was made: then both stay.
 pub fn undo_operation(root: &Path, fallback: Option<&Identity>) -> Result<Operation, CommandError> {
-    super::lock::locked(root, || undo_locked(root, fallback))
+    super::lock::locked(root, || undo_locked(root, None, fallback))
 }
 
-fn undo_locked(root: &Path, fallback: Option<&Identity>) -> Result<Operation, CommandError> {
+/// Like [`undo_operation`], but only when the operation of the commit `id` is still the last
+/// one; else it is refused (`not-last-operation`) and nothing changes.
+pub fn undo_named_operation(
+    root: &Path,
+    id: &str,
+    fallback: Option<&Identity>,
+) -> Result<Operation, CommandError> {
+    super::lock::locked(root, || undo_locked(root, Some(id), fallback))
+}
+
+/// Whether the commit `id` is `op`, also after a sync rebased it to a new commit id.
+fn is_operation(repo: &Repository, op: &Operation, id: &str) -> bool {
+    let operation_id = |id: &str| {
+        let commit = repo.find_commit(git2::Oid::from_str(id).ok()?).ok()?;
+        trailer(commit.message().ok()?, OPERATION_ID_TRAILER).map(str::to_owned)
+    };
+    op.id == id || operation_id(id).is_some_and(|named| operation_id(&op.id) == Some(named))
+}
+
+fn undo_locked(
+    root: &Path,
+    named: Option<&str>,
+    fallback: Option<&Identity>,
+) -> Result<Operation, CommandError> {
     let backend = Git2Backend::open_vault(root)?;
-    let op =
-        last_operation(root)?.ok_or_else(|| CommandError::plain("no vault operation to undo"))?;
     let repo = &backend.repo;
+    let last = last_operation(root)?;
+    if let Some(id) = named {
+        if !last.as_ref().is_some_and(|op| is_operation(repo, op, id)) {
+            return Err(CommandError::coded(
+                ErrorCode::NotLastOperation,
+                "this is no longer the last operation, nothing was changed",
+            ));
+        }
+    }
+    let op = last.ok_or_else(|| CommandError::plain("no vault operation to undo"))?;
     let target = repo
         .find_commit(git2::Oid::from_str(&op.id).map_err(e)?)
         .map_err(e)?;
@@ -395,7 +435,12 @@ fn discard_locked(
         }
     };
     let message = operation_message(&summary, "discard");
-    commit_path(repo, rel, &message, fallback)?;
+    // Without a commit the newest operation would be an older one.
+    if !commit_path(repo, rel, &message, fallback)? {
+        return Err(CommandError::plain(format!(
+            "{path} has no changes to discard"
+        )));
+    }
     last_operation(root)?.ok_or_else(|| CommandError::plain("the discard was not recorded"))
 }
 

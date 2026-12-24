@@ -77,7 +77,10 @@ describe("HistoryService", () => {
         { provide: GitService, useValue: { status, refresh, available: () => status() !== null } },
         { provide: EditorService, useValue: { handle: { flush: flush_ } } },
         { provide: CompareService, useValue: { open: openCompare } },
-        { provide: VaultUndoService, useValue: { notice: undoNotice, author: () => ({}) } },
+        {
+          provide: VaultUndoService,
+          useValue: { offer: (op: unknown) => undoNotice.set(op), author: () => ({}) },
+        },
       ],
     });
     log = vi
@@ -281,7 +284,7 @@ describe("HistoryService", () => {
     expect(restore).toHaveBeenCalledWith("a.md", "a.md", "c1", {});
     expect(open).toHaveBeenCalledWith("/vault/a.md", { addToHistory: false });
     expect(refresh).toHaveBeenCalled();
-    expect(undoNotice()).toEqual({ text: "restore: a.md to c1", undo: true, error: false });
+    expect(undoNotice()).toEqual({ id: "r1", kind: "restore", message: "restore: a.md to c1" });
   });
 
   it("does not restore the uncommitted state and reports a failing restore", async () => {

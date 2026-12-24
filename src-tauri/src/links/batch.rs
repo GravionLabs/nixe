@@ -250,6 +250,7 @@ pub fn move_links_in_git(
             )
         },
     )
+    .map(|done| done.value)
 }
 
 /// Moves the notes of `notes` and their archive files to the trash, one after the other.
@@ -307,6 +308,7 @@ pub fn trash_links_in_git(
         || Ok(trash_links(root, notes)),
         |done| ("delete", format!("delete: {}", plural(done.trashed.len()))),
     )
+    .map(|done| done.value)
 }
 
 /// Puts the notes that [`trash_links`] moved to the trash back with their archive files. A note
@@ -371,6 +373,7 @@ pub fn restore_links_in_git(
             )
         },
     )
+    .map(|done| done.value)
 }
 
 /// [`move_links_in_git`] in the open vault, on the blocking pool (it may wait for the vault lock).

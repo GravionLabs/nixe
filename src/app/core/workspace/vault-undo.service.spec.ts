@@ -50,29 +50,47 @@ describe("VaultUndoService", () => {
     expect(undo.author()).toEqual({ name: "Ann", email: null });
   });
 
-  it("offers Undo with the message of the commit", async () => {
-    vi.spyOn(backend, "lastVaultOperation").mockResolvedValue(op);
-    await undo.offer();
-    expect(undo.notice()).toEqual({ text: op.message, undo: true, error: false });
+  it("offers Undo with the message of the commit of the operation", () => {
+    undo.offer(op);
+    expect(undo.notice()).toMatchObject({ text: op.message, undo: true, error: false });
   });
 
-  it("offers nothing without Git", async () => {
-    vi.spyOn(backend, "lastVaultOperation").mockResolvedValue(null);
-    await undo.offer();
-    expect(undo.notice()).toBeNull();
+  it("undoes the operation the toast names", async () => {
+    const revert = vi.spyOn(backend, "undoVaultOperation").mockResolvedValue(op);
+    undo.offer(op);
+    await undo.notice()?.run?.();
+    expect(revert).toHaveBeenCalledWith({ name: "Ann", email: null }, "c1");
   });
 
-  it("offers nothing when the lookup fails", async () => {
-    vi.spyOn(backend, "lastVaultOperation").mockRejectedValue("boom");
-    await undo.offer();
+  it("says that the named operation is no longer the last one", async () => {
+    vi.spyOn(backend, "undoVaultOperation").mockRejectedValue({
+      code: "not-last-operation",
+      params: {},
+      detail: "this is no longer the last operation, nothing was changed",
+    });
+    undo.offer(op);
+    await undo.notice()?.run?.();
+    expect(undo.notice()).toEqual({
+      text: "This is no longer the last operation, nothing was undone",
+      undo: false,
+      error: true,
+    });
+    expect(workspace.reloadTree).not.toHaveBeenCalled();
+  });
+
+  it("offers nothing for an action without a commit, although an older one is recorded", async () => {
+    // A rename of an ignored file: the last recorded operation is the one before.
+    const last = vi.spyOn(backend, "lastVaultOperation").mockResolvedValue(op);
+    await undo.offer(null);
     expect(undo.notice()).toBeNull();
+    expect(last).not.toHaveBeenCalled();
   });
 
   it("reverts, reloads the tree and the open note and says so", async () => {
     const revert = vi.spyOn(backend, "undoVaultOperation").mockResolvedValue(op);
     await expect(undo.undo()).resolves.toEqual(op);
     expect(editor.handle.flush).toHaveBeenCalled();
-    expect(revert).toHaveBeenCalledWith({ name: "Ann", email: null });
+    expect(revert).toHaveBeenCalledWith({ name: "Ann", email: null }, undefined);
     expect(workspace.reloadTree).toHaveBeenCalled();
     expect(doc.reload).toHaveBeenCalled();
     expect(undo.notice()).toEqual({ text: `Undone: ${op.message}`, undo: false, error: false });

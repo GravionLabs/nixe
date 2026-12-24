@@ -16,6 +16,7 @@ export const COMMAND_ERROR_CODES = [
   "push-rejected",
   "network",
   "conflict",
+  "not-last-operation",
   "nothing-to-save",
   "no-author",
   "cancelled",
@@ -66,6 +67,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   network: () => $localize`:@@error.network:The server could not be reached`,
   conflict: () =>
     $localize`:@@error.conflict:Notes were changed in two places and could not be joined`,
+  "not-last-operation": () =>
+    $localize`:@@error.notLastOperation:This is no longer the last operation, nothing was undone`,
   "nothing-to-save": () => $localize`:@@error.nothingToSave:Nothing to save`,
   "no-author": () => $localize`:@@error.noAuthor:The name and email of the author are missing`,
   cancelled: () => $localize`:@@error.cancelled:Cancelled`,

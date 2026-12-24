@@ -73,13 +73,14 @@ describe("VaultOpsService", () => {
     vi.spyOn(backend, "listDir").mockResolvedValue([]);
     vi.spyOn(backend, "createDir").mockResolvedValue(undefined);
     vi.spyOn(backend, "createFile").mockResolvedValue(undefined);
-    vi.spyOn(backend, "renamePath").mockResolvedValue([]);
+    vi.spyOn(backend, "renamePath").mockResolvedValue({ value: [], operation: null });
     vi.spyOn(backend, "pathExists").mockResolvedValue(false);
     vi.spyOn(backend, "isDir").mockResolvedValue(false);
     vi.spyOn(backend, "relinkPreview").mockResolvedValue([]);
     vi.mocked(ask).mockReset();
     vi.mocked(ask).mockResolvedValue(true);
-    vi.spyOn(backend, "trashPath").mockResolvedValue("/v/.trash/x");
+    vi.spyOn(backend, "trashPath").mockResolvedValue({ value: "/v/.trash/x", operation: null });
+    vi.spyOn(backend, "lastVaultOperation").mockResolvedValue(null);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -243,7 +244,7 @@ describe("VaultOpsService", () => {
   it("dissolves a collection and the tabs follow what moved", async () => {
     const dissolve = vi
       .spyOn(backend, "dissolveCollection")
-      .mockResolvedValue([{ from: "Links/A/Sub", to: "Links/Sub" }]);
+      .mockResolvedValue({ value: [{ from: "Links/A/Sub", to: "Links/Sub" }], operation: null });
     await ops.dissolveCollection("A");
     expect(dissolve).toHaveBeenCalledWith("A", undo.author());
     expect(tabs.flushFiles).toHaveBeenCalledWith("/v");
@@ -318,13 +319,61 @@ describe("VaultOpsService", () => {
     expect(undo.offer).not.toHaveBeenCalled();
   });
 
-  it("offers Undo after a rename, a move and a delete", async () => {
-    await ops.rename("/v/a.md", "b");
-    expect(undo.offer).toHaveBeenCalledTimes(1);
-    await ops.move(["/v/b.md"], "/v/d");
-    expect(undo.offer).toHaveBeenCalledTimes(2);
-    await ops.trash("/v/d/b.md");
-    expect(undo.offer).toHaveBeenCalledTimes(3);
+  describe("Undo (#1842)", () => {
+    const commit = (id: string) => ({ id, kind: "rename", message: `rename: ${id}` });
+    const renamed = (id: string | null) => ({ value: [], operation: id ? commit(id) : null });
+    const offered = () => undo.offer.mock.calls.map(([op]) => (op as { id: string } | null)?.id);
+
+    it("offers the operation of a rename, a move, a delete and a dissolve", async () => {
+      vi.mocked(backend.renamePath)
+        .mockResolvedValueOnce(renamed("r"))
+        .mockResolvedValueOnce(renamed("m"))
+        .mockResolvedValueOnce(renamed("l"));
+      vi.mocked(backend.trashPath).mockResolvedValue({ value: "t", operation: commit("t") });
+      vi.spyOn(backend, "dissolveCollection").mockResolvedValue({
+        value: [],
+        operation: commit("d"),
+      });
+      await ops.rename("/v/a.md", "b");
+      await ops.move(["/v/b.md"], "/v/d");
+      await ops.relocate("/v/c.md", "/v/d/c.md", async () => undefined);
+      await ops.trash("/v/d/b.md");
+      await ops.dissolveCollection("A");
+      expect(offered()).toEqual(["r", "m", "l", "t", "d"]);
+    });
+
+    it("offers no older operation after a rename of an ignored file", async () => {
+      vi.mocked(backend.lastVaultOperation).mockResolvedValue(commit("older"));
+      await ops.rename("/v/x.log", "y.log");
+      await ops.move(["/v/y.log"], "/v/d");
+      expect(offered()).toEqual([undefined, undefined]);
+    });
+
+    it("offers the last commit of a move whose last entry is ignored", async () => {
+      vi.mocked(backend.renamePath)
+        .mockResolvedValueOnce(renamed("a"))
+        .mockResolvedValueOnce(renamed(null));
+      await ops.move(["/v/a.md", "/v/x.log"], "/v/d");
+      expect(offered()).toEqual(["a"]);
+    });
+
+    it("offers a move that failed only after its commit", async () => {
+      vi.mocked(backend.lastVaultOperation)
+        .mockResolvedValueOnce(commit("older"))
+        .mockResolvedValueOnce(commit("partial"));
+      vi.mocked(backend.renamePath).mockRejectedValue("renamed, but a link stayed");
+      await expect(ops.move(["/v/a.md"], "/v/d")).rejects.toBe("renamed, but a link stayed");
+      expect(offered()).toEqual(["partial"]);
+    });
+
+    it("offers nothing when a move or a dissolve fails without a commit", async () => {
+      vi.mocked(backend.lastVaultOperation).mockResolvedValue(commit("older"));
+      vi.mocked(backend.renamePath).mockRejectedValue("denied");
+      vi.spyOn(backend, "dissolveCollection").mockRejectedValue("denied");
+      await expect(ops.move(["/v/a.md"], "/v/d")).rejects.toBe("denied");
+      await expect(ops.dissolveCollection("A")).rejects.toBe("denied");
+      expect(offered()).toEqual([undefined, undefined]);
+    });
   });
 
   it("keeps .md when a note is renamed without an extension", async () => {
@@ -366,7 +415,9 @@ describe("VaultOpsService", () => {
 
     it("runs the change first, then renames", async () => {
       const order: string[] = [];
-      vi.mocked(backend.renamePath).mockImplementation(async () => (order.push("rename"), []));
+      vi.mocked(backend.renamePath).mockImplementation(
+        async () => (order.push("rename"), { value: [], operation: null }),
+      );
       vi.spyOn(backend, "relinkPreview").mockResolvedValue([]);
       await expect(
         ops.relocate("/v/a.md", "/v/b.md", async () => void order.push("write")),

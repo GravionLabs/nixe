@@ -19,6 +19,7 @@ fn rename(root: &Path, from: &str, to: &str) -> Result<(), String> {
         || fs::rename(root.join(from), root.join(to)).map_err(|e| e.to_string()),
         |_| ("rename", format!("rename: {from} -> {to}")),
     )
+    .map(drop)
 }
 
 fn log(root: &Path) -> Vec<String> {
@@ -480,4 +481,20 @@ fn a_rename_with_a_link_that_stays_commits_and_then_names_the_note() {
         .unwrap()
         .changes
         .is_empty());
+}
+
+#[test]
+fn a_rename_of_an_ignored_file_makes_no_operation_and_keeps_the_older_one() {
+    let root = repo("ignored");
+    fs::write(root.join(".gitignore"), "*.log\n").unwrap();
+    fs::write(root.join("a.md"), "one").unwrap();
+    fs::write(root.join("x.log"), "log").unwrap();
+    git::vault_commit(&root, Some("init"), None).unwrap();
+    let rename = |from: &str, to: &str| {
+        rename_operation(&root, &root.join(from), &root.join(to), None, |_| None).unwrap()
+    };
+    let older = rename("a.md", "b.md").operation.unwrap();
+    assert_eq!(older.message, "rename: a.md -> b.md");
+    assert_eq!(rename("x.log", "y.log").operation, None);
+    assert_eq!(git::last_operation(&root).unwrap(), Some(older));
 }

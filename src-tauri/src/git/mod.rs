@@ -43,7 +43,7 @@ pub use init::init_vault;
 pub(crate) use operation::SCRIPT_INPUT_TRAILER;
 pub use operation::{
     checkpoint, commit_operation, commit_operation_paths, discard_note, last_operation,
-    restore_note, undo_operation, Operation,
+    restore_note, undo_named_operation, undo_operation, Operation,
 };
 #[cfg(all(test, unix))]
 pub(crate) use review::review_base;

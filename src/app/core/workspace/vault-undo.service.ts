@@ -13,13 +13,13 @@ export interface UndoNotice {
   text: string;
   undo: boolean;
   error: boolean;
-  /** What Undo does when it is not the revert of the last Git operation. */
+  /** What Undo does when it is not the revert of the last Git operation, or of one it names. */
   run?: () => unknown;
 }
 
 /**
  * Undo of the last vault operation (#241). In a Git vault every rename, move, delete, merge and
- * extraction is one commit; `offer` looks for it after the operation and raises the notice that
+ * extraction is one commit; `offer` takes the one the operation returned and raises the notice that
  * the app shows as a toast with Undo, `undo` reverts it.
  */
 @Injectable({ providedIn: "root" })
@@ -40,17 +40,23 @@ export class VaultUndoService {
     };
   }
 
-  /** Offers Undo for the operation that just ran; nothing happens without Git. */
-  async offer(): Promise<void> {
-    const op = await backend.lastVaultOperation().catch(() => null);
-    if (op) this.notice.set({ text: op.message, undo: true, error: false });
+  /**
+   * Offers Undo for `op`, the commit of the operation that just ran; nothing happens when it made
+   * none (without Git, or a change to ignored files only).
+   */
+  offer(op: VaultOperation | null): void {
+    if (!op) return;
+    this.notice.set({ text: op.message, undo: true, error: false, run: () => this.undo(op.id) });
   }
 
-  /** Reverts the last operation; a conflict is refused with a message and changes nothing. */
-  async undo(): Promise<VaultOperation | null> {
+  /**
+   * Reverts the last operation, with `id` only while that one is the last; else, and on a
+   * conflict, it is refused with a message and changes nothing.
+   */
+  async undo(id?: string): Promise<VaultOperation | null> {
     try {
       await this.editor.handle?.flush();
-      const op = await backend.undoVaultOperation(this.author());
+      const op = await backend.undoVaultOperation(this.author(), id);
       await this.workspace.reloadTree();
       if (this.doc.path()) await this.doc.reload().catch(() => this.doc.close());
       this.notice.set({

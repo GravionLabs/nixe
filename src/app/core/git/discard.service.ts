@@ -1,7 +1,7 @@
 import { Injectable, inject } from "@angular/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 
-import type { GitChange } from "../file/backend";
+import type { GitChange, VaultOperation } from "../file/backend";
 import { backend } from "../file/backend";
 import { EditorService } from "../editor/editor.service";
 import { basename, joinPath } from "../markdown/paths";
@@ -47,14 +47,15 @@ export class DiscardService {
     });
     if (!ok) return false;
     await this.editor.handle?.flush();
+    let made: VaultOperation;
     try {
-      await backend.gitDiscardNote(change.path, this.undo.author());
+      made = await backend.gitDiscardNote(change.path, this.undo.author());
     } finally {
       await this.workspace.reloadTree();
       await this.git.refresh();
     }
     await this.tabs.onExternalChange(joinPath(root, change.path));
-    await this.undo.offer();
+    this.undo.offer(made);
     return true;
   }
 }

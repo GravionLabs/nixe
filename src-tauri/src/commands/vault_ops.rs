@@ -19,16 +19,22 @@ pub(crate) async fn last_vault_operation(
     blocking_coded(move || git::last_operation(&root)).await
 }
 
-/// Reverts the last vault operation as a new commit; refused when it conflicts (#241).
+/// Reverts the last vault operation as a new commit; refused when it conflicts (#241). With
+/// `id` (the commit a toast names) it is refused when that is no longer the last one.
 #[tauri::command]
 pub(crate) async fn undo_vault_operation(
     state: State<'_, AppState>,
+    id: Option<String>,
     name: Option<String>,
     email: Option<String>,
 ) -> Result<git::Operation, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    blocking_coded(move || git::undo_operation(&root, fallback.as_ref())).await
+    blocking_coded(move || match id {
+        Some(id) => git::undo_named_operation(&root, &id, fallback.as_ref()),
+        None => git::undo_operation(&root, fallback.as_ref()),
+    })
+    .await
 }
 
 /// The notes whose links a rename of `from` to `to` would rewrite; changes nothing. Walks the
@@ -79,7 +85,7 @@ pub(crate) async fn extract_text(
     embed: bool,
     name: Option<String>,
     email: Option<String>,
-) -> Result<Vec<vault::composer::Change>, CommandError> {
+) -> Result<vault::ops::Done<Vec<vault::composer::Change>>, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
     let summary = format!(
@@ -127,7 +133,7 @@ pub(crate) async fn merge_note(
     target: String,
     name: Option<String>,
     email: Option<String>,
-) -> Result<Vec<vault::composer::Change>, CommandError> {
+) -> Result<vault::ops::Done<Vec<vault::composer::Change>>, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
     let summary = format!(

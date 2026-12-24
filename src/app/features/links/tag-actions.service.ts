@@ -161,15 +161,16 @@ export class TagActionsService {
         }
       }
       if (this.workspace.vaultRoot() !== root) return false;
-      if (git && written.length) {
-        await backend.gitCommitOperation("tags", summary, written, this.undo.author());
-      }
+      const made =
+        git && written.length
+          ? await backend.gitCommitOperation("tags", summary, written, this.undo.author())
+          : null;
       if (skipped.length) {
         const message = $localize`:@@links.tag.notChanged:Not changed: ${skipped.join("; ")}:files:`;
         console.error(message);
         this.tabs.notice.set(message);
       }
-      if (git && written.length) await this.undo.offer();
+      if (made) this.undo.offer(made);
       else if (written.length) {
         this.tabs.notice.set(
           pluralForm(written.length) === "one"

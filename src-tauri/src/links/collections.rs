@@ -13,6 +13,7 @@ use tauri::State;
 use super::follow::archive_dir;
 use super::{ARCHIVE_DIR, DEFAULT_FOLDER};
 use crate::vault::config::{self, Config};
+use crate::vault::ops::Done;
 use crate::vault::relink;
 use crate::{git, index};
 
@@ -321,7 +322,7 @@ pub async fn dissolve_collection(
     collection: String,
     name: Option<String>,
     email: Option<String>,
-) -> Result<Vec<Moved>, CommandError> {
+) -> Result<Done<Vec<Moved>>, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     let fallback = crate::commands::vault_git::identity_of(name, email);
     let referrers = crate::commands::files::referrers_of(app);
@@ -334,7 +335,7 @@ fn dissolve_in_git(
     collection: &str,
     fallback: Option<&git::Identity>,
     referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Vec<Moved>, String> {
+) -> Result<Done<Vec<Moved>>, String> {
     let found = locate(root, collection)?;
     // With a clash nothing moves.
     if found.clashes(&found.items()?)?.is_empty() {
