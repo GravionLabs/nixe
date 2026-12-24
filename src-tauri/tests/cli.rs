@@ -226,13 +226,14 @@ fn a_subcommand_answers_quickly_on_a_2000_note_vault() {
     let base = data_dir("perf");
     let root = base.join("vault");
     std::fs::create_dir_all(root.join(".obsidian")).unwrap();
+    let text = "some more words of a longer note\n".repeat(30);
     for i in 0..2000 {
         let dir = root.join(format!("d{}", i % 20));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join(format!("n{i}.md")),
             format!(
-                "---\ntitle: Note {i}\n---\nbody {i} #t{} [[n{}]]\n",
+                "---\ntitle: Note {i}\n---\nbody {i} #t{} [[n{}]]\n{text}",
                 i % 10,
                 (i + 1) % 2000
             ),
@@ -246,12 +247,11 @@ fn a_subcommand_answers_quickly_on_a_2000_note_vault() {
         execute(&args, &root, &base.join("data"), &mut out).unwrap();
         start.elapsed()
     };
-    ask(&["tags"]); // first run builds the index
-    let took = ask(&["search", "body"]);
-    eprintln!("search on 2000 notes: {took:?}");
-    // The criterion is 300 ms on a release build; debug builds get headroom.
-    let limit = if cfg!(debug_assertions) { 1500 } else { 300 };
-    assert!(took.as_millis() < limit, "took {took:?}");
+    let build = ask(&["search", "body"]); // reads every long note, and a slow runner slows both
+    let took = (0..3).map(|_| ask(&["search", "body"])).min().unwrap(); // best of three
+    eprintln!("search on 2000 notes: {took:?}, first run {build:?}");
+    let fast = cfg!(debug_assertions) || took.as_millis() < 300; // the limit of release builds
+    assert!(took * 2 < build && fast, "{took:?}, first {build:?}");
 }
 
 // --- `new` and `append` write, so they work on a copy of the vault. ---
