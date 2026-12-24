@@ -361,6 +361,13 @@ const caretAboveKeyboard = ViewPlugin.define((view) => {
   return { destroy: () => window.removeEventListener("resize", onResize) };
 });
 
+/** The accessible name of the text field, so a screen reader says which note it holds. */
+export function noteName(title: string): Extension {
+  return EditorView.contentAttributes.of({
+    "aria-label": $localize`:@@editor.content.label:Note ${title}:title:`,
+  });
+}
+
 /** Extensions that do not depend on the theme. */
 export function editorBehavior(hooks: EditorHooks): Extension[] {
   return [

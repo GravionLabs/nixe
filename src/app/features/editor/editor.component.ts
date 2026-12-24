@@ -35,7 +35,7 @@ import {
   discardedByReload,
   toCrlf,
 } from "../../core/editor/editor-core";
-import { openSession, unsavedCopyPath, type Session } from "./editor-session";
+import { fileNotFound, openSession, unsavedCopyPath, type Session } from "./editor-session";
 import { blocksOf, headingsOf } from "../../core/editor/completion-core";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { targetOf } from "../../core/preview/preview-core";
@@ -70,7 +70,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { CompletionData } from "./completion";
 import { FoldStateService } from "../../core/fold/fold-state.service";
-import { editorBehavior, editorTheme } from "./editor-extensions";
+import { editorBehavior, editorTheme, noteName } from "./editor-extensions";
 import { dispatchText } from "./text-change";
 import { BaseBlocks } from "../bases/base-blocks";
 import { ExternalCompareComponent } from "./external-compare.component";
@@ -345,6 +345,7 @@ export class EditorComponent implements OnDestroy {
               : this.preview.leave(),
           completion: this.completionData,
         }),
+        noteName(fileLabel(current)),
         folding((lines) => {
           if (this.session === session && !this.restoringFolds) this.folds.set(session.path, lines);
         }),
@@ -974,9 +975,4 @@ export class EditorComponent implements OnDestroy {
     if (!isMarkdownPath(path)) return;
     await this.openAt(path, heading, newTab);
   }
-}
-
-/** The notice of a link whose file does not exist. */
-function fileNotFound(path: string): string {
-  return $localize`:@@editor.link.fileNotFound:File not found: ${path}:path:`;
 }
