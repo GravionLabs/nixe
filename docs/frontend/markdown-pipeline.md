@@ -69,8 +69,26 @@ current file path). Instead:
    URL, resolved relative to the document's folder, or to `wikiRoot` for a leading `/`.
 
 This is the same classification (`classifyHref` in `link-resolver.ts`) used for `<a>`
-clicks, so an image path and a link path follow identical rules (see
+clicks, so an image path and a link path lead to the same file (see
 [state-management.md](state-management.md) for the click side).
+
+## Markdown links and images: the order of the search
+
+A Markdown link or image names the file that the index of the core resolves it to
+(`Resolver::resolve_markdown_from`, `vault/resolve.rs`):
+
+1. The folder of the note that holds the link, or the wiki root for a leading `/`. A file there
+   always wins.
+2. Otherwise, the whole vault (`resolveMarkdownPath` in `wikilink-resolver.ts`): the path or file
+   name anywhere, ignoring case; of several files the one nearest to the note, and nothing for a
+   tie. A path starting with `./` or `../` is never searched.
+
+A click (`resolveLocalLink`) asks the disk in step 1, also with the Azure DevOps spellings of the
+name and, for a leading `/`, as an absolute path of the disk; step 2 is `resolveVaultLink`. An image
+takes both steps from the file list of the vault, because a render cannot wait for the disk. So it
+shows a file of the vault for a path such as `img.png`, and the asset protocol still serves only
+what it was granted. URLs, `file:` URLs, drive paths and notes outside the vault are never
+searched. `link-resolver.spec.ts` runs the cases of the Rust tests.
 
 ## Wikilinks and embeds: resolved from their note
 

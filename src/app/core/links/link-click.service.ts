@@ -124,6 +124,9 @@ export class LinkClickService {
           currentFile: from,
           wikiRoot: this.doc.wikiRoot() ?? from,
           exists: backend.isFile,
+          vault: href.fileUrl
+            ? null
+            : { root: this.workspace.vaultRoot(), files: this.workspace.vaultFiles() },
         });
         if (!resolved) this.notFound(href.path, context);
         else if (isMarkdownPath(resolved))

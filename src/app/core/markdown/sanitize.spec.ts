@@ -213,3 +213,51 @@ describe("asset addresses written into a note", () => {
     expect(root.innerHTML).not.toContain("asset:");
   });
 });
+
+describe("images that the index resolves vault-wide", () => {
+  const vaultFiles = ["pics/img.png", "notes/own.png", "pics/own.png", "a/two.png", "b/two.png"];
+
+  function sources(text: string, context: Partial<RenderContext> = {}): string[] {
+    const root = document.createElement("div");
+    root.innerHTML = new MarkdownService().render(text, {
+      ...ctx,
+      filePath: "/v/notes/n.md",
+      wikiRoot: "/v",
+      vaultRoot: "/v",
+      vaultFiles,
+      ...context,
+    });
+    return Array.from(root.querySelectorAll("img"), (i) =>
+      decodeURIComponent(i.getAttribute("src")!.replace("asset://localhost/", "")),
+    );
+  }
+
+  it("shows an image of another folder, a file of the own folder first", () => {
+    expect(sources('![i](img.png)\n\n<img src="img.png">\n\n![o](own.png)')).toEqual([
+      "/v/pics/img.png",
+      "/v/pics/img.png",
+      "/v/notes/own.png",
+    ]);
+  });
+
+  it("keeps the own folder for an ambiguous or missing name", () => {
+    expect(sources("![a](two.png)\n\n![b](gone.png)\n\n![c](../../out.png)")).toEqual([
+      "/v/notes/two.png",
+      "/v/notes/gone.png",
+      "/out.png",
+    ]);
+  });
+
+  it("takes a file below a nested wiki root before the vault", () => {
+    expect(sources("![a](/own.png)\n\n![b](/img.png)", { wikiRoot: "/v/notes" })).toEqual([
+      "/v/notes/own.png",
+      "/v/pics/img.png",
+    ]);
+  });
+
+  it("searches nothing for a note outside the vault", () => {
+    expect(sources("![i](img.png)", { filePath: "/w/n.md", wikiRoot: null })).toEqual([
+      "/w/img.png",
+    ]);
+  });
+});

@@ -902,6 +902,9 @@ export class EditorComponent implements OnDestroy {
             currentFile: current,
             wikiRoot: this.doc.wikiRoot() ?? current,
             exists: backend.isFile,
+            vault: href.fileUrl
+              ? null
+              : { root: this.workspace.vaultRoot(), files: this.workspace.vaultFiles() },
           });
           if (!resolved) this.failed.emit(fileNotFound(href.path));
           else if (isMarkdownPath(resolved)) await this.openAt(resolved, href.anchor, newTab);
