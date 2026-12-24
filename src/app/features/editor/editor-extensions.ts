@@ -220,6 +220,22 @@ export function editorTheme(dark: boolean, zoomPercent: number): Extension {
       ".cm-search:not(.cm-replace-on) input[name=replace], .cm-search:not(.cm-replace-on) button[name=replace], .cm-search:not(.cm-replace-on) button[name=replaceAll]":
         { display: "none" },
       ".cm-search-count": { margin: "0 8px", color: "var(--h-text-muted-color)" },
+      // A phone (#1870): iOS zooms the page into a field under 16px, and the panel would not fit the width
+      // any more. The tokens are those of the mobile override in `styles.scss`; the padding keeps the close
+      // button free.
+      "html.nixe-mobile & .cm-panel.cm-search": { paddingRight: "52px" },
+      "html.nixe-mobile & .cm-panel.cm-search :is(input, button, label)": {
+        fontSize: "var(--h-form-field-sm-font-size)",
+      },
+      "html.nixe-mobile & .cm-panel.cm-search :is(input:not([type=checkbox]), button, label)": {
+        minHeight: "var(--nixe-row-height)",
+      },
+      "html.nixe-mobile & .cm-panel.cm-search label": {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "var(--h-space-2)",
+      },
+      "html.nixe-mobile & .cm-panel.cm-search [name=close]": { minWidth: "var(--nixe-row-height)" },
       ".cm-searchMatch": { backgroundColor: "rgb(255 200 0 / 0.35)" },
       ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "rgb(255 140 0 / 0.6)" },
       ".cm-gutters": {

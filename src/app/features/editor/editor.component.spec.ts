@@ -172,6 +172,33 @@ describe("EditorComponent destroy", () => {
   });
 });
 
+describe("EditorComponent find", () => {
+  it("opens one search panel with the focus in its field (#1870)", async () => {
+    const { fixture, asked, answer } = mount({ path: "/v/Ideas.md" });
+    const editor = TestBed.inject(EditorService);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    // Before the note is there, there is nothing to search.
+    editor.handle!.find!();
+    expect(el.querySelector(".cm-search")).toBeNull();
+    await answer(true);
+    await vi.waitFor(() => expect(el.querySelector(".cm-content")).not.toBeNull());
+
+    editor.handle!.find!();
+    const field = el.querySelector<HTMLInputElement>(".cm-search input[name=search]")!;
+    expect(document.activeElement).toBe(field);
+
+    // Mod+F in the editor runs the keymap and then the command: still one panel.
+    el.querySelector<HTMLElement>(".cm-content")!.focus();
+    editor.handle!.find!();
+    expect(el.querySelectorAll(".cm-search")).toHaveLength(1);
+    expect(document.activeElement).toBe(field);
+    fixture.destroy();
+    el.remove();
+  });
+});
+
 describe("EditorComponent name of the text field", () => {
   it("follows the note after a tab change and a rename", async () => {
     const { fixture, path, asked, answer } = mount({ path: "/v/Ideas.md" });

@@ -70,7 +70,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { CompletionData } from "./completion";
 import { FoldStateService } from "../../core/fold/fold-state.service";
-import { editorBehavior, editorTheme, noteName } from "./editor-extensions";
+import { editorBehavior, editorTheme, noteName, openFind } from "./editor-extensions";
 import { dispatchText } from "./text-change";
 import { BaseBlocks } from "../bases/base-blocks";
 import { ExternalCompareComponent } from "./external-compare.component";
@@ -80,7 +80,7 @@ import { mountLiveBase } from "./live-bases";
 import { mountLiveProperties } from "./live-properties";
 import type { FoldAction } from "./folding";
 import { foldAction, folding, restoreFolds } from "./folding";
-import { headingLineAt } from "../../core/composer/composer-core";
+import { headingLineOfCursor, selectionOf } from "./view-queries";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Pause after the last change before the counts are recomputed. */
@@ -169,9 +169,10 @@ export class EditorComponent implements OnDestroy {
       holdsNote: () => this.holdsNote(),
       editText: (change) => this.editText(change),
       attachPaths: (paths, options) => this.attachPaths(paths, options),
+      find: () => this.find(),
       fold: (action) => this.fold(action),
-      selection: () => this.selection(),
-      headingLine: () => this.headingLine(),
+      selection: () => (this.view ? selectionOf(this.view.state) : null),
+      headingLine: () => (this.view ? headingLineOfCursor(this.view.state) : null),
       view: () => (this.holdsNote() ? (this.view ?? null) : null),
     };
     this.doc.editorHook = (path, text) => this.onWatched(path, text);
@@ -490,18 +491,8 @@ export class EditorComponent implements OnDestroy {
     }
   }
 
-  private selection(): { start: number; end: number; text: string } | null {
-    const view = this.view;
-    if (!view) return null;
-    const { from, to } = view.state.selection.main;
-    return from === to ? null : { start: from, end: to, text: view.state.sliceDoc(from, to) };
-  }
-
-  private headingLine(): number | null {
-    const view = this.view;
-    if (!view) return null;
-    const line = view.state.doc.lineAt(view.state.selection.main.head).number;
-    return headingLineAt(view.state.doc.toString(), line);
+  private find(): void {
+    if (this.view && this.holdsNote()) openFind(this.view, false);
   }
 
   private fold(action: FoldAction): void {

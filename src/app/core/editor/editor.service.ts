@@ -46,6 +46,8 @@ export interface EditorHandle {
   headingLine?(): number | null;
   /** The CodeMirror view while it holds the note of the tab; null otherwise (plugins edit through it). */
   view?(): EditorView | null;
+  /** Opens the search panel of the editor with the focus in its field; a panel that is open stays the one. */
+  find?(): void;
   /** Folds or unfolds at the cursor, or every foldable part of the note. */
   fold?(action: "fold" | "unfold" | "fold-all" | "unfold-all"): void;
 }
