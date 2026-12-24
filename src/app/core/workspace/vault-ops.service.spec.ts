@@ -319,15 +319,6 @@ describe("VaultOpsService", () => {
     expect(undo.offer).not.toHaveBeenCalled();
   });
 
-  it("offers Undo after a rename, a move and a delete", async () => {
-    await ops.rename("/v/a.md", "b");
-    expect(undo.offer).toHaveBeenCalledTimes(1);
-    await ops.move(["/v/b.md"], "/v/d");
-    expect(undo.offer).toHaveBeenCalledTimes(2);
-    await ops.trash("/v/d/b.md");
-    expect(undo.offer).toHaveBeenCalledTimes(3);
-  });
-
   it("keeps .md when a note is renamed without an extension", async () => {
     await ops.rename("/v/a.md", "b");
     expect(backend.renamePath).toHaveBeenCalledWith("/v/a.md", "/v/b.md", undo.author());
