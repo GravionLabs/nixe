@@ -46,11 +46,7 @@ import { TerminalService } from "../../core/terminal/terminal.service";
   selector: "app-status-bar",
   imports: [HxStatusBar, HxStatusItem, HxStatusZoom, HxStatusAppVersion, HxStatusUpdate, HxTooltip],
   templateUrl: "./status-bar.component.html",
-  styles: `
-    :host {
-      display: block;
-    }
-  `,
+  styleUrl: "./status-bar.component.css",
 })
 export class StatusBarComponent {
   protected readonly shortcuts = inject(ShortcutService);
