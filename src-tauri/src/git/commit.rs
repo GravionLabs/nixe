@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use git2::{IndexAddOption, Repository, Signature};
+use git2::{Index, IndexAddOption, Repository, Signature};
 
 use super::{e, Git2Backend, GitBackend, Identity};
 use crate::command_error::{CommandError, ErrorCode};
@@ -63,6 +63,22 @@ pub(crate) fn signature(
     }
 }
 
+/// Whether libgit2 names a repository inside the vault (a clone, a linked worktree) that the
+/// vault does not record: such a folder, and only it, is listed with a trailing `/`. A recorded
+/// submodule has none.
+pub(super) fn is_nested_repository(path: &[u8]) -> bool {
+    path.ends_with(b"/")
+}
+
+/// `git add *` without the repositories inside the vault (#1828), which libgit2 refuses to add.
+/// Deletions are not staged.
+pub(super) fn add_all_files(index: &mut Index) -> Result<(), git2::Error> {
+    let mut skip_nested = |path: &Path, _: &[u8]| -> i32 {
+        i32::from(is_nested_repository(path.as_os_str().as_encoded_bytes()))
+    };
+    index.add_all(["*"], IndexAddOption::DEFAULT, Some(&mut skip_nested))
+}
+
 impl Git2Backend {
     /// Stages all changes and commits; `GitBackend::commit` calls it.
     pub(super) fn commit_all(
@@ -72,9 +88,7 @@ impl Git2Backend {
     ) -> Result<String, CommandError> {
         let repo = &self.repo;
         let mut index = repo.index().map_err(e)?;
-        index
-            .add_all(["*"], IndexAddOption::DEFAULT, None)
-            .map_err(e)?;
+        add_all_files(&mut index).map_err(e)?;
         // `add_all` does not stage deletions.
         index.update_all(["*"], None).map_err(e)?;
         index.write().map_err(e)?;
@@ -213,7 +227,7 @@ pub fn vault_commit_paths(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::test_support::{commit_file, repo_with_commit, temp};
+    use crate::git::test_support::{commit_file, nested_repo, repo_with_commit, temp};
     use crate::git::*;
     use std::fs;
     use std::path::Path;
@@ -366,6 +380,75 @@ mod tests {
         assert!(tree.get_name("a.md").is_some());
         assert!(tree.get_name("b.md").is_none());
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_commit_leaves_out_nested_repositories_and_worktrees() {
+        let (dir, backend) = repo_with_commit("nested-commit");
+        nested_repo(&dir, "projects/clone");
+        fs::create_dir_all(dir.join(".claude/worktrees")).unwrap();
+        backend
+            .repo
+            .worktree("x", &dir.join(".claude/worktrees/x"), None)
+            .unwrap();
+        // A repository without a commit yet.
+        Repository::init(dir.join("fresh")).unwrap();
+        fs::write(dir.join("fresh/f.md"), "f").unwrap();
+        fs::write(dir.join("projects/note.md"), "n").unwrap();
+        fs::write(dir.join("a.md"), "changed").unwrap();
+
+        backend.commit(Some("m"), None).unwrap();
+
+        let tree = backend.repo.head().unwrap().peel_to_tree().unwrap();
+        for left_out in ["projects/clone", ".claude/worktrees/x", "fresh"] {
+            assert!(tree.get_path(Path::new(left_out)).is_err(), "{left_out}");
+        }
+        assert!(tree.get_path(Path::new("projects/note.md")).is_ok());
+        assert_eq!(backend.status().unwrap().changes, vec![]);
+        assert_eq!(
+            backend.commit(None, None).unwrap_err().code,
+            ErrorCode::NothingToSave
+        );
+    }
+
+    #[test]
+    fn a_recorded_submodule_stays() {
+        let (dir, backend) = repo_with_commit("submodule");
+        let inner = nested_repo(&dir, "sub");
+        let id = inner.head().unwrap().target().unwrap();
+        let mut index = backend.repo.index().unwrap();
+        index.add_path(Path::new("sub")).unwrap();
+        index.write().unwrap();
+        backend.commit(Some("add sub"), None).unwrap();
+        fs::write(dir.join("b.md"), "b").unwrap();
+
+        backend.commit(Some("m"), None).unwrap();
+
+        let tree = backend.repo.head().unwrap().peel_to_tree().unwrap();
+        let entry = tree.get_path(Path::new("sub")).unwrap();
+        assert_eq!(
+            (entry.filemode(), entry.id()),
+            (i32::from(git2::FileMode::Commit), id)
+        );
+        assert!(tree.get_path(Path::new("b.md")).is_ok());
+    }
+
+    #[test]
+    fn notes_already_committed_stay_when_their_folder_becomes_a_repository() {
+        let (dir, backend) = repo_with_commit("late-init");
+        fs::create_dir_all(dir.join("p")).unwrap();
+        commit_file(&dir, &backend, "p/note.md", "old", "note");
+        nested_repo(&dir, "p");
+        fs::write(dir.join("p/note.md"), "new").unwrap();
+        fs::write(dir.join("b.md"), "b").unwrap();
+
+        backend.commit(Some("m"), None).unwrap();
+
+        let tree = backend.repo.head().unwrap().peel_to_tree().unwrap();
+        let entry = tree.get_path(Path::new("p/note.md")).unwrap();
+        let blob = backend.repo.find_blob(entry.id()).unwrap();
+        assert_eq!(blob.content(), b"new");
+        assert!(tree.get_path(Path::new("b.md")).is_ok());
     }
 
     #[test]

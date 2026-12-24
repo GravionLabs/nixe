@@ -1,5 +1,5 @@
 use super::*;
-use crate::git::test_support::{repo_with_commit, temp};
+use crate::git::test_support::{nested_repo, repo_with_commit, temp};
 use crate::git::*;
 use crate::test_dir::TestDir;
 use std::fs;
@@ -293,4 +293,12 @@ fn a_renamed_note_is_reported_as_a_pair() {
     assert_eq!(pair("sub/moved.md").as_deref(), Some("a.md"));
     assert_eq!(pair("other.md"), None);
     let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn nested_repositories_and_worktrees_are_no_changes() {
+    let (dir, backend) = repo_with_commit("status-nested");
+    nested_repo(&dir, "clone");
+    backend.repo.worktree("x", &dir.join("x"), None).unwrap();
+    assert_eq!(backend.status().unwrap().changes, vec![]);
 }
