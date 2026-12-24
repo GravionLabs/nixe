@@ -19,6 +19,7 @@ on:
       - .github/workflows/android.yml
       - .github/actions/pnpm-cache/**
       - scripts/android/build-with-retry.mts
+      - scripts/android/maven-mirror.init.gradle.kts
   pull_request:
     branches: [main, "release/**"]
     paths:
@@ -32,6 +33,7 @@ on:
       - .github/workflows/android.yml
       - .github/actions/pnpm-cache/**
       - scripts/android/build-with-retry.mts
+      - scripts/android/maven-mirror.init.gradle.kts
 
 concurrency:
   group: android-${{ github.ref }}
@@ -90,8 +92,16 @@ jobs:
           targets: aarch64-linux-android
           cache-save: ${{ github.ref == 'refs/heads/release/next' }}
       - run: pnpm install --frozen-lockfile
+      # Gradle asks Google's mirror of Maven Central first (#1933, docs/android.md).
+      - name: Put the Maven Central mirror first
+        run: install -D -m 644 -t "$HOME/.gradle/init.d" scripts/android/maven-mirror.init.gradle.kts
       # Repeated when a Maven repository answers with 429 or 5xx (#1933, docs/android.md).
       - run: node scripts/android/build-with-retry.mts pnpm tauri android build --debug --target aarch64 --ci
+      # The URLs Gradle noted for its downloads: they show whether the mirror served them.
+      - name: Show where Gradle took Kotlin 2.0.21 from
+        run: |
+          grep -ahoE 'https://[[:alnum:]./_-]+/(kotlin-stdlib|kotlin-gradle-plugins-bom|kotlin-gradle-plugin-api)/2\.0\.21/[[:alnum:]._-]+' \
+            "$HOME"/.gradle/caches/modules-2/metadata-*/resource-at-url.bin | sort -u || true
       - name: Check the APK
         run: |
           if ! find src-tauri/gen/android/app/build/outputs/apk -name '*-debug.apk' | grep .; then

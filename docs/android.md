@@ -319,6 +319,19 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
   does not change the key: it is downloaded on every run until a Gradle file changes.
 - The job summary and the log of *Post Run gradle/actions/setup-gradle* show whether an entry was
   restored.
+- In CI, Gradle takes the artifacts of Maven Central from Google's mirror,
+  `https://maven-central.storage-download.googleapis.com/maven2/`, first (#1933). Maven Central refused the
+  GitHub runners with `429` for hours, and Gradle asks the next repository only when an artifact is missing
+  (`404`), not when a repository refuses. Maven Central and the Plugin Portal stay behind the mirror as the
+  fallback. Both jobs copy `scripts/android/maven-mirror.init.gradle.kts` into `~/.gradle/init.d` before the
+  build; it covers `buildSrc`, the `buildscript` classpaths and all projects, the Tauri plugins included. A
+  local build does not install it and uses the same repositories as before. The step *Show where Gradle took
+  Kotlin 2.0.21 from* of `android (debug build)` prints the URLs of those downloads.
+- The artifacts are not checked against checksums of our own (no `gradle/verification-metadata.xml`). The
+  dependencies of the Tauri plugins change with `Cargo.lock` and `aapt2` differs per operating system, so
+  every such update would break the Android build, and with it the release, until somebody has regenerated
+  the file on a machine with the Android SDK. The mirror is run by Google, which the build already trusts
+  for the Android Gradle plugin and the AndroidX libraries, and is read over HTTPS.
 - Both jobs build through `scripts/android/build-with-retry.mts` (#1933). When the build fails and its
   output shows that a repository answered a download with `429` or a `5xx` status, the whole Tauri command
   runs again: at most 3 attempts, after 60 s and then 180 s, each repeat with a `::warning::`. `cargo`

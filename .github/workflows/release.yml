@@ -402,6 +402,9 @@ jobs:
           cache-targets: "false"
           save-if: "false"
       - run: pnpm install --frozen-lockfile
+      # Gradle asks Google's mirror of Maven Central first (#1933, docs/android.md).
+      - name: Put the Maven Central mirror first
+        run: install -D -m 644 -t "$HOME/.gradle/init.d" scripts/android/maven-mirror.init.gradle.kts
       # Gradle never signs: the build, with every install script, cargo build script and Gradle plugin, gets
       # no signing secret.
       # Repeated when a Maven repository answers with 429 or 5xx (#1933, docs/android.md).
