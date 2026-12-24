@@ -4,6 +4,7 @@ use crate::git::*;
 use std::fs;
 use std::path::Path;
 
+mod case_only;
 mod named;
 mod saved_during_undo;
 
