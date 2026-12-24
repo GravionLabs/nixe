@@ -186,42 +186,112 @@ fn the_release_is_created_as_a_draft_and_found_as_one() {
     );
 }
 
-/// publish-release checks the assets, then publishes, then closes the issues and milestones (#1600).
+/// publish-release checks the assets and then publishes (#1600); closing is left to its own jobs (#1861).
 #[test]
-fn publish_release_checks_then_publishes_then_closes() {
+fn publish_release_checks_then_publishes_and_closes_nothing() {
     let workflow = parsed_workflow();
     let job = "publish-release";
     let check = step_index(&workflow, job, |step| {
         runs(step, "node scripts/check-release-assets.mts")
     });
     let publish = step_index(&workflow, job, |step| runs(step, "draft=false"));
-    let issues = step_index(&workflow, job, |step| {
-        uses(step, "GravionLabs/ci/versioning/close-release-issues@v1")
-    });
-    let milestones = step_index(&workflow, job, |step| {
-        uses(step, "GravionLabs/ci/versioning/close-milestones@v1")
-    });
     assert!(check < publish, "the assets are checked before publishing");
-    assert!(publish < issues, "issues close after publishing");
-    assert!(publish < milestones, "milestones close after publishing");
     assert!(
         steps(&workflow, job)[check]["run"]
             .as_str()
             .is_some_and(|run| run.contains("set -euo pipefail")),
         "a failed lookup fails the check"
     );
-    let needs = workflow["jobs"][job]["needs"]
-        .as_array()
-        .expect("publish-release has needs");
     for other in ["release", "build", "extension", "android", "checksums"] {
         assert!(
-            needs.iter().any(|need| need == other),
+            needs(&workflow, job).contains(&other),
             "publish-release must wait for {other}"
         );
     }
-    let permissions = &workflow["jobs"][job]["permissions"];
-    assert_eq!(permissions["issues"].as_str(), Some("write"));
-    assert_eq!(permissions["pull-requests"].as_str(), Some("read"));
+    assert!(
+        !steps(&workflow, job)
+            .iter()
+            .any(|step| uses(step, "GravionLabs/ci/versioning/close-")),
+        "closing must not share the job and its limit with publishing"
+    );
+    assert_eq!(
+        workflow["jobs"][job]["permissions"],
+        serde_json::json!({ "contents": "write" })
+    );
+}
+
+/// The jobs a job waits for.
+fn needs<'a>(workflow: &'a serde_json::Value, job: &str) -> Vec<&'a str> {
+    workflow["jobs"][job]["needs"]
+        .as_array()
+        .unwrap_or_else(|| panic!("job `{job}` has needs"))
+        .iter()
+        .filter_map(|need| need.as_str())
+        .collect()
+}
+
+/// The closing jobs with the action each one runs.
+const CLOSING_JOBS: [(&str, &str); 2] = [
+    (
+        "close-issues",
+        "GravionLabs/ci/versioning/close-release-issues@v1",
+    ),
+    (
+        "close-milestones",
+        "GravionLabs/ci/versioning/close-milestones@v1",
+    ),
+];
+
+/// Both run only after the release is public and neither waits for the other (#1861).
+#[test]
+fn issues_and_milestones_close_in_jobs_of_their_own_after_publishing() {
+    let workflow = parsed_workflow();
+    for (job, action) in CLOSING_JOBS {
+        step_index(&workflow, job, |step| uses(step, action));
+        // determine-version only hands over the version.
+        assert_eq!(
+            needs(&workflow, job),
+            ["determine-version", "publish-release"],
+            "{job}"
+        );
+        // Without a status function the condition keeps the implicit success() of the needed jobs.
+        assert_eq!(
+            workflow["jobs"][job]["if"].as_str(),
+            Some("github.event_name == 'push' && github.ref == 'refs/heads/main'"),
+            "{job} runs only after a successful publish"
+        );
+        // The actions get GH_PAT, so GITHUB_TOKEN needs nothing.
+        assert_eq!(
+            workflow["jobs"][job]["permissions"],
+            serde_json::json!({}),
+            "{job}"
+        );
+        let step = &steps(&workflow, job)[step_index(&workflow, job, |step| uses(step, action))];
+        assert_eq!(step["with"]["token"], "${{ secrets.GH_PAT }}", "{job}");
+        assert_eq!(step["continue-on-error"].as_bool(), Some(true), "{job}");
+    }
+}
+
+/// A job that reaches its own limit is cancelled and so is the run; the limit of the step only fails the step,
+/// which `continue-on-error` turns into a warning (#1861).
+#[test]
+fn closing_the_issues_warns_at_its_own_limit_instead_of_cancelling_the_run() {
+    let workflow = parsed_workflow();
+    let (job, action) = CLOSING_JOBS[0];
+    let close = step_index(&workflow, job, |step| uses(step, action));
+    let step = &steps(&workflow, job)[close];
+    let step_limit = step["timeout-minutes"].as_u64().expect("a step limit");
+    let job_limit = workflow["jobs"][job]["timeout-minutes"]
+        .as_u64()
+        .expect("a job limit");
+    assert!(step_limit < job_limit, "{step_limit} < {job_limit}");
+    let id = step["id"].as_str().expect("the step has an id");
+    let warn = step_index(&workflow, job, |step| runs(step, "::warning::"));
+    assert!(close < warn);
+    assert_eq!(
+        steps(&workflow, job)[warn]["if"].as_str(),
+        Some(format!("steps.{id}.outcome == 'failure'").as_str())
+    );
 }
 
 /// Every file of SHA256SUMS and SHA256SUMS itself get a build provenance attestation (#1602).
