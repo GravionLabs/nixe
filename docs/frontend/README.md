@@ -127,7 +127,8 @@ vault operation. The menu is built when it opens; an entry whose `when` does not
 
 Command buttons that do not fit move into the menu as its first group, in toolbar order, the last of
 the list first (order and what stays: [STYLEGUIDE](../STYLEGUIDE.md#panel-layout)). A `ResizeObserver`
-on the toolbar measures the room left beside the fixed controls and 12 characters of the note name;
+on the toolbar and on the controls it measures (they can grow while the bar keeps its size, as with the
+phone sizes) measures the room left beside the fixed controls and 12 characters of the note name;
 `visibleCount` (`features/toolbar/toolbar-commands.ts`) counts the buttons that fit; a separator counts with the
 button after it, so it leaves with that button and never stays behind alone. A focused button
 that leaves hands the focus to *More actions*.

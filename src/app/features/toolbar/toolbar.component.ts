@@ -75,8 +75,11 @@ export class ToolbarComponent {
   private readonly fitting = signal(Number.MAX_SAFE_INTEGER);
   protected readonly shown = computed(() => this.buttons().slice(0, this.fitting()));
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** Counts the size changes of the bar. */
+  /** Counts the size changes of the bar and of the parts that are measured. */
   private readonly resized = signal(0);
+  private observer: ResizeObserver | null = null;
+  /** The observed measure of the note name; a new one comes with every rename. */
+  private probe: Element | null = null;
   /** The width the path needs; kept while the name is edited. */
   private pathWidth = 0;
 
@@ -151,7 +154,15 @@ export class ToolbarComponent {
     afterNextRender(() => {
       if (typeof ResizeObserver === "undefined") return;
       const observer = new ResizeObserver(() => this.resized.update((n) => n + 1));
-      observer.observe(this.host.nativeElement);
+      this.observer = observer;
+      const host = this.host.nativeElement;
+      observer.observe(host);
+      // The controls can grow while the bar keeps its size: the phone sizes of `styles.scss` apply at
+      // 600 px, maybe after the bar was measured at that width.
+      for (const part of host.querySelectorAll(".hx-app-toolbar-start, .modes, button.more")) {
+        observer.observe(part, { box: "border-box" });
+      }
+      this.observeProbe();
       destroy.onDestroy(() => observer.disconnect());
     });
     // Whatever changes the room of the command buttons measures it again.
@@ -161,8 +172,21 @@ export class ToolbarComponent {
       this.scripts.pinned();
       this.crumbs();
       this.renaming();
-      untracked(() => this.fit());
+      untracked(() => {
+        this.observeProbe();
+        this.fit();
+      });
     });
+  }
+
+  /** Observes the current measure of the note name, which a transition can resize after the buttons. */
+  private observeProbe(): void {
+    const probe = this.host.nativeElement.querySelector(".probe");
+    // Observing a target again reports it again, which would measure without end.
+    if (!this.observer || probe === this.probe) return;
+    if (this.probe) this.observer.unobserve(this.probe);
+    if (probe) this.observer.observe(probe);
+    this.probe = probe;
   }
 
   /**
