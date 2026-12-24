@@ -183,7 +183,7 @@ impl GitBackend for Git2Backend {
 
 /// What the tests of the topic files share.
 #[cfg(test)]
-mod test_support {
+pub(crate) mod test_support {
     use super::*;
     use crate::test_dir::TestDir;
     use std::fs;
@@ -203,6 +203,23 @@ mod test_support {
         let backend = Git2Backend { repo };
         backend.commit(Some("init"), None).unwrap();
         (dir, backend)
+    }
+
+    /// A repository of its own with one commit, in the folder `rel` of the vault.
+    pub(crate) fn nested_repo(vault: &Path, rel: &str) -> git2::Repository {
+        let path = vault.join(rel);
+        fs::create_dir_all(&path).unwrap();
+        let repo = git2::Repository::init(&path).unwrap();
+        fs::write(path.join("inner.md"), "inner").unwrap();
+        {
+            let mut index = repo.index().unwrap();
+            index.add_path(Path::new("inner.md")).unwrap();
+            let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+            let sig = git2::Signature::now("T", "t@t").unwrap();
+            repo.commit(Some("HEAD"), &sig, &sig, "inner", &tree, &[])
+                .unwrap();
+        }
+        repo
     }
 
     pub(super) fn commit_file(

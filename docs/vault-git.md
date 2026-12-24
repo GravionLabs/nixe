@@ -46,6 +46,15 @@ Conflict copies are notes: commit them, the user resolves them. The index, the c
 the window state and the app settings are not in the vault at all (they live in the app data
 directory).
 
+## Repositories inside the vault
+
+Nixe does not commit a repository inside the vault: a folder with its own `.git`, such as a cloned
+project or a linked worktree (`.claude/worktrees/x`). **Back it up on its own**, with its own
+remote; the vault's history holds none of its files, not as a submodule entry either. Commit, sync,
+rename and the other operations take everything else, and the Git view does not count the folder as
+a change. A submodule the vault already records stays recorded, and notes the vault committed
+before their folder got its own `.git` stay part of the vault.
+
 ## `.gitignore` block
 
 Copy this block to the `.gitignore` of the vault.

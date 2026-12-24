@@ -1,11 +1,11 @@
 use super::*;
 use crate::test_dir::TestDir;
 
-fn files(list: &[&str]) -> Vec<String> {
+pub(super) fn files(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
-fn mv(from: &str, to: &str) -> Vec<Move> {
+pub(super) fn mv(from: &str, to: &str) -> Vec<Move> {
     vec![Move {
         from: from.into(),
         to: to.into(),

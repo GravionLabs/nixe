@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use git2::{IndexAddOption, Repository, RepositoryInitOptions};
+use git2::{Repository, RepositoryInitOptions};
 
+use super::commit::add_all_files;
 use super::{e, write_failed, Identity};
 use crate::command_error::CommandError;
 
@@ -54,9 +55,7 @@ pub fn init_vault(
         repo.remote("origin", url).map_err(e)?;
     }
     let mut index = repo.index().map_err(e)?;
-    index
-        .add_all(["*"], IndexAddOption::DEFAULT, None)
-        .map_err(e)?;
+    add_all_files(&mut index).map_err(e)?;
     index.write().map_err(e)?;
     let tree = repo.find_tree(index.write_tree().map_err(e)?).map_err(e)?;
     let sig = super::signature(&repo, fallback)?;
@@ -124,6 +123,18 @@ mod tests {
             .collect();
         assert!(dirty.is_empty(), "the tree is clean: {dirty:?}");
         assert!(repo.find_remote("origin").is_err());
+    }
+
+    #[test]
+    fn a_folder_with_a_repository_in_a_subfolder_becomes_a_vault() {
+        let dir = TestDir::new("nixe-git-init-");
+        std::fs::write(dir.join("a.md"), "a").unwrap();
+        crate::git::test_support::nested_repo(&dir, "clone");
+        init_vault(&dir, None, Some(&identity())).unwrap();
+        let repo = Repository::open(&*dir).unwrap();
+        let tree = repo.head().unwrap().peel_to_tree().unwrap();
+        assert!(tree.get_path(Path::new("a.md")).is_ok());
+        assert!(tree.get_path(Path::new("clone")).is_err());
     }
 
     #[test]

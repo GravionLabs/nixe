@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseWikilinkTarget, resolveWikilink } from "./wikilink-resolver";
+import { parseWikilinkTarget, resolveMarkdownPath, resolveWikilink } from "./wikilink-resolver";
 
 const files = [
   "Index.md",
@@ -141,5 +141,30 @@ describe("resolveWikilink from a source note, over fixtures/vault/", () => {
     expect(from("doc.pdf#page=2")).toBe("assets/doc.pdf");
     expect(from("Missing")).toBeNull();
     expect(from("#Heading")).toBeNull();
+  });
+});
+
+// The cases of the Rust test `a_markdown_link_prefers_the_sibling_over_the_root`
+// (`Resolver::resolve_markdown_from`), against the vault list alone, without a disk check (#1834).
+describe("resolveMarkdownPath, over fixtures/vault/", () => {
+  const md = (path: string, source = "folder/Relative.md") =>
+    resolveMarkdownPath(path, fixture, source);
+
+  it("prefers the file in the folder of the source over the one at the root", () => {
+    expect(md("Note.md")).toBe("folder/Note.md");
+    expect(md("/Note.md")).toBe("Note.md");
+    expect(md("../Note.md")).toBe("Note.md");
+    expect(md("./Deep.md")).toBe("folder/Deep.md");
+    expect(md("Note.md", "Index.md")).toBe("Note.md");
+  });
+
+  it("finds a name that is not in the folder anywhere, the nearest of several", () => {
+    expect(md("Index.md")).toBe("Index.md");
+    expect(md("Twin.md", "other/X.md")).toBe("other/Twin.md");
+  });
+
+  it("looks only in the source folder for a dot-segment path, and never above the root", () => {
+    expect(md("./Index.md")).toBeNull();
+    expect(md("../../Note.md")).toBeNull();
   });
 });

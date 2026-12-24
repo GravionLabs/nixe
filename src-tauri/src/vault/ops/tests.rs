@@ -427,4 +427,18 @@ fn a_rename_moves_the_roles_in_the_same_commit_and_undo_restores_both() {
     );
 }
 
+#[test]
+fn a_nested_repository_does_not_block_a_rename() {
+    let root = repo("nested");
+    fs::write(root.join("a.md"), "one").unwrap();
+    git::vault_commit(&root, Some("init"), None).unwrap();
+    crate::git::test_support::nested_repo(&root, "clone");
+    fs::write(root.join("c.md"), "open").unwrap();
+    rename(&root, "a.md", "b.md").unwrap();
+    assert_eq!(
+        log(&root),
+        ["rename: a.md -> b.md", "checkpoint before rename", "init"]
+    );
+}
+
 mod archive;

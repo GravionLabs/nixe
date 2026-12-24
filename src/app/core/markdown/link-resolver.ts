@@ -1,10 +1,13 @@
 import { dirname, isAbsolutePath, isMarkdownPath, joinPath } from "./paths";
+import { resolveMarkdownPath } from "./wikilink-resolver";
+import { vaultRelative } from "../terminal/note-reference";
 
 export type LinkTarget =
   | { kind: "none" }
   | { kind: "anchor"; anchor: string }
   | { kind: "external"; url: string }
-  | { kind: "local"; path: string; anchor: string | null };
+  /** `fileUrl`: written as a `file:` URL, which names a file on disk and nothing else. */
+  | { kind: "local"; path: string; anchor: string | null; fileUrl?: boolean };
 
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
 const EXTERNAL_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
@@ -29,7 +32,7 @@ export function classifyHref(href: string | null | undefined): LinkTarget {
     if (EXTERNAL_SCHEMES.has(scheme)) return { kind: "external", url: raw };
     if (scheme === "file") {
       const path = safeDecode(raw.replace(/^file:\/\//i, "").replace(/^\/([A-Za-z]:)/, "$1"));
-      return { kind: "local", path, anchor: null };
+      return { kind: "local", path, anchor: null, fileUrl: true };
     }
     return { kind: "none" }; // javascript:, data:, … are ignored
   }
@@ -58,11 +61,39 @@ export interface ResolveContext {
   /** Root used for links starting with "/" (Azure DevOps wiki root). */
   wikiRoot: string;
   exists: (path: string) => Promise<boolean>;
+  /** The open vault; with it a path resolves vault-wide, as in the index of the core. */
+  vault?: VaultIndex | null;
+}
+
+export interface VaultIndex {
+  /** Absolute vault root. */
+  root: string | null;
+  /** Vault-relative files. */
+  files: readonly string[] | null;
+}
+
+/**
+ * The file of the vault that the core resolves the still URL-encoded `linkPath` of the note
+ * `currentFile` to (see `resolveMarkdownPath`), as an absolute path. Null without a vault, for a
+ * note outside it, for a drive path and when the core resolves it to nothing.
+ */
+export function resolveVaultLink(
+  linkPath: string,
+  currentFile: string | null,
+  vault: VaultIndex | null | undefined,
+): string | null {
+  if (!vault?.root || !vault.files || (isAbsolutePath(linkPath) && !linkPath.startsWith("/")))
+    return null;
+  const source = vaultRelative(vault.root, currentFile);
+  if (source === null) return null;
+  const found = resolveMarkdownPath(safeDecode(linkPath), vault.files, source);
+  return found === null ? null : joinPath(vault.root, found);
 }
 
 /**
  * Resolves a local link path to an existing file, trying (in order):
- * relative/wiki-root/absolute bases × plain/ADO name variants × with/without ".md".
+ * relative/wiki-root/absolute bases × plain/ADO name variants × with/without ".md",
+ * then anywhere in the vault (`resolveVaultLink`).
  */
 export async function resolveLocalLink(
   linkPath: string,
@@ -71,7 +102,9 @@ export async function resolveLocalLink(
   for (const candidate of localCandidates(linkPath, ctx)) {
     if (await ctx.exists(candidate)) return candidate;
   }
-  return null;
+  const found = resolveVaultLink(linkPath, ctx.currentFile, ctx.vault);
+  // The list of the vault may be older than the disk.
+  return found !== null && (await ctx.exists(found)) ? found : null;
 }
 
 export function localCandidates(linkPath: string, ctx: Omit<ResolveContext, "exists">): string[] {

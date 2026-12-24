@@ -1,5 +1,6 @@
 // Smoke tests on the demo variant: whole views against the seeded vault (#401). They also prove the
 // demo build of #400 starts.
+import { FAKE_VAULT } from "./fake-vault";
 import { test, expect } from "./fixtures";
 import { failures, openNote, openPalette, openSearch, ready, toggleBacklinks } from "./steps";
 
@@ -62,4 +63,49 @@ test("a click opens a note in the preview tab, a double click keeps it in a tab 
   await openNote(page, "Helix.md");
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(1)).toHaveAttribute("aria-label", "Helix");
+});
+
+test("the parts of a status bar item stay apart, on one line at 900 px", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await ready(page, {
+    fake: true,
+    script: {
+      ...FAKE_VAULT,
+      git_vault_status: {
+        branch: "main",
+        changes: [
+          { path: "a.md", kind: "modified" },
+          { path: "b.md", kind: "modified" },
+        ],
+        ahead: 1,
+        behind: 0,
+        hasRemote: true,
+      },
+    },
+  });
+  await page.evaluate(() => {
+    window.__demo!.emit("script-trigger", {
+      script: ".agents/scripts/summarize.md",
+      state: "running",
+      file: "a.md",
+      reason: null,
+      branch: null,
+    });
+  });
+  const bar = page.locator("app-status-bar");
+  for (const parts of [
+    [".git .branch", ".git .changes", ".git .sync"],
+    [".trigger-run .script-name", ".trigger-run .script-stop"],
+  ]) {
+    const boxes = [];
+    for (const part of parts) boxes.push((await bar.locator(part).boundingBox())!);
+    for (const [i, box] of boxes.slice(1).entries()) {
+      const before = boxes[i]!;
+      // `--h-space-2` is several pixels; anything under 4 reads as run together.
+      expect(box.x - (before.x + before.width), parts[i + 1]).toBeGreaterThanOrEqual(4);
+      // One line: the parts share their vertical middle.
+      expect(Math.abs(box.y + box.height / 2 - (before.y + before.height / 2))).toBeLessThan(2);
+      expect(box.height, parts[i + 1]).toBeLessThan(30);
+    }
+  }
 });
