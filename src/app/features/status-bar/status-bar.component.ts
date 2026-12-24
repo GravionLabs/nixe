@@ -46,7 +46,18 @@ import { TerminalService } from "../../core/terminal/terminal.service";
   selector: "app-status-bar",
   imports: [HxStatusBar, HxStatusItem, HxStatusZoom, HxStatusAppVersion, HxStatusUpdate, HxTooltip],
   templateUrl: "./status-bar.component.html",
-  styleUrl: "./status-bar.component.css",
+  styles: `
+    :host {
+      display: block;
+    }
+
+    /* The compiled template keeps no space between the parts of an item (#1844). */
+    .changes,
+    .sync,
+    .script-stop {
+      margin-inline-start: var(--h-space-2);
+    }
+  `,
 })
 export class StatusBarComponent {
   protected readonly shortcuts = inject(ShortcutService);
