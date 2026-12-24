@@ -27,6 +27,7 @@ describe("ConflictService", () => {
   const reloadTree = vi.fn();
   const flush = vi.fn();
   const write = vi.fn();
+  const writeOver = vi.fn();
   const editing = signal(true);
   let service: ConflictService;
 
@@ -41,11 +42,12 @@ describe("ConflictService", () => {
     open.mockReset().mockResolvedValue(undefined);
     reloadTree.mockReset().mockResolvedValue(undefined);
     write.mockReset().mockResolvedValue(undefined);
+    writeOver.mockReset().mockResolvedValue(undefined);
     flush.mockReset().mockResolvedValue(undefined);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: DocumentService, useValue: { path, open, write } },
+        { provide: DocumentService, useValue: { path, open, write, writeOver } },
         { provide: EditorService, useValue: { handle: { flush }, editing } },
         { provide: IndexService, useValue: { revision } },
         { provide: WorkspaceService, useValue: { reloadTree } },
@@ -119,20 +121,51 @@ describe("ConflictService", () => {
     service.cancelMerge();
     expect(service.merging()).toBeNull();
     expect(write).not.toHaveBeenCalled();
+    expect(writeOver).not.toHaveBeenCalled();
     expect(resolve).not.toHaveBeenCalled();
   });
 
-  it("saves a merge: writes the original, removes the copy and clears the mark", async () => {
+  const texts = (original: string, copy: string) =>
+    vi
+      .spyOn(backend, "readTextFile")
+      .mockImplementation(async (p) => (p === pair.original ? original : copy));
+
+  it.each([
+    ["the original", pair.original],
+    ["the copy", pair.copy],
+  ])("saves a merge started on %s: writes over the original it started with", async (_, opened) => {
+    path.set(opened);
     await service.refresh();
-    path.set(pair.copy);
+    texts("a\n", "b\n");
     const resolve = vi.spyOn(backend, "resolveConflict").mockResolvedValue(pair.original);
+    await service.startMerge();
     vi.spyOn(backend, "conflictPair").mockResolvedValue(null);
-    service.merging.set({ mine: "a", theirs: "b" });
-    await service.saveMerge("a\nb");
-    expect(write).toHaveBeenCalledWith(pair.original, "a\nb");
+    await service.saveMerge("a\nb\n");
+    expect(writeOver).toHaveBeenCalledWith(pair.original, "a\n", "a\nb\n");
+    expect(write).not.toHaveBeenCalled();
     expect(resolve).toHaveBeenCalledWith(pair.original, "this");
     expect(service.merging()).toBeNull();
     expect(open).toHaveBeenCalledWith(pair.original, { addToHistory: false });
     expect(service.pair()).toBeNull();
+  });
+
+  it("changes nothing when the original changed while the merge was open", async () => {
+    await service.refresh();
+    let disk = "a\n";
+    texts(disk, "b\n");
+    const save = async (_: string, next: string, expected?: string) => {
+      if (expected !== undefined && expected !== disk) throw new Error("changed");
+      disk = next;
+    };
+    write.mockImplementation(save);
+    writeOver.mockImplementation((p: string, read: string, next: string) => save(p, next, read));
+    const resolve = vi.spyOn(backend, "resolveConflict").mockResolvedValue(pair.original);
+    await service.startMerge();
+    disk = "synced\n";
+    await expect(service.saveMerge("a\nb\n")).rejects.toThrow("changed");
+    expect(disk).toBe("synced\n");
+    expect(resolve).not.toHaveBeenCalled();
+    expect(service.merging()).toEqual({ mine: "a\n", theirs: "b\n" });
+    expect(open).not.toHaveBeenCalled();
   });
 });

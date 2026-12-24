@@ -1,7 +1,8 @@
+@let shown = text();
 <app-properties
   [sidebarPanel]="true"
-  [sourceText]="text()"
+  [sourceText]="shown"
   [scriptIssues]="scriptIssues()"
-  (edited)="apply($event)"
+  (edited)="apply($event, shown)"
   (failed)="failed.emit($event)"
 />

@@ -137,6 +137,13 @@ text: "Reload" takes it, "Keep mine" writes over exactly that text (refused agai
 changed once more). A note that is left while its save is refused gets the typing as a copy next to
 it, as with any open conflict.
 
+The writes made outside the editor from a text the user saw are checked too
+(`DocumentService.writeOver`): a task checkbox and a property edit of the reading view (#1665), a
+property changed in the properties panel while the note is not edited, and "Save" of the merge dialog,
+which writes over the text the original held when the merge started (#1837). When the note changed in
+between, nothing is written and a notice says so; the merge dialog stays open with the merged text,
+and the conflict copy stays.
+
 A rename, move or trash made in the app reaches every tab of the file, shown or hidden, in either pane
 (#1595). Before the file moves or goes, `TabsService.flushFiles` writes what the tabs of it (or below a
 folder) hold unsaved: the YAML of base tabs and the text of every open editor, so no editor writes to

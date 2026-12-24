@@ -33,6 +33,11 @@ function render(opts: {
   const content = signal(opts.note ?? NOTE);
   const scripts = signal(opts.scripts ?? []);
   const write = vi.fn(async (_path: string, next: string) => content.set(next));
+  // The content signal stands for the disk: the checked write refuses any other text.
+  const writeOver = vi.fn(async (path: string, read: string, next: string) => {
+    if (content() !== read) throw new Error("changed on disk");
+    await write(path, next);
+  });
   const editorText = signal<string | null>(null);
   const editing = signal(opts.editing);
   TestBed.resetTestingModule();
@@ -40,7 +45,7 @@ function render(opts: {
     providers: [
       {
         provide: DocumentService,
-        useValue: { path: signal(opts.path ?? "/v/n.md"), content, write },
+        useValue: { path: signal(opts.path ?? "/v/n.md"), content, write, writeOver },
       },
       { provide: ScriptsService, useValue: { supported: opts.supported ?? true, scripts } },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
@@ -68,7 +73,7 @@ function render(opts: {
     await new Promise((r) => setTimeout(r));
     fixture.detectChanges();
   };
-  return { fixture, el, write, content, scripts, editorText, change, title, errors };
+  return { fixture, el, write, writeOver, content, scripts, editorText, change, title, errors };
 }
 
 describe("PropertiesPanelComponent", () => {
@@ -78,9 +83,9 @@ describe("PropertiesPanelComponent", () => {
   });
 
   it("writes a change into the file while the note is not edited", async () => {
-    const { write, change, title } = render({ editing: false });
+    const { writeOver, change, title } = render({ editing: false });
     await change("Bye");
-    expect(write).toHaveBeenCalledWith("/v/n.md", NOTE.replace("Hi", "Bye"));
+    expect(writeOver).toHaveBeenCalledWith("/v/n.md", NOTE, NOTE.replace("Hi", "Bye"));
     expect(title()!.value).toBe("Bye");
   });
 
@@ -98,6 +103,16 @@ describe("PropertiesPanelComponent", () => {
     editorText.set("---\ntitle: Typed\n---\n");
     fixture.detectChanges();
     expect(title()!.value).toBe("Typed");
+  });
+
+  it("writes nothing over a note that changed since the panel showed it", async () => {
+    const { content, change, errors } = render({ editing: false });
+    const synced = NOTE.replace("Body", "Synced");
+    // No change detection in between: the panel still shows the old text.
+    content.set(synced);
+    await change("Bye");
+    expect(content()).toBe(synced);
+    expect(errors).toEqual(["changed on disk"]);
   });
 
   it("reports a failed write", async () => {
