@@ -120,11 +120,7 @@ export class LinkClickService {
           context.notify($localize`:@@viewer.error.noFile:No file is open.`);
           return;
         }
-        const resolved = await resolveLocalLink(href.path, {
-          currentFile: from,
-          wikiRoot: this.doc.wikiRoot() ?? from,
-          exists: backend.isFile,
-        });
+        const resolved = await this.resolveFile(href, from);
         if (!resolved) this.notFound(href.path, context);
         else if (isMarkdownPath(resolved))
           await this.openNote(resolved, href.anchor, newTab, context);
@@ -133,6 +129,18 @@ export class LinkClickService {
         break;
       }
     }
+  }
+
+  /** The file that a local link of the note `from` leads to. */
+  resolveFile(link: { path: string; fileUrl?: boolean }, from: string): Promise<string | null> {
+    return resolveLocalLink(link.path, {
+      currentFile: from,
+      wikiRoot: this.doc.wikiRoot() ?? from,
+      exists: backend.isFile,
+      vault: link.fileUrl
+        ? null
+        : { root: this.workspace.vaultRoot(), files: this.workspace.vaultFiles() },
+    });
   }
 
   private async openWikilink(

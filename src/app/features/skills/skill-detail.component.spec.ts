@@ -64,7 +64,7 @@ beforeEach(() => {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
+      { provide: WorkspaceService, useValue: { vaultRoot: signal("/v"), vaultFiles: signal([]) } },
       { provide: TabsService, useValue: tabsStub },
       { provide: SettingsService, useValue: { skillAgent: signal("claude") } },
       { provide: TerminalService, useValue: terminal },

@@ -56,6 +56,27 @@ export function resolveWikilink(
   return find(note, files, source ?? null);
 }
 
+/**
+ * Maps the path of a Markdown link or image (percent-decoded, without `#fragment`) written in the
+ * note `source` to a path in `files`, like `Resolver::resolve_markdown_from` of the core: a leading
+ * `/` starts at the vault root; any other path is relative to the folder of `source` first, so a
+ * sibling wins over a file of the same name elsewhere. A path without `./` or `../` that names no
+ * file there resolves as the wikilink of that text does.
+ */
+export function resolveMarkdownPath(
+  path: string,
+  files: readonly string[],
+  source: string,
+): string | null {
+  const unified = path.trim().replace(/\\/g, "/");
+  if (!unified.startsWith("/")) {
+    const joined = join(source, unified);
+    const found = joined === null ? null : atPath(joined, files, source);
+    if (found !== null || isRelative(unified)) return found;
+  }
+  return resolveWikilink(unified, files, source);
+}
+
 /** `note.md` and `note` for a name without a Markdown extension, else the name alone. */
 function candidateNames(note: string): string[] {
   return isMarkdownPath(note) ? [note] : [`${note}.md`, note];
