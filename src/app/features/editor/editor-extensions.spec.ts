@@ -1,11 +1,24 @@
 // @vitest-environment jsdom
-import { SearchQuery, setSearchQuery } from "@codemirror/search";
+import { clearTranslations, loadTranslations } from "@angular/localize";
+import {
+  SearchQuery,
+  findNext,
+  gotoLine,
+  openSearchPanel,
+  replaceAll,
+  replaceNext,
+  setSearchQuery,
+} from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { parseTranslations } from "../../core/i18n/language";
 import { matchCountLabel } from "./editor-extensions";
-import { editorBehavior, editorTheme, noteName } from "./editor-extensions";
+import { editorBehavior, editorTheme, noteName, searchPhrases } from "./editor-extensions";
 
 /**
  * The editors whose test does not destroy them: each is destroyed after its test, so none answers a later resize of
@@ -330,5 +343,110 @@ describe("noteName", () => {
     expect(label(view)).toBe("Note Ideas");
     view.setState(EditorState.create({ extensions: noteName("Plans") }));
     expect(label(view)).toBe("Note Plans");
+  });
+});
+
+/** The texts `@codemirror/search` asks `state.phrase` for, read from the installed package. */
+function usedPhrases(): string[] {
+  const source = readFileSync(createRequire(import.meta.url).resolve("@codemirror/search"), "utf8");
+  const calls = [...source.matchAll(/\bphrase\((?:view, )?"([^"]*)"/g)];
+  // Every other `phrase(` is the helper of the package itself: a text built another way would be missed.
+  const others = source
+    .replace(/\bphrase\((?:view, )?"[^"]*"/g, "")
+    .replace("function phrase(view, phrase) { return view.state.phrase(phrase); }", "");
+  expect(others).not.toMatch(/\bphrase\(/);
+  return [...new Set(calls.map((call) => call[1]))];
+}
+
+describe("search phrases", () => {
+  it("has each phrase of the installed @codemirror/search", () => {
+    expect(Object.keys(searchPhrases()).sort()).toEqual(usedPhrases().sort());
+  });
+
+  describe("in German", () => {
+    beforeAll(() => {
+      const file = resolve(__dirname, "../../../locale/messages.de.json");
+      const translations = parseTranslations(JSON.parse(readFileSync(file, "utf8")));
+      if (translations === null) throw new Error("messages.de.json has no translations");
+      loadTranslations(translations);
+    });
+
+    afterAll(() => clearTranslations());
+
+    function mount() {
+      const announced: string[] = [];
+      const parent = document.createElement("div");
+      document.body.append(parent);
+      const view = keep(
+        new EditorView({
+          parent,
+          state: EditorState.create({
+            doc: "foo\nfoo foo",
+            extensions: [
+              editorBehavior({ onSave: () => {}, onBlur: () => {}, onLink: () => {} }),
+              EditorView.updateListener.of((update) => {
+                for (const transaction of update.transactions)
+                  for (const effect of transaction.effects)
+                    if (effect.is(EditorView.announce)) announced.push(effect.value);
+              }),
+            ],
+          }),
+        }),
+      );
+      return { view, announced };
+    }
+
+    it("translates every phrase", () => {
+      for (const [english, german] of Object.entries(searchPhrases()))
+        expect(german, english).not.toBe(english);
+    });
+
+    it("shows the texts and labels of the panel in German", () => {
+      const { view } = mount();
+      openSearchPanel(view);
+      const panel = view.dom.querySelector(".cm-search")!;
+      const field = (name: string) => panel.querySelector(`input[name=${name}]`)!;
+      for (const [name, text] of [
+        ["search", "Suchen"],
+        ["replace", "Ersetzen"],
+      ]) {
+        expect(field(name).getAttribute("placeholder")).toBe(text);
+        expect(field(name).getAttribute("aria-label")).toBe(text);
+      }
+      expect([...panel.querySelectorAll(".cm-button")].map((b) => b.textContent)).toEqual([
+        "weiter",
+        "zurück",
+        "alle",
+        "ersetzen",
+        "alle ersetzen",
+      ]);
+      expect([...panel.querySelectorAll("label")].map((l) => l.textContent)).toEqual([
+        "Groß-/Kleinschreibung",
+        "Regulärer Ausdruck",
+        "ganzes Wort",
+      ]);
+      expect(panel.querySelector("[name=close]")?.getAttribute("aria-label")).toBe("schließen");
+    });
+
+    it("shows the go to line panel in German", () => {
+      const { view } = mount();
+      gotoLine(view);
+      const panel = view.dom.querySelector(".cm-goto-line")!;
+      expect(panel.textContent).toContain("Gehe zu Zeile");
+      expect(panel.textContent).toContain("Los");
+    });
+
+    it("announces the current and the replaced matches in German", () => {
+      const { view, announced } = mount();
+      view.dispatch({
+        effects: setSearchQuery.of(new SearchQuery({ search: "foo", replace: "bar" })),
+      });
+      findNext(view);
+      expect(announced.at(-1)).toMatch(/^aktueller Treffer\. .* in Zeile 1\.$/s);
+      replaceNext(view);
+      expect(announced).toContain("Treffer ersetzt in Zeile 1.");
+      replaceAll(view);
+      expect(announced.at(-1)).toBe("2 Treffer ersetzt.");
+    });
   });
 });
