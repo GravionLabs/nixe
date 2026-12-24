@@ -124,6 +124,84 @@ fn an_undo_gives_up_when_a_note_of_the_operation_keeps_changing() {
     assert_eq!(last_operation(&dir).unwrap().unwrap().kind, "rename");
 }
 
+/// Commits `name` with `text` as the Git CLI does: not through the app.
+fn commit_outside(root: &Path, name: &str, text: &str) {
+    fs::write(root.join(name), text).unwrap();
+    let repo = git2::Repository::open(root).unwrap();
+    let mut index = repo.index().unwrap();
+    index.add_path(Path::new(name)).unwrap();
+    index.write().unwrap();
+    let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+    let head = repo.head().unwrap().peel_to_commit().unwrap();
+    let sig = repo.signature().unwrap();
+    repo.commit(Some("HEAD"), &sig, &sig, "outside", &tree, &[&head])
+        .unwrap();
+}
+
+/// Whether the history of HEAD holds the commit of `commit_outside`.
+fn has_the_outside_commit(backend: &Git2Backend) -> bool {
+    let mut walk = backend.repo.revwalk().unwrap();
+    walk.push_head().unwrap();
+    walk.any(|id| {
+        let commit = backend.repo.find_commit(id.unwrap()).unwrap();
+        commit.message().unwrap() == "outside"
+    })
+}
+
+#[test]
+fn a_commit_made_outside_the_app_before_the_checkout_is_kept_by_undoing_again() {
+    let (dir, backend) = renamed_in_a_large_vault("undo-outside-commit");
+    let root = dir.to_path_buf();
+    let mut checkout = 0;
+    probe::with(
+        move || {
+            checkout += 1;
+            if checkout == 1 {
+                commit_outside(&root, "note-5.md", "committed");
+            }
+        },
+        || undo_operation(&dir, None),
+    )
+    .unwrap();
+    assert!(has_the_outside_commit(&backend));
+    assert_eq!(
+        fs::read_to_string(dir.join("note-5.md")).unwrap(),
+        "committed"
+    );
+    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
+    assert!(changes_of(&dir).is_empty());
+}
+
+#[test]
+fn a_failed_undo_keeps_a_commit_made_outside_the_app_below_its_checkpoints() {
+    let (dir, backend) = renamed_in_a_large_vault("undo-outside-then-fail");
+    let root = dir.to_path_buf();
+    let mut checkout = 0;
+    let err = probe::with(
+        move || {
+            checkout += 1;
+            if checkout == 1 {
+                commit_outside(&root, "note-5.md", "committed");
+            }
+            let text = format!("[[b]]\n\n\n\ntyped {checkout}\n");
+            fs::write(root.join("links.md"), text).unwrap();
+        },
+        || undo_operation(&dir, None),
+    )
+    .unwrap_err();
+    assert!(err.detail.contains("kept changing"), "{err}");
+    assert!(has_the_outside_commit(&backend));
+    assert_eq!(
+        fs::read_to_string(dir.join("note-5.md")).unwrap(),
+        "committed"
+    );
+    // The checkpoints above it stay too; only the last save is open.
+    assert_eq!(
+        changes_of(&dir),
+        vec![("links.md".to_owned(), ChangeKind::Modified)]
+    );
+}
+
 #[test]
 fn an_undo_whose_branch_cannot_move_leaves_head_and_the_working_tree() {
     let (dir, backend) = renamed_in_a_large_vault("undo-locked-ref");

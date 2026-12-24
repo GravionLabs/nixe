@@ -159,8 +159,9 @@ moves the branch only afterwards:
   attempts it fails with "its notes kept changing, nothing was changed, try again".
 - A failed Undo, also one whose checkout fails while writing or whose branch cannot move, leaves
   `HEAD` and the index as before. Its checkpoints are taken back, so what they held is open again,
-  and the files the checkout wrote get their old version back. A commit made outside the app
-  meanwhile stays.
+  and the files the checkout wrote get their old version back.
+- A commit made outside the app meanwhile (Git CLI, a script) stays: Undo starts over on top of
+  it. When such an Undo fails, `HEAD` and the index stay as they are, checkpoints included.
 
 ## A server that does not answer
 

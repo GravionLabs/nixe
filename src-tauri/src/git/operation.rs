@@ -81,23 +81,25 @@ pub fn checkpoint(
     reason: &str,
     fallback: Option<&Identity>,
 ) -> Result<bool, CommandError> {
-    super::lock::locked(root, || checkpoint_locked(root, reason, fallback))
+    super::lock::locked(root, || {
+        checkpoint_locked(root, reason, fallback)?;
+        Ok(Git2Backend::open(root).is_some())
+    })
 }
 
 fn checkpoint_locked(
     root: &Path,
     reason: &str,
     fallback: Option<&Identity>,
-) -> Result<bool, CommandError> {
+) -> Result<Option<git2::Oid>, CommandError> {
     let Some(backend) = Git2Backend::open(root) else {
-        return Ok(false);
+        return Ok(None);
     };
     match backend.commit(Some(&format!("checkpoint before {reason}")), fallback) {
-        Ok(_) => {}
-        Err(m) if m.code == ErrorCode::NothingToSave => {}
-        Err(m) => return Err(m.prefixed(&format!("could not commit before the {reason}: "))),
+        Ok(id) => git2::Oid::from_str(&id).map(Some).map_err(e),
+        Err(m) if m.code == ErrorCode::NothingToSave => Ok(None),
+        Err(m) => Err(m.prefixed(&format!("could not commit before the {reason}: "))),
     }
-    Ok(true)
 }
 
 /// Commits the changes of one operation: `summary` is the first line, the trailer marks it.
@@ -174,8 +176,9 @@ pub fn last_operation(root: &Path) -> Result<Option<Operation>, CommandError> {
 /// Reverts the last operation as a new commit, also when edits came after it. Open changes
 /// are committed first. A revert that conflicts is refused and changes nothing. Notes may be
 /// saved while this runs; none of them is reset (#1838): only a safe checkout brings the undo
-/// to the working tree, and a save to a note of the operation starts the Undo over. A failed
-/// Undo leaves HEAD and the index where they were.
+/// to the working tree, and a save to a note of the operation starts the Undo over, as does a
+/// commit made outside the app. A failed Undo leaves HEAD and the index where they were, unless
+/// such a commit was made: then both stay.
 pub fn undo_operation(root: &Path, fallback: Option<&Identity>) -> Result<Operation, CommandError> {
     super::lock::locked(root, || undo_locked(root, fallback))
 }
@@ -193,8 +196,9 @@ fn undo_locked(root: &Path, fallback: Option<&Identity>) -> Result<Operation, Co
     revert(repo, &target, &head, &op)?;
     let original = head.id();
     let staged: Vec<_> = repo.index().map_err(e)?.iter().collect();
-    // Where this Undo left HEAD: at the start, or at its last checkpoint.
-    let mut reached = original;
+    // Where this Undo left HEAD: at the start, or at its last checkpoint. `None` once a
+    // checkpoint lies on a commit that someone else made.
+    let mut reached = Some(original);
     if let Err(err) = commit_undo(root, repo, &target, &op, fallback, &mut reached) {
         rewind(repo, original, reached, &staged).map_err(|undo| {
             CommandError::plain(format!("{err}; taking the checkpoint back failed: {undo}"))
@@ -229,21 +233,24 @@ fn revert(
 
 /// Commits the open changes and the undo of `target` on them. A note of the operation that is
 /// saved in between stops the checkout before it writes anything: the save is committed with a
-/// new checkpoint and the undo starts over, at most `UNDO_ATTEMPTS` times.
+/// new checkpoint and the undo starts over, also after a commit made meanwhile, at most `UNDO_ATTEMPTS` times.
 fn commit_undo(
     root: &Path,
     repo: &Repository,
     target: &git2::Commit,
     op: &Operation,
     fallback: Option<&Identity>,
-    reached: &mut git2::Oid,
+    reached: &mut Option<git2::Oid>,
 ) -> Result<(), CommandError> {
     for _ in 0..UNDO_ATTEMPTS {
-        checkpoint(root, "undo", fallback)?;
+        let made = checkpoint_locked(root, "undo", fallback)?;
         // The checkpoint wrote the index through another handle.
         repo.index().and_then(|mut i| i.read(true)).map_err(e)?;
         let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(e)?;
-        *reached = head.id();
+        if let Some(made) = made {
+            let parent = repo.find_commit(made).map_err(e)?.parent_id(0).ok();
+            *reached = reached.filter(|r| parent == Some(*r)).map(|_| made);
+        }
         let mut index = revert(repo, target, &head, op)?;
         let tree = repo
             .find_tree(index.write_tree_to(repo).map_err(e)?)
@@ -259,7 +266,7 @@ fn commit_undo(
             .map_err(e)?;
         #[cfg(test)]
         probe::before_checkout();
-        match crate::gitsync::checkout::move_branch(repo, undo, "undo") {
+        match crate::gitsync::checkout::move_branch(repo, head.id(), undo, "undo") {
             Err(err) if err.code() == git2::ErrorCode::Conflict => {}
             other => return other.map_err(e),
         }
@@ -275,13 +282,17 @@ fn commit_undo(
 
 /// Takes the checkpoints of a failed undo back: HEAD returns from `reached` to `original` and
 /// the index to `staged`. The working tree stays, so what was saved is an open change again. A
-/// commit that someone else made meanwhile stays, and then so does the index.
+/// commit that someone else made meanwhile, on top of the checkpoints (HEAD is not `reached`) or
+/// below one (`reached` is `None`), stays, and then so do HEAD and the index.
 fn rewind(
     repo: &Repository,
     original: git2::Oid,
-    reached: git2::Oid,
+    reached: Option<git2::Oid>,
     staged: &[git2::IndexEntry],
 ) -> Result<(), git2::Error> {
+    let Some(reached) = reached else {
+        return Ok(());
+    };
     let head = repo.head()?;
     if head.peel_to_commit()?.id() != reached {
         return Ok(());

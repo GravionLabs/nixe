@@ -190,7 +190,13 @@ fn replay_onto_head(
     let upstream = repo.find_annotated_commit(base)?;
     let moved =
         replay(repo, &commits, &upstream, &onto, stamp).and_then(|(replayed, conflicts)| {
-            move_branch(repo, replayed, "sync: repair an interrupted sync").map(|()| conflicts)
+            move_branch(
+                repo,
+                onto.id(),
+                replayed,
+                "sync: repair an interrupted sync",
+            )
+            .map(|()| conflicts)
         });
     if moved.is_err() {
         let tip = repo.find_commit(tip)?;

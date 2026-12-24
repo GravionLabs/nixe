@@ -6,15 +6,29 @@ use std::path::Path;
 
 use git2::{build::CheckoutBuilder, Commit, DiffOptions, ErrorCode, Oid, Repository};
 
-/// Moves the branch to `target`: the working tree first, HEAD only after it. The checkout is
+/// Moves the branch from `expected` to `target`: the working tree first, HEAD only after it.
+/// `target` was made on `expected`: when HEAD is another commit by now, e.g. one made outside the
+/// app, nothing is written (`ErrorCode::Conflict`). The checkout is
 /// safe: a file changed since the last commit that HEAD and `target` share stays as it is; one
 /// that differs between them stops the checkout before it writes anything
 /// (`ErrorCode::Conflict`). A checkout that fails while writing, or a branch that then cannot
 /// move, is undone, so the working tree goes back to the old commit. `reflog` is the message of
 /// the branch's reflog.
-pub(crate) fn move_branch(repo: &Repository, target: Oid, reflog: &str) -> Result<(), git2::Error> {
+pub(crate) fn move_branch(
+    repo: &Repository,
+    expected: Oid,
+    target: Oid,
+    reflog: &str,
+) -> Result<(), git2::Error> {
     let head = repo.head()?;
     let old = head.peel_to_commit()?;
+    if old.id() != expected {
+        return Err(git2::Error::new(
+            ErrorCode::Conflict,
+            git2::ErrorClass::Reference,
+            "a commit was made meanwhile",
+        ));
+    }
     let new = repo.find_commit(target)?;
     let name = head.name()?;
     let mut checkout = CheckoutBuilder::new();
