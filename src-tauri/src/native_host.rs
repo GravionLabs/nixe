@@ -162,15 +162,23 @@ fn text<'a>(msg: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
     }
 }
 
+/// The vault at the path `wanted`, else the only one of that name; without `wanted` the first.
 fn pick<'a>(vaults: &'a [KnownVault], wanted: Option<&str>) -> Result<&'a KnownVault, String> {
-    match wanted {
-        None => vaults
+    let Some(w) = wanted else {
+        return vaults
             .first()
-            .ok_or_else(|| "Nixe knows no vault yet: open a folder in a workspace first".into()),
-        Some(w) => vaults
-            .iter()
-            .find(|v| v.name == w || crate::path_to_string(&v.path) == w)
-            .ok_or_else(|| format!("{w}: not a vault of Nixe")),
+            .ok_or_else(|| "Nixe knows no vault yet: open a folder in a workspace first".into());
+    };
+    if let Some(vault) = vaults.iter().find(|v| crate::path_to_string(&v.path) == w) {
+        return Ok(vault);
+    }
+    let mut named = vaults.iter().filter(|v| v.name == w);
+    match (named.next(), named.next()) {
+        (Some(vault), None) => Ok(vault),
+        (Some(_), Some(_)) => Err(format!(
+            "{w}: several vaults of Nixe have this name, give the path"
+        )),
+        _ => Err(format!("{w}: not a vault of Nixe")),
     }
 }
 
@@ -711,6 +719,46 @@ mod tests {
         assert_eq!(clip(json!({"tags": "a"}))["ok"], false);
         assert_eq!(clip(json!({"url": "file:///etc/passwd"}))["ok"], false);
         assert_eq!(clip(json!({"vault": "main"}))["ok"], true);
+    }
+
+    #[test]
+    fn pick_takes_the_path_and_refuses_an_ambiguous_name() {
+        let vault = |name: &str, path: &str| KnownVault {
+            name: name.into(),
+            path: path.into(),
+        };
+        let vaults = [
+            vault("notes", "/work/notes"),
+            vault("notes", "/private/notes"),
+            vault("other", "/other"),
+        ];
+        let path = |wanted| pick(&vaults, wanted).map(|v| v.path.clone());
+        assert_eq!(path(Some("/private/notes")).unwrap(), vaults[1].path);
+        assert_eq!(path(Some("other")).unwrap(), vaults[2].path);
+        assert_eq!(path(None).unwrap(), vaults[0].path);
+        let ambiguous = path(Some("notes")).unwrap_err();
+        assert!(ambiguous.contains("several vaults"), "{ambiguous}");
+        let unknown = path(Some("/tmp/notes")).unwrap_err();
+        assert!(unknown.contains("not a vault of Nixe"), "{unknown}");
+    }
+
+    #[test]
+    fn clip_saves_into_the_chosen_one_of_two_vaults_of_the_same_name() {
+        let (first_root, first) = vault_with_links("same-first");
+        let (second_root, second) = vault_with_links("same-second");
+        let data = temp_dir("same-data");
+        let msg = json!({
+            "type": "clip",
+            "url": "https://example.com/c",
+            "title": "Chosen",
+            "html": "<p>x</p>",
+            "vault": crate::path_to_string(&second.path),
+        });
+        let answer = handle(msg.to_string().as_bytes(), &[first, second], &data);
+        assert_eq!(answer["ok"], true, "{answer}");
+        let path = answer["path"].as_str().unwrap();
+        assert!(second_root.join(path).is_file());
+        assert!(!first_root.join(path).exists());
     }
 
     #[test]
