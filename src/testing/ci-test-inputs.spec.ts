@@ -77,6 +77,8 @@ const ALLOWED: Record<string, string> = {
     "a fixture below a temp directory",
   "src/testing/i18n-unmarked-ratchet.spec.ts: scripts/ratchets/baselines/i18n-unmarked.json":
     "a fixture below a temp directory",
+  "src/testing/report-flaky-e2e.spec.ts: scripts/ratchets/baselines/e2e-flaky.txt":
+    "a fixture below a temp directory",
 };
 
 /** The specs and tests vitest runs (`pnpm test` with the extension) and the helpers they import. */
