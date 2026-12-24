@@ -24,7 +24,7 @@
   "src-tauri/src/links/collections.rs": 615,
   "src-tauri/src/links/dead.rs": 555,
   "src-tauri/src/links/import/mod.rs": 569,
-  "src-tauri/src/links/mod.rs": 2099,
+  "src-tauri/src/links/mod.rs": 2087,
   "src-tauri/src/links/note.rs": 507,
   "src-tauri/src/links/queue.rs": 1654,
   "src-tauri/src/links/render.rs": 819,
