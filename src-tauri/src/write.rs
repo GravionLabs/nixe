@@ -94,7 +94,7 @@ pub fn editor_write_root(
 /// Writes `content` through a temp file in the same folder and renames it over `path`, so a
 /// crash leaves either the old or the new note, never half of one.
 pub fn write_text_file(root: &Path, path: &Path, content: &str) -> Result<(), String> {
-    write_checked(root, path, content, None)
+    write_checked(root, path, content, Expected::Any)
 }
 
 /// `write_text_file` for a note that was read before: nothing is written unless the file still
@@ -105,14 +105,72 @@ pub fn replace_text_file(
     expected: &str,
     content: &str,
 ) -> Result<(), String> {
-    write_checked(root, path, content, Some(expected))
+    write_checked(root, path, content, Expected::Text(expected))
 }
+
+/// How often [`update_text_file`] reads the note again because it changed before the write.
+#[cfg(desktop)]
+const UPDATE_TRIES: usize = 5;
+
+/// Changes a note that others may save at the same time: `next` computes the new text from the
+/// text of the file (empty when there is none), and it is written only while the file is still as
+/// it was read. Else the note is read again, at most [`UPDATE_TRIES`] times in all; then nothing
+/// is written and the error says that the note changed.
+#[cfg(desktop)]
+pub(crate) fn update_text_file(
+    root: &Path,
+    path: &Path,
+    mut next: impl FnMut(String) -> String,
+) -> Result<(), String> {
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let current = match fs::read_to_string(path) {
+            Ok(text) => Some(text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        };
+        let content = next(current.clone().unwrap_or_default());
+        let expected = match &current {
+            Some(text) => Expected::Text(text),
+            None => Expected::Absent,
+        };
+        match write_checked(root, path, &content, expected) {
+            Err(e) if tries < UPDATE_TRIES && changed_since(path, current.as_deref()) => {
+                log::debug!("{e}; reading the note again");
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Whether the file at `path` no longer is what was read (`None`: there was no file).
+#[cfg(desktop)]
+fn changed_since(path: &Path, read: Option<&str>) -> bool {
+    match fs::read(path) {
+        Ok(now) => read.map(str::as_bytes) != Some(now.as_slice()),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound && read.is_some(),
+    }
+}
+
+/// What the file has to hold for a write to replace it.
+enum Expected<'a> {
+    /// Whatever is there.
+    Any,
+    /// No file.
+    #[cfg(desktop)]
+    Absent,
+    /// This text.
+    Text(&'a str),
+}
+
+const CHANGED: &str = "the note changed on disk; nothing was written";
 
 fn write_checked(
     root: &Path,
     path: &Path,
     content: &str,
-    expected: Option<&str>,
+    expected: Expected,
 ) -> Result<(), String> {
     if content.len() > MAX_BYTES {
         return Err(format!("note too large: {}", path.display()));
@@ -122,16 +180,25 @@ fn write_checked(
         write_temp(&target, content.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
     let result = (|| {
         // As late as possible: right before the new text replaces the file.
-        if let Some(expected) = expected {
-            let current = fs::read(&target)?;
-            if current != expected.as_bytes() {
-                return Err(std::io::Error::other(
-                    if std::str::from_utf8(&current).is_ok() {
-                        "the note changed on disk; nothing was written"
-                    } else {
-                        "the note is not valid UTF-8; writing it would damage it"
-                    },
-                ));
+        match expected {
+            Expected::Any => {}
+            #[cfg(desktop)]
+            Expected::Absent => {
+                if fs::symlink_metadata(&target).is_ok() {
+                    return Err(std::io::Error::other(CHANGED));
+                }
+            }
+            Expected::Text(expected) => {
+                let current = fs::read(&target)?;
+                if current != expected.as_bytes() {
+                    return Err(std::io::Error::other(
+                        if std::str::from_utf8(&current).is_ok() {
+                            CHANGED
+                        } else {
+                            "the note is not valid UTF-8; writing it would damage it"
+                        },
+                    ));
+                }
             }
         }
         fs::rename(&tmp, &target)
@@ -369,6 +436,27 @@ mod tests {
         assert!(error.contains("changed on disk"), "{error}");
         assert_eq!(fs::read_to_string(&note).unwrap(), "new");
         assert!(leftovers(&root).is_empty());
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn an_update_creates_a_missing_note_and_keeps_one_created_in_between() {
+        let root = tmp("update-missing");
+        let note = root.join("a.md");
+        let mut reads = 0;
+        update_text_file(&root, &note, |old| {
+            reads += 1;
+            if reads == 1 {
+                fs::write(&note, "theirs ").unwrap();
+            }
+            old + "mine"
+        })
+        .unwrap();
+        assert_eq!(fs::read_to_string(&note).unwrap(), "theirs mine");
+        fs::remove_file(&note).unwrap();
+        update_text_file(&root, &note, |old| old + "new").unwrap();
+        assert_eq!(fs::read_to_string(&note).unwrap(), "new");
+        assert_eq!(leftovers(&root), Vec::<String>::new());
     }
 
     #[test]

@@ -161,6 +161,21 @@ pub fn save(
     text: &str,
     now: &DateTime<FixedOffset>,
 ) -> Result<PathBuf, String> {
+    save_with(root, config, text, now, appended)
+}
+
+/// `save`, with the step that adds the text to the daily note given.
+fn save_with(
+    root: &Path,
+    config: &Config,
+    text: &str,
+    now: &DateTime<FixedOffset>,
+    #[cfg_attr(not(desktop), allow(unused_variables, unused_mut))] mut compose: impl FnMut(
+        String,
+        &str,
+    )
+        -> String,
+) -> Result<PathBuf, String> {
     let text = text.trim_end();
     if text.trim().is_empty() {
         return Err("nothing to capture".into());
@@ -176,10 +191,8 @@ pub fn save(
                     CliError::Usage(m) | CliError::Failed(m) => m,
                 },
             )?;
-            let existing = std::fs::read_to_string(&target)
-                .map_err(|e| format!("{}: {e}", target.display()))?;
             let write_root = write::write_root(Some(&root), None, &target)?;
-            write::write_text_file(&write_root, &target, &appended(existing, text))?;
+            write::update_text_file(&write_root, &target, |old| compose(old, text))?;
             Ok(target)
         }
         Target::Inbox => {
@@ -315,6 +328,51 @@ mod tests {
         let canonical = dunce::canonicalize(&*root).unwrap();
         assert_eq!(path, canonical.join("2026-03-02.md"));
         assert_eq!(std::fs::read_to_string(path).unwrap(), "- first\n");
+    }
+
+    #[test]
+    fn the_daily_note_gets_the_text_on_a_version_saved_in_between() {
+        let root = tmp("in-between");
+        let note = root.join("2026-03-02.md");
+        std::fs::write(&note, "start\n").unwrap();
+        let mut reads = 0;
+        save_with(
+            &root,
+            &config(Target::Daily),
+            "mine",
+            &at(),
+            |existing, text| {
+                reads += 1;
+                if reads == 1 {
+                    std::fs::write(&note, "saved\n").unwrap();
+                }
+                appended(existing, text)
+            },
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(note).unwrap(), "saved\nmine\n");
+    }
+
+    #[test]
+    fn capture_fails_and_writes_nothing_when_the_daily_note_keeps_changing() {
+        let root = tmp("keeps-changing");
+        let note = root.join("2026-03-02.md");
+        std::fs::write(&note, "start\n").unwrap();
+        let mut reads = 0;
+        let err = save_with(
+            &root,
+            &config(Target::Daily),
+            "mine",
+            &at(),
+            |existing, text| {
+                reads += 1;
+                std::fs::write(&note, format!("saved {reads}\n")).unwrap();
+                appended(existing, text)
+            },
+        )
+        .unwrap_err();
+        assert!(err.contains("changed on disk"), "{err}");
+        assert_eq!(std::fs::read_to_string(note).unwrap(), "saved 5\n");
     }
 
     #[test]
