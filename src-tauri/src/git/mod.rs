@@ -17,7 +17,7 @@
 
 use std::path::Path;
 
-use git2::Repository;
+use git2::{Repository, RepositoryState};
 use serde::Serialize;
 
 use crate::command_error::{CommandError, ErrorCode};
@@ -60,6 +60,8 @@ pub enum ChangeKind {
     Added,
     Modified,
     Deleted,
+    /// Both sides of an unfinished merge, cherry-pick or revert changed it; only `status` sets it.
+    Conflicted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -143,6 +145,33 @@ pub(crate) fn not_a_repository() -> CommandError {
 /// The error `nothing-to-save`.
 pub(crate) fn nothing_to_commit() -> CommandError {
     CommandError::coded(ErrorCode::NothingToSave, NOTHING_TO_COMMIT)
+}
+
+/// The sentence of a commit or sync that an unfinished merge, cherry-pick or revert refuses.
+pub const UNFINISHED_MERGE: &str =
+    "a merge, cherry-pick or revert is unfinished: finish or abort it in the terminal";
+
+/// The error `unfinished-merge` while `repo` is in the middle of a merge, cherry-pick or revert.
+/// A commit would end it as an ordinary commit, with the conflict markers in its notes, so every
+/// writer that commits on the branch asks this first and changes nothing.
+pub(crate) fn ensure_finished(repo: &Repository) -> Result<(), CommandError> {
+    let unfinished = matches!(
+        repo.state(),
+        RepositoryState::Merge
+            | RepositoryState::Revert
+            | RepositoryState::RevertSequence
+            | RepositoryState::CherryPick
+            | RepositoryState::CherryPickSequence
+    )
+    // Between two steps of a sequence libgit2 reports a clean state.
+    || repo.path().join("sequencer/todo").exists();
+    if unfinished {
+        return Err(CommandError::coded(
+            ErrorCode::UnfinishedMerge,
+            UNFINISHED_MERGE,
+        ));
+    }
+    Ok(())
 }
 
 /// The result of the topic files: the error carries its code unless another one is named.

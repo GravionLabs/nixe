@@ -42,6 +42,8 @@ export function explainSyncError(error: unknown): string {
       return $localize`:@@sync.explain.auth:GitHub needs a valid access token. Add one in the sync settings.`;
     case "conflict":
       return $localize`:@@sync.explain.conflict:Some notes were changed in two places and could not be joined. Nothing is lost; try again.`;
+    case "unfinished-merge":
+      return commandErrorMessage(error);
     case "no-author":
       return $localize`:@@sync.explain.noAuthor:Your name and email are missing. Add them under Author in the sync settings.`;
     case "network":

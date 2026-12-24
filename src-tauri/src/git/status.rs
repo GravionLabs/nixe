@@ -8,7 +8,9 @@ use super::commit::is_nested_repository;
 use super::{e, write_failed, ChangeKind, Git2Backend, GitChange, GitStatus, Result};
 
 pub(super) fn kind_of(s: Status) -> Option<ChangeKind> {
-    if s.intersects(Status::WT_DELETED | Status::INDEX_DELETED) {
+    if s.contains(Status::CONFLICTED) {
+        Some(ChangeKind::Conflicted)
+    } else if s.intersects(Status::WT_DELETED | Status::INDEX_DELETED) {
         Some(ChangeKind::Deleted)
     } else if s.intersects(Status::WT_NEW | Status::INDEX_NEW) {
         Some(ChangeKind::Added)

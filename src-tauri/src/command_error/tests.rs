@@ -454,3 +454,17 @@ fn a_failed_transfer_libgit2_files_under_the_os_is_network() {
     ));
     assert_eq!(file.code, ErrorCode::Unknown);
 }
+
+/// The operations and the replacement turn the refused commit into its text.
+#[test]
+fn a_commit_refused_by_an_unfinished_merge_keeps_its_code_as_text() {
+    let sentence = crate::git::UNFINISHED_MERGE;
+    for raw in [
+        sentence.to_owned(),
+        format!("could not commit before the rename: {sentence}"),
+        format!("could not commit before the replacement: {sentence}"),
+    ] {
+        assert_eq!(code_of(&raw), ErrorCode::UnfinishedMerge, "{raw}");
+    }
+    assert_eq!(code_of(&format!("note: {sentence}")), ErrorCode::Unknown);
+}

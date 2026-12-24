@@ -302,3 +302,39 @@ fn nested_repositories_and_worktrees_are_no_changes() {
     backend.repo.worktree("x", &dir.join("x"), None).unwrap();
     assert_eq!(backend.status().unwrap().changes, vec![]);
 }
+
+#[test]
+fn lists_the_conflicted_notes_of_an_unfinished_merge() {
+    let (dir, backend) = repo_with_commit("status-conflict");
+    let repo = &backend.repo;
+    let base = repo.head().unwrap().peel_to_commit().unwrap();
+    let main = repo.head().unwrap().name().unwrap().to_owned();
+    repo.branch("other", &base, false).unwrap();
+    repo.set_head("refs/heads/other").unwrap();
+    fs::write(dir.join("a.md"), "theirs").unwrap();
+    backend.commit(Some("theirs"), None).unwrap();
+    let theirs = repo.head().unwrap().target().unwrap();
+    repo.set_head(&main).unwrap();
+    repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force()))
+        .unwrap();
+    fs::write(dir.join("a.md"), "ours").unwrap();
+    backend.commit(Some("ours"), None).unwrap();
+    let theirs = repo.find_annotated_commit(theirs).unwrap();
+    repo.merge(&[&theirs], None, None).unwrap();
+
+    let status = backend.status().unwrap();
+
+    assert_eq!(
+        status.changes,
+        vec![GitChange {
+            path: "a.md".into(),
+            kind: ChangeKind::Conflicted,
+            untracked: false,
+            pair: None
+        }]
+    );
+    assert_eq!(
+        serde_json::to_value(ChangeKind::Conflicted).unwrap(),
+        "conflicted"
+    );
+}

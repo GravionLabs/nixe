@@ -5,6 +5,7 @@ use crate::test_dir::TestDir;
 mod atomic;
 mod crlf;
 mod remote;
+mod unfinished_merge;
 mod vault_lock;
 
 fn temp(name: &str) -> TestDir {

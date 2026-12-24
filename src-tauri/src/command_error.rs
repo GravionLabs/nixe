@@ -30,6 +30,8 @@ pub enum ErrorCode {
     PushRejected,
     Network,
     Conflict,
+    /// A merge, cherry-pick or revert is unfinished: nothing is committed or synced.
+    UnfinishedMerge,
     /// The operation an Undo names is not the last one any more.
     NotLastOperation,
     NothingToSave,
@@ -63,7 +65,7 @@ pub enum ErrorCode {
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 31] = [
+    pub const ALL: [ErrorCode; 32] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -72,6 +74,7 @@ impl ErrorCode {
         ErrorCode::PushRejected,
         ErrorCode::Network,
         ErrorCode::Conflict,
+        ErrorCode::UnfinishedMerge,
         ErrorCode::NothingToSave,
         ErrorCode::NoAuthor,
         ErrorCode::Cancelled,
@@ -108,6 +111,7 @@ impl ErrorCode {
             ErrorCode::PushRejected => "push-rejected",
             ErrorCode::Network => "network",
             ErrorCode::Conflict => "conflict",
+            ErrorCode::UnfinishedMerge => "unfinished-merge",
             ErrorCode::NotLastOperation => "not-last-operation",
             ErrorCode::NothingToSave => "nothing-to-save",
             ErrorCode::NoAuthor => "no-author",
@@ -342,6 +346,15 @@ impl CommandError {
         // cannot be repaired without a guess; the reason may hold words of another code.
         if let Some(reason) = text.strip_prefix(crate::gitsync::repair::REPAIR_FAILED) {
             return Self::new(ErrorCode::RepairFailed, raw).with("reason", reason.trim());
+        }
+        // `git::ensure_finished`, also behind the prefix of a commit before an operation, whose
+        // caller turned the error into its text.
+        if text == crate::git::UNFINISHED_MERGE
+            || text
+                .strip_suffix(crate::git::UNFINISHED_MERGE)
+                .is_some_and(|before| before.starts_with("could not commit before the "))
+        {
+            return Self::new(ErrorCode::UnfinishedMerge, raw);
         }
         // The rest of the text is of a library and may hold words of another code.
         if text.starts_with("network:") {

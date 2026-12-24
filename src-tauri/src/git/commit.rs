@@ -166,6 +166,7 @@ impl Git2Backend {
         fallback: Option<&Identity>,
     ) -> Result<String, CommandError> {
         let repo = &self.repo;
+        super::ensure_finished(repo)?;
         let mut index = repo.index().map_err(e)?;
         follow_recased(repo, &mut index).map_err(e)?;
         add_all_files(&mut index).map_err(e)?;
@@ -226,6 +227,7 @@ pub(super) fn commit_only(
     message: &str,
     fallback: Option<&Identity>,
 ) -> Result<Option<git2::Oid>, CommandError> {
+    super::ensure_finished(repo)?;
     let workdir = repo
         .workdir()
         .ok_or_else(|| CommandError::plain("the vault has no working folder"))?;
