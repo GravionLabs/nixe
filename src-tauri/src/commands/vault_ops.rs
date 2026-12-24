@@ -196,17 +196,15 @@ pub(crate) fn link_mention(
     text: String,
 ) -> Result<(), CommandError> {
     let root = vault_root_of(&state)?;
-    let path = root.join(&source);
-    let content =
-        std::fs::read_to_string(&path).map_err(|e| CommandError::read(format!("{source}: {e}")))?;
+    let content = std::fs::read_to_string(root.join(&source))
+        .map_err(|e| CommandError::read(format!("{source}: {e}")))?;
     let title = target
         .rsplit('/')
         .next()
         .map(|n| n.rsplit_once('.').map_or(n, |(stem, _)| stem))
         .unwrap_or(&target);
-    let linked = vault::mentions::link(&content, line, start, end, &text, title)
-        .ok_or_else(|| format!("{source} changed, the mention is gone"))?;
-    (write::write_text_file(&root, &path, &linked)).map_err(CommandError::from)
+    (vault::mentions::link_in_note(&root, &source, &content, (line, start, end), &text, title))
+        .map_err(CommandError::from)
 }
 
 /// Where a new note goes, from `.nixe/config.json` of the vault or else the vault root.

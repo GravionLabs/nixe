@@ -9,19 +9,23 @@
 //! Not rewritten: links in the frontmatter, links inside code spans, fenced code and `%%comments%%`.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
 
 use super::meta::{has_scheme, percent_decode};
 use super::resolve::{fold, is_markdown_path, normalize, Resolver};
-use crate::write;
 
 mod format;
 mod lines;
+mod rename;
 pub use format::{link_format, LinkFormat};
 pub(super) use lines::{rewrite_lines, Edit};
+#[cfg(test)]
+use rename::finish_rename;
+use rename::plan_renaming;
+pub use rename::rename_with_links;
+pub(crate) use rename::{rename_relinking, Relinking};
 
 /// A file that changes its path; both vault-relative with forward slashes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +41,8 @@ pub struct Rewrite {
     pub from: String,
     /// Path after the move (equal to `from` for a note that stays).
     pub to: String,
+    /// The text `content` was computed from.
+    pub read: String,
     pub content: String,
     /// Number of links changed.
     pub links: usize,
@@ -98,6 +104,7 @@ pub fn plan(
             (links > 0).then(|| Rewrite {
                 from: from.to_string(),
                 to: to.to_string(),
+                read: text,
                 content,
                 links,
             })
@@ -432,29 +439,14 @@ fn moves_of(files: &[String], from: &str, to: &str) -> Vec<Move> {
         .collect()
 }
 
-/// The rewrites a rename of `from` to `to` would make. `referrers` names the notes that link to
-/// the given files (the index); `None` means it cannot tell and every note is checked.
+/// The rewrites a rename of `from` to `to` would make; see [`Relinking::plan`] for `referrers`.
 pub fn plan_rename(
     root: &Path,
     from: &Path,
     to: &Path,
     referrers: impl Fn(&[String]) -> Option<Vec<String>>,
 ) -> Vec<Rewrite> {
-    let (Some(from), Some(to)) = (relative_to(root, from), relative_to(root, to)) else {
-        return Vec::new();
-    };
-    let files = super::list_vault_files(root);
-    let moves = moves_of(&files, &from, &to);
-    let targets: Vec<String> = moves.iter().map(|m| m.from.clone()).collect();
-    let candidates = if targets.is_empty() {
-        Vec::new()
-    } else {
-        referrers(&targets).unwrap_or_else(|| files.clone())
-    };
-    plan(&files, &moves, link_format(root), &candidates, |path| {
-        let bytes = fs::read(root.join(path)).ok()?;
-        String::from_utf8(bytes).ok()
-    })
+    plan_renaming(root, from, to, referrers).rewrites
 }
 
 /// What a rename of `from` to `to` would change, for the confirmation.
@@ -471,37 +463,6 @@ pub fn preview(
             links: r.links,
         })
         .collect()
-}
-
-/// Renames `from` to `to` and rewrites the links to it, in one go: the notes are read before
-/// the rename and written right after it. Nothing is written when the rename fails.
-pub fn rename_with_links(
-    root: &Path,
-    from: &Path,
-    to: &Path,
-    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Vec<Change>, String> {
-    let rewrites = plan_rename(root, from, to, referrers);
-    crate::fileops::rename_path(root, from, to)?;
-    let mut changes = Vec::new();
-    let mut failed = Vec::new();
-    for r in rewrites {
-        match write::write_text_file(root, &root.join(&r.to), &r.content) {
-            Ok(()) => changes.push(Change {
-                path: r.to,
-                links: r.links,
-            }),
-            Err(e) => failed.push(e),
-        }
-    }
-    if failed.is_empty() {
-        Ok(changes)
-    } else {
-        Err(format!(
-            "renamed, but links could not be updated: {}",
-            failed.join("; ")
-        ))
-    }
 }
 
 #[cfg(test)]
