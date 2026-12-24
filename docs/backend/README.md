@@ -113,7 +113,7 @@ A rename or move rewrites every form that points to a moved file: `[[wikilinks]]
 (`[label]: dest` and `<dest>`) and HTML `img src` and `a href`, also in a tag over several lines.
 Only the path changes; `#heading`, title, alt text, label and other attributes stay. A new name is
 percent-encoded where the form needs it (spaces and parentheses outside `<…>`; `&` as `&amp;` and
-quotes in HTML). Links in the frontmatter, code and comments stay.
+quotes in HTML). Links in the frontmatter, code and `%%comments%%` stay.
 `meta/file_links.rs` returns the spans of the destinations to the index and to the rewrite, so
 both find the same links.
 
