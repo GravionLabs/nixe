@@ -44,7 +44,8 @@ import { EditorService } from "../../core/editor/editor.service";
 import type { Attached } from "../../core/file/backend";
 import { backend } from "../../core/file/backend";
 import type { EditorLink } from "../../core/editor/editor-core";
-import { classifyHref, resolveLocalLink } from "../../core/markdown/link-resolver";
+import { LinkClickService } from "../../core/links/link-click.service";
+import { classifyHref } from "../../core/markdown/link-resolver";
 import { DocumentService } from "../../core/file/document.service";
 import { collectAttached, embedFor, pastedImageName } from "../../core/editor/attachment-core";
 import { headingLineOf } from "../../core/markdown/embed";
@@ -101,6 +102,7 @@ export class EditorComponent implements OnDestroy {
   private readonly workspace = inject(WorkspaceService);
   private readonly ops = inject(VaultOpsService);
   private readonly workspaces = inject(WorkspacesService);
+  private readonly links = inject(LinkClickService);
   private readonly preview = inject(LinkPreviewService);
   private readonly settings = inject(SettingsService);
   private readonly editor = inject(EditorService);
@@ -898,14 +900,7 @@ export class EditorComponent implements OnDestroy {
         case "local": {
           const current = this.session?.path;
           if (!current) return;
-          const resolved = await resolveLocalLink(href.path, {
-            currentFile: current,
-            wikiRoot: this.doc.wikiRoot() ?? current,
-            exists: backend.isFile,
-            vault: href.fileUrl
-              ? null
-              : { root: this.workspace.vaultRoot(), files: this.workspace.vaultFiles() },
-          });
+          const resolved = await this.links.resolveFile(href, current);
           if (!resolved) this.failed.emit(fileNotFound(href.path));
           else if (isMarkdownPath(resolved)) await this.openAt(resolved, href.anchor, newTab);
           else if (isReaderPath(resolved)) await this.openReader(resolved, href.anchor);
