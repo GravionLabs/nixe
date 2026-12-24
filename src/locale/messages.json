@@ -1339,7 +1339,6 @@
     "links.action.reportFailed": "{$verb}: {$list}.",
     "links.action.reportStayed": "Archive files or links stayed: {$warnings}.",
     "links.action.moveFailed": "{$title} was not moved",
-    "links.action.archiveFollowFailed": "The archive of {$title} did not follow the note",
     "links.action.renameFailed": "{$title} was not renamed",
     "links.badge.reader": "Reader",
     "links.badge.html": "HTML",
