@@ -376,15 +376,25 @@ describe("ToolbarComponent narrow window (#1214)", () => {
   // The end holds modes, properties and "…" (90), so (barWidth - 150) / 30 command buttons fit.
   let barWidth = 0;
   let resize: () => void = () => undefined;
+  /** The width of every end control. */
+  let control = 30;
+  const observed = new Set<Element>();
 
   beforeEach(() => {
+    control = 30;
+    observed.clear();
     vi.stubGlobal(
       "ResizeObserver",
       class {
         constructor(callback: () => void) {
           resize = callback;
         }
-        observe(): void {}
+        observe(target: Element): void {
+          observed.add(target);
+        }
+        unobserve(target: Element): void {
+          observed.delete(target);
+        }
         disconnect(): void {}
       },
     );
@@ -394,7 +404,8 @@ describe("ToolbarComponent narrow window (#1214)", () => {
       let width = 0;
       if (this.tagName === "HX-APP-TOOLBAR") width = barWidth;
       else if (this.classList.contains("hx-app-toolbar-start")) width = 60;
-      else if (this.parentElement?.classList.contains("hx-app-toolbar-end")) width = 30;
+      else if (this.parentElement?.classList.contains("hx-app-toolbar-end")) width = control;
+      else if (this.classList.contains("probe")) width = 0;
       return { width } as DOMRect;
     });
   });
@@ -437,6 +448,38 @@ describe("ToolbarComponent narrow window (#1214)", () => {
     for (const fixed of [".modes", "button.props", "button.more", ".crumbs"]) {
       expect(r.el.querySelector(fixed), fixed).not.toBeNull();
     }
+    r.fixture.destroy();
+    r.el.remove();
+  });
+
+  it("measures again when the controls grow and the bar keeps its size", async () => {
+    const r = await narrow(270);
+    for (const part of [".hx-app-toolbar-start", ".modes", "button.more", ".probe"]) {
+      expect(observed.has(r.el.querySelector(part)!), part).toBe(true);
+    }
+    control = 40;
+    await r.to(270);
+    expect(labels(r.el)).toEqual(all.slice(0, 1));
+    r.fixture.destroy();
+    r.el.remove();
+  });
+
+  it("observes the measure of the note name that comes after a rename", async () => {
+    const r = await narrow(270);
+    const probe = r.el.querySelector(".probe")!;
+    const settle = async () => {
+      r.fixture.detectChanges();
+      await r.fixture.whenStable();
+    };
+    r.el.querySelector<HTMLButtonElement>(".crumb.note")!.click();
+    await settle();
+    r.el
+      .querySelector<HTMLInputElement>("input.rename")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await settle();
+    expect(r.el.querySelector(".probe")).not.toBe(probe);
+    expect(observed.has(r.el.querySelector(".probe")!)).toBe(true);
+    expect(observed.has(probe)).toBe(false);
     r.fixture.destroy();
     r.el.remove();
   });
