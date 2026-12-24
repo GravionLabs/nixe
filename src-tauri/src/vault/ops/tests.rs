@@ -440,3 +440,5 @@ fn a_nested_repository_does_not_block_a_rename() {
         ["rename: a.md -> b.md", "checkpoint before rename", "init"]
     );
 }
+
+mod archive;

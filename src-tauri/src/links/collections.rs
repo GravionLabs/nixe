@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::State;
 
-use super::clip_impl::archive_dir;
+use super::follow::archive_dir;
 use super::{ARCHIVE_DIR, DEFAULT_FOLDER};
 use crate::vault::config::{self, Config};
 use crate::vault::relink;
@@ -577,7 +577,7 @@ mod tests {
             git::undo_operation(&root, None).unwrap();
             assert!(root.join("Links/A/One.md").is_file(), "{to}");
             git::vault_commit(&root, Some("later"), None).ok();
-            assert_eq!(archived(to), ["own", "sub"], "{to}");
+            assert_eq!(archived("Links/A"), ["own", "sub"], "{to}");
             assert_eq!(committed_archives(&root), Vec::<String>::new(), "{to}");
         }
     }

@@ -9,7 +9,8 @@ use serde::Serialize;
 use tauri::State;
 
 use super::cards::archive_path;
-use super::clip_impl::archive_dir;
+use super::follow::archive_dir;
+pub(super) use super::follow::{folder_of, join, stem_of, suffix_of};
 use super::host_of;
 use super::{note, ARCHIVE_DIR};
 
@@ -41,39 +42,6 @@ pub struct TrashedFile {
     pub file: String,
     /// The name below `.trash/.archive/`; a taken name got a number.
     pub name: String,
-}
-
-pub(super) fn folder_of(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(dir, _)| dir)
-}
-
-fn stem_of(path: &str) -> &str {
-    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
-    name.strip_suffix(".md").unwrap_or(name)
-}
-
-fn join(folder: &str, name: &str) -> String {
-    if folder.is_empty() {
-        name.to_string()
-    } else {
-        format!("{folder}/{name}")
-    }
-}
-
-/// What follows the note stem in an archive file name as the note lists it: `png`, or
-/// `file.png` for a file that is the page itself (a clipped image).
-pub(super) fn suffix_of(file: &str) -> Option<String> {
-    let path = Path::new(file);
-    let extension = path.extension().and_then(|e| e.to_str())?;
-    let is_file = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| s.ends_with(".file"));
-    Some(if is_file {
-        format!("file.{extension}")
-    } else {
-        extension.to_string()
-    })
 }
 
 /// The vault-relative path the note `from` takes in `folder`: named after `title` (like a clip,
@@ -260,18 +228,6 @@ pub fn link_target(
     let root = crate::commands::files::vault_root_of(&state)?;
     (target_path(&root, &from, &folder, title.as_deref(), &url, &archive))
         .map_err(CommandError::from)
-}
-
-/// [`move_archive`] in the open vault.
-#[tauri::command]
-pub fn move_link_archive(
-    state: State<'_, crate::AppState>,
-    from: String,
-    to: String,
-    files: Vec<String>,
-) -> Result<ArchiveMove, CommandError> {
-    let root = crate::commands::files::vault_root_of(&state)?;
-    Ok(move_archive(&root, &from, &to, &files))
 }
 
 /// [`trash_archive`] in the open vault.

@@ -453,15 +453,8 @@ export class LinkActionsService {
       return true;
     }
     const target = this.absolute(to);
-    if (!(await this.ops.relocate(absolute, target, write))) return false;
-    if (!link.archive.length) return true;
-    // The note has moved: what fails from here on is reported, not thrown.
-    await this.attempt(t.archiveFollowFailed(link.title), async () => {
-      const { files, failed } = await backend.moveLinkArchive(path, to, link.archive);
-      await this.notes.editProperty(target, "archive", () => files);
-      if (failed.length) throw new Error(failed.join("; "));
-    });
-    return true;
+    // The rename takes the archive files along and updates `archive` (`ops::rename`).
+    return this.ops.relocate(absolute, target, write);
   }
 
   /**
