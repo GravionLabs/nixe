@@ -51,6 +51,9 @@ describe("plugin vault links", () => {
     expect(dest("New")).toBeUndefined();
     await change({ path: "b/New.md", kind: "create" });
     expect(dest("New")).toBe("b/New.md");
+    // A file that was in the list already moves and keeps its name.
+    await change({ path: "c/Home.md", kind: "rename", from: "Home.md" });
+    expect(dest("Home")).toBe("c/Home.md");
     await change({ path: "b/Other.md", kind: "rename", from: "b/New.md" });
     expect(dest("New")).toBeUndefined();
     expect(dest("Other")).toBe("b/Other.md");
