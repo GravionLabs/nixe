@@ -7,9 +7,9 @@
 use std::path::Path;
 
 use git2::build::CheckoutBuilder;
-use git2::{BranchType, Oid, RebaseOptions, Repository, RepositoryState, Status, StatusOptions};
+use git2::{BranchType, Oid, Repository, RepositoryState, Status, StatusOptions};
 
-use super::{keep_both, Stamp};
+use super::{move_branch, replay, Stamp};
 use crate::command_error::{CommandError, ErrorCode};
 use crate::git::Identity;
 
@@ -177,57 +177,27 @@ fn commit_written_changes(
         .map_err(git)
 }
 
-/// Replays the commits `base..tip` onto HEAD and moves HEAD's branch to the result. A conflict
-/// keeps both versions (`keep_both`); a commit whose change the branch already has is skipped.
-/// A failure aborts and leaves HEAD detached at `tip`, so nothing is lost.
+/// Replays the commits `base..tip` onto HEAD and moves HEAD's branch to the result (`replay`,
+/// `move_branch`). A failure leaves HEAD detached at `tip`, so nothing is lost.
 fn replay_onto_head(
     repo: &Repository,
     base: Oid,
     tip: Oid,
     stamp: &Stamp,
 ) -> Result<Vec<String>, git2::Error> {
-    let head = repo.head()?;
-    let branch = match head.is_branch() {
-        true => Some(head.name()?.to_owned()),
-        false => None,
-    };
-    let onto = repo.reference_to_annotated_commit(&head)?;
-    // From an id, not a ref: the rebase moves no branch, the branch is set below.
+    let onto = repo.reference_to_annotated_commit(&repo.head()?)?;
     let commits = repo.find_annotated_commit(tip)?;
     let upstream = repo.find_annotated_commit(base)?;
-    let mut rebase = repo.rebase(
-        Some(&commits),
-        Some(&upstream),
-        Some(&onto),
-        Some(&mut RebaseOptions::new()),
-    )?;
-    let sig = repo
-        .signature()
-        .or_else(|_| git2::Signature::now("Nixe", "nixe@localhost"))?;
-    let mut conflicts = Vec::new();
-    let replay = (|| -> Result<(), git2::Error> {
-        while let Some(op) = rebase.next() {
-            op?;
-            if repo.index()?.has_conflicts() {
-                keep_both(repo, stamp, &mut conflicts)?;
-            }
-            match rebase.commit(None, &sig, None) {
-                Err(e) if e.code() != git2::ErrorCode::Applied => return Err(e),
-                _ => {}
-            }
-        }
-        rebase.finish(None)
-    })();
-    if let Err(e) = replay {
-        rebase.abort()?;
-        return Err(e);
+    let moved =
+        replay(repo, &commits, &upstream, &onto, stamp).and_then(|(replayed, conflicts)| {
+            move_branch(repo, replayed, "sync: repair an interrupted sync").map(|()| conflicts)
+        });
+    if moved.is_err() {
+        let tip = repo.find_commit(tip)?;
+        repo.checkout_tree(tip.as_object(), Some(CheckoutBuilder::new().safe()))?;
+        repo.set_head_detached(tip.id())?;
     }
-    if let Some(name) = branch {
-        let replayed = repo.head()?.peel_to_commit()?.id();
-        repo.reference(&name, replayed, true, "sync: repair an interrupted sync")?;
-        repo.set_head(&name)?;
-    }
-    Ok(conflicts)
+    moved
 }
 
 /// Moves a detached HEAD back to the local branch it continues (the branch whose tip it is or

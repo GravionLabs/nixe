@@ -8,6 +8,7 @@ mod errors;
 mod fast_forward;
 mod first_push;
 mod interrupted_sync;
+mod saved_during_rebase;
 // WinHTTP, the transport of Windows, does not read the stall limit (`docs/vault-git.md`).
 #[cfg(not(windows))]
 mod stalled;
