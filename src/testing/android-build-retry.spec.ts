@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 /** #1933: a temporary refusal of a Maven repository does not fail the Android build. */
 const script = resolve(__dirname, "../../scripts/android/build-with-retry.mts");
@@ -39,15 +40,10 @@ fs.appendFileSync(log, JSON.stringify(args) + "\\n");
 const outcomes = ${JSON.stringify(outcomes)};
 const number = fs.readFileSync(log, "utf8").trim().split("\\n").length;
 const outcome = outcomes[Math.min(number, outcomes.length) - 1];
-(async () => {
-  for (const stream of ["stdout", "stderr"]) {
-    for (const part of outcome[stream] ?? []) {
-      process[stream].write(part);
-      await new Promise((done) => setTimeout(done, 20));
-    }
-  }
-  process.exitCode = outcome.code;
-})();
+for (const stream of ["stdout", "stderr"]) {
+  for (const part of outcome[stream] ?? []) process[stream].write(part);
+}
+process.exitCode = outcome.code;
 `,
   );
   const result = spawnSync(process.execPath, [script, process.execPath, build, log, "--ci"], {
@@ -90,12 +86,35 @@ describe("Android build with retry", () => {
     expect(result.stderr.split(refusal("429"))).toHaveLength(4);
   });
 
-  it("sees a refusal on stdout that arrives in two parts", () => {
+  // The build writes the second part only after the script passed the first one on: two chunks.
+  it("sees a refusal on stdout that arrives in two parts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nixe-retry-"));
+    dirs.push(dir);
     const message = refusal("429");
     const at = message.indexOf("status code") + 3;
-    const result = run([{ code: 1, stdout: [message.slice(0, at), message.slice(at)] }, ok]);
-    expect(result.status).toBe(0);
-    expect(result.attempts).toHaveLength(2);
+    const build = `const fs = require("node:fs");
+if (!fs.existsSync("ran")) {
+  fs.writeFileSync("ran", "");
+  process.exitCode = 1;
+  process.stdout.write(${JSON.stringify(message.slice(0, at))});
+  process.stdin.once("data", () => {
+    process.stdout.write(${JSON.stringify(message.slice(at))});
+    process.stdin.destroy();
+  });
+}`;
+    const env = { ...process.env, ANDROID_BUILD_RETRY_WAIT_SECONDS: "0.01" };
+    const child = spawn(process.execPath, [script, process.execPath, "-e", build], {
+      cwd: dir,
+      env,
+    });
+    let out = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      if (out === "") child.stdin.write("go");
+      out += chunk.toString();
+    });
+    const status = await new Promise((done) => child.on("close", done));
+    expect(status).toBe(0);
+    expect(out).toContain("::warning::a repository answered with 429; attempt 2 of 3");
   });
 
   it.each([
@@ -136,6 +155,20 @@ describe("Android build with retry", () => {
     }
   });
 
+  // As a daemon that inherits the output: the script ends although the pipe stays open.
+  it("ends when the build leaves a process behind that holds its output", async () => {
+    const build = `require("node:child_process")
+  .spawn(process.execPath, ["-e", "process.stdin.resume()"], { stdio: "inherit", detached: true })
+  .unref();`;
+    const child = spawn(process.execPath, [script, process.execPath, "-e", build]);
+    try {
+      expect(await new Promise((done) => child.on("exit", done))).toBe(0);
+    } finally {
+      // Ends the process left behind, which reads this pipe.
+      child.stdin.end();
+    }
+  });
+
   it("fails on a command that does not exist, without a repeat", () => {
     const result = spawnSync(process.execPath, [script, "nixe-no-such-command"], {
       encoding: "utf8",
@@ -147,5 +180,16 @@ describe("Android build with retry", () => {
 
   it("fails without a command", () => {
     expect(spawnSync(process.execPath, [script]).status).toBe(2);
+  });
+
+  // A change to the script has to run the debug build, on a pull request and on release/next.
+  it("is in the path filter of android.yml", () => {
+    const file = resolve(__dirname, "../../.github/workflows/android.yml");
+    const { on } = parse(readFileSync(file, "utf8")) as {
+      on: Record<"push" | "pull_request", { paths: string[] }>;
+    };
+    for (const event of [on.push, on.pull_request]) {
+      expect(event.paths).toContain("scripts/android/build-with-retry.mts");
+    }
   });
 });

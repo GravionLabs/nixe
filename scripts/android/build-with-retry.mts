@@ -38,7 +38,7 @@ function attempt(command: string, args: string[]): Promise<Attempt> {
     forward(child.stdout, process.stdout);
     forward(child.stderr, process.stderr);
 
-    let drain: NodeJS.Timeout | undefined;
+    let drain: ReturnType<typeof setTimeout> | undefined;
     child.on("error", (error) => {
       console.error(`${command}: ${error.message}`);
       done({ code: 127 });
