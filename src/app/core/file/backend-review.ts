@@ -66,6 +66,8 @@ export interface ReviewConflict {
 export interface ReviewOutcome {
   commit: string | null;
   applied: string[];
+  /** Those of `applied` that Git LFS tracks: written, but in no commit (#1854). */
+  leftOut?: string[];
   conflicts: ReviewConflict[];
   branchDeleted: boolean;
   warning: string | null;

@@ -250,6 +250,7 @@
     "review.taken.none": "Nothing taken over: the suggestion was removed without changes",
     "review.taken.one": "{$count} note taken over from the suggestion",
     "review.taken.other": "{$count} notes taken over from the suggestion",
+    "review.taken.leftOut": "{$done}; not saved, commit with Git (Git LFS): {$files}",
     "time.justNow": "just now",
     "time.minutes.one": "{$count} minute ago",
     "time.minutes.other": "{$count} minutes ago",

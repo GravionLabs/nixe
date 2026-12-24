@@ -269,6 +269,7 @@
     "review.taken.none": "Nichts übernommen: Der Vorschlag wurde ohne Änderungen entfernt",
     "review.taken.one": "{$count} Notiz aus dem Vorschlag übernommen",
     "review.taken.other": "{$count} Notizen aus dem Vorschlag übernommen",
+    "review.taken.leftOut": "{$done}; nicht gespeichert, mit Git committen (Git LFS): {$files}",
     "time.justNow": "gerade eben",
     "time.minutes.one": "vor {$count} Minute",
     "time.minutes.other": "vor {$count} Minuten",

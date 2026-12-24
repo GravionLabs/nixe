@@ -9,16 +9,24 @@ use git2::{Repository, Signature};
 use super::{e, Action};
 use crate::write::write_temp;
 
+/// What a finish did with the notes it wrote.
+pub(super) struct Applied {
+    /// The commit and the index of the repository, unsaved: the caller writes it once the commit
+    /// stands. `None` when the notes change nothing in the tree of HEAD.
+    pub commit: Option<(git2::Oid, git2::Index)>,
+    /// Written notes of Git LFS that the commit leaves out (#1854).
+    pub left_out: Vec<String>,
+}
+
 /// Writes the notes of `actions` and commits them on HEAD. A failure up to the commit puts every
-/// note back; the error then says whether that worked. The index of the repository is returned
-/// unsaved: the caller writes it once the commit stands.
+/// note back; the error then says whether that worked.
 pub(super) fn apply_and_commit(
     repo: &Repository,
     root: &Path,
     actions: &[(String, Action)],
     sig: &Signature,
     message: &str,
-) -> Result<(git2::Oid, git2::Index), String> {
+) -> Result<Applied, String> {
     let mut writes = NoteWrites::default();
     let result = (|| {
         writes.prepare(root, actions)?;
@@ -31,29 +39,42 @@ pub(super) fn apply_and_commit(
     })
 }
 
-/// Commits the notes of `actions` as they are in the vault on top of HEAD.
+/// Commits the notes of `actions` as they are in the vault on top of HEAD; an unchanged tree makes
+/// no commit.
 fn commit(
     repo: &Repository,
     actions: &[(String, Action)],
     sig: &Signature,
     message: &str,
-) -> Result<(git2::Oid, git2::Index), String> {
+) -> Result<Applied, String> {
     let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
+    let mut left_out = Vec::new();
     let mut index = repo.index().map_err(e)?;
     index.read_tree(&head.tree().map_err(e)?).map_err(e)?;
     for (path, action) in actions {
         match action {
             // The raw content of an LFS file stays out of the commit (#1854).
-            Action::Write(_) if crate::git::lfs::stores_raw(repo, Path::new(path)) => {}
+            Action::Write(_) if crate::git::lfs::stores_raw(repo, Path::new(path)) => {
+                left_out.push(path.clone());
+            }
             Action::Write(_) => index.add_path(Path::new(path)).map_err(e)?,
             Action::Delete => index.remove_path(Path::new(path)).map_err(e)?,
         }
     }
     let tree = repo.find_tree(index.write_tree().map_err(e)?).map_err(e)?;
+    if tree.id() == head.tree_id() {
+        return Ok(Applied {
+            commit: None,
+            left_out,
+        });
+    }
     let oid = repo
         .commit(Some("HEAD"), sig, sig, message, &tree, &[&head])
         .map_err(e)?;
-    Ok((oid, index))
+    Ok(Applied {
+        commit: Some((oid, index)),
+        left_out,
+    })
 }
 
 /// The bytes and permissions of a note before the finish; `None` when there was no file.

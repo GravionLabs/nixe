@@ -82,8 +82,10 @@ and downloads no LFS object.
   stays at the new path, as a file that is left out. Move it back by hand, or delete it and run
   `git lfs pull`.
 - **Discard and restore** refuse an LFS file (`lfs-file`); use Git.
-- The other writers keep to the same rule: the first commit of a new vault, the finish of a review,
-  the input commit of a script run, and MCP writes to a branch (refused).
+- **The finish of a review** writes an accepted LFS note to the folder, leaves it out of the commit
+  and names it in the result. When every accepted note is such a file, it makes no commit.
+- The other writers keep to the same rule: the first commit of a new vault, the input commit of a
+  script run, and MCP writes to a branch (refused).
 - The repair of an interrupted sync moves changed LFS files to `.git/nixe-lfs-aside/` while it
   aborts the rebase and puts them back, also when the repair fails; the next sync puts back what a
   cut-off repair left there. A file that was written again since is not overwritten: it stays, and
