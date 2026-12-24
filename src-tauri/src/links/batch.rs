@@ -4,15 +4,15 @@
 //! those, so that Undo takes back what moved and nothing else.
 
 use std::collections::HashMap;
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use super::manage::follow::write_archive;
 use super::manage::{
-    folder_of, move_archive, restore_archive, target_path, trash_archive, write_archive,
-    ArchiveTrash, TrashedFile, TRASH_ARCHIVE_DIR,
+    folder_of, move_archive, restore_archive, target_path, trash_archive, ArchiveTrash,
+    TrashedFile, TRASH_ARCHIVE_DIR,
 };
 use super::ARCHIVE_DIR;
 use crate::command_error::{blocking, CommandError};
@@ -418,6 +418,7 @@ pub async fn restore_links_batch(
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+    use std::fs;
 
     fn vault(files: &[(&str, &str)]) -> TestDir {
         let root = TestDir::nested("nixe-link-batch-", "vault");

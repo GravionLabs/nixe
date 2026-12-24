@@ -7,7 +7,7 @@ use std::path::Path;
 
 use super::{config, relink};
 use crate::git::{self, Identity};
-use crate::links::{self, manage};
+use crate::links::{self, manage::follow};
 
 /// `path` relative to the vault root with forward slashes, as it appears in a commit message.
 pub fn display(root: &Path, path: &Path) -> String {
@@ -82,7 +82,7 @@ pub fn rename(
         links::ignore_moved_archives(root, &rel_from, &rel_to)?;
     }
     let folder = from.is_dir();
-    if follows && !folder && manage::has_archive(root, &rel_from) {
+    if follows && !folder && follow::has_archive(root, &rel_from) {
         let parent = rel_to.rsplit_once('/').map_or("", |(dir, _)| dir);
         let archive = format!("{parent}/{}", links::ARCHIVE_DIR);
         git::gitignore_ensure(root, &archive)?;
@@ -93,13 +93,13 @@ pub fn rename(
         fallback,
         || {
             let mut steps = match follows && folder {
-                true => manage::folder_steps(root, &rel_from, &rel_to),
+                true => follow::folder_steps(root, &rel_from, &rel_to),
                 false => Vec::new(),
             };
             let renamed = relink::rename_with_links(root, from, to, referrers);
             // Also when only the links could not be updated.
             if follows && !folder && renamed_away(from, to) {
-                steps = manage::follow_note(root, &rel_from, &rel_to);
+                steps = follow::follow_note(root, &rel_from, &rel_to);
             }
             let changes = renamed?;
             if let Err(e) = config::rename_roles(root, &rel_from, &rel_to) {
@@ -122,7 +122,7 @@ pub fn rename(
                 format!(
                     "{kind}: {rel_from} -> {rel_to}{}{}",
                     links_suffix(changes.len()),
-                    match manage::step_trailers(steps) {
+                    match follow::step_trailers(steps) {
                         lines if lines.is_empty() => lines,
                         lines => format!("\n{lines}"),
                     }

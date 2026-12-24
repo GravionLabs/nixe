@@ -577,7 +577,6 @@ mod tests {
             git::undo_operation(&root, None).unwrap();
             assert!(root.join("Links/A/One.md").is_file(), "{to}");
             git::vault_commit(&root, Some("later"), None).ok();
-            // Undo moves the ignored files back with their notes (#1839).
             assert_eq!(archived("Links/A"), ["own", "sub"], "{to}");
             assert_eq!(committed_archives(&root), Vec::<String>::new(), "{to}");
         }
