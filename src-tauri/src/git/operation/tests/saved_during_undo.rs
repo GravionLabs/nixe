@@ -6,6 +6,9 @@ use super::*;
 /// `links.md`.
 fn renamed_in_a_large_vault(name: &str) -> (crate::test_dir::TestDir, Git2Backend) {
     let (dir, backend) = repo_with_commit(name);
+    // The tests compare the bytes of the work tree: not the machine's line ends.
+    let mut config = backend.repo.config().unwrap();
+    config.set_str("core.autocrlf", "false").unwrap();
     for n in 0..1000 {
         fs::write(dir.join(format!("note-{n}.md")), format!("note {n}")).unwrap();
     }
