@@ -245,6 +245,8 @@ mod file_uses_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]
+mod schema_tests;
+#[cfg(test)]
 mod snippet_tests;
 #[cfg(test)]
 mod tests;
