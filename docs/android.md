@@ -26,6 +26,9 @@ note bar opens the tab overview: every open tab with its title and type, a tap s
 close action, and *Close all* closes every tab once its text is written; a tab whose text cannot be
 written stays open ([ios.md](ios.md#tabs), #1667).
 
+The note bar is the one of iOS ([ios.md](ios.md#note-bar)): one row from a width of 360 px, the common
+width of an Android phone, with buttons of at least 44 px; below that it wraps.
+
 ## Sign-in and token
 
 The Git token is kept as [ADR 0022](adr/0022-the-git-token-on-android.md) decides, one per remote
