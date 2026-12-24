@@ -50,6 +50,13 @@ import { TerminalService } from "../../core/terminal/terminal.service";
     :host {
       display: block;
     }
+
+    /* The compiled template keeps no space between the parts of an item (#1844). */
+    .changes,
+    .sync,
+    .script-stop {
+      margin-inline-start: var(--h-space-2);
+    }
   `,
 })
 export class StatusBarComponent {
