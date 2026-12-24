@@ -1,0 +1,177 @@
+//! Which lines of a note are code: the one fence scanner of the index, the mentions
+//! (`super::prose_lines`), the rename rewrite (`vault::relink`) and the site export
+//! (`site::comments`). Each of them reads a note line by line and asks `CodeLines`.
+
+/// The open code block, if any, while a note is read line by line.
+#[derive(Default)]
+pub(crate) struct CodeLines {
+    fence: Option<Fence>,
+    nested: Option<NestedFence>,
+}
+
+impl CodeLines {
+    /// Whether `line` (with or without its line break) belongs to a fenced code block, its
+    /// opening and closing lines included; also one in a quote or a list item. Code holds no
+    /// links and no `%%comments%%`. `in_comment`: a comment of an earlier line is still open,
+    /// so this line opens no block.
+    pub(crate) fn is_code(&mut self, line: &str, in_comment: bool) -> bool {
+        let line = line.trim_end_matches(['\n', '\r']);
+        if let Some(open) = &self.fence {
+            if closes_fence(line, open) {
+                self.fence = None;
+            }
+            return true;
+        }
+        if in_comment {
+            return false;
+        }
+        match self.nested.as_ref().map(|open| open.place(line)) {
+            Some(NestedLine::Inside) => return true,
+            Some(NestedLine::Closes) => {
+                self.nested = None;
+                return true;
+            }
+            Some(NestedLine::Outside) | None => self.nested = None,
+        }
+        self.fence = opens_fence(line);
+        if self.fence.is_some() {
+            return true;
+        }
+        self.nested = NestedFence::open(line);
+        self.nested.is_some()
+    }
+}
+
+pub(crate) struct Fence {
+    marker: u8,
+    len: usize,
+}
+
+/// A fence inside a quote or a list item, which `opens_fence` does not see.
+struct NestedFence {
+    fence: Fence,
+    quotes: usize,
+    /// A line with a smaller indent is no longer in the list item.
+    min_indent: usize,
+}
+
+/// Where a line stands relative to an open `NestedFence`.
+enum NestedLine {
+    Inside,
+    Closes,
+    Outside,
+}
+
+impl NestedFence {
+    /// The fence that `line` opens after its quote and list markers.
+    fn open(line: &str) -> Option<Self> {
+        let mut rest = line;
+        let mut quotes = 0;
+        let mut column = 0;
+        let mut after_marker = false;
+        loop {
+            let content = rest.trim_start();
+            if let Some(inner) = content.strip_prefix('>') {
+                quotes += 1;
+                rest = inner.strip_prefix(' ').unwrap_or(inner);
+                column = 0;
+                after_marker = false;
+                continue;
+            }
+            let before = column;
+            column = indent_to(column, &rest[..rest.len() - content.len()]);
+            // Five columns after a list marker start indented code.
+            if after_marker && column > before + 4 {
+                return None;
+            }
+            let Some(len) = list_marker(content) else {
+                let fence = opens_fence(content)?;
+                // The opening line of a continued item may be indented by up to 3 more than it.
+                let min_indent = if after_marker {
+                    column
+                } else {
+                    column.saturating_sub(3)
+                };
+                return Some(Self {
+                    fence,
+                    quotes,
+                    min_indent,
+                });
+            };
+            column += len;
+            rest = &content[len..];
+            after_marker = true;
+        }
+    }
+
+    /// The fence ends at its closing line, or where the quote or the list item ends.
+    fn place(&self, line: &str) -> NestedLine {
+        let mut rest = line;
+        // A `>` beyond the quotes of the fence belongs to the code.
+        for _ in 0..self.quotes {
+            let Some(inner) = rest.trim_start().strip_prefix('>') else {
+                return NestedLine::Outside;
+            };
+            rest = inner.strip_prefix(' ').unwrap_or(inner);
+        }
+        let content = rest.trim_start();
+        let indent = indent_to(0, &rest[..rest.len() - content.len()]);
+        if !content.is_empty() && indent < self.min_indent {
+            NestedLine::Outside
+        } else if closes_fence(content, &self.fence) {
+            NestedLine::Closes
+        } else {
+            NestedLine::Inside
+        }
+    }
+}
+
+/// The column after `whitespace` that starts at `column`, with tab stops of 4.
+fn indent_to(column: usize, whitespace: &str) -> usize {
+    whitespace.chars().fold(column, |at, c| match c {
+        '\t' => (at / 4 + 1) * 4,
+        _ => at + 1,
+    })
+}
+
+/// The length of the list marker that `content` starts with, when whitespace follows it.
+fn list_marker(content: &str) -> Option<usize> {
+    let digits = content.bytes().take_while(u8::is_ascii_digit).count();
+    let marker = content.as_bytes().get(digits)?;
+    let matches = match digits {
+        0 => matches!(marker, b'-' | b'*' | b'+'),
+        _ => matches!(marker, b'.' | b')'),
+    };
+    (matches && content[digits + 1..].starts_with([' ', '\t'])).then_some(digits + 1)
+}
+
+fn fence_start(line: &str) -> Option<(u8, usize, &str)> {
+    let trimmed = line.trim_start_matches(' ');
+    if line.len() - trimmed.len() > 3 {
+        return None;
+    }
+    let marker = *trimmed.as_bytes().first()?;
+    if marker != b'`' && marker != b'~' {
+        return None;
+    }
+    let len = trimmed.bytes().take_while(|b| *b == marker).count();
+    (len >= 3).then(|| (marker, len, &trimmed[len..]))
+}
+
+pub(crate) fn opens_fence(line: &str) -> Option<Fence> {
+    let (marker, len, info) = fence_start(line)?;
+    // An info string with a backtick makes it an inline code span instead of a fence.
+    if marker == b'`' && info.contains('`') {
+        return None;
+    }
+    Some(Fence { marker, len })
+}
+
+pub(crate) fn closes_fence(line: &str, open: &Fence) -> bool {
+    fence_start(line).is_some_and(|(marker, len, rest)| {
+        marker == open.marker && len >= open.len && rest.trim().is_empty()
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod cases;

@@ -9,8 +9,12 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::resolve::parse_target;
+#[cfg(test)]
+pub(crate) use code_lines::cases;
+pub(crate) use code_lines::{closes_fence, opens_fence, CodeLines};
 use file_links::{file_link, html_links, link_destination, markdown_link, reference_definition};
 
+mod code_lines;
 mod file_links;
 
 /// A `[[wikilink]]` or `![[embed]]`.
@@ -302,119 +306,15 @@ fn push_unique(list: &mut Vec<String>, item: String) {
 // Body
 // ---------------------------------------------------------------------------------------------
 
-pub(crate) struct Fence {
-    marker: u8,
-    len: usize,
-}
-
 /// A task list item, the rule of `TASK_LINE` in `src/app/core/markdown/task-toggle.ts`.
 static TASK_LINE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:\s*>)*\s*(?:[-*+]|[0-9]+[.)])\s+\[([ xX])\]").expect("a valid pattern")
 });
 
-/// A fence inside a quote or a list item, which `opens_fence` does not see.
-struct NestedFence {
-    fence: Fence,
-    quotes: usize,
-    /// A line with a smaller indent is no longer in the list item.
-    min_indent: usize,
-}
-
-/// Where a line stands relative to an open `NestedFence`.
-enum NestedLine {
-    Inside,
-    Closes,
-    Outside,
-}
-
-impl NestedFence {
-    /// The fence that `line` opens after its quote and list markers.
-    fn open(line: &str) -> Option<Self> {
-        let mut rest = line;
-        let mut quotes = 0;
-        let mut column = 0;
-        let mut after_marker = false;
-        loop {
-            let content = rest.trim_start();
-            if let Some(inner) = content.strip_prefix('>') {
-                quotes += 1;
-                rest = inner.strip_prefix(' ').unwrap_or(inner);
-                column = 0;
-                after_marker = false;
-                continue;
-            }
-            let before = column;
-            column = indent_to(column, &rest[..rest.len() - content.len()]);
-            // Five columns after a list marker start indented code.
-            if after_marker && column > before + 4 {
-                return None;
-            }
-            let Some(len) = list_marker(content) else {
-                let fence = opens_fence(content)?;
-                // The opening line of a continued item may be indented by up to 3 more than it.
-                let min_indent = if after_marker {
-                    column
-                } else {
-                    column.saturating_sub(3)
-                };
-                return Some(Self {
-                    fence,
-                    quotes,
-                    min_indent,
-                });
-            };
-            column += len;
-            rest = &content[len..];
-            after_marker = true;
-        }
-    }
-
-    /// The fence ends at its closing line, or where the quote or the list item ends.
-    fn place(&self, line: &str) -> NestedLine {
-        let mut rest = line;
-        // A `>` beyond the quotes of the fence belongs to the code.
-        for _ in 0..self.quotes {
-            let Some(inner) = rest.trim_start().strip_prefix('>') else {
-                return NestedLine::Outside;
-            };
-            rest = inner.strip_prefix(' ').unwrap_or(inner);
-        }
-        let content = rest.trim_start();
-        let indent = indent_to(0, &rest[..rest.len() - content.len()]);
-        if !content.is_empty() && indent < self.min_indent {
-            NestedLine::Outside
-        } else if closes_fence(content, &self.fence) {
-            NestedLine::Closes
-        } else {
-            NestedLine::Inside
-        }
-    }
-}
-
-/// The column after `whitespace` that starts at `column`, with tab stops of 4.
-fn indent_to(column: usize, whitespace: &str) -> usize {
-    whitespace.chars().fold(column, |at, c| match c {
-        '\t' => (at / 4 + 1) * 4,
-        _ => at + 1,
-    })
-}
-
-/// The length of the list marker that `content` starts with, when whitespace follows it.
-fn list_marker(content: &str) -> Option<usize> {
-    let digits = content.bytes().take_while(u8::is_ascii_digit).count();
-    let marker = content.as_bytes().get(digits)?;
-    let matches = match digits {
-        0 => matches!(marker, b'-' | b'*' | b'+'),
-        _ => matches!(marker, b'.' | b')'),
-    };
-    (matches && content[digits + 1..].starts_with([' ', '\t'])).then_some(digits + 1)
-}
-
 fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
-    let mut fence: Option<Fence> = None;
+    let mut code = CodeLines::default();
     let mut in_comment = false;
     let mut inline_tags = Vec::new();
-    let mut nested_fence: Option<NestedFence> = None;
     // The inline tags are merged at the end, so these are the ones of the frontmatter.
     let frontmatter_tags = meta.tags.clone();
     // The prose lines at their line offsets: an HTML tag may span several.
@@ -422,39 +322,12 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
     let mut html_lines = 0;
 
     for (offset, line) in body.lines().enumerate() {
-        if let Some(open) = &fence {
-            if closes_fence(line, open) {
-                fence = None;
-            }
+        if code.is_code(line, in_comment) {
             continue;
         }
         let commented = in_comment;
-        let mut in_code = false;
-        if !commented {
-            match nested_fence.as_ref().map(|open| open.place(line)) {
-                Some(NestedLine::Inside) => in_code = true,
-                Some(NestedLine::Closes) => {
-                    in_code = true;
-                    nested_fence = None;
-                }
-                Some(NestedLine::Outside) | None => {
-                    nested_fence = None;
-                    if let Some(open) = opens_fence(line) {
-                        fence = Some(open);
-                        continue;
-                    }
-                    nested_fence = NestedFence::open(line);
-                    in_code = nested_fence.is_some();
-                }
-            }
-        }
-        // A `%%` in code, such as a Mermaid comment, opens no comment for the lines below.
-        let (text, plain) = if in_code {
-            mask(line, &mut false)
-        } else {
-            mask(line, &mut in_comment)
-        };
-        if let Some(heading) = heading(&text).filter(|_| !in_code) {
+        let (text, plain) = mask(line, &mut in_comment);
+        if let Some(heading) = heading(&text) {
             meta.headings.push(heading);
         }
         if let Some(id) = block_id(&text) {
@@ -462,12 +335,10 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
         }
         let (links, markdown_links) = (meta.links.len(), meta.markdown_links.len());
         let file_links = meta.file_links.len();
-        if !in_code {
-            html.extend(std::iter::repeat_n('\n', offset - html_lines));
-            html_lines = offset;
-            html.push_str(&plain);
-            meta.file_links.extend(reference_definition(&plain));
-        }
+        html.extend(std::iter::repeat_n('\n', offset - html_lines));
+        html_lines = offset;
+        html.push_str(&plain);
+        meta.file_links.extend(reference_definition(&plain));
         let rest = scan_links(&plain, meta, false);
         let number = first_line + offset;
         meta.links[links..].iter_mut().for_each(|l| l.line = number);
@@ -479,7 +350,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
             .for_each(|l| l.line = number);
         let first_tag = inline_tags.len();
         scan_tags(&rest, &mut inline_tags);
-        if commented || in_code {
+        if commented {
             continue;
         }
         if let Some(found) = TASK_LINE.captures(line) {
@@ -505,7 +376,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
 }
 
 /// The prose of a note for text search: `(line number, line)` for every line outside the
-/// frontmatter and the fenced code blocks, with `%%comments%%`, code spans, wikilinks, embeds and
+/// frontmatter and the fenced code blocks (also in quotes and lists), with `%%comments%%`, code spans, wikilinks, embeds and
 /// Markdown links blanked out. A blanked char becomes spaces of the same byte length, so offsets
 /// in the returned line are offsets in the original line.
 pub fn prose_lines(text: &str) -> Vec<(usize, String)> {
@@ -518,20 +389,11 @@ pub fn prose_lines(text: &str) -> Vec<(usize, String)> {
         None => (text, 1),
     };
     let mut out = Vec::new();
-    let mut fence: Option<Fence> = None;
+    let mut code = CodeLines::default();
     let mut in_comment = false;
     for (offset, line) in body.lines().enumerate() {
-        if let Some(open) = &fence {
-            if closes_fence(line, open) {
-                fence = None;
-            }
+        if code.is_code(line, in_comment) {
             continue;
-        }
-        if !in_comment {
-            if let Some(open) = opens_fence(line) {
-                fence = Some(open);
-                continue;
-            }
         }
         let masked = blank_code_and_comments(line, &mut in_comment);
         let mut scratch = NoteMeta::default();
@@ -599,34 +461,6 @@ fn same_width(original: &str, blanked: &str) -> String {
             std::iter::repeat_n(b, n)
         })
         .collect()
-}
-
-fn fence_start(line: &str) -> Option<(u8, usize, &str)> {
-    let trimmed = line.trim_start_matches(' ');
-    if line.len() - trimmed.len() > 3 {
-        return None;
-    }
-    let marker = *trimmed.as_bytes().first()?;
-    if marker != b'`' && marker != b'~' {
-        return None;
-    }
-    let len = trimmed.bytes().take_while(|b| *b == marker).count();
-    (len >= 3).then(|| (marker, len, &trimmed[len..]))
-}
-
-pub(crate) fn opens_fence(line: &str) -> Option<Fence> {
-    let (marker, len, info) = fence_start(line)?;
-    // An info string with a backtick makes it an inline code span instead of a fence.
-    if marker == b'`' && info.contains('`') {
-        return None;
-    }
-    Some(Fence { marker, len })
-}
-
-pub(crate) fn closes_fence(line: &str, open: &Fence) -> bool {
-    fence_start(line).is_some_and(|(marker, len, rest)| {
-        marker == open.marker && len >= open.len && rest.trim().is_empty()
-    })
 }
 
 /// One pass over a line. Returns the line without `%%comments%%` (`text`) and the same line
@@ -933,6 +767,15 @@ mod tests {
         assert_eq!(targets, ["c", "g", "j"]);
         assert!(meta.tags.is_empty(), "{:?}", meta.tags);
         assert!(meta.blocks.is_empty());
+    }
+
+    #[test]
+    fn code_in_a_quote_or_a_list_holds_no_links_and_opens_no_comment() {
+        for (_, note) in cases::notes() {
+            let links = extract(&note).links;
+            assert_eq!(links.len(), 1, "{note}");
+            assert_eq!(links[0].line, note.lines().count(), "{note}");
+        }
     }
 
     #[test]

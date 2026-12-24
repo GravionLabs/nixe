@@ -74,6 +74,29 @@ fn a_comment_with_markup_or_across_a_paragraph_is_not_published() {
 }
 
 #[test]
+fn a_percent_line_in_code_of_a_quote_or_a_list_opens_no_comment() {
+    for (_, note) in crate::vault::meta::cases::notes() {
+        assert_eq!(super::comments::strip_comments(&note), note);
+    }
+}
+
+#[test]
+fn a_comment_in_a_quote_or_a_list_is_left_out() {
+    let got = super::comments::strip_comments(crate::vault::meta::cases::COMMENTED);
+    assert!(!got.contains("secret") && !got.contains("%%"), "{got}");
+    assert!(got.contains("shown") && got.ends_with("end\n"), "{got}");
+}
+
+#[test]
+fn the_page_holds_the_text_below_a_callout_with_a_mermaid_comment() {
+    let dir = crate::test_dir::TestDir::new("site-callout-mermaid");
+    let note = b"> [!note]\n> ```mermaid\n> %% a mermaid comment\n> graph TD\n> ```\n\nbelow\n";
+    let (out, _) = export_notes(&dir, &[("Note.md", note)]);
+    let page = std::fs::read_to_string(out.join("Note.html")).unwrap();
+    assert!(page.contains("<p>below</p>"), "{page}");
+}
+
+#[test]
 fn percent_signs_in_code_stay() {
     let dir = crate::test_dir::TestDir::new("nixe-site-comment-code-");
     let (out, _) = export_notes(
