@@ -100,6 +100,8 @@
   [collapsed]="shell.shownView() === null"
   (collapsedChange)="settings.sidebarVisible.set(!$event)"
   [activeId]="shell.activeView()"
+  resizerLabel="Resize sidebar"
+  i18n-resizerLabel="@@app.sidebar.resize"
 >
   <app-toolbar slot="toolbar" (failed)="showError($event)" />
 
