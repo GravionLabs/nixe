@@ -28,9 +28,8 @@ describe.each([
   });
 
   it("installs it in no other job", () => {
-    for (const [name, other] of Object.entries(jobs)) {
-      if (name !== job) expect(JSON.stringify(other), name).not.toContain(SCRIPT);
-    }
+    const others = Object.entries(jobs).filter(([name]) => name !== job);
+    expect(others.filter(([, other]) => JSON.stringify(other).includes(SCRIPT))).toEqual([]);
   });
 });
 
