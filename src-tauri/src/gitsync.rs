@@ -149,7 +149,7 @@ pub fn pull_rebase_keeping_both(
             Err(e) if e.code() == git2::ErrorCode::Conflict => {
                 e.message().clone_into(&mut blocked);
                 commit_saved(&repo, dir)?;
-                ensure_not_blocked(&repo, upstream.id())?;
+                clear_lfs_files(&repo, upstream.id())?;
             }
             other => return other,
         }
@@ -198,9 +198,12 @@ fn tracking_ref(branch: &str) -> String {
 /// The start of the error of a pull that would overwrite LFS files: `lfs-blocked:<files>`.
 const LFS_BLOCKED: &str = "lfs-blocked:";
 
-/// The error when the pull to `upstream` changes an LFS file whose raw content in the working
-/// tree no commit holds (#1854): committing it first, as for a note, is not possible.
-fn ensure_not_blocked(repo: &Repository, upstream: git2::Oid) -> Result<(), git2::Error> {
+/// Makes way for the pull to `upstream` among the LFS files it changes whose raw content the
+/// working tree holds (#1854). Committing them first, as for a note, is not possible. One that is
+/// exactly what its committed pointer names has no change, though libgit2 sees one when the index
+/// does not have its stat data (a copied vault): it gets the pointer text back, so the checkout
+/// goes on. Any other one is an error, and then no file is written.
+fn clear_lfs_files(repo: &Repository, upstream: git2::Oid) -> Result<(), git2::Error> {
     let local = crate::git::lfs::raw_changes(repo)?;
     if local.is_empty() {
         return Ok(());
@@ -216,17 +219,35 @@ fn ensure_not_blocked(repo: &Repository, upstream: git2::Oid) -> Result<(), git2
         .flat_map(|d| [d.old_file().path(), d.new_file().path()])
         .flatten()
         .collect();
-    let blocked: Vec<String> = local
-        .into_iter()
-        .filter(|p| changed.contains(Path::new(p)))
-        .collect();
-    if blocked.is_empty() {
-        return Ok(());
+    let head = repo.head()?.peel_to_tree()?;
+    let mut blocked = Vec::new();
+    let mut unchanged = Vec::new();
+    for path in local {
+        let rel = Path::new(&path);
+        if !changed.contains(rel) {
+            continue;
+        }
+        match head.get_path(rel) {
+            Ok(entry) if crate::git::lfs::is_pointer_of(repo, entry.id(), rel) => {
+                unchanged.push((path, entry.id()));
+            }
+            _ => blocked.push(path),
+        }
     }
-    Err(git2::Error::from_str(&format!(
-        "{LFS_BLOCKED}{}",
-        blocked.join(", ")
-    )))
+    if !blocked.is_empty() {
+        return Err(git2::Error::from_str(&format!(
+            "{LFS_BLOCKED}{}",
+            blocked.join(", ")
+        )));
+    }
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("the vault has no working folder"))?;
+    for (path, id) in unchanged {
+        std::fs::write(workdir.join(&path), repo.find_blob(id)?.content())
+            .map_err(|e| git2::Error::from_str(&format!("could not write {path}: {e}")))?;
+    }
+    Ok(())
 }
 
 pub fn push(dir: &Path, auth: Option<&Auth>) -> Result<(), git2::Error> {

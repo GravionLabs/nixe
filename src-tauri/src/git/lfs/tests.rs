@@ -221,3 +221,33 @@ fn a_new_vault_leaves_its_lfs_files_out_of_the_first_commit() {
     assert_eq!(in_head(&dir, "new.png"), None);
     assert!(in_head(&dir, ".gitattributes").is_some());
 }
+
+#[test]
+fn a_partial_save_commits_a_pointer_that_git_lfs_staged() {
+    for with_note in [false, true] {
+        let (dir, _) = lfs_vault("lfs-partial-staged");
+        // As `git add` with Git LFS leaves it: the pointer in the index, the content on disk.
+        fs::write(dir.join("kept.png"), pointer_of(RAW)).unwrap();
+        let repo = Repository::open(&*dir).unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("kept.png")).unwrap();
+        index.write().unwrap();
+        fs::write(dir.join("kept.png"), RAW).unwrap();
+        let mut paths = vec!["kept.png".to_owned()];
+        if with_note {
+            fs::write(dir.join("a.md"), "changed note").unwrap();
+            paths.push("a.md".to_owned());
+        }
+        // Opened anew, as for every commit: it reads the index written above.
+        let backend = Git2Backend::open(&dir).unwrap();
+
+        backend.commit_paths(&paths, Some("partial"), None).unwrap();
+
+        assert_eq!(
+            in_head(&dir, "kept.png"),
+            Some(pointer_of(RAW).into_bytes())
+        );
+        assert_eq!(fs::read(dir.join("kept.png")).unwrap(), RAW);
+        assert_eq!(changes(&backend), vec![]);
+    }
+}

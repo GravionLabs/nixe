@@ -244,7 +244,7 @@ impl Git2Backend {
 /// nothing else: what was staged before, e.g. with `git add` outside the app, neither goes into
 /// the commit nor leaves the index (#1593). The tree is built in an in-memory index from HEAD;
 /// the index of the repository changes only at `paths`. The raw content of an LFS file is left
-/// out. `None` when that changes no tree.
+/// out; a pointer of it that Git with LFS staged is committed. `None` when that changes no tree.
 pub(super) fn commit_only(
     repo: &Repository,
     paths: &[&Path],
@@ -261,13 +261,17 @@ pub(super) fn commit_only(
         tree_index.read_tree(&tree).map_err(e)?;
     }
     for rel in paths {
-        if lfs::stores_raw(repo, rel) {
+        let raw = lfs::stores_raw(repo, rel);
+        if raw && !lfs::is_staged_pointer(repo, &live, rel) {
             // Stays as HEAD has it (#1854).
             continue;
         }
         if workdir.join(rel).is_file() {
-            // Through the index of the repository, so its filters and file mode apply.
-            live.add_path(rel).map_err(e)?;
+            // Through the index of the repository, so its filters and file mode apply. A staged
+            // pointer is taken as it is: adding the file would replace it with the raw content.
+            if !raw {
+                live.add_path(rel).map_err(e)?;
+            }
             let entry = live
                 .get_path(rel, 0)
                 .ok_or_else(|| CommandError::plain(format!("could not stage {}", rel.display())))?;

@@ -89,6 +89,13 @@ pub(crate) fn is_pointer_of(repo: &Repository, id: Oid, rel: &Path) -> bool {
     actual == hash
 }
 
+/// Whether `index` holds the pointer of exactly the file at `rel`, as Git with LFS stages it.
+pub(crate) fn is_staged_pointer(repo: &Repository, index: &Index, rel: &Path) -> bool {
+    index
+        .get_path(rel, 0)
+        .is_some_and(|entry| is_pointer_of(repo, entry.id, rel))
+}
+
 /// The raw content of LFS files that the working tree holds as a change, also one that Git with
 /// LFS would not call a change (`is_pointer_of`): what a checkout must not overwrite.
 pub(crate) fn raw_changes(repo: &Repository) -> Result<Vec<String>, git2::Error> {

@@ -1,5 +1,7 @@
 //! A sync of a vault that uses Git LFS (#1854).
 
+use sha2::{Digest, Sha256};
+
 use super::*;
 
 const RAW: &str = "local raw content";
@@ -145,4 +147,49 @@ fn the_repair_does_not_put_back_what_the_rebase_step_wrote() {
     assert_eq!(fs::read_to_string(b.join("old.png")).unwrap(), "v2");
     assert_eq!(remote_text(&dirs[0], "old.png").as_deref(), Some("v2"));
     assert!(clean(&b));
+}
+
+/// The LFS pointer of `content`.
+fn pointer_of(content: &str) -> String {
+    let hash: String = Sha256::digest(content)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    format!(
+        "version https://git-lfs.github.com/spec/v1\noid sha256:{hash}\nsize {}\n",
+        content.len()
+    )
+}
+
+#[test]
+fn a_sync_pulls_over_an_lfs_file_that_has_its_content_and_no_change() {
+    for own_commit in [false, true] {
+        let (_dirs, a, b) = lfs_pair(if own_commit {
+            "lfs-same-rebase"
+        } else {
+            "lfs-same-ff"
+        });
+        fs::write(a.join("p.png"), pointer_of("one")).unwrap();
+        commit_all(&a, "one").unwrap();
+        push(&a, None).unwrap();
+        pull_rebase(&b, None).unwrap();
+        // The content, while the index has the stat data of the pointer text.
+        fs::write(b.join("p.png"), "one").unwrap();
+        if own_commit {
+            fs::write(b.join("mine.md"), "mine").unwrap();
+        }
+        fs::write(a.join("p.png"), pointer_of("two")).unwrap();
+        commit_all(&a, "two").unwrap();
+        push(&a, None).unwrap();
+
+        let report = sync(&b).unwrap();
+
+        assert!(report.pulled, "{report:?}");
+        assert_eq!(report.committed, own_commit);
+        assert_eq!(
+            fs::read_to_string(b.join("p.png")).unwrap(),
+            pointer_of("two")
+        );
+        assert!(clean(&b));
+    }
 }

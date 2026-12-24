@@ -106,12 +106,9 @@ impl Git2Backend {
 
     /// Whether the index holds the LFS pointer of exactly the file at `path`.
     fn is_staged_pointer(&self, path: &str) -> bool {
-        let rel = Path::new(path);
         self.repo
             .index()
-            .ok()
-            .and_then(|i| i.get_path(rel, 0))
-            .is_some_and(|entry| lfs::is_pointer_of(&self.repo, entry.id, rel))
+            .is_ok_and(|index| lfs::is_staged_pointer(&self.repo, &index, Path::new(path)))
     }
 
     /// Marks a deleted and an added note with the same text as the two halves of a rename.

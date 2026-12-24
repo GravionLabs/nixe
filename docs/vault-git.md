@@ -75,7 +75,8 @@ and downloads no LFS object.
 - **A pull that changes a file with a local change** fails (`lfs-blocked`) and names it; the file
   stays as it is and nothing is pulled. Commit it with Git, then sync again.
 - **A pull that changes a file without a local change** can leave the pointer text in the folder,
-  since no filter runs: `git lfs pull` brings the content.
+  since no filter runs: `git lfs pull` brings the content. That holds too for a file that has its
+  content and no change, when the index does not know it as such (e.g. a copied vault).
 - **Discard and restore** refuse an LFS file (`lfs-file`); use Git.
 - The other writers keep to the same rule: the first commit of a new vault, the finish of a review,
   the input commit of a script run, and MCP writes to a branch (refused).
