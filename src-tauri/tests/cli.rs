@@ -226,7 +226,6 @@ fn a_subcommand_answers_quickly_on_a_2000_note_vault() {
     let base = data_dir("perf");
     let root = base.join("vault");
     std::fs::create_dir_all(root.join(".obsidian")).unwrap();
-    // Long notes make reading them all cost far more than the check for changed files.
     let text = "some more words of a longer note\n".repeat(30);
     for i in 0..2000 {
         let dir = root.join(format!("d{}", i % 20));
@@ -248,8 +247,7 @@ fn a_subcommand_answers_quickly_on_a_2000_note_vault() {
         execute(&args, &root, &base.join("data"), &mut out).unwrap();
         start.elapsed()
     };
-    // Compared with the first run, which builds the index: a slow runner slows down both.
-    let build = ask(&["search", "body"]);
+    let build = ask(&["search", "body"]); // reads every long note, and a slow runner slows both
     let took = (0..3).map(|_| ask(&["search", "body"])).min().unwrap(); // best of three
     eprintln!("search on 2000 notes: {took:?}, first run {build:?}");
     let fast = cfg!(debug_assertions) || took.as_millis() < 300; // the limit of release builds
