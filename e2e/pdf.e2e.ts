@@ -522,8 +522,7 @@ test("a right click on a selection of a PDF and on its highlight shows the highl
   });
   await page.mouse.click(box.x, box.y, { button: "right" });
   await page.getByRole("menuitem", { name: "Highlight with comment" }).click();
-  // The dialog loads lazily and the page number of the toolbar is a textbox too: name the field.
-  // It opens with an animation and a focus move: the text must be in it when Save is pressed.
+  // Name the field: the dialog loads lazily and animates, and "Page number" is a textbox as well.
   const comment = page.getByRole("dialog").getByRole("textbox", { name: "Comment" });
   await expect(async () => {
     await comment.fill("A comment");
