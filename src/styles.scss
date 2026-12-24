@@ -91,6 +91,35 @@
   }
 }
 
+// The search panel of the editor on a phone (#1870): iOS zooms the page into a field under 16px, and the
+// panel would not fit the width any more. CodeMirror draws the panel, so no Helix size reaches it.
+:root.nixe-mobile .cm-editor .cm-panel.cm-search {
+  // Room for the close button in the corner.
+  padding-right: 52px;
+
+  input,
+  button,
+  label {
+    font-size: 16px;
+  }
+
+  input:not([type="checkbox"]),
+  button,
+  label {
+    min-height: 2.75rem;
+  }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--h-space-2);
+  }
+
+  [name="close"] {
+    min-width: 2.75rem;
+  }
+}
+
 :root.nixe-mobile .hx-app-shell-content {
   border: 0;
   border-radius: 0;

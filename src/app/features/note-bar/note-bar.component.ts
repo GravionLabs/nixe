@@ -318,7 +318,12 @@ export class NoteBarComponent implements OnInit, OnDestroy {
         {
           label: found.title,
           disabled: disabled || !isAvailable(found),
-          command: () => this.run(id),
+          command: () => {
+            // The menu gives the focus back to its button, which would take it from the search field
+            // of the editor: close it first, without that.
+            if (id === "find" && this.editor.editing()) menu.hide(false);
+            this.run(id);
+          },
         },
       ];
     };

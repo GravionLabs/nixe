@@ -210,10 +210,11 @@ export function noteCommands(): Command[] {
       title: $localize`:@@command.findInNoteOrPdf:Find in note or PDF`,
       shortcut: "Mod+F",
       keys: ["Mod+F"],
-      when: () => pdfOpen() || (noteOpen() && !editor.editing()),
+      when: () => pdfOpen() || noteOpen(),
       run: () => {
         const tab = tabs.activeTab();
         if (tab.view() === "pdf") tab.pdf()?.viewer()?.openFind();
+        else if (editor.editing()) editor.handle?.find?.();
         else tab.viewer?.openFind();
       },
     },

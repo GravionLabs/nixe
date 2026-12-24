@@ -150,6 +150,38 @@ describe("the commands of the app by topic", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    { view: "note", editing: true, opened: "editor" },
+    { view: "note", editing: false, opened: "viewer" },
+    { view: "pdf", editing: false, opened: "pdf" },
+    { view: "pdf", editing: true, opened: "pdf" },
+  ])("finds in the $opened on a $view tab, editing: $editing (#1870)", ({ view, editing, opened }) => {
+    const found: string[] = [];
+    const tab = {
+      view: () => view,
+      viewer: { openFind: () => found.push("viewer") },
+      pdf: () => ({ viewer: () => ({ openFind: () => found.push("pdf") }) }),
+    };
+    TestBed.overrideProvider(TabsService, { useValue: { activeTab: () => tab } });
+    TestBed.overrideProvider(DocumentService, { useValue: { path: () => "/v/a.md" } });
+    TestBed.overrideProvider(EditorService, {
+      useValue: { editing: () => editing, handle: { find: () => found.push("editor") } },
+    });
+    const command = TestBed.runInInjectionContext(noteCommands).find((c) => c.id === "find")!;
+    expect(command.when?.()).toBe(true);
+    void command.run();
+    expect(found).toEqual([opened]);
+  });
+
+  it("offers no find without a note or a PDF", () => {
+    TestBed.overrideProvider(TabsService, {
+      useValue: { activeTab: () => ({ view: () => "note" }) },
+    });
+    TestBed.overrideProvider(DocumentService, { useValue: { path: () => null } });
+    const command = TestBed.runInInjectionContext(noteCommands).find((c) => c.id === "find")!;
+    expect(command.when?.()).toBe(false);
+  });
+
   it("saves the search, only in a vault, and says when it is empty", () => {
     let vault: string | null = null;
     const askName = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);

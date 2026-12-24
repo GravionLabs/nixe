@@ -70,7 +70,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { CompletionData } from "./completion";
 import { FoldStateService } from "../../core/fold/fold-state.service";
-import { editorBehavior, editorTheme, noteName } from "./editor-extensions";
+import { editorBehavior, editorTheme, noteName, openFind } from "./editor-extensions";
 import { dispatchText } from "./text-change";
 import { BaseBlocks } from "../bases/base-blocks";
 import { ExternalCompareComponent } from "./external-compare.component";
@@ -169,6 +169,7 @@ export class EditorComponent implements OnDestroy {
       holdsNote: () => this.holdsNote(),
       editText: (change) => this.editText(change),
       attachPaths: (paths, options) => this.attachPaths(paths, options),
+      find: () => this.find(),
       fold: (action) => this.fold(action),
       selection: () => this.selection(),
       headingLine: () => this.headingLine(),
@@ -502,6 +503,10 @@ export class EditorComponent implements OnDestroy {
     if (!view) return null;
     const line = view.state.doc.lineAt(view.state.selection.main.head).number;
     return headingLineAt(view.state.doc.toString(), line);
+  }
+
+  private find(): void {
+    if (this.view && this.holdsNote()) openFind(this.view, false);
   }
 
   private fold(action: FoldAction): void {

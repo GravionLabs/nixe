@@ -27,7 +27,8 @@ close action, and *Close all* closes every tab once its text is written; a tab w
 written stays open ([ios.md](ios.md#tabs), #1667).
 
 The note bar is the one of iOS ([ios.md](ios.md#note-bar)): one row from a width of 360 px, the common
-width of an Android phone, with buttons of at least 44 px; below that it wraps.
+width of an Android phone, with buttons of at least 44 px; below that it wraps. Its *…* menu holds
+*Find in note or PDF*, which works in the editor too ([ios.md](ios.md#note-bar), #1870).
 
 ## Sign-in and token
 
