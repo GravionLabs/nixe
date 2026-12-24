@@ -69,6 +69,9 @@ const ALLOWED: Record<string, string> = {
   "src/testing/bundle-metadata.spec.ts: src-tauri":
     "the installer files of tauri.conf.json, below src-tauri/windows/",
   "src/testing/check-changed.spec.ts: src-tauri": "the title of a test on a fixture repository",
+  "src/testing/check-changed.spec.ts: docs/backend/tauri-commands.md":
+    "written into a fixture repository",
+  "src/testing/check-changed.spec.ts: docs/vault-git.md": "written into a fixture repository",
   "src/testing/ratchets.spec.ts: scripts/ratchets/baselines": "a fixture below a temp directory",
   "src/testing/ratchets.spec.ts: scripts/ratchets/baselines/file-size.json":
     "a fixture below a temp directory",

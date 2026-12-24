@@ -14,7 +14,7 @@ use super::follow::archive_dir;
 use super::{ARCHIVE_DIR, DEFAULT_FOLDER};
 use crate::vault::config::{self, Config};
 use crate::vault::relink;
-use crate::{git, index, write};
+use crate::{git, index};
 
 /// Files that a file manager leaves behind: they do not count and go with the folder.
 const JUNK: &[&str] = &[".DS_Store"];
@@ -216,19 +216,7 @@ pub fn dissolve(
             })
         })
         .collect();
-    let targets: Vec<String> = moves.iter().map(|m| m.from.clone()).collect();
-    let candidates = if targets.is_empty() {
-        Vec::new()
-    } else {
-        referrers(&targets).unwrap_or_else(|| files.clone())
-    };
-    let rewrites = relink::plan(
-        &files,
-        &moves,
-        relink::link_format(root),
-        &candidates,
-        |path| String::from_utf8(fs::read(root.join(path)).ok()?).ok(),
-    );
+    let relinking = relink::Relinking::plan(root, files, moves, referrers);
 
     if items.iter().any(|item| item.starts_with(ARCHIVE_DIR)) {
         // Ignored by Git before the first file arrives.
@@ -244,12 +232,7 @@ pub fn dissolve(
             return Err(format!("{}: {e}; nothing was moved", entry.from));
         }
     }
-    let mut failed = Vec::new();
-    for rewrite in rewrites {
-        if let Err(e) = write::write_text_file(root, &root.join(&rewrite.to), &rewrite.content) {
-            failed.push(e);
-        }
-    }
+    let (_, mut failed) = relinking.write(root);
     for entry in &moved {
         if let Err(e) = config::rename_roles(root, &entry.from, &entry.to) {
             failed.push(e);

@@ -162,6 +162,38 @@ describe("scripts/check-changed", () => {
     expect(status).toBe(0);
   }, 60_000);
 
+  // #1864: `vitest related` does not know a template or a stylesheet.
+  it.each(["html", "css"])(
+    "runs the spec of a component for its changed .%s file",
+    (extension) => {
+      const repo = appRepository();
+      const file = `src/probe.component.${extension}`;
+      write(
+        repo,
+        "src/probe.component.spec.ts",
+        'import { expect, it } from "vitest";\n\nit("is red", () => expect(1).toBe(2));\n',
+      );
+      write(repo, "stylelint.config.mjs", "export default { rules: {} };\n");
+      git(repo, "add", "--all");
+      git(repo, "commit", "--quiet", "--message=spec");
+      write(repo, file, "");
+      const { status, output } = run(repo, "check-changed.mts");
+      expect(output).toContain("check:changed failed: tests");
+      expect(status).toBe(1);
+    },
+    60_000,
+  );
+
+  it("runs no test for a template without a spec or for a document", () => {
+    const repo = appRepository();
+    write(repo, "src/bare.component.html", "<p></p>\n");
+    write(repo, "notes.md", "# Notes\n");
+    expect(run(repo, "check-changed.mts")).toEqual({
+      status: 0,
+      output: "check:changed: ok (2 changed files)\n",
+    });
+  }, 60_000);
+
   it("fails without node_modules and names the missing tool", () => {
     const repo = repository(app);
     write(repo, "src/value.ts", "export const value: number = 3;\n");
@@ -198,6 +230,37 @@ describe.skipIf(process.platform === "win32")("scripts/check-rust-changed", () =
     const repo = repository(crate);
     write(repo, "src/value.ts", "export {};\n");
     expect(fakeCargo(repo)).toEqual({ status: 0, output: "", calls: [] });
+  });
+
+  // #1864
+  it.each([
+    "src/app/core/export/export-core.ts",
+    "src/app/features/links/links-base.json",
+    "docs/backend/tauri-commands.md",
+    "docs/vault-git.md",
+    "schemas/vault-profile.schema.json",
+    "schemas/vault-config.schema.json",
+    "skills/vault/vault-setup/assets/standard-roles.json",
+  ])("runs for a changed %s, which the crate embeds", (file) => {
+    const repo = repository(crate);
+    write(repo, file, "changed\n");
+    expect(fakeCargo(repo).calls).toHaveLength(3);
+  });
+
+  it("runs nothing for another document", () => {
+    const repo = repository(crate);
+    write(repo, "docs/other.md", "# Other\n");
+    write(repo, "docs/vault-git.md.bak", "");
+    expect(fakeCargo(repo).calls).toEqual([]);
+  });
+
+  it("lists the same embedded files as ci.yml", () => {
+    const read = (file: string) => readFileSync(join(root, file), "utf8");
+    const ci = [...read(".github/workflows/ci.yml").matchAll(/crate_embeds\+?='([^']+)'/g)];
+    const declaration = /const CRATE_EMBEDS =([^;]+);/.exec(read("scripts/check-rust-changed.mts"));
+    const gate = [...(declaration?.[1] ?? "").matchAll(/String\.raw`([^`]+)`/g)];
+    expect(ci.length).toBeGreaterThan(0);
+    expect(gate.map((m) => m[1]).join("")).toBe(ci.map((m) => m[1]).join(""));
   });
 
   it("runs format, Clippy and the tests for a changed file under src-tauri/", () => {

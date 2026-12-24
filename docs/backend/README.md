@@ -70,6 +70,25 @@ but of the index state (`index_start`, `index/commands.rs`); see
 Continue with [tauri-commands.md](tauri-commands.md) for the full IPC surface, or
 [file-watching.md](file-watching.md) for how disk changes reach the UI.
 
+## Writes of the core
+
+A write of the core never replaces a note with a text computed from an older version of it. An
+operation that reads a note and writes it later keeps the text it read and writes through
+`write::replace_text_file`, or `write::rewrite_text_file` for an operation over many notes. A note
+that changed in between is computed once more from its new text; when that is not possible, or it
+changes again, it is skipped and named in the result or the error. The other notes are still
+written.
+
+- Find and replace (`vault::replace`): a changed note with excluded matches is skipped, because
+  the exclusions number the matches of the old text.
+- Rename and move (`vault::relink`): the files have moved then, so folder roles and reading
+  positions follow and the commit is made before the error names the notes whose links stayed.
+- Dissolving a link collection (`links::collections`): folder roles and colors follow and the error
+  names the notes whose links stayed, but no commit is made then.
+- Extract and merge (`vault::composer`): a new plan has to give the notes already written the same
+  text. A source that cannot be updated keeps its text and is not moved to `.trash/`.
+- Linking a mention (`vault::mentions`): skipped when the mention is gone from the new text.
+
 ## `vault::meta` and `vault::resolve`
 
 `vault/meta.rs` turns the text of one note into `NoteMeta` (`extract`): wikilinks and embeds
