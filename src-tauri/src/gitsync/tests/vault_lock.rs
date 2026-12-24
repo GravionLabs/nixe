@@ -84,7 +84,7 @@ fn writers_that_wait_past_the_timeout_get_the_busy_error_and_change_nothing() {
     probe::with_timeout(Duration::from_millis(50), || {
         let store = credentials::MemoryStore::default();
         assert!(busy(sync_vault(&b, Some(&ident()), &store)));
-        assert!(busy(crate::git::undo_operation(&b, Some(&ident()))));
+        assert!(busy(crate::git::undo_operation(&b, None, Some(&ident()))));
         assert!(busy(crate::git::vault_commit(&b, None, Some(&ident()))));
         assert!(busy(crate::git::vault_commit_paths(
             &b,
@@ -143,6 +143,6 @@ fn writers_that_wait_past_the_timeout_get_the_busy_error_and_change_nothing() {
     assert!(!b.join("remote.md").exists());
     drop(holder);
     // Once the lock is free the writers run again.
-    let undone = crate::git::undo_operation(&b, Some(&ident())).unwrap();
+    let undone = crate::git::undo_operation(&b, None, Some(&ident())).unwrap();
     assert_eq!(undone.message, "rename: a.md -> renamed.md");
 }

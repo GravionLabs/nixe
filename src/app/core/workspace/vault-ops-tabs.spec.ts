@@ -57,12 +57,12 @@ describe("VaultOpsService with the tabs of both panes (#1595)", () => {
       order.push("rename");
       files.delete(from);
       files.add(to);
-      return [];
+      return { value: [], operation: null };
     });
     vi.spyOn(backend, "trashPath").mockImplementation(async (p) => {
       order.push("trash");
       files.delete(p);
-      return "/v/.trash/a.md";
+      return { value: "/v/.trash/a.md", operation: null };
     });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({

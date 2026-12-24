@@ -66,6 +66,12 @@ export interface VaultOperation {
   message: string;
 }
 
+/** The result of an operation and the commit it made; `null` when there is nothing to undo. */
+export interface Done<T> {
+  value: T;
+  operation: VaultOperation | null;
+}
+
 /** A note that a recent commit deleted. */
 export interface DeletedNote {
   path: string;
@@ -101,9 +107,12 @@ export interface CloneProgress {
 export const gitBackend = {
   /** The last vault operation that is not undone yet; null without Git (#241). */
   lastVaultOperation: () => invoke<VaultOperation | null>("last_vault_operation"),
-  /** Reverts the last vault operation as a new commit; rejects when it conflicts with later changes. */
-  undoVaultOperation: (author?: GitAuthor) =>
-    invoke<VaultOperation>("undo_vault_operation", { ...author }),
+  /**
+   * Reverts the last vault operation as a new commit; rejects when it conflicts with later changes,
+   * and, with `id`, when the operation of that commit is no longer the last one.
+   */
+  undoVaultOperation: (author?: GitAuthor, id?: string) =>
+    invoke<VaultOperation>("undo_vault_operation", { id: id ?? null, ...author }),
   /**
    * Puts the version of `from` at `revision` into the note `path` as one operation commit (#324);
    * the current state is committed first and `undoVaultOperation` brings it back.
@@ -124,7 +133,7 @@ export const gitBackend = {
    * back; the other open changes stay open. Nothing happens without Git.
    */
   gitCommitOperation: (kind: string, summary: string, paths: string[], author?: GitAuthor) =>
-    invoke<void>("git_commit_operation", { kind, summary, paths, ...author }),
+    invoke<VaultOperation | null>("git_commit_operation", { kind, summary, paths, ...author }),
   /** Git state of the vault; null when the vault is not a Git repository. */
   gitVaultStatus: () => invoke<GitStatus | null>("git_vault_status"),
   /** Size of `.git` and, above `limitMb`, the largest attachments; null without Git (#760). */

@@ -20,6 +20,7 @@ import { ComposerService } from "./composer.service";
 
 const author = { name: "A", email: "a@x" };
 const undo = { author: () => author, offer: vi.fn() };
+const operation = { id: "c1", kind: "merge", message: "merge: A.md -> B.md" };
 
 describe("ComposerService", () => {
   const path = signal<string | null>("/v/A.md");
@@ -98,13 +99,13 @@ describe("ComposerService", () => {
     const preview = vi
       .spyOn(backend, "extractPreview")
       .mockResolvedValue([{ path: "B.md", action: "append", links: 0 }]);
-    const extract = vi.spyOn(backend, "extractText").mockResolvedValue([]);
+    const extract = vi.spyOn(backend, "extractText").mockResolvedValue({ value: [], operation });
     await composer.extractSelection();
     expect(await composer.choose({ path: "B.md", create: false })).toBe(true);
     const what = { kind: "selection", start: 2, end: 5, expected: "abc" };
     expect(preview).toHaveBeenCalledWith("/v/A.md", "/v/B.md", what, false);
     expect(extract).toHaveBeenCalledWith("/v/A.md", "/v/B.md", what, false, author);
-    expect(undo.offer).toHaveBeenCalled();
+    expect(undo.offer).toHaveBeenCalledWith(operation);
     expect(vi.mocked(ask).mock.calls[0][0]).toContain("B.md (text added)");
     expect(doc.reload).toHaveBeenCalled();
     expect(composer.visible()).toBe(false);
@@ -113,7 +114,7 @@ describe("ComposerService", () => {
   it("passes the embed setting and the heading line", async () => {
     settings.extractEmbed.set(true);
     vi.spyOn(backend, "extractPreview").mockResolvedValue([]);
-    const extract = vi.spyOn(backend, "extractText").mockResolvedValue([]);
+    const extract = vi.spyOn(backend, "extractText").mockResolvedValue({ value: [], operation });
     await composer.extractHeading();
     expect(composer.query()).toBe("Idea");
     await composer.choose({ path: "Idea.md", create: true });
@@ -128,7 +129,7 @@ describe("ComposerService", () => {
 
   it("changes nothing when the user declines", async () => {
     vi.spyOn(backend, "mergePreview").mockResolvedValue([]);
-    const merge = vi.spyOn(backend, "mergeNote").mockResolvedValue([]);
+    const merge = vi.spyOn(backend, "mergeNote").mockResolvedValue({ value: [], operation });
     vi.mocked(ask).mockResolvedValue(false);
     await composer.mergeInto();
     expect(await composer.choose({ path: "B.md", create: false })).toBe(false);
@@ -137,11 +138,11 @@ describe("ComposerService", () => {
 
   it("merges, then opens the target", async () => {
     vi.spyOn(backend, "mergePreview").mockResolvedValue([]);
-    const merge = vi.spyOn(backend, "mergeNote").mockResolvedValue([]);
+    const merge = vi.spyOn(backend, "mergeNote").mockResolvedValue({ value: [], operation });
     await composer.mergeInto();
     await composer.choose({ path: "B.md", create: false });
     expect(merge).toHaveBeenCalledWith("/v/A.md", "/v/B.md", author);
-    expect(undo.offer).toHaveBeenCalled();
+    expect(undo.offer).toHaveBeenCalledWith(operation);
     expect(doc.open).toHaveBeenCalledWith("/v/B.md", { addToHistory: false });
   });
 });

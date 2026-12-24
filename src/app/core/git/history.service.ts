@@ -194,7 +194,7 @@ export class HistoryService {
       const op = await backend.gitRestoreNote(path, entry.path, entry.id, this.undo.author());
       await this.doc.open(file, { addToHistory: false });
       await this.git.refresh();
-      this.undo.notice.set({ text: op.message, undo: true, error: false });
+      this.undo.offer(op);
       return true;
     } catch (err) {
       this.notice.set(

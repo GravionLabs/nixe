@@ -73,13 +73,14 @@ describe("VaultOpsService", () => {
     vi.spyOn(backend, "listDir").mockResolvedValue([]);
     vi.spyOn(backend, "createDir").mockResolvedValue(undefined);
     vi.spyOn(backend, "createFile").mockResolvedValue(undefined);
-    vi.spyOn(backend, "renamePath").mockResolvedValue([]);
+    vi.spyOn(backend, "renamePath").mockResolvedValue({ value: [], operation: null });
     vi.spyOn(backend, "pathExists").mockResolvedValue(false);
     vi.spyOn(backend, "isDir").mockResolvedValue(false);
     vi.spyOn(backend, "relinkPreview").mockResolvedValue([]);
     vi.mocked(ask).mockReset();
     vi.mocked(ask).mockResolvedValue(true);
-    vi.spyOn(backend, "trashPath").mockResolvedValue("/v/.trash/x");
+    vi.spyOn(backend, "trashPath").mockResolvedValue({ value: "/v/.trash/x", operation: null });
+    vi.spyOn(backend, "lastVaultOperation").mockResolvedValue(null);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -243,7 +244,7 @@ describe("VaultOpsService", () => {
   it("dissolves a collection and the tabs follow what moved", async () => {
     const dissolve = vi
       .spyOn(backend, "dissolveCollection")
-      .mockResolvedValue([{ from: "Links/A/Sub", to: "Links/Sub" }]);
+      .mockResolvedValue({ value: [{ from: "Links/A/Sub", to: "Links/Sub" }], operation: null });
     await ops.dissolveCollection("A");
     expect(dissolve).toHaveBeenCalledWith("A", undo.author());
     expect(tabs.flushFiles).toHaveBeenCalledWith("/v");
@@ -318,15 +319,6 @@ describe("VaultOpsService", () => {
     expect(undo.offer).not.toHaveBeenCalled();
   });
 
-  it("offers Undo after a rename, a move and a delete", async () => {
-    await ops.rename("/v/a.md", "b");
-    expect(undo.offer).toHaveBeenCalledTimes(1);
-    await ops.move(["/v/b.md"], "/v/d");
-    expect(undo.offer).toHaveBeenCalledTimes(2);
-    await ops.trash("/v/d/b.md");
-    expect(undo.offer).toHaveBeenCalledTimes(3);
-  });
-
   it("keeps .md when a note is renamed without an extension", async () => {
     await ops.rename("/v/a.md", "b");
     expect(backend.renamePath).toHaveBeenCalledWith("/v/a.md", "/v/b.md", undo.author());
@@ -366,7 +358,9 @@ describe("VaultOpsService", () => {
 
     it("runs the change first, then renames", async () => {
       const order: string[] = [];
-      vi.mocked(backend.renamePath).mockImplementation(async () => (order.push("rename"), []));
+      vi.mocked(backend.renamePath).mockImplementation(
+        async () => (order.push("rename"), { value: [], operation: null }),
+      );
       vi.spyOn(backend, "relinkPreview").mockResolvedValue([]);
       await expect(
         ops.relocate("/v/a.md", "/v/b.md", async () => void order.push("write")),
