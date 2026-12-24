@@ -9,232 +9,240 @@
   size="md"
   panelClass="palette-panel"
 >
-  <div class="search">
-    <input
-      #input
-      hx-input
-      fluid
-      type="text"
-      [placeholder]="placeholder()"
-      aria-label="Find a note, or type a prefix: > commands, @ headings, # tags, / templates"
-      i18n-aria-label="@@palette.input.label"
-      role="combobox"
-      aria-expanded="true"
-      aria-controls="palette-list"
-      [value]="palette.query()"
-      (input)="onInput($event)"
-      (keydown)="onKeydown($event)"
-    />
-  </div>
-  <ul id="palette-list" role="listbox" [class.mobile]="mobile">
-    @for (item of palette.items(); track key(item); let i = $index) {
-      @if (item.kind === "command" && item.heading) {
-        <li role="presentation" class="group">{{ item.heading }}</li>
-      }
-      <li
-        role="option"
-        [attr.aria-label]="
-          item.kind === 'command'
-            ? item.command.title +
-              ', ' +
-              item.command.group +
-              (item.command.detail ? ', ' + item.command.detail : '')
-            : null
+  <div class="body" [class.mobile]="mobile">
+    <div class="search">
+      <input
+        #input
+        hx-input
+        fluid
+        type="text"
+        [placeholder]="placeholder()"
+        aria-label="Find a note, or type a prefix: > commands, @ headings, # tags, / templates"
+        i18n-aria-label="@@palette.input.label"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="palette-list"
+        [attr.aria-activedescendant]="
+          palette.items().length ? 'palette-option-' + palette.selected() : null
         "
-        [attr.aria-selected]="i === palette.selected()"
-        [class.selected]="i === palette.selected()"
-      >
-        @switch (item.kind) {
-          @case ("saveLink") {
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              severity="secondary"
-              size="small"
-              fluid
-              class="row"
-              tabindex="-1"
-              (click)="run(item)"
-              [title]="item.url"
-            >
-              <span class="name" i18n="@@palette.saveLink">Save as link</span>
-              <span class="path">{{ item.url }}</span>
-            </button>
-          }
-          @case ("note") {
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              severity="secondary"
-              size="small"
-              fluid
-              class="row"
-              tabindex="-1"
-              (click)="run(item)"
-              [title]="item.match.entry.path"
-            >
-              <span class="name">
-                @for (part of parts(item.match.label, item.match.positions); track $index) {
-                  <span [class.hit]="part.matched">{{ part.text }}</span>
-                }
-              </span>
-              @if (item.match.isAlias) {
-                <span class="alias" i18n="@@palette.alias"
-                  >alias of {{ item.match.entry.title }}</span
-                >
-              }
-              <span class="path" [title]="item.match.entry.path">
-                @if (item.match.entry.root) {
-                  <span class="root">{{ item.match.entry.root }}</span>
-                }
-                {{ item.match.entry.path }}
-              </span>
-            </button>
-          }
-          @case ("command") {
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              severity="secondary"
-              size="small"
-              fluid
-              class="row"
-              tabindex="-1"
-              (click)="run(item)"
-            >
-              <span class="name">{{ item.command.title }}</span>
-              @if (item.command.detail) {
-                <span class="detail" [title]="item.command.detail">{{ item.command.detail }}</span>
-              }
-              @if (shortcuts.keys(item.command.id); as keys) {
-                @if (keys.length) {
-                  <hx-kbd class="shortcut" [keys]="keys" size="sm" />
-                }
-              }
-              @if (item.label) {
-                <span class="label">{{ item.label }}</span>
-              }
-            </button>
-          }
-          @case ("heading") {
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              severity="secondary"
-              size="small"
-              fluid
-              class="row"
-              tabindex="-1"
-              (click)="run(item)"
-            >
-              <span class="level">H{{ item.heading.level }}</span>
-              <span class="name">{{ item.heading.text }}</span>
-            </button>
-          }
-          @case ("tag") {
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              severity="secondary"
-              size="small"
-              fluid
-              class="row"
-              tabindex="-1"
-              (click)="run(item)"
-            >
-              <span class="name">#{{ item.tag.tag.replace("#", "") }}</span>
-              <span class="count">{{ item.tag.count }}</span>
-            </button>
-          }
-          @case ("template") {
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              severity="secondary"
-              size="small"
-              fluid
-              class="row"
-              tabindex="-1"
-              (click)="run(item)"
-              [title]="item.entry.path"
-            >
-              <span class="name">{{ item.entry.name }}</span>
-              <span class="path">{{ item.entry.path }}</span>
-            </button>
-          }
-          @case ("vault") {
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              severity="secondary"
-              size="small"
-              fluid
-              class="row"
-              tabindex="-1"
-              (click)="run(item)"
-            >
-              <span class="name">{{ vaultName(item.path) }}</span>
-              <span class="path">{{ item.path }}</span>
-            </button>
-          }
-          @case ("choice") {
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              severity="secondary"
-              size="small"
-              fluid
-              class="row"
-              tabindex="-1"
-              (click)="run(item)"
-            >
-              <span class="name">{{ item.choice.label }}</span>
-            </button>
-          }
+        [value]="palette.query()"
+        (input)="onInput($event)"
+        (keydown)="onKeydown($event)"
+      />
+    </div>
+    <ul #list id="palette-list" role="listbox" [class.mobile]="mobile">
+      @for (item of palette.items(); track key(item); let i = $index) {
+        @if (item.kind === "command" && item.heading) {
+          <li role="presentation" class="group">{{ item.heading }}</li>
         }
-      </li>
-    } @empty {
-      <li class="empty">
-        @if (palette.mode() === "notes" && palette.text().trim()) {
-          <button
-            hx-button
-            type="button"
-            variant="text"
-            severity="secondary"
-            size="small"
-            class="row"
-            (click)="create()"
-          >
-            <ng-container i18n="@@palette.create"
-              >Create “{{ palette.text().trim() }}” (Enter)</ng-container
+        <li
+          role="option"
+          [id]="'palette-option-' + i"
+          [attr.aria-label]="
+            item.kind === 'command'
+              ? item.command.title +
+                ', ' +
+                item.command.group +
+                (item.command.detail ? ', ' + item.command.detail : '')
+              : null
+          "
+          [attr.aria-selected]="i === palette.selected()"
+          [class.selected]="i === palette.selected()"
+        >
+          @switch (item.kind) {
+            @case ("saveLink") {
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                severity="secondary"
+                size="small"
+                fluid
+                class="row"
+                tabindex="-1"
+                (click)="run(item)"
+                [title]="item.url"
+              >
+                <span class="name" i18n="@@palette.saveLink">Save as link</span>
+                <span class="path">{{ item.url }}</span>
+              </button>
+            }
+            @case ("note") {
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                severity="secondary"
+                size="small"
+                fluid
+                class="row"
+                tabindex="-1"
+                (click)="run(item)"
+                [title]="item.match.entry.path"
+              >
+                <span class="name">
+                  @for (part of parts(item.match.label, item.match.positions); track $index) {
+                    <span [class.hit]="part.matched">{{ part.text }}</span>
+                  }
+                </span>
+                @if (item.match.isAlias) {
+                  <span class="alias" i18n="@@palette.alias"
+                    >alias of {{ item.match.entry.title }}</span
+                  >
+                }
+                <span class="path" [title]="item.match.entry.path">
+                  @if (item.match.entry.root) {
+                    <span class="root">{{ item.match.entry.root }}</span>
+                  }
+                  {{ item.match.entry.path }}
+                </span>
+              </button>
+            }
+            @case ("command") {
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                severity="secondary"
+                size="small"
+                fluid
+                class="row"
+                tabindex="-1"
+                (click)="run(item)"
+              >
+                <span class="name">{{ item.command.title }}</span>
+                @if (item.command.detail) {
+                  <span class="detail" [title]="item.command.detail">{{
+                    item.command.detail
+                  }}</span>
+                }
+                @if (shortcuts.keys(item.command.id); as keys) {
+                  @if (keys.length) {
+                    <hx-kbd class="shortcut" [keys]="keys" size="sm" />
+                  }
+                }
+                @if (item.label) {
+                  <span class="label">{{ item.label }}</span>
+                }
+              </button>
+            }
+            @case ("heading") {
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                severity="secondary"
+                size="small"
+                fluid
+                class="row"
+                tabindex="-1"
+                (click)="run(item)"
+              >
+                <span class="level">H{{ item.heading.level }}</span>
+                <span class="name">{{ item.heading.text }}</span>
+              </button>
+            }
+            @case ("tag") {
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                severity="secondary"
+                size="small"
+                fluid
+                class="row"
+                tabindex="-1"
+                (click)="run(item)"
+              >
+                <span class="name">#{{ item.tag.tag.replace("#", "") }}</span>
+                <span class="count">{{ item.tag.count }}</span>
+              </button>
+            }
+            @case ("template") {
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                severity="secondary"
+                size="small"
+                fluid
+                class="row"
+                tabindex="-1"
+                (click)="run(item)"
+                [title]="item.entry.path"
+              >
+                <span class="name">{{ item.entry.name }}</span>
+                <span class="path">{{ item.entry.path }}</span>
+              </button>
+            }
+            @case ("vault") {
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                severity="secondary"
+                size="small"
+                fluid
+                class="row"
+                tabindex="-1"
+                (click)="run(item)"
+              >
+                <span class="name">{{ vaultName(item.path) }}</span>
+                <span class="path">{{ item.path }}</span>
+              </button>
+            }
+            @case ("choice") {
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                severity="secondary"
+                size="small"
+                fluid
+                class="row"
+                tabindex="-1"
+                (click)="run(item)"
+              >
+                <span class="name">{{ item.choice.label }}</span>
+              </button>
+            }
+          }
+        </li>
+      } @empty {
+        <li class="empty">
+          @if (palette.mode() === "notes" && palette.text().trim()) {
+            <button
+              hx-button
+              type="button"
+              variant="text"
+              severity="secondary"
+              size="small"
+              class="row"
+              (click)="create()"
             >
-          </button>
-        } @else {
-          {{ palette.notice() ?? emptyText() }}
-        }
-      </li>
+              <ng-container i18n="@@palette.create"
+                >Create “{{ palette.text().trim() }}” (Enter)</ng-container
+              >
+            </button>
+          } @else {
+            {{ palette.notice() ?? emptyText() }}
+          }
+        </li>
+      }
+    </ul>
+    <div class="status" role="status" aria-live="polite">
+      @if (palette.items().length; as n) {
+        <ng-container i18n="@@palette.results">{n, plural,
+          =1 {1 result}
+          other {{{ n }} results}
+        }</ng-container>
+      } @else {
+        {{ emptyAnnouncement() }}
+      }
+    </div>
+    @if (palette.truncated()) {
+      <div class="more" i18n="@@palette.more">More notes match; type more to narrow the list.</div>
     }
-  </ul>
-  <div class="status" role="status" aria-live="polite">
-    @if (palette.items().length; as n) {
-      <ng-container i18n="@@palette.results">{n, plural,
-        =1 {1 result}
-        other {{{ n }} results}
-      }</ng-container>
-    } @else {
-      {{ emptyAnnouncement() }}
-    }
+    <app-key-hints [hints]="hints()" />
   </div>
-  @if (palette.truncated()) {
-    <div class="more" i18n="@@palette.more">More notes match; type more to narrow the list.</div>
-  }
-  <app-key-hints [hints]="hints()" />
 </hx-dialog>

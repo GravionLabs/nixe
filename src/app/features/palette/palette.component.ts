@@ -1,5 +1,13 @@
 import type { ElementRef } from "@angular/core";
-import { Component, effect, inject, output, viewChild } from "@angular/core";
+import {
+  Component,
+  ViewChild,
+  afterRenderEffect,
+  effect,
+  inject,
+  output,
+  viewChild,
+} from "@angular/core";
 import { HxButton, HxDialog, HxInput, HxKbd } from "@gravionlabs/helix-ui";
 
 import type { KeyHint } from "./key-hints.component";
@@ -59,6 +67,9 @@ export class PaletteComponent {
   readonly failed = output<string>();
   private readonly input = viewChild<ElementRef<HTMLInputElement>>("input");
 
+  // A decorator query: signal queries are not registered when the specs run under the JIT compiler.
+  @ViewChild("list") private readonly list?: ElementRef<HTMLUListElement>;
+
   protected readonly parts = highlightParts;
   protected readonly vaultName = basename;
   /** The phone layout (#152), also an iPhone in landscape: the palette opens anew each time, so the width at opening counts. */
@@ -69,6 +80,20 @@ export class PaletteComponent {
 
   constructor() {
     effect(() => this.input()?.nativeElement.focus());
+    // A changed query shows the list from its top.
+    afterRenderEffect(() => {
+      this.palette.query();
+      const list = this.list?.nativeElement;
+      if (list) list.scrollTop = 0;
+    });
+    // The selection stays in view (#1881); the first row with the list at its top, so its heading shows.
+    afterRenderEffect(() => {
+      const index = this.palette.selected();
+      const list = this.list?.nativeElement;
+      if (!list) return;
+      if (index === 0) list.scrollTop = 0;
+      else list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    });
   }
 
   protected placeholder(): string {
