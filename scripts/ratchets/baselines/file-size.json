@@ -89,7 +89,7 @@
   "src/app/features/sidebar/sidebar.component.spec.ts": 685,
   "src/app/features/sidebar/sidebar.component.ts": 736,
   "src/app/features/status-bar/status-bar.component.spec.ts": 541,
-  "src/app/features/terminal/terminal-panel.component.spec.ts": 674,
+  "src/app/features/terminal/terminal-panel.component.spec.ts": 672,
   "src/app/features/viewer/viewer-bases.spec.ts": 546,
   "src/app/features/viewer/viewer-link-highlights.spec.ts": 543,
   "src/app/features/viewer/viewer.component.ts": 865,

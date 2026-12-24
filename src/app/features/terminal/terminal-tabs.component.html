@@ -1,0 +1,53 @@
+<!-- The tab list holds the tabs only; the close buttons are its siblings, set between them by the grid. -->
+<div class="tablist" role="tablist" aria-label="Terminals" i18n-aria-label="@@terminal.tabs">
+  @for (tab of terminal.tabs(); track tab.key; let i = $index) {
+    <button
+      hx-button
+      type="button"
+      role="tab"
+      class="tab-title"
+      variant="text"
+      severity="secondary"
+      size="small"
+      [id]="'terminal-tab-' + tab.key"
+      [class.active]="tab.key === terminal.activeKey()"
+      [style.grid-column]="2 * i + 1"
+      [attr.tabindex]="tab.key === terminal.activeKey() ? 0 : -1"
+      [attr.aria-selected]="tab.key === terminal.activeKey()"
+      [attr.aria-controls]="'terminal-panel-' + tab.key"
+      (click)="onClick(tab.key)"
+      (keydown)="onKey($event, i)"
+    >
+      @if (tab.icon) {
+        <svg class="tab-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          @for (d of iconPaths(tab.icon); track d) {
+            <path [attr.d]="d" />
+          }
+        </svg>
+      }
+      {{ tab.title }}
+    </button>
+  }
+</div>
+<div class="closes">
+  @for (tab of terminal.tabs(); track tab.key; let i = $index) {
+    <button
+      hx-button
+      type="button"
+      class="tab-close"
+      variant="text"
+      severity="secondary"
+      size="small"
+      iconOnly
+      [class.active]="tab.key === terminal.activeKey()"
+      [style.grid-column]="2 * i + 2"
+      [attr.tabindex]="tab.key === terminal.activeKey() ? 0 : -1"
+      [attr.aria-label]="closeLabel(tab.title)"
+      [hx-tooltip]="closeLabel(tab.title)"
+      (mousedown)="$event.preventDefault()"
+      (click)="onClose($event, tab.key)"
+    >
+      <span aria-hidden="true">×</span>
+    </button>
+  }
+</div>

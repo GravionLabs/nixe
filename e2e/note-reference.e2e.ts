@@ -21,7 +21,7 @@ test("Mod+Alt+R writes @path of the open note into the terminal and focuses it",
   // The terminal is on and hidden: the shortcut shows it. The demo has no agent, so the first tab is the shell.
   await page.evaluate(() => (window.__demoDialog = { ask: true }));
   await page.keyboard.press(`${MOD}+\``);
-  const screen = page.getByRole("region", { name: "Terminal 1" });
+  const screen = page.getByRole("tabpanel", { name: "Terminal 1" });
   await expect(screen).toBeVisible();
   await page.getByRole("button", { name: "Hide terminal" }).click();
   await expect(screen).toBeHidden();
@@ -50,7 +50,7 @@ test("the context menu of a file writes its reference into the terminal", async 
   await ready(page);
   await page.evaluate(() => (window.__demoDialog = { ask: true }));
   await page.keyboard.press(`${MOD}+\``);
-  await expect(page.getByRole("region", { name: "Terminal 1" })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Terminal 1" })).toBeVisible();
   await takeCalls(page);
 
   await page.getByRole("treeitem").filter({ hasText: "Daily" }).first().click({ button: "right" });

@@ -2081,7 +2081,6 @@
     "terminal.hide": "Hide terminal",
     "terminal.agentButton": "+ {$agent}",
     "terminal.closeTab": "Close {$title}",
-    "terminal.region": "Terminal",
     "toolbar.forward": "Forward",
     "toolbar.path": "Path of the note",
     "toolbar.rename.tooltip": "Rename",

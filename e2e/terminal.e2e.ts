@@ -1,4 +1,5 @@
 // Hiding and showing the terminal panel (#674): its hide button, the status bar and the toolbar.
+import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { openNote, openPalette, ready, takeCalls } from "./steps";
@@ -24,7 +25,7 @@ test("the panel is hidden and shown with its buttons, and the session lives on",
   // The first use asks to enable the terminal; the demo dialog says yes.
   await page.evaluate(() => (window.__demoDialog = { ask: true }));
   await page.keyboard.press("ControlOrMeta+`");
-  const screen = page.getByRole("region", { name: "Terminal 1" });
+  const screen = page.getByRole("tabpanel", { name: "Terminal 1" });
   await expect(screen).toBeVisible();
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
   await expect(show(page)).toHaveCount(0);
@@ -60,7 +61,7 @@ async function openTerminal(page: Page) {
   const note = page.locator(".cm-content");
   await note.click();
   await page.keyboard.press("ControlOrMeta+`");
-  const input = page.getByRole("region", { name: "Terminal 1" }).getByRole("textbox");
+  const input = page.getByRole("tabpanel", { name: "Terminal 1" }).getByRole("textbox");
   await expect(input).toBeFocused();
   return { note, input };
 }
@@ -130,4 +131,46 @@ test("hiding the panel leaves a focus outside it where it is", async ({ page }) 
   await page.keyboard.press("ControlOrMeta+`");
   await expect(input).toBeHidden();
   await expect(file).toBeFocused();
+});
+
+// The tab pattern (#1868).
+test("the tabs are one tab stop, move by keys and close with Delete", async ({ page }) => {
+  const { note, input } = await openTerminal(page);
+  await page.getByRole("button", { name: "New terminal" }).click();
+  const tab = (n: number) => page.getByRole("tab", { name: `Terminal ${n}` });
+  const second = page.getByRole("tabpanel", { name: "Terminal 2" }).getByRole("textbox");
+  await expect(second).toBeFocused();
+
+  const { violations } = await new AxeBuilder({ page })
+    .include("app-terminal-panel")
+    .withRules(["aria-required-children", "nested-interactive", "aria-valid-attr-value"])
+    .analyze();
+  expect(violations).toEqual([]);
+
+  await tab(2).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tab(1)).toBeFocused();
+  await expect(tab(1)).toHaveAttribute("aria-selected", "true");
+  await expect(input).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(tab(2)).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(tab(1)).toHaveAttribute("tabindex", "0");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Close Terminal 1" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(tab(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(input).toBeFocused();
+
+  // In the terminal the keys go to the shell.
+  await takeCalls(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => written(page)).toBe("\u001b[D");
+
+  await tab(1).focus();
+  await page.keyboard.press("Delete");
+  await expect(tab(2)).toBeFocused();
+  await page.getByRole("button", { name: "Close Terminal 2" }).press("Enter");
+  await expect(note).toBeFocused();
 });

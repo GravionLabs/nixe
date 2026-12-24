@@ -32,7 +32,6 @@ import {
   clampTerminalHeight,
   maxTerminalHeight,
 } from "../../core/terminal/terminal-height";
-import { TERMINAL_ICON_PATHS } from "../../core/terminal/terminal-icons";
 import { terminalLook } from "../../core/terminal/terminal-look";
 import {
   TERMINAL_PRESETS,
@@ -43,6 +42,7 @@ import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { panelFocus } from "./terminal-panel-focus";
+import { TerminalTabsComponent } from "./terminal-tabs.component";
 
 /** A tab at run time: its terminal and its session. `generation` makes output and exit of an old session ignored. */
 interface Run {
@@ -82,7 +82,7 @@ function agentIconClass(preset: TerminalPreset): string | undefined {
  */
 @Component({
   selector: "app-terminal-panel",
-  imports: [HxButton, HxSplitButton, HxSplitter, HxTooltip],
+  imports: [HxButton, HxSplitButton, HxSplitter, HxTooltip, TerminalTabsComponent],
   templateUrl: "./terminal-panel.component.html",
   styleUrl: "./terminal-panel.component.css",
   host: {
@@ -114,9 +114,6 @@ export class TerminalPanelComponent {
   protected readonly agentLabel = computed(
     () => $localize`:@@terminal.agentButton:+ ${this.mainAgent().title}:agent:`,
   );
-  protected closeLabel(title: string): string {
-    return $localize`:@@terminal.closeTab:Close ${title}:title:`;
-  }
   /** The other agents, in the menu of the agent button. */
   protected readonly agentMenu = computed<HxMenuItem[]>(() =>
     TERMINAL_PRESETS.filter((p) => p !== this.mainAgent()).map((p) => ({
@@ -126,11 +123,6 @@ export class TerminalPanelComponent {
       command: () => void this.terminal.openPreset(p),
     })),
   );
-  /** The path data of an icon of a tab, `[]` for a name without an icon. */
-  protected iconPaths(name: string): readonly string[] {
-    return TERMINAL_ICON_PATHS[name] ?? [];
-  }
-
   /** The icon class of an agent on the split button and in its menu: `agentIconClass` in `styles.scss`. */
   protected agentIconClass(preset: TerminalPreset): string | undefined {
     return agentIconClass(preset);
@@ -144,6 +136,8 @@ export class TerminalPanelComponent {
     clampTerminalHeight(this.settings.terminalHeight(), this.windowHeight());
 
   private readonly runs = new Map<number, Run>();
+  /** The tab the keyboard moved to: its terminal does not take the focus from the tab list. */
+  private roving: number | null = null;
   private readonly ready = signal(false);
   private observer: ResizeObserver | null = null;
   private lookObserver: MutationObserver | null = null;
@@ -225,9 +219,21 @@ export class TerminalPanelComponent {
     const run = active === null ? undefined : this.runs.get(active);
     if (!run) return;
     this.refit();
-    this.focusTerminal(run);
+    if (this.roving !== active) this.focusTerminal(run);
+    this.roving = null;
     if (run.session === null && !run.starting) void this.start(run);
     this.deliver();
+  }
+
+  /** A click on a tab, also by Enter or Space: the focus goes into its terminal. */
+  protected onTabPicked(key: number): void {
+    const run = this.runs.get(key);
+    if (run) this.focusTerminal(run);
+  }
+
+  /** The keyboard moves to another tab: `sync` leaves the focus in the tab list. */
+  protected onTabMoved(key: number): void {
+    this.roving = key;
   }
 
   /** Focuses the terminal of `run`, if it is still the shown one after the render. */
@@ -313,12 +319,9 @@ export class TerminalPanelComponent {
     // Created outside the template, so the component styles do not reach it.
     el.style.cssText =
       "height:100%;padding:4px 8px;box-sizing:border-box;background:var(--nixe-term-bg)";
-    el.setAttribute("role", "region");
-    el.setAttribute(
-      "aria-label",
-      this.terminal.tabs().find((t) => t.key === key)?.title ??
-        $localize`:@@terminal.region:Terminal`,
-    );
+    el.id = `terminal-panel-${key}`;
+    el.setAttribute("role", "tabpanel");
+    el.setAttribute("aria-labelledby", `terminal-tab-${key}`);
     // xterm opens in an element without padding: FitAddon counts the padding of that parent as
     // room for cells.
     const body = document.createElement("div");
