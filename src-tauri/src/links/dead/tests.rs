@@ -177,7 +177,7 @@ fn without_a_network_no_link_is_dead_and_the_cache_stays() {
     check_with(&notes, &cache, false, &no_wayback(), first, &fake).unwrap();
     let before = std::fs::read_to_string(&cache).unwrap();
 
-    for failure in [Probe::NoHost, Probe::Unresolved] {
+    for failure in [Probe::NoHost, Probe::Unresolved, Probe::Timeout] {
         let down = |url: &str, _: bool, _: Duration| match host_of(url).unwrap().as_str() {
             "127.0.0.1:8080" => Probe::Status(200),
             _ => failure.clone(),
@@ -187,6 +187,40 @@ fn without_a_network_no_link_is_dead_and_the_cache_stays() {
         assert_eq!(result, Err(OFFLINE.to_string()));
         assert_eq!(std::fs::read_to_string(&cache).unwrap(), before);
     }
+}
+
+#[test]
+fn when_all_hosts_time_out_no_link_is_dead_and_nothing_is_written() {
+    let (_dir, cache) = cache_file("hanging");
+    let notes = vec![
+        note("a.md", "https://one.example/".into()),
+        note("b.md", "https://two.example/".into()),
+    ];
+    let hangs = |_: &str, _: bool, _: Duration| Probe::Timeout;
+    let now = at("2026-11-24T10:00:00+00:00");
+    let result = check_with(&notes, &cache, false, &no_wayback(), now, &hangs);
+    assert_eq!(result, Err(OFFLINE.to_string()));
+    assert!(!cache.exists());
+}
+
+#[test]
+fn a_timeout_among_reached_hosts_is_dead() {
+    let (_dir, cache) = cache_file("one-hanging");
+    let notes = vec![
+        note("a.md", "https://one.example/".into()),
+        note("b.md", "https://slow.example/".into()),
+    ];
+    let probe = |url: &str, get: bool, t: Duration| match host_of(url).unwrap().as_str() {
+        "slow.example" => Probe::Timeout,
+        _ => fake(url, get, t),
+    };
+    let now = at("2026-11-24T10:00:00+00:00");
+    let dead = check_with(&notes, &cache, false, &no_wayback(), now, &probe).unwrap();
+    assert_eq!(dead.len(), 1);
+    assert_eq!(
+        (dead[0].source.as_str(), dead[0].reason.as_str()),
+        ("b.md", "timeout")
+    );
 }
 
 #[test]
@@ -224,9 +258,27 @@ fn a_temporary_resolver_failure_is_not_cached() {
 #[test]
 fn resolver_messages() {
     let linux = "failed to lookup address information: Temporary failure in name resolution";
-    assert!(is_temporary_dns_failure(linux));
+    assert!(is_temporary_dns_failure(
+        &std::io::Error::other(linux),
+        false
+    ));
     let missing = "failed to lookup address information: Name or service not known";
-    assert!(!is_temporary_dns_failure(missing) && is_dns_failure(missing));
+    assert!(!is_temporary_dns_failure(
+        &std::io::Error::other(missing),
+        false
+    ));
+    assert!(is_dns_failure(missing));
+}
+
+#[cfg(desktop)]
+#[test]
+fn the_windows_code_of_a_temporary_resolver_failure() {
+    let again = std::io::Error::from_raw_os_error(11002);
+    assert!(is_temporary_dns_failure(&again, true));
+    assert!(!is_temporary_dns_failure(&again, false));
+    // `WSAHOST_NOT_FOUND`: the host does not exist.
+    let missing = std::io::Error::from_raw_os_error(11001);
+    assert!(!is_temporary_dns_failure(&missing, true));
 }
 
 #[test]

@@ -6,8 +6,9 @@
 //! Dead means: HTTP 404 or 410, a DNS failure, or [`ATTEMPTS`] timeouts in a row. Every other
 //! answer (also 5xx, a refused connection, a TLS error) is not dead: it may be a passing outage.
 //!
-//! Being offline is no verdict: when lookups fail and the run reaches no host at all, [`check`]
-//! fails with [`OFFLINE`] and writes nothing. A temporary resolver failure is never cached.
+//! Being offline is no verdict: when lookups fail or time out and the run reaches no host at all,
+//! [`check`] fails with [`OFFLINE`] and writes nothing. A temporary resolver failure is never
+//! cached.
 
 use std::collections::{HashMap, VecDeque};
 use std::net::IpAddr;
@@ -36,7 +37,7 @@ pub const WAYBACK_API: &str = "https://archive.org/wayback/available?url=";
 
 /// The error of a run without a network. The `network:` prefix gives the app its code.
 pub const OFFLINE: &str =
-    "network: no network connection, the links were not checked (no host could be resolved)";
+    "network: no network connection, the links were not checked (no host could be reached)";
 
 /// What one request found out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,7 +182,7 @@ fn probe(url: &str, get: bool, timeout: Duration) -> Probe {
         Err(ureq::Error::HostNotFound) => Probe::NoHost,
         Err(ureq::Error::Timeout(_)) => Probe::Timeout,
         // Before `is_dns_failure`: Linux puts both phrases into one message.
-        Err(ureq::Error::Io(e)) if is_temporary_dns_failure(&e.to_string()) => Probe::Unresolved,
+        Err(ureq::Error::Io(e)) if is_temporary_dns_failure(&e, cfg!(windows)) => Probe::Unresolved,
         Err(ureq::Error::Io(e)) if is_dns_failure(&e.to_string()) => Probe::NoHost,
         Err(_) => Probe::Failed,
     }
@@ -202,12 +203,16 @@ fn is_dns_failure(message: &str) -> bool {
     .any(|m| message.contains(m))
 }
 
-/// The resolver gave up for now (`EAI_AGAIN`, the offline answer on Linux).
+/// The resolver gave up for now: `EAI_AGAIN` (the offline answer on Linux), or `WSATRY_AGAIN` on
+/// Windows, where the message follows the system language and only the code tells.
 #[cfg(desktop)]
-fn is_temporary_dns_failure(message: &str) -> bool {
-    message
-        .to_lowercase()
-        .contains("temporary failure in name resolution")
+fn is_temporary_dns_failure(error: &std::io::Error, windows: bool) -> bool {
+    const WSATRY_AGAIN: i32 = 11002;
+    (windows && error.raw_os_error() == Some(WSATRY_AGAIN))
+        || error
+            .to_string()
+            .to_lowercase()
+            .contains("temporary failure in name resolution")
 }
 
 #[cfg(not(desktop))]
@@ -318,7 +323,8 @@ impl HostGate {
 }
 
 /// Checks `urls` (each once) with at most `s.concurrency` requests at a time. A URL without a
-/// verdict is left out. Fails with [`OFFLINE`] when a lookup failed and no host was reached.
+/// verdict is left out. Fails with [`OFFLINE`] when a lookup failed or timed out and no host was
+/// reached.
 fn check_urls(
     urls: Vec<String>,
     s: &Settings,
@@ -348,6 +354,10 @@ fn check_urls(
                                 reached.store(true, Ordering::Relaxed);
                             }
                             Probe::NoHost => lookup_failed.store(true, Ordering::Relaxed),
+                            // A lookup that hangs ends as a timeout, not as a failed lookup.
+                            Probe::Timeout if needs_network(&host) => {
+                                lookup_failed.store(true, Ordering::Relaxed);
+                            }
                             Probe::Unresolved => {
                                 lookup_failed.store(true, Ordering::Relaxed);
                                 continue;
