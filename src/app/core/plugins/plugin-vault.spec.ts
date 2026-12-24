@@ -496,6 +496,22 @@ describe("plugin vault and metadata cache", () => {
     ])("resolves %s in %s", (link, source, dest) => {
       expect(cache().getFirstLinkpathDest(link, source)?.path).toBe(dest);
     });
+
+    it("follows a file that was created, renamed or deleted", async () => {
+      const dest = (link: string) => cache().getFirstLinkpathDest(link, "Home.md")?.path;
+      expect(dest("New")).toBeUndefined();
+      disk.set("/v/b/New.md", "");
+      emit([{ path: "b/New.md", kind: "create" }]);
+      await settle();
+      expect(dest("New")).toBe("b/New.md");
+      emit([{ path: "b/Other.md", kind: "rename", from: "b/New.md" }]);
+      await settle();
+      expect(dest("New")).toBeUndefined();
+      expect(dest("Other")).toBe("b/Other.md");
+      emit([{ path: "b/Other.md", kind: "remove" }]);
+      await settle();
+      expect(dest("Other")).toBeUndefined();
+    });
   });
 
   it("reports the members that are not mapped", () => {
