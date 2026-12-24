@@ -105,12 +105,12 @@ describe("ci changes filter", () => {
         ".github/workflows/release.yml",
         "docs/releasing.md",
         "site/download.md",
-        "src-tauri/tests/release_workflow.rs",
+        "src-tauri/tests/it/release_workflow.rs",
       ],
     ],
     [
       "#1686 (changelog)",
-      ["CHANGELOG.md", "cliff.toml", "docs/releasing.md", "src-tauri/tests/changelog.rs"],
+      ["CHANGELOG.md", "cliff.toml", "docs/releasing.md", "src-tauri/tests/it/changelog.rs"],
     ],
     [
       "#1694 (git sync)",
@@ -168,7 +168,7 @@ describe("ci changes filter", () => {
           "added src-tauri/src/scripts/trigger/tests/vault_lock.rs",
         ],
       ],
-      ["site and crate tests", ["removed site/download.md", "src-tauri/tests/changelog.rs"]],
+      ["site and crate tests", ["removed site/download.md", "src-tauri/tests/it/changelog.rs"]],
     ])("skips them for the files of %s", (_, files) => {
       expect(tests({ files })).toBe("false");
     });
@@ -180,7 +180,7 @@ describe("ci changes filter", () => {
           ".github/workflows/release.yml",
           "docs/releasing.md",
           "site/download.md",
-          "src-tauri/tests/release_workflow.rs",
+          "src-tauri/tests/it/release_workflow.rs",
         ],
       ],
       [
@@ -229,7 +229,7 @@ describe("ci changes filter", () => {
 
   it.each([
     "src-tauri/src/epub.rs",
-    "src-tauri/tests/changelog.rs",
+    "src-tauri/tests/it/changelog.rs",
     "src-tauri/Cargo.lock",
     ".cargo/config.toml",
     "rust-toolchain.toml",

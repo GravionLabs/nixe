@@ -171,7 +171,7 @@ archiving a page (`links::clip_with`, the archive queue) stay desktop only.
 
 ## Upload rules of App Store Connect
 
-`src-tauri/tests/ios_bundle.rs` (`cargo test`, also on Linux) checks them:
+`src-tauri/tests/it/ios_bundle.rs` (`cargo test`, also on Linux) checks them:
 
 - No PNG of `AppIcon.appiconset` has an alpha channel. They are `src-tauri/icons/icon-source.svg`
   without the rounded corners (`rx`) of its background, saved as RGB: iOS rounds the corners

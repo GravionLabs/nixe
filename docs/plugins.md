@@ -258,7 +258,7 @@ with a 403 a request
 - when a part of the path is a link, a file is no regular file or larger than 32 MiB, or `main.js` is no UTF-8.
 
 iOS and Android register no protocol (the module is built for the desktop only), and `tauri.ios.conf.json` and
-`tauri.android.conf.json` set `script-src` back to `'self'`. `src-tauri/tests/csp.rs` asserts the CSP of all three.
+`tauri.android.conf.json` set `script-src` back to `'self'`. `src-tauri/tests/it/csp.rs` asserts the CSP of all three.
 
 **The host** takes the code from `PLUGIN_CODE_LOADER`. In the app that is `PluginScriptService`
 (`plugin-script.service.ts`): it adds a `<script crossorigin="anonymous">` for the protocol URL, takes the function

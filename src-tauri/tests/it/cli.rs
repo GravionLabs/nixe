@@ -6,10 +6,7 @@ use std::path::{Path, PathBuf};
 use nixe_lib::cli::{execute, CliError};
 use serde_json::{json, Value};
 
-// The same guard as the unit tests use: the directory is removed when it drops, also on a panic.
-#[path = "../src/test_dir.rs"]
-mod test_dir;
-use test_dir::TestDir;
+use crate::test_dir::TestDir;
 
 fn vault() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/vault")

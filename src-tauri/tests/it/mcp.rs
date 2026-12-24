@@ -10,10 +10,7 @@ use rmcp::{RoleClient, ServiceExt};
 use serde_json::{json, Value};
 use tokio::process::Command;
 
-// The same guard as the unit tests use: the directory is removed when it drops, also on a panic.
-#[path = "../src/test_dir.rs"]
-mod test_dir;
-use test_dir::TestDir;
+use crate::test_dir::TestDir;
 
 fn vault() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/vault")
@@ -21,20 +18,34 @@ fn vault() -> PathBuf {
 
 type Client = RunningService<RoleClient, ()>;
 
+/// `nixe mcp` with its app data and Git config below `data`. It inherits no variable of Nixe or of
+/// the tool that runs the tests, so a run from inside one of them reaches no live instance.
+fn mcp_command(data: &Path) -> std::process::Command {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_nixe"));
+    for (name, _) in std::env::vars_os() {
+        let text = name.to_string_lossy();
+        if ["NIXE_", "POIMEN_", "HERDR_"]
+            .iter()
+            .any(|prefix| text.starts_with(prefix))
+        {
+            command.env_remove(&name);
+        }
+    }
+    // Where the app data directory and the Git config resolve to on each platform.
+    for key in ["HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "APPDATA"] {
+        command.env(key, data);
+    }
+    command.arg("mcp");
+    command
+}
+
 /// The client and the app data folder of its server; bind the folder first so the client drops first.
 async fn start(name: &str) -> (TestDir, Client) {
     let data = TestDir::new(&format!("nixe-mcp-{name}-"));
-    let transport =
-        TokioChildProcess::new(Command::new(env!("CARGO_BIN_EXE_nixe")).configure(|cmd| {
-            // Where the app data directory resolves to on each platform.
-            cmd.env("HOME", &*data)
-                .env("XDG_DATA_HOME", &*data)
-                .env("APPDATA", &*data)
-                .arg("mcp")
-                .arg("--vault")
-                .arg(vault());
-        }))
-        .unwrap();
+    let transport = TokioChildProcess::new(Command::from(mcp_command(&data)).configure(|cmd| {
+        cmd.arg("--vault").arg(vault());
+    }))
+    .unwrap();
     (data, ().serve(transport).await.unwrap())
 }
 
@@ -195,18 +206,10 @@ async fn several_vaults_are_searched_together() {
     }
     let data = base.join("data");
     std::fs::create_dir_all(&data).unwrap();
-    let transport =
-        TokioChildProcess::new(Command::new(env!("CARGO_BIN_EXE_nixe")).configure(|cmd| {
-            cmd.env("HOME", &data)
-                .env("XDG_DATA_HOME", &data)
-                .env("APPDATA", &data)
-                .arg("mcp")
-                .arg("--vault")
-                .arg(&a)
-                .arg("--vault")
-                .arg(&b);
-        }))
-        .unwrap();
+    let transport = TokioChildProcess::new(Command::from(mcp_command(&data)).configure(|cmd| {
+        cmd.arg("--vault").arg(&a).arg("--vault").arg(&b);
+    }))
+    .unwrap();
     let client: Client = ().serve(transport).await.unwrap();
 
     let hits = call(&client, "search", json!({"query": "shared"}))
@@ -330,17 +333,10 @@ async fn start_clip(name: &str, extra: &[&str]) -> (TestDir, Client, PathBuf) {
     std::fs::create_dir_all(&vault).unwrap();
     std::fs::create_dir_all(&data).unwrap();
     std::fs::write(vault.join("Plain.md"), "plain").unwrap();
-    let transport =
-        TokioChildProcess::new(Command::new(env!("CARGO_BIN_EXE_nixe")).configure(|cmd| {
-            cmd.env("HOME", &data)
-                .env("XDG_DATA_HOME", &data)
-                .env("APPDATA", &data)
-                .arg("mcp")
-                .arg("--vault")
-                .arg(&vault)
-                .args(extra);
-        }))
-        .unwrap();
+    let transport = TokioChildProcess::new(Command::from(mcp_command(&data)).configure(|cmd| {
+        cmd.arg("--vault").arg(&vault).args(extra);
+    }))
+    .unwrap();
     let client = ().serve(transport).await.unwrap();
     (base, client, vault)
 }
@@ -890,11 +886,7 @@ fn git_init(vault: &Path) -> git2::Repository {
 /// Starts `nixe mcp --vault <vault> <extra>` and returns its exit code and stderr; for arguments
 /// the server refuses at start, so it ends without reading stdin.
 fn refused(data: &Path, vault: &Path, extra: &[&str]) -> (Option<i32>, String) {
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_nixe"))
-        .env("HOME", data)
-        .env("XDG_DATA_HOME", data)
-        .env("APPDATA", data)
-        .arg("mcp")
+    let out = mcp_command(data)
         .arg("--vault")
         .arg(vault)
         .args(extra)
@@ -969,13 +961,8 @@ async fn review_branch_commits_each_write_and_leaves_the_vault_alone() {
         .unwrap();
         git_init(&vault);
         let transport =
-            TokioChildProcess::new(Command::new(env!("CARGO_BIN_EXE_nixe")).configure(|cmd| {
-                cmd.env("HOME", &data)
-                    .env("XDG_DATA_HOME", &data)
-                    .env("XDG_CONFIG_HOME", &data)
-                    .env("APPDATA", &data)
-                    .arg("mcp")
-                    .arg("--vault")
+            TokioChildProcess::new(Command::from(mcp_command(&data)).configure(|cmd| {
+                cmd.arg("--vault")
                     .arg(&vault)
                     .args(["--allow-write", "--review-branch", "notes"]);
             }))

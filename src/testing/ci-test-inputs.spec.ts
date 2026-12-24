@@ -116,7 +116,7 @@ describe("inputs of the tests outside the skip set of ci.yml", () => {
   it("reads the skip set of the filter step", () => {
     expect(skipped("docs/vault-git.md")).toBe(true);
     expect(skipped("src-tauri/src/gitsync.rs")).toBe(true);
-    expect(skipped("src-tauri/tests/changelog.rs")).toBe(true);
+    expect(skipped("src-tauri/tests/it/changelog.rs")).toBe(true);
     expect(skipped("scripts/ratchets/baselines/file-size.json")).toBe(true);
     expect(skipped("site/download.md")).toBe(true);
     expect(skipped("docs/README.md")).toBe(false);

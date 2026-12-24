@@ -33,7 +33,7 @@ describe.each(WORKFLOWS)("path filter of %s", (file) => {
   });
 
   it.each([
-    "src-tauri/tests/release_workflow.rs",
+    "src-tauri/tests/it/release_workflow.rs",
     "src-tauri/src/gitsync/tests/fast_forward.rs",
     "src-tauri/src/gitsync/tests.rs",
   ])("does not run for the test file %s", (changed) => {
@@ -60,4 +60,4 @@ describe.each(WORKFLOWS)("cache writer of %s", (file) => {
   });
 });
 
-// The check of the mod tests declarations below src-tauri/src is the Rust test src-tauri/tests/test_modules.rs (#1701).
+// The check of the mod tests declarations below src-tauri/src is the Rust test src-tauri/tests/it/test_modules.rs (#1701).

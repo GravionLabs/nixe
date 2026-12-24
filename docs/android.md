@@ -390,7 +390,7 @@ always has a higher code. `bundle.android.versionCode` stays unset.
 ## The committed project
 
 `applicationId` is `dev.nixe.app` and `minSdk` 29 (Android 10, also `bundle.android.minSdkVersion`
-in `tauri.conf.json`). `src-tauri/tests/android_project.rs` (`cargo test`, no SDK needed) checks
+in `tauri.conf.json`). `src-tauri/tests/it/android_project.rs` (`cargo test`, no SDK needed) checks
 both, that Gradle does not sign, the version code ([Release build](#release-build)), the checksum of the
 Gradle distribution and the two changes that the build needs on top of what `tauri android init` writes.
 After a regeneration, check that `distributionSha256Sum` is still set.

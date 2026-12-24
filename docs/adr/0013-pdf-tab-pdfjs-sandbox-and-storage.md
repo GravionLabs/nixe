@@ -107,7 +107,7 @@ content security policy and records the result here.
 - A dependency (`pdfjs-dist`) with its data files joins the app and makes the installers larger;
   nothing of it is loaded until a PDF is opened.
 - The content security policy gets `connect-src 'self'`; the test of the policy
-  (`src-tauri/tests/csp.rs`) changes with it.
+  (`src-tauri/tests/it/csp.rs`) changes with it.
 - No frame separates a PDF from the app: a flaw of PDF.js that runs code is held back by
   `script-src 'self'` alone, so updates of `pdfjs-dist` matter and the options above are tested.
 - PDFs with forms can be read but not filled; some colours and large images may look different or
