@@ -4,12 +4,12 @@
 //! those, so that Undo takes back what moved and nothing else.
 
 use std::collections::HashMap;
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use super::follow::write_archive;
 use super::manage::{
     folder_of, move_archive, restore_archive, target_path, trash_archive, ArchiveTrash,
     TrashedFile, TRASH_ARCHIVE_DIR,
@@ -17,7 +17,7 @@ use super::manage::{
 use super::ARCHIVE_DIR;
 use crate::command_error::{blocking, CommandError};
 use crate::git::{self, Identity};
-use crate::vault::{frontmatter, ops, relink};
+use crate::vault::{ops, relink};
 
 /// One note to move: into `folder` under its own name (` 2`, … when it is taken) or, with `to`,
 /// to exactly that path (Undo puts a note back where it was).
@@ -124,20 +124,6 @@ fn ignore_archives<'a>(root: &Path, folders: impl Iterator<Item = &'a str>) -> R
         git::gitignore_ensure(root, &dir)?;
     }
     Ok(())
-}
-
-/// Writes the `archive` list into the frontmatter of the note `path`.
-fn write_archive(root: &Path, path: &str, files: &[String]) -> Result<(), String> {
-    let file = root.join(path);
-    let text = fs::read_to_string(&file).map_err(|e| format!("{path}: {e}"))?;
-    let list = serde_json::Value::Array(
-        files
-            .iter()
-            .map(|f| serde_json::Value::String(f.clone()))
-            .collect(),
-    );
-    let next = frontmatter::set_property(&text, "archive", &list)?;
-    crate::write::write_text_file(root, &file, &next)
 }
 
 /// Moves the notes of `moves` one after the other with their archive files and rewrites the links
@@ -432,6 +418,7 @@ pub async fn restore_links_batch(
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+    use std::fs;
 
     fn vault(files: &[(&str, &str)]) -> TestDir {
         let root = TestDir::nested("nixe-link-batch-", "vault");

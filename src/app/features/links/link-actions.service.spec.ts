@@ -86,7 +86,6 @@ describe("LinkActionsService", () => {
       if (command === "read_text_file") return files.get(a["path"]!);
       if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
       if (command === "link_target") return target;
-      if (command === "move_link_archive") return { files: [".archive/New.html"], failed: [] };
       if (command === "trash_link_archive") {
         return { trashed: [{ file: ".archive/Old.html", name: "Old 2.html" }], failed: [] };
       }
@@ -135,12 +134,11 @@ describe("LinkActionsService", () => {
       "/v/Links/New.md",
       expect.any(Function),
     );
-    expect(calls("move_link_archive")).toEqual([
-      { from: "Links/Old.md", to: "Links/New.md", files: [".archive/Old.html"] },
-    ]);
+    // `ops::rename` of the core takes the files along.
+    expect(calls("move_link_archive")).toEqual([]);
     const text = files.get("/v/Links/New.md")!;
     expect(text).toContain("title: New\n");
-    expect(text).toContain("- .archive/New.html\n");
+    expect(text).toContain("- .archive/Old.html\n");
   });
 
   it("renames in place like the dialog: a new title through save, a failure as a notice", async () => {
@@ -161,18 +159,6 @@ describe("LinkActionsService", () => {
     await expect(service().save("Links/Old.md", { title: "New" }, "Links")).resolves.toBe(false);
     expect(files.get("/v/Links/Old.md")).toBe(NOTE);
     expect(calls("move_link_archive")).toEqual([]);
-  });
-
-  it("says when the archive could not follow", async () => {
-    target = "Links/New.md";
-    const answers = vi.mocked(invoke).getMockImplementation()!;
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === "move_link_archive") return { files: [], failed: ["in use"] };
-      return answers(command, args);
-    });
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await expect(service().save("Links/Old.md", {}, "Links")).resolves.toBe(true);
-    expect(tabs.notice()).toContain("in use");
   });
 
   it("rejects a note that is no link note", async () => {
@@ -606,7 +592,6 @@ describe("LinkActionsService", () => {
         if (command === "read_text_file") return files.get(a["path"]!);
         if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
         if (command === "link_target") return "Links/Misc/Old.md";
-        if (command === "move_link_archive") return { files: [], failed: [] };
         return undefined;
       });
       await linkCommands(service())
