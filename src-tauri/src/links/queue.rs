@@ -23,9 +23,9 @@ use serde_yaml_ng::{Mapping, Value as Yaml};
 
 use super::archive::{self, ARCHIVE_DIR};
 use super::cards::has_reader_text;
-use super::clip_impl::{archive_dir, write_archive_bytes, Deferred};
+use super::clip_impl::{write_archive_bytes, Deferred};
 use super::fetch::{self, Fetcher};
-use super::manage::suffix_of;
+use super::follow::{archive_dir, suffix_of};
 use super::note;
 use super::render::{Format, Renderer};
 use super::url;

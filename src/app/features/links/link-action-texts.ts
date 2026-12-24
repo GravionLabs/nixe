@@ -97,7 +97,5 @@ export const reportStayed = (warnings: string): string =>
 
 export const moveFailed = (title: string): string =>
   $localize`:@@links.action.moveFailed:${title}:title: was not moved`;
-export const archiveFollowFailed = (title: string): string =>
-  $localize`:@@links.action.archiveFollowFailed:The archive of ${title}:title: did not follow the note`;
 export const renameFailed = (title: string): string =>
   $localize`:@@links.action.renameFailed:${title}:title: was not renamed`;

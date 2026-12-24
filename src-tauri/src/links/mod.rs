@@ -15,6 +15,8 @@ pub mod dead;
 pub mod export;
 // The HTTP client builds on every platform: iOS fetches a shared link (`share`).
 pub mod fetch;
+// The file tree moves link notes on every platform: their archive files follow.
+pub mod follow;
 #[cfg(desktop)]
 pub mod import;
 #[cfg(desktop)]
@@ -170,6 +172,7 @@ mod clip_impl {
 
     use super::archive;
     use super::fetch::{self, Fetcher};
+    use super::follow::archive_dir;
     use super::note::{self, Metadata, Note};
     use super::render::{Format, Renderer};
     use super::url;
@@ -995,21 +998,6 @@ mod clip_impl {
             }
         }
         files
-    }
-
-    /// The archive folder next to the note, created, and ignored by Git before the first file.
-    pub(super) fn archive_dir(root: &Path, note_path: &Path) -> Result<PathBuf, String> {
-        let dir = note_path.parent().ok_or("the note has no folder")?;
-        let archive_dir = dir.join(archive::ARCHIVE_DIR);
-        let rel = archive_dir
-            .strip_prefix(root)
-            .map_err(|_| "the archive folder is outside the vault".to_string())?;
-        let rel = rel.to_string_lossy().replace('\\', "/");
-        crate::git::gitignore_ensure(root, &rel)?;
-        // A committed link must not lead the copies out of the vault.
-        crate::write::create_parents_in_root(root, &archive_dir.join("copy"))
-            .map_err(|e| format!("{rel}: {e}"))?;
-        Ok(archive_dir)
     }
 
     pub(super) fn write_archive_bytes(
