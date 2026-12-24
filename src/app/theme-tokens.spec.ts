@@ -172,8 +172,8 @@ describe.each(["light", "dark"] as const)("diff and Git colors in the %s theme",
       resolve(root, "src/app/shared/panel/status-icon.component.ts"),
       "utf8",
     );
-    const rule = source.slice(source.indexOf(`${selector} {`));
-    const value = rule.slice(0, rule.indexOf("}"));
+    // The selector may share its rule with others: `.deleted, .conflicted {`.
+    const value = source.match(new RegExp(`\\${selector}\\b[^{};]*\\{[^}]*`))?.[0] ?? "";
     const own = value.match(/var\(--nixe-([a-z]+)-color\)/);
     if (own) return token(own[1]);
     const m = value.match(/light-dark\(var\((--h-[a-z0-9-]+)\), var\((--h-[a-z0-9-]+)\)\)/);
@@ -181,7 +181,7 @@ describe.each(["light", "dark"] as const)("diff and Git colors in the %s theme",
     return pick(m![1], m![2]);
   };
 
-  it.each(["added", "modified", "deleted", "renamed"])(
+  it.each(["added", "modified", "deleted", "renamed", "conflicted"])(
     "the %s status icon is at least 4.5:1, also in the current row",
     (kind) => {
       const color = icon(`.${kind}`);
