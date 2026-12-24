@@ -78,6 +78,15 @@ export function startRefusal(script: ScriptInfo): string | null {
   return scriptReasonText(script.reason);
 }
 
+/** A trusted script without all grants: the trust dialog can give them. */
+export function missesGrants(script: ScriptInfo): boolean {
+  return (
+    script.trust === "trusted" &&
+    script.blocked === null &&
+    script.grantTools.some((t) => !script.grants.includes(t))
+  );
+}
+
 /** The second text of the palette row and the tooltip: why it cannot run, else the description. */
 export function scriptDetail(script: ScriptInfo): string | undefined {
   return startRefusal(script) ?? script.description ?? undefined;

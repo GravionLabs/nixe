@@ -14,6 +14,7 @@ import {
   isScriptName,
   nameRule,
   replaceSelection,
+  missesGrants,
   scriptDetail,
   scriptFile,
   scriptTemplate,
@@ -26,15 +27,6 @@ import { mindMapTemplate } from "./templates/mind-map";
 import { commandErrorMessage } from "../i18n/command-error";
 
 export type { ScriptOutcome, ScriptRequest, TrustAnswer } from "./scripts-types";
-
-/** A trusted script without all grants: the trust dialog can give them. */
-function missesGrants(script: ScriptInfo): boolean {
-  return (
-    script.trust === "trusted" &&
-    script.blocked === null &&
-    script.grantTools.some((t) => !script.grants.includes(t))
-  );
-}
 
 /**
  * The agent scripts of the open vault (ADR 0011): their list, their palette commands, the toolbar
@@ -370,7 +362,6 @@ export class ScriptsService {
     } catch (err) {
       result = {
         status: "failed",
-        // Already in the language of the app: a code of its own would translate it twice.
         reason: { code: "other", params: {}, detail: commandErrorMessage(err) },
         text: "",
         changedFiles: null,

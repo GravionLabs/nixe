@@ -11,6 +11,7 @@ use crate::test_dir::TestDir;
 
 mod host;
 mod vault_lock;
+mod watch;
 
 /// The start of the injected clock: 2027-01-15, ms since the epoch.
 const T0: i64 = 1_800_000_000_000;
@@ -840,53 +841,4 @@ fn a_start_refused_because_the_script_runs_elsewhere_keeps_the_file_waiting() {
     fx.settle(&engine);
     assert_eq!(fx.calls().len(), 1);
     assert_eq!(fx.states("inbox/a.md").last(), Some(&FileState::Done));
-}
-
-#[test]
-fn watch_entries_are_folders_with_subfolders_or_globs_inside_the_vault() {
-    let set = matcher(&["inbox".into()]).unwrap();
-    assert!(set.is_match("inbox/a.md"));
-    assert!(set.is_match("inbox/sub/b.pdf"));
-    assert!(!set.is_match("inboxes/a.md"));
-    assert!(!set.is_match("notes/inbox/a.md"));
-
-    let set = matcher(&["./clips/*.md".into()]).unwrap();
-    assert!(set.is_match("clips/a.md"));
-    assert!(!set.is_match("clips/a.pdf"));
-
-    for bad in ["", ".", "/abs", "../out", "a/../../b", "c:/x"] {
-        assert!(matcher(&[bad.into()]).is_err(), "{bad}");
-    }
-
-    let parsed = watch_entries(&serde_json::json!([
-        { "watch": "inbox" },
-        { "schedule": "0 8 * * *" },
-        { "other": 1 },
-        { "watch": 3 }
-    ]));
-    assert_eq!(parsed.watch, ["inbox"]);
-    let codes: Vec<_> = parsed.ignored.iter().map(|r| r.code).collect();
-    assert_eq!(
-        codes,
-        [
-            ReasonCode::ScheduleIgnored,
-            ReasonCode::TriggerIgnored,
-            ReasonCode::WatchNotText
-        ]
-    );
-    for (bad, code) in [
-        (".", ReasonCode::WatchRoot),
-        ("/abs", ReasonCode::WatchNotRelative),
-        ("../out", ReasonCode::WatchOutside),
-        ("a[", ReasonCode::WatchPattern),
-    ] {
-        let reason = matcher(&[bad.into()]).unwrap_err();
-        assert_eq!(reason.code, code, "{bad}");
-        assert_eq!(reason.params["entry"], bad);
-    }
-
-    assert!(candidate("inbox/a.md"));
-    assert!(!candidate("inbox/.a.md"));
-    assert!(!candidate(".git/config"));
-    assert!(!candidate("inbox/a.md.nixe-tmp"));
 }

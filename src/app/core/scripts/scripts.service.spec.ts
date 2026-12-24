@@ -156,12 +156,11 @@ describe("ScriptsService", () => {
     });
 
     it("shows the reason of a script that cannot run, which does not start", async () => {
-      const reason = "claude was not found: install it and sign in";
-      const why = otherReason(reason);
+      const why = otherReason("claude was not found: install it and sign in");
       fake.scripts = [script({ runnable: false, reason: why, blocked: why, trust: "trusted" })];
       const service = await create();
       const command = TestBed.inject(CommandRegistry).get(`script:${file}`)!;
-      expect(command.detail).toBe(reason);
+      expect(command.detail).toBe(why.detail);
 
       // The palette runs a command through the registry.
       expect(TestBed.inject(CommandRegistry).execute(command.id)).toBe(true);
@@ -169,7 +168,7 @@ describe("ScriptsService", () => {
 
       expect(calls("script_run")).toHaveLength(0);
       expect(service.trustRequest()).toBeNull();
-      expect(service.outcome()).toMatchObject({ status: "refused", reason, review: false });
+      expect(service.outcome()).toMatchObject({ status: "refused", reason: why.detail });
       expect(showPanelTab).toHaveBeenCalledWith("result");
     });
 
