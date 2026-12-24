@@ -127,3 +127,23 @@ fn tracked_folders_that_differ_in_case_only_are_not_taken_for_a_rename() {
         .unwrap();
     assert_eq!(head_files(&dir), ["Dir/y.md", "b.md", "dir/x.md"]);
 }
+
+#[test]
+fn a_case_only_folder_rename_keeps_a_recorded_submodule() {
+    let (dir, backend) = ignorecase_repo("op-case-submodule", &["notes/x.md"]);
+    let inner = crate::git::test_support::nested_repo(&dir, "notes/sub");
+    let commit = inner.head().unwrap().peel_to_commit().unwrap().id();
+    let repo = &backend.repo;
+    let mut index = repo.index().unwrap();
+    let mut entry = index.get_path(Path::new("notes/x.md"), 0).unwrap();
+    entry.path = b"notes/sub".to_vec();
+    entry.mode = 0o160000;
+    entry.id = commit;
+    index.add(&entry).unwrap();
+    index.write().unwrap();
+    backend.commit(Some("add submodule"), None).unwrap();
+    rename_in_nixe(&dir, "notes", "Notes").unwrap();
+    let tree = repo.head().unwrap().peel_to_tree().unwrap();
+    assert_eq!(tree.get_path(Path::new("Notes/sub")).unwrap().id(), commit);
+    assert!(tree.get_path(Path::new("notes")).is_err());
+}
