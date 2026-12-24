@@ -21,7 +21,8 @@ import { HxUpdateService } from "@gravionlabs/helix-app";
 import { LicensesService } from "./licenses.service";
 import { LocationsService } from "./locations.service";
 import type { SettingRowTemplates } from "./builtin-sections";
-import { RETIRED_PAGES, builtinSettings, localizedAppearancePage } from "./builtin-sections";
+import { RETIRED_PAGES, builtinSettings } from "./builtin-sections";
+import { helixGroups, localizedAppearancePage } from "./helix-texts";
 import { SettingsService } from "./settings.service";
 
 /**
@@ -127,7 +128,7 @@ export class SettingsPageService {
       },
       () => this.rows(),
     );
-    for (const group of builtin.groups) this.registry.registerGroup(group);
+    for (const group of [...helixGroups(), ...builtin.groups]) this.registry.registerGroup(group);
     for (const page of builtin.pages) this.registry.registerPage(page);
     // helix registers its Appearance page at startup, so it is there to be replaced.
     const appearancePage = this.registry

@@ -180,28 +180,6 @@ describe("settings page", () => {
     }
   });
 
-  it("keeps the English texts of helix's Appearance page and replaces it only once", () => {
-    expect(pages().filter((p) => p.id === "appearance")).toHaveLength(1);
-    expect(
-      registry()
-        .groups()
-        .map((g) => g.title),
-    ).toEqual(["Appearance & Behavior", "Editor", "Vault", "Sync & Tools", "General"]);
-    const helix = items("appearance").filter((i) =>
-      ["theme", "density", "ui-font-family", "ui-font-size"].includes(i.id),
-    );
-    expect(helix.map((i) => i.label)).toEqual([
-      "Theme",
-      "Density",
-      "UI font family",
-      "UI font size",
-    ]);
-    expect(
-      helix.flatMap((i) => (i.kind === "segmented" ? i.options.map((o) => o.label) : [])),
-    ).toEqual(["Light", "Dark", "System", "Comfortable", "Compact"]);
-    expect(found("density")).toEqual(["density"]);
-  });
-
   it("adds Notes and Themes and snippets to the helix Appearance page, without an own color mode (#730)", () => {
     const appearance = pages().find((p) => p.id === "appearance")!;
     expect(appearance.sections().map((s) => s.title)).toEqual([

@@ -137,69 +137,12 @@ export interface CustomSettingRow<T> extends HxCustomSettingItem {
   readonly row: T;
 }
 
-/**
- * The groups of the helix settings tree: helix's own "Appearance & Behavior" (0) and "General" (1000) with
- * translated titles (an entry with the same id replaces helix's), and nixe's between them.
- */
+/** The groups of nixe in the helix settings tree; helix adds "Appearance & Behavior" (0) and "General" (1000). */
 export const settingsGroups = (): readonly HxSettingsGroup[] => [
-  {
-    id: HX_SETTINGS_GROUP_APPEARANCE,
-    title: $localize`:@@settings.groups.appearance:Appearance & Behavior`,
-    order: 0,
-  },
-  {
-    id: HX_SETTINGS_GROUP_GENERAL,
-    title: $localize`:@@settings.groups.general:General`,
-    order: 1000,
-  },
   { id: "editor", title: $localize`:@@settings.groups.editor:Editor`, order: 100 },
   { id: "vault", title: $localize`:@@settings.groups.vault:Vault`, order: 200 },
   { id: "sync-tools", title: $localize`:@@settings.groups.sync:Sync & Tools`, order: 300 },
 ];
-
-/**
- * helix's Appearance page with translated texts; helix takes no labels for it (`docs/frontend/i18n.md`). The
- * texts are picked by the ids of helix's sections, items and options; nixe's sections pass unchanged. Register
- * the result once, in place of helix's page.
- */
-export function localizedAppearancePage(page: HxSettingsPage): HxSettingsPage {
-  const titles: Record<string, string> = {
-    theme: $localize`:Section of the color mode and density@@settings.appearance.colorMode.title:Theme`,
-    fonts: $localize`:@@settings.appearance.fonts.title:Fonts`,
-  };
-  const labels: Record<string, string> = {
-    theme: $localize`:Color mode, light or dark@@settings.appearance.colorMode.label:Theme`,
-    density: $localize`:@@settings.appearance.density.label:Density`,
-    "ui-font-family": $localize`:@@settings.appearance.uiFontFamily.label:UI font family`,
-    "ui-font-size": $localize`:@@settings.appearance.uiFontSize.label:UI font size`,
-  };
-  const options: Record<string, string> = {
-    light: $localize`:@@settings.appearance.colorMode.light:Light`,
-    dark: $localize`:@@settings.appearance.colorMode.dark:Dark`,
-    system: $localize`:@@settings.appearance.colorMode.system:System`,
-    comfortable: $localize`:@@settings.appearance.density.comfortable:Comfortable`,
-    compact: $localize`:@@settings.appearance.density.compact:Compact`,
-  };
-  const placeholder = $localize`:@@settings.appearance.uiFontFamily.placeholder:Default`;
-  const item = (i: HxSettingItem): HxSettingItem => {
-    const label = labels[i.id] ?? i.label;
-    if (i.kind === "segmented") {
-      const translated = i.options.map((o) => ({ ...o, label: options[o.value] ?? o.label }));
-      return { ...i, label, options: translated };
-    }
-    if (i.kind === "text" && i.id === "ui-font-family") return { ...i, label, placeholder };
-    return { ...i, label };
-  };
-  return {
-    ...page,
-    title: $localize`:@@settings.appearance.page:Appearance`,
-    sections: () =>
-      page.sections().map((section) => {
-        const title = titles[section.id];
-        return title ? { ...section, title, items: section.items.map(item) } : section;
-      }),
-  };
-}
 
 /** Page ids of the old flat sections that are gone, mapped to the page that has their settings now. */
 export const RETIRED_PAGES: readonly (readonly [string, string])[] = [["general", "about"]];
