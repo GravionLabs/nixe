@@ -4,6 +4,7 @@ use std::path::Path;
 
 use git2::{Status, StatusOptions};
 
+use super::commit::is_nested_repository;
 use super::{e, write_failed, ChangeKind, Git2Backend, GitChange, GitStatus, Result};
 
 pub(super) fn kind_of(s: Status) -> Option<ChangeKind> {
@@ -51,6 +52,8 @@ impl Git2Backend {
         let statuses = repo.statuses(Some(&mut opts)).map_err(e)?;
         let mut changes: Vec<GitChange> = statuses
             .iter()
+            // A repository inside the vault is never committed, so it is no open change.
+            .filter(|s| !is_nested_repository(s.path_bytes()))
             .filter_map(|s| {
                 let status = s.status();
                 Some(GitChange {

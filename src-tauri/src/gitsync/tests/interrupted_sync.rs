@@ -52,6 +52,28 @@ fn on_branch_and_pushed(b: &Path, bare: &Path) {
 }
 
 #[test]
+fn the_repair_keeps_a_nested_repository() {
+    let (dirs, a, b) = pair("mid-rebase-nested");
+    crate::git::test_support::nested_repo(&b, "clone");
+    fs::write(b.join("y.md"), "y").unwrap();
+    crate::git::vault_commit(&b, Some("add y"), Some(&ident())).unwrap();
+    push_remote_commit(&a);
+    interrupt_rebase(&b, 0);
+    fs::write(b.join("z.md"), "z").unwrap();
+
+    let report = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap();
+
+    assert_eq!(report.repaired, vec![Repair::InterruptedRebase]);
+    assert_eq!(
+        fs::read_to_string(b.join("clone/inner.md")).unwrap(),
+        "inner"
+    );
+    assert!(Repository::open(b.join("clone")).unwrap().head().is_ok());
+    assert_eq!(on_remote(&dirs[0], "z.md").as_deref(), Some("z"));
+    assert_eq!(on_remote(&dirs[0], "clone"), None);
+}
+
+#[test]
 fn a_sync_left_in_the_middle_of_its_rebase_is_cleaned_up_and_pushes_the_local_commits() {
     let (dirs, a, b) = pair("mid-rebase");
     fs::write(b.join("y.md"), "y").unwrap();

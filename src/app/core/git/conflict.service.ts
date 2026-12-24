@@ -25,6 +25,8 @@ export class ConflictService {
   /** The two texts of an open merge; null when none is open. */
   readonly merging = signal<{ mine: string; theirs: string } | null>(null);
   private request = 0;
+  /** The original the open merge started with, and its text then. */
+  private mergeBase: { path: string; text: string } | null = null;
 
   constructor() {
     effect(() => {
@@ -117,11 +119,13 @@ export class ConflictService {
     const path = this.doc.path();
     const other = this.other();
     if (!path || !other) return;
+    const copyOpen = this.isCopy();
     await this.editor.handle?.flush();
     const [mine, theirs] = await Promise.all([
       backend.readTextFile(path),
       backend.readTextFile(other),
     ]);
+    this.mergeBase = copyOpen ? { path: other, text: theirs } : { path, text: mine };
     this.merging.set({ mine, theirs });
   }
 
@@ -130,13 +134,16 @@ export class ConflictService {
     this.merging.set(null);
   }
 
-  /** Writes the merged text to the original, moves the copy to `.trash/` and shows the original. */
+  /**
+   * Writes the merged text to the original, moves the copy to `.trash/` and shows the original.
+   * Throws and leaves both files when the original changed since the merge started.
+   */
   async saveMerge(text: string): Promise<void> {
     const path = this.doc.path();
-    const pair = this.pair();
-    if (!path || !pair) return;
-    await this.doc.write(pair.original, text);
-    const original = await backend.resolveConflict(pair.original, "this");
+    const base = this.mergeBase;
+    if (!path || !this.pair() || !base) return;
+    await this.doc.writeOver(base.path, base.text, text);
+    const original = await backend.resolveConflict(base.path, "this");
     this.merging.set(null);
     this.editor.editing.set(false);
     await this.doc.open(original, { addToHistory: false });
