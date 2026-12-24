@@ -77,12 +77,15 @@ pub fn rename(
     if inside && from != root && !to.starts_with(from) {
         links::ignore_moved_archives(root, &rel_from, &rel_to)?;
     }
-    commit_around(
+    let mut unlinked = None;
+    let done = commit_around(
         root,
         kind,
         fallback,
         || {
-            let changes = relink::rename_with_links(root, from, to, referrers)?;
+            let renamed = relink::rename_relinking(root, from, to, referrers)?;
+            // The rename happened: everything else follows before the skipped notes are reported.
+            unlinked = renamed.unlinked;
             if let Err(e) = config::rename_roles(root, &rel_from, &rel_to) {
                 return Err(format!(
                     "renamed, but the folder roles could not follow: {e}"
@@ -95,7 +98,7 @@ pub fn rename(
                     ));
                 }
             }
-            Ok(changes)
+            Ok(renamed.changes)
         },
         |changes| {
             (
@@ -106,7 +109,12 @@ pub fn rename(
                 ),
             )
         },
-    )
+    );
+    match (done, unlinked) {
+        (done, None) => done,
+        (Ok(_), Some(unlinked)) => Err(unlinked),
+        (Err(e), Some(unlinked)) => Err(format!("{unlinked}; {e}")),
+    }
 }
 
 /// Moves the highlights and reading positions of the EPUB and PDF documents at `from`, or below the

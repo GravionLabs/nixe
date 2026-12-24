@@ -456,3 +456,27 @@ fn a_failed_rename_writes_nothing() {
     assert!(err.is_err());
     assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "[[Old]]");
 }
+
+#[test]
+fn a_note_saved_between_read_and_write_keeps_the_saved_text() {
+    let root = vault(
+        "saved",
+        &[
+            ("Old.md", "[[Old]]"),
+            ("a.md", "[[Old]]"),
+            ("b.md", "[[Old]]"),
+        ],
+    );
+    let (from, to) = (root.join("Old.md"), root.join("New.md"));
+    let planned = plan_renaming(&root, &from, &to, |_| None);
+    fs::write(root.join("Old.md"), "[[Old]] moved, saved").unwrap();
+    fs::write(root.join("a.md"), "[[Old]] saved").unwrap();
+    fs::write(root.join("b.md"), "link removed").unwrap();
+    let done = finish_rename(&root, &from, &to, planned).unwrap();
+    let read = |p: &str| fs::read_to_string(root.join(p)).unwrap();
+    assert_eq!(read("New.md"), "[[New]] moved, saved");
+    assert_eq!(read("a.md"), "[[New]] saved");
+    assert_eq!(read("b.md"), "link removed");
+    assert_eq!(done.unlinked, None);
+    assert_eq!(done.changes.len(), 2);
+}

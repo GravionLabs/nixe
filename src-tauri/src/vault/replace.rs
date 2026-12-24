@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::resolve::is_markdown_path;
 use super::{walk_vault, SKIPPED_DIRS};
-use crate::write;
+use crate::write::{self, Again, Rewritten};
 
 /// Matches listed per note in a preview; the rest are counted but not listed.
 const MAX_MATCHES_PER_NOTE: usize = 200;
@@ -220,31 +220,74 @@ fn replace_text(
     (out, n)
 }
 
-/// Replaces in every note that is not excluded, as one batch: all results are computed before the
-/// first write, so an invalid pattern or an unreadable note changes nothing. A failed write is
-/// reported after the others went through.
-pub fn apply(root: &Path, opts: &Options, excluded: &Exclusions) -> Result<Applied, String> {
-    let re = build(opts)?;
-    let mut writes = Vec::new();
-    let mut replacements = 0;
+/// A note `apply` has read, with the text it is to get.
+struct Planned {
+    path: String,
+    read: String,
+    content: String,
+    replacements: usize,
+}
+
+fn plan(root: &Path, re: &Regex, opts: &Options, excluded: &Exclusions) -> Vec<Planned> {
+    let mut planned = Vec::new();
     for path in notes(root) {
         if excluded.notes.contains(&path) {
             continue;
         }
-        let Some(text) = read_note(root, &path) else {
+        let Some(read) = read_note(root, &path) else {
             continue;
         };
-        let (new, n) = replace_text(&re, opts, &text, &path, excluded);
-        if n > 0 {
-            replacements += n;
-            writes.push((path, new));
+        let (content, replacements) = replace_text(re, opts, &read, &path, excluded);
+        if replacements > 0 {
+            planned.push(Planned {
+                path,
+                read,
+                content,
+                replacements,
+            });
         }
     }
+    planned
+}
+
+fn write_planned(
+    root: &Path,
+    re: &Regex,
+    opts: &Options,
+    excluded: &Exclusions,
+    planned: Vec<Planned>,
+) -> Result<Applied, String> {
     let mut paths = Vec::new();
     let mut failed = Vec::new();
-    for (path, content) in writes {
-        match write::write_text_file(root, &root.join(&path), &content) {
-            Ok(()) => paths.push(path),
+    let mut replacements = 0;
+    for note in planned {
+        let Planned {
+            path,
+            read,
+            content,
+            replacements: mut n,
+        } = note;
+        let again = |now: &str| {
+            // The excluded matches are numbers in the old text.
+            if excluded.matches.iter().any(|(p, _)| *p == path) {
+                return Again::Skip;
+            }
+            let (content, found) = replace_text(re, opts, now, &path, excluded);
+            n = found;
+            if found == 0 {
+                Again::Keep
+            } else {
+                Again::Write(content)
+            }
+        };
+        let abs = root.join(&path);
+        match write::rewrite_text_file(root, &abs, Some(&read), &content, again) {
+            Ok(Rewritten::Written) => {
+                replacements += n;
+                paths.push(path);
+            }
+            Ok(Rewritten::Kept) => {}
+            Ok(Rewritten::Skipped) => failed.push(write::skipped(&path)),
             Err(e) => failed.push(e),
         }
     }
@@ -261,6 +304,16 @@ pub fn apply(root: &Path, opts: &Options, excluded: &Exclusions) -> Result<Appli
         replacements,
         paths,
     })
+}
+
+/// Replaces in every note that is not excluded, as one batch: all results are computed before the
+/// first write, so an invalid pattern or an unreadable note changes nothing. A note that changed
+/// meanwhile is computed again, once; when it cannot be, it is skipped. Skipped notes and failed
+/// writes are reported after the others went through.
+pub fn apply(root: &Path, opts: &Options, excluded: &Exclusions) -> Result<Applied, String> {
+    let re = build(opts)?;
+    let planned = plan(root, &re, opts, excluded);
+    write_planned(root, &re, opts, excluded, planned)
 }
 
 /// `apply` under the vault lock (#1588), after a commit of the open changes in a Git vault.
@@ -542,6 +595,56 @@ mod tests {
         apply_with_checkpoint(&root, &opts("foo", "bar"), &Exclusions::default(), None).unwrap();
         assert_eq!(get(&root, "a.md"), "bar");
         assert!(!root.join(".git").exists());
+    }
+
+    /// Plans the replacement of "foo", lets `save` write a note, then writes.
+    fn apply_after_a_save(
+        root: &Path,
+        excluded: &Exclusions,
+        save: (&str, &str),
+    ) -> Result<Applied, String> {
+        let o = opts("foo", "bar");
+        let re = build(&o).unwrap();
+        let planned = plan(root, &re, &o, excluded);
+        put(root, save.0, save.1);
+        write_planned(root, &re, &o, excluded, planned)
+    }
+
+    #[test]
+    fn a_note_saved_between_read_and_write_keeps_the_saved_text() {
+        let root = temp_dir("saved");
+        put(&root, "a.md", "foo");
+        put(&root, "b.md", "foo");
+        put(&root, "c.md", "foo");
+        let excluded = Exclusions::default();
+        let applied = apply_after_a_save(&root, &excluded, ("b.md", "foo new foo")).unwrap();
+        assert_eq!(get(&root, "b.md"), "bar new bar");
+        assert_eq!((applied.notes, applied.replacements), (3, 4));
+        // The saved text has nothing to replace: it stays and is not listed.
+        put(&root, "a.md", "foo");
+        put(&root, "b.md", "foo");
+        put(&root, "c.md", "x");
+        let applied = apply_after_a_save(&root, &excluded, ("b.md", "new")).unwrap();
+        assert_eq!(get(&root, "b.md"), "new");
+        assert_eq!(applied.paths, vec!["a.md"]);
+    }
+
+    #[test]
+    fn a_saved_note_with_excluded_matches_is_skipped_and_named() {
+        let root = temp_dir("saved-excluded");
+        put(&root, "a.md", "foo foo");
+        put(&root, "b.md", "foo");
+        let excluded = Exclusions {
+            notes: vec![],
+            matches: vec![("a.md".into(), 0)],
+        };
+        let error = apply_after_a_save(&root, &excluded, ("a.md", "new foo foo")).unwrap_err();
+        assert!(
+            error.contains("a.md: changed meanwhile, skipped"),
+            "{error}"
+        );
+        assert_eq!(get(&root, "a.md"), "new foo foo");
+        assert_eq!(get(&root, "b.md"), "bar");
     }
 
     #[test]
