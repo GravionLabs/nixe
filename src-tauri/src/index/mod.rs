@@ -44,7 +44,8 @@ pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 /// 8: `notes_fts` holds `title` and `aliases` next to `body`.
 /// 9: `links` holds Markdown images, links to any file and HTML `img`/`a` (#1613).
 /// 10: the table `blocks`.
-pub const SCHEMA_VERSION: i32 = 10;
+/// 11: a code block in a quote or a list has no links, tags or block ids; an older index holds them.
+pub const SCHEMA_VERSION: i32 = 11;
 
 const SCHEMA: &str = "
 CREATE TABLE files (
