@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 type Baseline = Record<string, Record<string, { count: number }>>;
 
 // Lower this with the baseline when a color moves to a token. Never raise it.
-const CEILING = 59;
+const CEILING = 57;
 
 describe("Stylelint baseline", () => {
   const baseline = JSON.parse(readFileSync("stylelint-suppressions.json", "utf8")) as Baseline;

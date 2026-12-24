@@ -16,7 +16,7 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
   editor: async (page) => {
     await openNote(page, "Ideas.md");
     await expect(page.locator(".cm-content")).toContainText("A graph of the notes");
-    // The Git state of the tree arrives late; the color of a changed, selected row is in the baseline.
+    // The Git state of the tree arrives late; the scan checks the color of a changed, selected row.
     await expect(page.locator(".git-m").first()).toBeVisible();
   },
   "command-palette": async (page) => {

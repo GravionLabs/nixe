@@ -56,8 +56,8 @@ Set them on `:root`:
 | `--nixe-active-indicator-width` | `3px` | Width of that bar. |
 | `--nixe-highlight-color` | amber 400 (`--h-amber-400`) | A highlight in a book, drawn at 50 % opacity over the text (`--overlayer-highlight-opacity` of `epub.component.css`), and in the reader text of a link note (`mark.nixe-highlight` of `viewer.component.css`), and in a PDF, at 50 % opacity under the text layer (`src/pdf-viewer.css`) ([highlights.md](highlights.md)). |
 | `--nixe-callout-radius` | `var(--nixe-radius)` | Corners of callouts. |
-| `--nixe-added-color` | `#2da44e` | Added lines and files in history. |
-| `--nixe-removed-color` | `#cf222e` | Removed lines and files in history. |
+| `--nixe-added-color` | light `--h-green-800`, dark `--h-green-300` | Added lines in the compare, review and merge views, and the icon of a new note. |
+| `--nixe-removed-color` | light `--h-red-800`, dark `--h-red-300` | Removed lines in the compare, review and merge views, and the icon of a deleted note. |
 | `--nixe-danger-color` | `#c0392b` | Destructive and error text in settings. |
 | `--nixe-graph-background` | `--h-content-background` | Background of the Graph tab ([graph.md](frontend/graph.md)). |
 | `--nixe-graph-node` | `--h-text-muted-color` | The notes of the graph, and in a colored graph those without a group color. |
@@ -76,6 +76,8 @@ Set them on `:root`:
 | `--nixe-term-cursor` | the text color | Cursor of the terminal. |
 | `--nixe-term-selection-bg`, `--nixe-term-selection-fg` | blue / the text color | Selected text of the terminal. |
 | `--nixe-term-ansi-0` … `--nixe-term-ansi-15` | per scheme | The ANSI colors, black to white and then the bright ones. Set the terminal colors on `:root` and `.app-dark`, as the [colors](#colors) below. |
+
+The icons of a changed and of a renamed note have no variable of their own: they take `--h-amber-800` and `--h-blue-700` in the light scheme, `--h-amber-300` and `--h-blue-300` in the dark one.
 
 ### Colors
 
