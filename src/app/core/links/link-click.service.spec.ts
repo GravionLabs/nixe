@@ -102,7 +102,15 @@ describe("LinkClickService", () => {
     await click(link);
     expect(ops.createNoteForLink).not.toHaveBeenCalled();
     await click(link, { readingView: true });
-    expect(ops.createNoteForLink).toHaveBeenCalledWith("New");
+    expect(ops.createNoteForLink).toHaveBeenCalledWith("New", "/v/a.md");
+  });
+
+  it("shows why a missing note could not be created", async () => {
+    ops.createNoteForLink.mockRejectedValueOnce(new Error("The path is outside the vault"));
+    const link = '<a class="wikilink" data-target="../New">x</a>';
+    const { notify } = await click(link, { readingView: true });
+    expect(ops.createNoteForLink).toHaveBeenCalledWith("../New", "/v/a.md");
+    expect(notify).toHaveBeenCalledWith("The path is outside the vault");
   });
 
   it.each([

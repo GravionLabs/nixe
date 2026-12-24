@@ -43,6 +43,43 @@ describe("noteFromLinkTarget", () => {
   });
 });
 
+describe("noteFromLinkTarget with the note of the link", () => {
+  it("leads a ./ or ../ target from the folder of that note", () => {
+    const from = "a/b/Note.md";
+    expect(noteFromLinkTarget("../New", from)).toEqual({
+      folder: "a",
+      name: "New.md",
+      relative: true,
+    });
+    expect(noteFromLinkTarget("./New#Part", from)).toMatchObject({ folder: "a/b", name: "New.md" });
+    expect(noteFromLinkTarget("..\\..\\c/New", from)).toMatchObject({ folder: "c" });
+    expect(noteFromLinkTarget("../../New", from)).toMatchObject({ folder: "", relative: true });
+  });
+
+  it("keeps the folders of the note as they are and cleans the target only", () => {
+    expect(noteFromLinkTarget("./s?/New|", "x [old]/Note.md")).toMatchObject({
+      folder: "x [old]/s",
+      name: "New.md",
+    });
+  });
+
+  it("is outside for a target that leaves the vault or a note outside of it", () => {
+    expect(noteFromLinkTarget("../New", "Note.md")).toBe("outside");
+    expect(noteFromLinkTarget("../../../New", "a/b/Note.md")).toBe("outside");
+    expect(noteFromLinkTarget("./New", null)).toBe("outside");
+  });
+
+  it("names no note for a target of folders only", () => {
+    expect(noteFromLinkTarget("..", "a/b/Note.md")).toBeNull();
+    expect(noteFromLinkTarget("../?", "a/b/Note.md")).toBeNull();
+  });
+
+  it("reads a target without ./ or ../ as before", () => {
+    expect(noteFromLinkTarget("c/New", "a/b/Note.md")).toEqual({ folder: "c", name: "New.md" });
+    expect(noteFromLinkTarget("New", null)).toEqual({ folder: "", name: "New.md" });
+  });
+});
+
 describe("renamedName", () => {
   it("keeps the extension of a note when none is typed", () => {
     expect(renamedName("a.md", "b")).toBe("b.md");
