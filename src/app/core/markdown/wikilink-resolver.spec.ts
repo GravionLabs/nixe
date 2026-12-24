@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseWikilinkTarget, resolveMarkdownPath, resolveWikilink } from "./wikilink-resolver";
 
 const files = [
@@ -84,6 +84,33 @@ describe("resolveWikilink", () => {
     expect(resolveWikilink("\u00dc", both)).toBe("\u00dc.md");
     expect(resolveWikilink("U\u0308", both)).toBe("U\u0308.md");
     expect(resolveWikilink("\u00fc", both)).toBeNull();
+  });
+});
+
+describe("resolveWikilink, the lookup of a file list", () => {
+  it("normalizes each file name once for many links, not once per link", () => {
+    const many = Array.from({ length: 2000 }, (_, i) => `folder${i % 20}/note${i}.md`);
+    const names = new Set(many);
+    const normalize = vi.spyOn(String.prototype, "normalize");
+    try {
+      for (let i = 0; i < 200; i++)
+        expect(resolveWikilink(`note${i}`, many, "folder0/note0.md")).toBe(many[i]);
+      const ofFiles = normalize.mock.contexts.filter((name) => names.has(String(name)));
+      expect(ofFiles).toHaveLength(many.length);
+    } finally {
+      normalize.mockRestore();
+    }
+  });
+
+  it("gives new results for a new list: a file created, renamed or deleted", () => {
+    const before = ["a/Old.md"];
+    expect(resolveWikilink("New", before)).toBeNull();
+    expect(resolveWikilink("New", [...before, "New.md"])).toBe("New.md");
+    expect(resolveWikilink("Old", before)).toBe("a/Old.md");
+    const renamed = ["a/New.md"];
+    expect(resolveWikilink("Old", renamed)).toBeNull();
+    expect(resolveWikilink("New", renamed)).toBe("a/New.md");
+    expect(resolveWikilink("New", [])).toBeNull();
   });
 });
 

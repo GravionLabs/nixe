@@ -103,6 +103,14 @@ link preview from the note it was opened from. Without `source` (bases, scripts,
 no relative path and an ambiguous name resolves to nothing. `wikilink-resolver.spec.ts` runs the
 cases of the Rust tests over `fixtures/vault/`.
 
+The resolver looks a link up in a `FileLookup` (maps by path and by path suffix, ignoring case and
+in NFC, like the maps of the core's `Resolver`), so a link costs no pass over the file list. It is
+built once per file array, at the first link resolved against that array, and kept in a `WeakMap`
+with the array as key. A create, rename or delete puts a new array into
+`WorkspaceService.vaultFiles` (the plugin host drops its own on every change of its entries), so
+the next link gets a new lookup. A caller passes the same array for every link and never changes
+one in place.
+
 ## Link preview on hover
 
 Hovering a resolved `[[wikilink]]` shows a popover with the rendered target (the section of
