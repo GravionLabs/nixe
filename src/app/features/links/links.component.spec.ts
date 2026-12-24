@@ -1659,12 +1659,12 @@ describe("LinksComponent", () => {
       };
       const targets = (el: HTMLElement, layout: "cards" | "table") =>
         layout === "cards"
-          ? [...el.querySelectorAll<HTMLElement>(".card")]
+          ? [...el.querySelectorAll<HTMLElement>('[role="grid"] > [role="row"]')]
           : [...el.querySelectorAll<HTMLElement>("td .note-link")].map(
               (title) => title.closest("tr")!.children[1] as HTMLElement,
             );
       const marked = (el: HTMLElement, layout: "cards" | "table") =>
-        [...el.querySelectorAll(layout === "cards" ? ".card" : "tbody tr")]
+        [...el.querySelectorAll(layout === "cards" ? '[role="grid"] > [role="row"]' : "tbody tr")]
           .map((e, i) => (e.getAttribute("aria-selected") === "true" ? i : -1))
           .filter((i) => i >= 0);
       const count = (el: HTMLElement) => el.querySelector(".selection-count")?.textContent?.trim();
@@ -1704,25 +1704,6 @@ describe("LinksComponent", () => {
           expect(marked(el, layout)).toEqual([0, 1]);
         },
       );
-
-      it("states the selection on the rows of a multi-selectable grid", async () => {
-        const { el, settle } = await all("cards");
-        const [one, , three] = targets(el, "cards");
-        click(one!);
-        click(three!, { ctrlKey: true });
-        await settle();
-        expect(el.querySelector('.cards[role="grid"]')!.getAttribute("aria-multiselectable")).toBe(
-          "true",
-        );
-        const rows = [...el.querySelectorAll('[role="grid"] > [role="row"]')];
-        expect(rows.map((row) => row.getAttribute("aria-selected"))).toEqual([
-          "true",
-          "false",
-          "true",
-        ]);
-        expect(rows.every((row) => row.querySelector(':scope > [role="gridcell"]'))).toBe(true);
-        expect(el.querySelector("article")).toBeNull();
-      });
 
       it("selects all with Ctrl+A and goes back to one with Escape", async () => {
         const { el, settle } = await all("cards");

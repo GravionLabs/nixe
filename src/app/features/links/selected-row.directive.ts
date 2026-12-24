@@ -15,3 +15,9 @@ export class SelectedRowDirective implements OnChanges {
     this.cell.parentElement?.setAttribute("aria-selected", String(this.selected));
   }
 }
+
+/** The link of the table row an event happened in. */
+export function linkPathOfRow(event: Event): string | undefined {
+  const row = (event.target as Element).closest("tr");
+  return row?.querySelector<HTMLElement>("[data-link-path]")?.dataset["linkPath"];
+}

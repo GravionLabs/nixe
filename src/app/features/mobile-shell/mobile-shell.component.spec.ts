@@ -315,7 +315,9 @@ describe("MobileShellComponent", () => {
 
   it("puts the note into the content, the note bar into the bottom slot and the sheets beside", () => {
     const { el } = render();
-    expect(el.querySelector(".hx-mobile-shell-content .content .main app-workspace")).not.toBeNull();
+    expect(
+      el.querySelector(".hx-mobile-shell-content .content .main app-workspace"),
+    ).not.toBeNull();
     expect(
       el.querySelector(".hx-mobile-shell-bottom .note-bar-anchor app-note-bar"),
     ).not.toBeNull();
@@ -338,7 +340,9 @@ describe("MobileShellComponent", () => {
     docPath.set(null);
     fixture.detectChanges();
     expect(main.classList).toContain("note-bar-room");
-    expect(rule(".main.note-bar-room")).toContain("padding-bottom: var(--nixe-note-bar-space, 0px)");
+    expect(rule(".main.note-bar-room")).toContain(
+      "padding-bottom: var(--nixe-note-bar-space, 0px)",
+    );
   });
 
   it("has one main landmark, the one of the Helix shell", () => {

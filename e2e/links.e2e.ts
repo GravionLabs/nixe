@@ -80,6 +80,7 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
   // Unread is the default: the read article is not in it.
   const cards = page.getByRole("grid", { name: "Links" });
   await expect(cards.getByRole("row")).toHaveCount(1);
+  await expect(cards).toHaveAttribute("aria-multiselectable", "true");
   await expect(cards).toContainText("Unread Page");
   await expect(cards).toContainText("later");
 
