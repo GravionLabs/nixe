@@ -56,7 +56,8 @@
     </header>
     <div
       class="row"
-      role="group"
+      role="grid"
+      aria-multiselectable="true"
       aria-label="Recent Links"
       i18n-aria-label="@@links.dashboard.recent"
     >
@@ -93,7 +94,12 @@
       </button>
     </header>
     @if (section.links.length) {
-      <div class="row" role="group" [attr.aria-label]="linksOf(section.name)">
+      <div
+        class="row"
+        role="grid"
+        aria-multiselectable="true"
+        [attr.aria-label]="linksOf(section.name)"
+      >
         @for (link of section.links; track link.path) {
           <div class="slot">
             <ng-container *ngTemplateOutlet="card; context: { $implicit: link }" />
