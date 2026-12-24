@@ -8,6 +8,7 @@ mod errors;
 mod fast_forward;
 mod first_push;
 mod interrupted_sync;
+mod lfs;
 mod saved_during_rebase;
 // WinHTTP, the transport of Windows, does not read the stall limit (`docs/vault-git.md`).
 #[cfg(not(windows))]
@@ -192,8 +193,7 @@ fn sync_commits_pulls_and_pushes() {
             pulled: true,
             pushed: true,
             pulled_from: report.pulled_from.clone(),
-            conflicts: vec![],
-            repaired: vec![]
+            ..SyncReport::default()
         }
     );
     // The start is b's own commit of y.md; from there the pull brought x.md.

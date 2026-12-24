@@ -225,6 +225,23 @@ describe("ReviewService", () => {
       expect(refresh).toHaveBeenCalled();
     });
 
+    it("names the notes of Git LFS that no commit holds", async () => {
+      vi.spyOn(backend, "gitReviewFinish").mockResolvedValue({
+        commit: null,
+        applied: ["a.md"],
+        leftOut: ["a.md"],
+        conflicts: [],
+        branchDeleted: true,
+        warning: null,
+      });
+      await open();
+      service.setNote("a.md", true);
+      await service.finish();
+      expect(service.result()).toBe(
+        "1 note taken over from the suggestion; not saved, commit with Git (Git LFS): a.md",
+      );
+    });
+
     it("finishing with everything rejected deletes the branch without changes", async () => {
       vi.spyOn(backend, "gitReviewFinish").mockResolvedValue({
         commit: null,

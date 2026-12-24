@@ -75,6 +75,14 @@
     </div>
   }
 
+  @if (leftOut(); as files) {
+    <div class="lfs-hint" role="note">
+      <p i18n="Lists the changed files of Git LFS (file names)@@git.lfs.hint">
+        Git LFS tracks these files, so a save leaves them out: {{ files }}. Commit them with Git.
+      </p>
+    </div>
+  }
+
   @if (git.largeRepo(); as large) {
     <div class="size-hint" role="note">
       <p i18n="@@git.size.hint">
@@ -151,7 +159,7 @@
                 <span aria-hidden="true">↗</span>
               </button>
             }
-            @if (change.kind !== "conflicted") {
+            @if (change.kind !== "conflicted" && !change.lfs) {
               <button
                 rowActions
                 hx-button

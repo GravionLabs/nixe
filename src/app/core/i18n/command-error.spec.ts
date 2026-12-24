@@ -9,6 +9,7 @@ import {
   type CommandError,
   type CommandErrorCode,
 } from "./command-error";
+import { explainSyncError } from "../git/git.service";
 
 const error = (
   code: CommandErrorCode,
@@ -53,6 +54,17 @@ describe("commandErrorMessage", () => {
     expect(message).toContain("refs/heads/main");
     expect(message).toContain("protected branch hook declined");
     expect(message).not.toContain("push-rejected:");
+  });
+
+  it("says which files of Git LFS a commit, discard or sync cannot take", () => {
+    expect(commandErrorMessage(error("nothing-to-save", { lfs: "pic.png" }))).toContain(
+      "commit them with Git: pic.png",
+    );
+    expect(commandErrorMessage(error("nothing-to-save"))).toBe("Nothing to save");
+    expect(commandErrorMessage(error("lfs-file", { path: "pic.png" }))).toContain("pic.png");
+    const blocked = error("lfs-blocked", { files: "a.png, b.png" });
+    expect(commandErrorMessage(blocked)).toContain("a.png, b.png");
+    expect(explainSyncError(blocked)).toBe(commandErrorMessage(blocked));
   });
 
   it("asks to try again when another Git action holds the vault", () => {

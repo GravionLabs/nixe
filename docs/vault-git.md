@@ -55,6 +55,44 @@ rename and the other operations take everything else, and the Git view does not 
 a change. A submodule the vault already records stays recorded, and notes the vault committed
 before their folder got its own `.git` stay part of the vault.
 
+## Git LFS
+
+libgit2 runs no filters, so Nixe cannot turn a file into the pointer of Git LFS. A commit or sync
+therefore **never stores the raw content of a file** that `.gitattributes` gives `filter=lfs`
+(`git/lfs.rs`, #1854). Commit such a file with Git and `git-lfs`; Nixe runs neither, and it uploads
+and downloads no LFS object.
+
+- **Commit and sync** leave a changed or new LFS file out and take every other change. The file stays
+  as it is in the folder. The Git view names the files and offers no discard for them, and the sync
+  result names them. When nothing else changed, **Save** makes no commit and says why; with a remote,
+  **Save and sync** still syncs.
+- **Committed as usual:** a deletion, and a file that holds a pointer (not downloaded, or staged by
+  Git with LFS). After a rename of a downloaded file, the removal of the old path is committed, the
+  new path is not.
+- **No change:** a file whose content is exactly what its committed pointer names is not listed.
+- **Staged outside the app:** raw content that `git add` staged without `git-lfs` is taken out of
+  the index by a commit of all changes; the file itself stays.
+- **A pull that changes a file with a local change** fails (`lfs-blocked`) and names it; the file
+  stays as it is and nothing is pulled. Commit it with Git, then sync again.
+- **A pull that changes a file without a local change** can leave the pointer text in the folder,
+  since no filter runs: `git lfs pull` brings the content. That holds too for a file that has its
+  content and no change, when the index does not know it as such (e.g. a copied vault).
+- **Undo of a rename or move** of a downloaded file does not move the content back: the operation
+  committed only the removal of the old path, so Undo writes the pointer text there and the content
+  stays at the new path, as a file that is left out. Move it back by hand, or delete it and run
+  `git lfs pull`.
+- **Discard and restore** refuse an LFS file (`lfs-file`); use Git.
+- **The finish of a review** writes an accepted LFS note to the folder, leaves it out of the commit
+  and names it in the result. When every accepted note is such a file, it makes no commit.
+- The other writers keep to the same rule: the first commit of a new vault, the input commit of a
+  script run, and MCP writes to a branch (refused).
+- The repair of an interrupted sync moves changed LFS files to `.git/nixe-lfs-aside/` while it
+  aborts the rebase and puts them back, also when the repair fails; the next sync puts back what a
+  cut-off repair left there. A file that was written again since is not overwritten: it stays, and
+  the older version lands beside it as a conflict copy, which is left out like any LFS file. When
+  the attributes do not cover the copy's name, the older version stays in that folder and the sync
+  fails (`repair-failed`) until it is moved out.
+
 ## `.gitignore` block
 
 Copy this block to the `.gitignore` of the vault.

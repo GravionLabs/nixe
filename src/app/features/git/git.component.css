@@ -88,7 +88,8 @@ form {
   margin-left: var(--h-space-3);
 }
 
-.ignore-hint {
+.ignore-hint,
+.lfs-hint {
   margin: var(--h-space-1) var(--h-space-3);
   color: var(--h-text-muted-color);
 }

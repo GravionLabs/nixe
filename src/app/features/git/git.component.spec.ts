@@ -222,6 +222,22 @@ describe("GitComponent", () => {
     expect(render(status).el.querySelector(".size-hint")).toBeNull();
   });
 
+  it("names the files of Git LFS that a save leaves out, without a discard for them", () => {
+    const { el } = render({
+      ...status,
+      changes: [
+        { path: "a.md", kind: "modified" },
+        { path: "pic.png", kind: "added", lfs: true },
+        { path: "x/y.png", kind: "modified", lfs: true },
+      ],
+    });
+    const hint = el.querySelector(".lfs-hint")!;
+    expect(hint.textContent).toContain("pic.png, x/y.png");
+    expect(hint.textContent).toContain("Commit them with Git");
+    expect(el.querySelectorAll("button.discard")).toHaveLength(1);
+    expect(render(status).el.querySelector(".lfs-hint")).toBeNull();
+  });
+
   it("shows no .gitignore hint when nothing is missing", () => {
     const { el } = render(status);
     expect(el.querySelector(".ignore-hint")).toBeNull();

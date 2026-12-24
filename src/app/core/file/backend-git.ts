@@ -9,6 +9,8 @@ export interface GitChange {
   kind: "added" | "modified" | "deleted" | "conflicted";
   /** A new note Git does not track yet; only the working-tree status sets it. */
   untracked?: boolean;
+  /** A changed file of Git LFS that a save leaves out; only the working-tree status sets it. */
+  lfs?: boolean;
   /** The other half of a rename or move: the new path on the deleted note, the old on the added. */
   pair?: string;
 }

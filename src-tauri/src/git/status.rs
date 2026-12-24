@@ -5,7 +5,7 @@ use std::path::Path;
 use git2::{Status, StatusOptions};
 
 use super::commit::is_nested_repository;
-use super::{e, write_failed, ChangeKind, Git2Backend, GitChange, GitStatus, Result};
+use super::{e, lfs, write_failed, ChangeKind, Git2Backend, GitChange, GitStatus, Result};
 
 pub(super) fn kind_of(s: Status) -> Option<ChangeKind> {
     if s.contains(Status::CONFLICTED) {
@@ -58,11 +58,24 @@ impl Git2Backend {
             .filter(|s| !is_nested_repository(s.path_bytes()))
             .filter_map(|s| {
                 let status = s.status();
+                let path = s.path().ok()?.to_owned();
+                let kind = kind_of(status)?;
+                let mut left_out =
+                    kind != ChangeKind::Conflicted && lfs::stores_raw(repo, Path::new(&path));
+                if left_out && self.is_staged_pointer(&path) {
+                    // Git with LFS sees no change in the working tree, only what is staged.
+                    let staged = status.intersects(Status::INDEX_NEW | Status::INDEX_MODIFIED);
+                    if !staged {
+                        return None;
+                    }
+                    left_out = false;
+                }
                 Some(GitChange {
-                    path: s.path().ok()?.to_owned(),
-                    kind: kind_of(status)?,
+                    path,
+                    kind,
                     untracked: status.contains(Status::WT_NEW)
                         && !status.contains(Status::INDEX_NEW),
+                    lfs: left_out,
                     pair: None,
                 })
             })
@@ -89,6 +102,13 @@ impl Git2Backend {
             behind,
             has_remote,
         })
+    }
+
+    /// Whether the index holds the LFS pointer of exactly the file at `path`.
+    fn is_staged_pointer(&self, path: &str) -> bool {
+        self.repo
+            .index()
+            .is_ok_and(|index| lfs::is_staged_pointer(&self.repo, &index, Path::new(path)))
     }
 
     /// Marks a deleted and an added note with the same text as the two halves of a rename.

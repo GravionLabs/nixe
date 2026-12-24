@@ -107,7 +107,8 @@ const PULL_ATTEMPTS: u32 = 5;
 /// in memory (`replay`), and only a safe checkout brings its result to the working tree
 /// (`checkout::move_branch`): a change of a file the pull does not touch stays. One of a file it
 /// does touch stops the checkout before it writes, so the change is committed and the pull starts
-/// over, at most `PULL_ATTEMPTS` times. A rebase commits the open changes first. A conflict never
+/// over, at most `PULL_ATTEMPTS` times. A change of an LFS file is never committed: when the pull
+/// touches that file, it fails (`lfs-blocked`). A rebase commits the open changes first. A conflict never
 /// stops the sync: the remote version stays in the file and the local version is written next to
 /// it as `Name (conflict <date> <device>).ext`; both are part of the rebased commit. A local
 /// commit whose change the remote already has is skipped, so no empty commit is made. A pull that
@@ -148,6 +149,7 @@ pub fn pull_rebase_keeping_both(
             Err(e) if e.code() == git2::ErrorCode::Conflict => {
                 e.message().clone_into(&mut blocked);
                 commit_saved(&repo, dir)?;
+                clear_lfs_files(&repo, upstream.id())?;
             }
             other => return other,
         }
@@ -191,6 +193,61 @@ fn fetch_branch(
 
 fn tracking_ref(branch: &str) -> String {
     format!("refs/remotes/origin/{branch}")
+}
+
+/// The start of the error of a pull that would overwrite LFS files: `lfs-blocked:<files>`.
+const LFS_BLOCKED: &str = "lfs-blocked:";
+
+/// Makes way for the pull to `upstream` among the LFS files it changes whose raw content the
+/// working tree holds (#1854). Committing them first, as for a note, is not possible. One that is
+/// exactly what its committed pointer names has no change, though libgit2 sees one when the index
+/// does not have its stat data (a copied vault): it gets the pointer text back, so the checkout
+/// goes on. Any other one is an error, and then no file is written.
+fn clear_lfs_files(repo: &Repository, upstream: git2::Oid) -> Result<(), git2::Error> {
+    let local = crate::git::lfs::raw_changes(repo)?;
+    if local.is_empty() {
+        return Ok(());
+    }
+    let base = repo.merge_base(repo.head()?.peel_to_commit()?.id(), upstream)?;
+    let diff = repo.diff_tree_to_tree(
+        Some(&repo.find_commit(base)?.tree()?),
+        Some(&repo.find_commit(upstream)?.tree()?),
+        None,
+    )?;
+    let changed: std::collections::HashSet<&Path> = diff
+        .deltas()
+        .flat_map(|d| [d.old_file().path(), d.new_file().path()])
+        .flatten()
+        .collect();
+    let head = repo.head()?.peel_to_tree()?;
+    let mut blocked = Vec::new();
+    let mut unchanged = Vec::new();
+    for path in local {
+        let rel = Path::new(&path);
+        if !changed.contains(rel) {
+            continue;
+        }
+        match head.get_path(rel) {
+            Ok(entry) if crate::git::lfs::is_pointer_of(repo, entry.id(), rel) => {
+                unchanged.push((path, entry.id()));
+            }
+            _ => blocked.push(path),
+        }
+    }
+    if !blocked.is_empty() {
+        return Err(git2::Error::from_str(&format!(
+            "{LFS_BLOCKED}{}",
+            blocked.join(", ")
+        )));
+    }
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("the vault has no working folder"))?;
+    for (path, id) in unchanged {
+        std::fs::write(workdir.join(&path), repo.find_blob(id)?.content())
+            .map_err(|e| git2::Error::from_str(&format!("could not write {path}: {e}")))?;
+    }
+    Ok(())
 }
 
 pub fn push(dir: &Path, auth: Option<&Auth>) -> Result<(), git2::Error> {
@@ -282,6 +339,13 @@ fn origin_url(dir: &Path) -> Result<String, CommandError> {
 /// A libgit2 error with its code: a ref the server refused (`push_refspecs`) is
 /// `push-rejected`, any other is coded by its class (`CommandError::git`).
 pub fn err(e: git2::Error) -> CommandError {
+    if let Some(files) = e.message().strip_prefix(LFS_BLOCKED) {
+        return CommandError::coded(
+            ErrorCode::LfsBlocked,
+            format!("the server changed files of Git LFS that have local changes: {files}"),
+        )
+        .with("files", files);
+    }
     match e.message().strip_prefix(PUSH_REJECTED) {
         Some(rest) if e.class() == git2::ErrorClass::None => {
             CommandError::push_rejected(e.message(), rest)
@@ -312,6 +376,9 @@ pub struct SyncReport {
     pub pulled_from: Option<String>,
     /// Notes (vault-relative) that both sides changed; each kept both versions.
     pub conflicts: Vec<String>,
+    /// Changed LFS files that no commit holds: the user commits them with Git (#1854).
+    #[serde(rename = "leftOut")]
+    pub left_out: Vec<String>,
     /// What an earlier, interrupted sync had left broken and this one repaired first.
     pub repaired: Vec<repair::Repair>,
 }
@@ -349,9 +416,13 @@ fn sync_locked(
     }
     // Opened after the repair, which changed the repository through its own handle.
     let backend = Git2Backend::open_vault(dir)?;
-    if !backend.status()?.changes.is_empty() {
-        backend.commit(None, fallback)?;
-        report.committed = true;
+    if backend.status()?.changes.iter().any(|c| !c.lfs) {
+        match backend.commit(None, fallback) {
+            Ok(_) => report.committed = true,
+            // What is left is raw content that was staged outside the app.
+            Err(e) if e.code == ErrorCode::NothingToSave => {}
+            Err(e) => return Err(e),
+        }
     }
     if repair::detached_head(dir)? {
         report.repaired.push(repair::Repair::DetachedHead);
@@ -375,6 +446,7 @@ fn sync_locked(
         report.pushed = true;
     }
     set_missing_upstream(dir).map_err(err)?;
+    report.left_out = Git2Backend::open_vault(dir)?.left_out()?;
     Ok(report)
 }
 

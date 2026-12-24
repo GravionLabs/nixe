@@ -9,7 +9,7 @@ use super::{last_operation, operation_message, Operation};
 use crate::command_error::{CommandError, ErrorCode};
 use crate::git::commit::commit_only;
 use crate::git::status::kind_of;
-use crate::git::{e, write_failed, Git2Backend, Identity};
+use crate::git::{e, lfs, write_failed, Git2Backend, Identity};
 
 /// Commits only `rel` (its file as it is now, or its removal) and nothing else of the open
 /// changes, also nothing staged outside the app, which stays staged (#1593). `false` when that
@@ -27,7 +27,7 @@ fn commit_path(
 /// again, a new note is removed. Only this note is committed: first as it is now, then the
 /// discard as one operation commit, so Undo brings the discarded state back. The other open
 /// changes stay open. A rename shows as a deleted old path and a new path; each is discarded on
-/// its own.
+/// its own. An LFS file is refused (`lfs-file`).
 pub fn discard_note(
     root: &Path,
     path: &str,
@@ -55,6 +55,7 @@ fn discard_locked(
     }
     let backend = Git2Backend::open_vault(root)?;
     let repo = &backend.repo;
+    lfs::ensure_not_lfs(repo, path)?;
     let status = repo.status_file(rel).map_err(e)?;
     if kind_of(status).is_none() {
         return Err(CommandError::plain(format!(
@@ -123,7 +124,8 @@ fn work_tree_bytes(repo: &Repository, blob: &[u8]) -> Vec<u8> {
 /// Puts an older version of a note back (#324): the open state of the note is committed first
 /// (the current version stays in the history), then the content of `revision` is written and
 /// committed as one operation commit, so Undo brings the replaced version back. `from` is the
-/// path of the note in `revision` (it differs after a rename). Other open changes stay open.
+/// path of the note in `revision` (it differs after a rename). Other open changes stay open. An
+/// LFS file is refused (`lfs-file`).
 pub fn restore_note(
     root: &Path,
     path: &str,
@@ -160,6 +162,7 @@ fn restore_locked(
     let rel = Path::new(path);
     let backend = Git2Backend::open_vault(root)?;
     let repo = &backend.repo;
+    lfs::ensure_not_lfs(repo, path)?;
     let tree = repo
         .revparse_single(revision)
         .and_then(|o| o.peel_to_commit())

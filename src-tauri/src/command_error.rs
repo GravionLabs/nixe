@@ -35,6 +35,10 @@ pub enum ErrorCode {
     /// The operation an Undo names is not the last one any more.
     NotLastOperation,
     NothingToSave,
+    /// A discard or restore of a file of Git LFS, see `git::lfs`.
+    LfsFile,
+    /// A sync would have to overwrite an LFS file with a change that no commit of Nixe holds.
+    LfsBlocked,
     NoAuthor,
     Cancelled,
     InvalidUrl,
@@ -65,7 +69,7 @@ pub enum ErrorCode {
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 32] = [
+    pub const ALL: [ErrorCode; 34] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -76,6 +80,8 @@ impl ErrorCode {
         ErrorCode::Conflict,
         ErrorCode::UnfinishedMerge,
         ErrorCode::NothingToSave,
+        ErrorCode::LfsFile,
+        ErrorCode::LfsBlocked,
         ErrorCode::NoAuthor,
         ErrorCode::Cancelled,
         ErrorCode::InvalidUrl,
@@ -114,6 +120,8 @@ impl ErrorCode {
             ErrorCode::UnfinishedMerge => "unfinished-merge",
             ErrorCode::NotLastOperation => "not-last-operation",
             ErrorCode::NothingToSave => "nothing-to-save",
+            ErrorCode::LfsFile => "lfs-file",
+            ErrorCode::LfsBlocked => "lfs-blocked",
             ErrorCode::NoAuthor => "no-author",
             ErrorCode::Cancelled => "cancelled",
             ErrorCode::InvalidUrl => "invalid-url",

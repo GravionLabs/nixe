@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use git2::{Index, IndexAddOption, Repository, Signature};
 
-use super::{e, Git2Backend, GitBackend, Identity};
+use super::{e, lfs, Git2Backend, GitBackend, Identity};
 use crate::command_error::{CommandError, ErrorCode};
 
 /// `YYYY-MM-DD HH:MM:SS` in UTC.
@@ -71,13 +71,16 @@ pub(super) fn is_nested_repository(path: &[u8]) -> bool {
     path.ends_with(b"/")
 }
 
-/// `git add *` without the repositories inside the vault (#1828), which libgit2 refuses to add.
-/// Deletions are not staged.
-pub(super) fn add_all_files(index: &mut Index) -> Result<(), git2::Error> {
-    let mut skip_nested = |path: &Path, _: &[u8]| -> i32 {
-        i32::from(is_nested_repository(path.as_os_str().as_encoded_bytes()))
+/// `git add *` without the repositories inside the vault (#1828), which libgit2 refuses to add,
+/// and without the raw content of LFS files (#1854). Deletions are not staged.
+pub(super) fn add_all_files(repo: &Repository, index: &mut Index) -> Result<(), git2::Error> {
+    let mut skip = |path: &Path, _: &[u8]| -> i32 {
+        i32::from(
+            is_nested_repository(path.as_os_str().as_encoded_bytes())
+                || lfs::stores_raw(repo, path),
+        )
     };
-    index.add_all(["*"], IndexAddOption::DEFAULT, Some(&mut skip_nested))
+    index.add_all(["*"], IndexAddOption::DEFAULT, Some(&mut skip))
 }
 
 /// The names in each folder that was looked at.
@@ -169,9 +172,12 @@ impl Git2Backend {
         super::ensure_finished(repo)?;
         let mut index = repo.index().map_err(e)?;
         follow_recased(repo, &mut index).map_err(e)?;
-        add_all_files(&mut index).map_err(e)?;
+        add_all_files(repo, &mut index).map_err(e)?;
         // `add_all` does not stage deletions.
-        index.update_all(["*"], None).map_err(e)?;
+        let mut skip_raw =
+            |path: &Path, _: &[u8]| -> i32 { i32::from(lfs::stores_raw(repo, path)) };
+        index.update_all(["*"], Some(&mut skip_raw)).map_err(e)?;
+        lfs::unstage_raw(repo, &mut index).map_err(e)?;
         index.write().map_err(e)?;
         let tree = index.write_tree().map_err(e)?;
         let message = message
@@ -179,9 +185,21 @@ impl Git2Backend {
             .filter(|m| !m.is_empty())
             .map(str::to_owned)
             .unwrap_or_else(default_message);
-        commit_tree(repo, tree, &message, fallback)?
-            .map(|oid| oid.to_string())
-            .ok_or_else(super::nothing_to_commit)
+        match commit_tree(repo, tree, &message, fallback)? {
+            Some(oid) => Ok(oid.to_string()),
+            None => Err(lfs::nothing_to_commit(&self.left_out()?)),
+        }
+    }
+
+    /// The changed files that a commit leaves out because of Git LFS.
+    pub(crate) fn left_out(&self) -> Result<Vec<String>, CommandError> {
+        Ok(self
+            .read_status()?
+            .changes
+            .into_iter()
+            .filter(|c| c.lfs)
+            .map(|c| c.path)
+            .collect())
     }
 
     /// Commits only the given paths; `GitBackend::commit_paths` calls it.
@@ -211,16 +229,22 @@ impl Git2Backend {
             .filter(|m| !m.is_empty())
             .map(str::to_owned)
             .unwrap_or_else(default_message);
-        commit_only(&self.repo, &rels, &message, fallback)?
-            .map(|oid| oid.to_string())
-            .ok_or_else(super::nothing_to_commit)
+        match commit_only(&self.repo, &rels, &message, fallback)? {
+            Some(oid) => Ok(oid.to_string()),
+            None => {
+                let mut left_out = self.left_out()?;
+                left_out.retain(|p| paths.contains(p));
+                Err(lfs::nothing_to_commit(&left_out))
+            }
+        }
     }
 }
 
 /// Commits `paths` (relative to the working folder) as they are there now on top of HEAD, and
 /// nothing else: what was staged before, e.g. with `git add` outside the app, neither goes into
 /// the commit nor leaves the index (#1593). The tree is built in an in-memory index from HEAD;
-/// the index of the repository changes only at `paths`. `None` when that changes no tree.
+/// the index of the repository changes only at `paths`. The raw content of an LFS file is left
+/// out; a pointer of it that Git with LFS staged is committed. `None` when that changes no tree.
 pub(super) fn commit_only(
     repo: &Repository,
     paths: &[&Path],
@@ -237,9 +261,17 @@ pub(super) fn commit_only(
         tree_index.read_tree(&tree).map_err(e)?;
     }
     for rel in paths {
+        let raw = lfs::stores_raw(repo, rel);
+        if raw && !lfs::is_staged_pointer(repo, &live, rel) {
+            // Stays as HEAD has it (#1854).
+            continue;
+        }
         if workdir.join(rel).is_file() {
-            // Through the index of the repository, so its filters and file mode apply.
-            live.add_path(rel).map_err(e)?;
+            // Through the index of the repository, so its filters and file mode apply. A staged
+            // pointer is taken as it is: adding the file would replace it with the raw content.
+            if !raw {
+                live.add_path(rel).map_err(e)?;
+            }
             let entry = live
                 .get_path(rel, 0)
                 .ok_or_else(|| CommandError::plain(format!("could not stage {}", rel.display())))?;

@@ -93,10 +93,13 @@ pub struct ReviewConflict {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewOutcome {
-    /// The commit with the accepted changes; `None` when nothing was accepted or on conflicts.
+    /// The commit with the accepted changes; `None` when nothing was accepted, on conflicts, or
+    /// when the accepted notes change nothing in the tree of HEAD.
     pub commit: Option<String>,
     /// Notes written or deleted.
     pub applied: Vec<String>,
+    /// Those of `applied` that Git LFS tracks: written, but in no commit (#1854).
+    pub left_out: Vec<String>,
     /// Not empty: nothing was written, resolve these first.
     pub conflicts: Vec<ReviewConflict>,
     /// The branch was deleted locally.
@@ -409,13 +412,16 @@ fn finish_locked(
             changes.len()
         );
         // All notes or none (#1593).
-        let (oid, mut index) = apply::apply_and_commit(&repo, root, &actions, &sig, &message)?;
-        // The commit stands; an index that is not saved only shows the notes as staged again.
-        if let Err(err) = index.write() {
-            outcome.warning = Some(format!("the Git index could not be updated: {}", e(err)));
+        let applied = apply::apply_and_commit(&repo, root, &actions, &sig, &message)?;
+        if let Some((oid, mut index)) = applied.commit {
+            // The commit stands; an index that is not saved only shows the notes as staged again.
+            if let Err(err) = index.write() {
+                outcome.warning = Some(format!("the Git index could not be updated: {}", e(err)));
+            }
+            outcome.commit = Some(oid.to_string());
         }
+        outcome.left_out = applied.left_out;
         outcome.applied = actions.iter().map(|(path, _)| path.clone()).collect();
-        outcome.commit = Some(oid.to_string());
     }
     if delete_branch {
         delete_review_branch(&repo, name, store, &mut outcome)?;
