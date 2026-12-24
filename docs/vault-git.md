@@ -77,11 +77,19 @@ and downloads no LFS object.
 - **A pull that changes a file without a local change** can leave the pointer text in the folder,
   since no filter runs: `git lfs pull` brings the content. That holds too for a file that has its
   content and no change, when the index does not know it as such (e.g. a copied vault).
+- **Undo of a rename or move** of a downloaded file does not move the content back: the operation
+  committed only the removal of the old path, so Undo writes the pointer text there and the content
+  stays at the new path, as a file that is left out. Move it back by hand, or delete it and run
+  `git lfs pull`.
 - **Discard and restore** refuse an LFS file (`lfs-file`); use Git.
 - The other writers keep to the same rule: the first commit of a new vault, the finish of a review,
   the input commit of a script run, and MCP writes to a branch (refused).
 - The repair of an interrupted sync moves changed LFS files to `.git/nixe-lfs-aside/` while it
-  aborts the rebase and puts them back; the next sync puts back what a cut-off repair left there.
+  aborts the rebase and puts them back, also when the repair fails; the next sync puts back what a
+  cut-off repair left there. A file that was written again since is not overwritten: it stays, and
+  the older version lands beside it as a conflict copy, which is left out like any LFS file. When
+  the attributes do not cover the copy's name, the older version stays in that folder and the sync
+  fails (`repair-failed`) until it is moved out.
 
 ## `.gitignore` block
 

@@ -132,6 +132,63 @@ fn a_sync_puts_back_what_a_cut_off_repair_left_aside() {
 }
 
 #[test]
+fn a_failed_repair_puts_the_lfs_files_back_and_the_next_sync_keeps_a_newer_one() {
+    let (dirs, a, b) = lfs_pair("lfs-failed-repair");
+    fs::write(b.join("y.md"), "y").unwrap();
+    commit_all(&b, "add y").unwrap();
+    push_remote_commit(&a);
+    interrupted_sync::interrupt_rebase(&b, 0);
+    change_lfs_files(&b);
+    // The abort of the rebase cannot write the index.
+    let lock = b.join(".git/index.lock");
+    fs::write(&lock, "").unwrap();
+
+    let err = sync(&b).unwrap_err();
+
+    assert_eq!(err.code, ErrorCode::RepairFailed, "{err}");
+    assert_eq!(fs::read_to_string(b.join("new.png")).unwrap(), RAW);
+    assert_eq!(fs::read_to_string(b.join("old.png")).unwrap(), RAW);
+
+    // As a repair that was cut off leaves it, and the user writes the file again.
+    let aside = b.join(".git/nixe-lfs-aside");
+    fs::create_dir_all(&aside).unwrap();
+    fs::rename(b.join("new.png"), aside.join("new.png")).unwrap();
+    fs::write(b.join("new.png"), "newer").unwrap();
+    fs::remove_file(lock).unwrap();
+
+    let report = sync(&b).unwrap();
+
+    assert_eq!(fs::read_to_string(b.join("new.png")).unwrap(), "newer");
+    assert_eq!(fs::read_to_string(b.join("old.png")).unwrap(), RAW);
+    let copy = report
+        .left_out
+        .iter()
+        .find(|p| p.starts_with("new (conflict "))
+        .unwrap_or_else(|| panic!("{report:?}"));
+    assert_eq!(fs::read_to_string(b.join(copy)).unwrap(), RAW);
+    assert_eq!(remote_text(&dirs[0], "new.png"), None);
+    assert_eq!(remote_text(&dirs[0], copy), None);
+    assert!(!aside.exists());
+}
+
+#[test]
+fn a_newer_file_that_only_its_own_path_tracks_keeps_the_older_one_aside() {
+    let (_dirs, _a, b) = lfs_pair("lfs-aside-path");
+    fs::write(b.join(".gitattributes"), "new.png filter=lfs -text\n").unwrap();
+    commit_all(&b, "lfs for one path").unwrap();
+    let aside = b.join(".git/nixe-lfs-aside");
+    fs::create_dir_all(&aside).unwrap();
+    fs::write(aside.join("new.png"), RAW).unwrap();
+    fs::write(b.join("new.png"), "newer").unwrap();
+
+    let err = sync(&b).unwrap_err();
+
+    assert_eq!(err.code, ErrorCode::RepairFailed, "{err}");
+    assert_eq!(fs::read_to_string(b.join("new.png")).unwrap(), "newer");
+    assert_eq!(fs::read_to_string(aside.join("new.png")).unwrap(), RAW);
+}
+
+#[test]
 fn the_repair_does_not_put_back_what_the_rebase_step_wrote() {
     let (dirs, a, b) = lfs_pair("lfs-step");
     // Two local commits with the raw content, as Nixe made them before (#1854).

@@ -54,7 +54,8 @@ pub struct RebaseRepair {
 /// commit (changes in the working tree, commits a sync made on the detached HEAD) is committed
 /// and replayed onto the branch, a conflict keeping both versions as a pull does. A step the
 /// rebase had applied but not committed is no change of the user and is dropped with it. A changed
-/// LFS file is committed by neither: it waits in `.git` meanwhile and returns as it was.
+/// LFS file is committed by neither: it waits in `.git` meanwhile and returns as it was, also
+/// when the repair fails.
 pub fn interrupted_rebase(
     dir: &Path,
     fallback: Option<&Identity>,
@@ -62,7 +63,7 @@ pub fn interrupted_rebase(
 ) -> Result<Option<RebaseRepair>, CommandError> {
     let repo = Repository::open(dir).map_err(git)?;
     // Left by a repair that was cut off.
-    put_lfs_back(&repo)?;
+    put_lfs_back(&repo, stamp)?;
     if !matches!(
         repo.state(),
         RepositoryState::Rebase
@@ -80,23 +81,26 @@ pub fn interrupted_rebase(
         .id();
     let base = last_rebased(&repo, head)?;
     let (written, lfs_files) = commit_written_changes(&repo, head, fallback)?;
-    // No commit holds these, and the abort and the checkout below would overwrite or remove them.
-    set_lfs_aside(&repo, &lfs_files)?;
     let tip = written.unwrap_or(head);
-    rebase.abort().map_err(git)?;
-    drop(rebase);
-    // The reset of the abort keeps untracked files: the files of the rebase step and the new
-    // files of the user, which the commit above already holds.
-    repo.checkout_head(Some(CheckoutBuilder::new().force().remove_untracked(true)))
-        .map_err(git)?;
-    let conflicts = if tip == base {
-        Ok(Vec::new())
-    } else {
-        replay_onto_head(&repo, base, tip, stamp).map_err(git)
-    };
-    // Also after a failed replay.
-    put_lfs_back(&repo)?;
-    let conflicts = conflicts?;
+    // No commit holds the LFS files, and the abort and the checkout would overwrite or remove
+    // them.
+    let repaired = set_lfs_aside(&repo, &lfs_files).and_then(|()| {
+        rebase.abort().map_err(git)?;
+        drop(rebase);
+        // The reset of the abort keeps untracked files: the files of the rebase step and the new
+        // files of the user, which the commit above already holds.
+        repo.checkout_head(Some(CheckoutBuilder::new().force().remove_untracked(true)))
+            .map_err(git)?;
+        if tip == base {
+            Ok(Vec::new())
+        } else {
+            replay_onto_head(&repo, base, tip, stamp).map_err(git)
+        }
+    });
+    // On every way out, also after a failure.
+    let put_back = put_lfs_back(&repo, stamp);
+    let conflicts = repaired?;
+    put_back?;
     Ok(Some(RebaseRepair {
         committed: written.is_some(),
         conflicts,
@@ -203,13 +207,15 @@ fn set_lfs_aside(repo: &Repository, paths: &[String]) -> Result<(), CommandError
     Ok(())
 }
 
-/// Moves every file that `set_lfs_aside` kept back to its place, over what is there.
-fn put_lfs_back(repo: &Repository) -> Result<(), CommandError> {
+/// Moves every file that `set_lfs_aside` kept back to its place (`put_file_back`). One that
+/// cannot be moved stays aside and does not hold up the others; the first such error is returned.
+fn put_lfs_back(repo: &Repository, stamp: &Stamp) -> Result<(), CommandError> {
     let Some(workdir) = repo.workdir() else {
         return Ok(());
     };
     let aside = repo.path().join(LFS_ASIDE);
     let mut folders = vec![aside.clone()];
+    let mut failed = None;
     while let Some(folder) = folders.pop() {
         let entries = match std::fs::read_dir(&folder) {
             Ok(entries) => entries,
@@ -221,14 +227,79 @@ fn put_lfs_back(repo: &Repository) -> Result<(), CommandError> {
             if from.is_dir() {
                 folders.push(from);
             } else if let Ok(rel) = from.strip_prefix(&aside) {
-                move_file(&from, &workdir.join(rel))
-                    .map_err(|e| fail(format!("{}: {e}", rel.display())))?;
+                if let Err(e) = put_file_back(repo, workdir, &from, rel, stamp) {
+                    failed.get_or_insert(e);
+                }
             }
         }
+    }
+    if let Some(e) = failed {
+        return Err(e);
     }
     // Only empty folders are left.
     let _ = std::fs::remove_dir_all(&aside);
     Ok(())
+}
+
+/// Moves the file `from` to `rel` in the working tree when nothing there gets lost: it is
+/// missing, holds the same content or what a checkout of the repair wrote. Else the user wrote
+/// it since, so both stay and the older one becomes a conflict copy beside it.
+fn put_file_back(
+    repo: &Repository,
+    workdir: &Path,
+    from: &Path,
+    rel: &Path,
+    stamp: &Stamp,
+) -> Result<(), CommandError> {
+    let failed = |e: std::io::Error| fail(format!("{}: {e}", rel.display()));
+    let to = workdir.join(rel);
+    let replaceable = match std::fs::symlink_metadata(&to) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(e) => return Err(failed(e)),
+        Ok(meta) => meta.is_file() && holds_known_content(repo, &to, from, rel),
+    };
+    if replaceable {
+        return move_file(from, &to).map_err(failed);
+    }
+    let name = rel.file_name().unwrap_or_default().to_string_lossy();
+    let mut device = stamp.device.clone();
+    let mut n = 1;
+    let copy = loop {
+        let copy = rel.with_file_name(crate::conflict::copy_name(&name, &stamp.date, &device));
+        if std::fs::symlink_metadata(workdir.join(&copy)).is_err() {
+            break copy;
+        }
+        n += 1;
+        device = format!("{} {n}", stamp.device);
+    };
+    // An attribute for this very path does not cover the copy: a commit would store it raw.
+    if !lfs::is_lfs(repo, &copy) {
+        return Err(fail(format!(
+            "{} changed since the last sync; move its older version out of .git/{LFS_ASIDE}",
+            rel.display()
+        )));
+    }
+    move_file(from, &workdir.join(copy)).map_err(failed)
+}
+
+/// Whether the file `to` holds content that is also elsewhere: that of `from`, or that of HEAD
+/// or of the branch an unfinished rebase started at, which a checkout of the repair writes.
+fn holds_known_content(repo: &Repository, to: &Path, from: &Path, rel: &Path) -> bool {
+    let hash = |file: &Path| Oid::hash_file(git2::ObjectType::Blob, file).ok();
+    let Some(id) = hash(to) else {
+        return false;
+    };
+    let head = repo.head().ok().and_then(|h| h.target());
+    let start = std::fs::read_to_string(repo.path().join("rebase-merge").join("orig-head"))
+        .ok()
+        .and_then(|text| Oid::from_str(text.trim()).ok());
+    hash(from) == Some(id)
+        || [head, start].into_iter().flatten().any(|commit| {
+            repo.find_commit(commit)
+                .and_then(|c| c.tree())
+                .and_then(|t| t.get_path(rel))
+                .is_ok_and(|entry| entry.id() == id)
+        })
 }
 
 /// A rename, or a copy and a removal when `.git` is on another file system.
@@ -237,7 +308,10 @@ fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     std::fs::rename(from, to).or_else(|_| {
-        std::fs::copy(from, to)?;
+        // A half-written copy must not pass for the file.
+        std::fs::copy(from, to).inspect_err(|_| {
+            let _ = std::fs::remove_file(to);
+        })?;
         std::fs::remove_file(from)
     })
 }
