@@ -195,6 +195,10 @@ the older `number-headings-*` keys); **(and show options)** then shows its dialo
 setting into the front matter, as **Save settings to front matter** does. Its settings tab shows its controls and
 tooltips; the explanatory text it builds above them is dropped, like all DOM of a settings tab.
 
+`e2e/plugins.e2e.ts` enables it in the demo build, runs its numbering command and disables it. The demo has no
+`nixe-plugin` protocol: the test answers its URL with the wrapped `main.js`, so without the test a plugin enabled in
+the demo fails to load.
+
 ## Calendar
 
 1.5.10 loads unchanged (`fixtures/plugins/calendar/`, `plugin-workspace.spec.ts`). Its view opens in the sidebar and a

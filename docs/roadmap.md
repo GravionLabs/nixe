@@ -69,7 +69,7 @@ A milestone is a release. The open milestone with the lowest number is the curre
 | M009.1 | 1.24.1 | UI fixes | |
 | M010 | 1.27.0 | iOS MVP: mobile layout, native Swift plugins, sync on open and close, the inbox, sign-in without a token, links from the share sheet ([ios.md](ios.md)) | #54, #352, #499, #591 |
 | M010.3 | 1.27.0 | Usability: shortcuts and visible places for common actions, bases without YAML, links in few steps | #1003, #1004, #1005 |
-| M013 | 1.27.0 | Plugin list and plugin host, shaped like Obsidian's; no plugin runs yet (M017.5, [plugins.md](plugins.md)) | #16, #57 |
+| M013 | 1.27.0 | Plugin list and plugin host, shaped like Obsidian's; the enabled plugins run in the desktop app since M017.5 ([plugins.md](plugins.md)) | #16, #57 |
 | M015 | 1.27.0 | Vault skills in the app ([vault-skills.md](vault-skills.md)) | #1119, #1157 |
 | M016 | 1.30.1 | Helix app frame: `@gravionlabs/helix-app` replaces `@gravionlabs/helix-desktop` | |
 | M018 | 1.31.0 | The agent in the terminal: opens by default and knows the open note | #1360 |
