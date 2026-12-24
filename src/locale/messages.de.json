@@ -670,6 +670,7 @@
     "workspace.sort.modifiedAsc": "Änderungszeit (alt nach neu)",
     "workspace.error.noVault": "Kein Vault geöffnet.",
     "workspace.error.invalidName": "Das ist kein gültiger Name.",
+    "workspace.error.linkCharsInName": "Ein Name darf #, ^, [ und ] nicht enthalten, weil Links darauf sonst nicht mehr funktionieren.",
     "workspace.move.clashOne": "Nicht verschoben: {$names} existiert bereits in {$folder}.",
     "workspace.move.clashMany": "Nicht verschoben: {$names} existieren bereits in {$folder}.",
     "workspace.relink.more": "… und {$count} weitere",

@@ -118,3 +118,15 @@ fn every_form_the_index_lists_is_rewritten() {
     assert_eq!(after, expected);
     assert_eq!(got[0].links, targets.len());
 }
+
+#[test]
+fn a_hash_in_a_name_is_encoded_in_a_markdown_link() {
+    let got = run(
+        &["a.md", "C# Notes.md"],
+        "C# Notes.md",
+        "d/C# Notes.md",
+        LinkFormat::Absolute,
+        "[x](C%23%20Notes.md#Head) [y](<C%23 Notes.md>)",
+    );
+    assert_eq!(got, "[x](d/C%23%20Notes.md#Head) [y](<d/C%23 Notes.md>)");
+}
