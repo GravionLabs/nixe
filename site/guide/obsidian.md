@@ -50,7 +50,7 @@ This happens once. After that Nixe reads these settings only from `.nixe/config.
 
 | In Obsidian | In Nixe |
 |---|---|
-| Community plugins | Do not run yet; see [Plugins](#plugins) |
+| Community plugins | Some run, in the desktop app only; see [Plugins](#plugins) |
 | Canvas | Not supported; `.canvas` files stay as they are |
 | Dataview queries | Shown as code blocks; use a [base](./bases) instead |
 | Bases | Only a part of the syntax |
@@ -60,11 +60,13 @@ This happens once. After that Nixe reads these settings only from `.nixe/config.
 
 ## Plugins
 
-Nixe has a plugin host that loads plugins written for Obsidian, but **this version of Nixe does not run plugins yet**. The page is already there: **Settings → Vault → Plugins** lists the plugins in the folder `.nixe/plugins/` of the vault.
+The desktop app runs plugins written for Obsidian. It offers only a part of Obsidian's plugin API, so a plugin can work in part or not at all. The iPhone, iPad and Android apps run no plugins.
 
 - Nixe does not read `.obsidian/plugins/`. A plugin goes into `.nixe/plugins/<id>/` with its `manifest.json` and `main.js`.
-- Every plugin is off until you turn it on, on each computer. Nixe asks first, because a plugin can do anything the app can.
-- In the tests of the host, *Number Headings* and *Calendar* load unchanged.
+- Every plugin is off until you turn it on under **Settings → Vault → Plugins**, on each computer. Nixe asks first, because a plugin can do anything the app can.
+- A plugin whose files changed, for example after a sync, is off until you turn it on again.
+- The plugins that are on run while their vault is open. Their commands are in the command palette (`Ctrl/Cmd+P`).
+- *Number Headings* and *Calendar* are tested with their released builds. Calendar cannot create folders, so a missing daily note is only created in a folder that exists.
 
 ## Use both apps on one vault
 
@@ -95,5 +97,5 @@ That works, because Nixe writes only the notes you edit, the Git data and `.nixe
 |---|---|
 | New notes land in the wrong folder | Check **Settings → Vault → Files and links**, then change it with **Edit vault configuration…** under **Settings → Vault → Vault** |
 | A changed Obsidian setting has no effect | Nixe reads only `.nixe/config.json`. Change it there with **Edit vault configuration…** |
-| A plugin does nothing | Plugins do not run in this version |
+| A plugin does nothing | Check that it is on under **Settings → Vault → Plugins** on this computer; an error of the plugin shows there. It may use a part of Obsidian's API that Nixe does not offer |
 | A code block shows instead of a Dataview table | Dataview is not supported; build a [base](./bases) |

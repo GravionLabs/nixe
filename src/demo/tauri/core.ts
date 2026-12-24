@@ -12,4 +12,4 @@ export { DemoChannel as Channel };
  * on a disk to serve. Same signature as Tauri's, so callers that name a protocol compile here too.
  */
 export const convertFileSrc = (path: string, protocol = "asset"): string =>
-  `/demo-${protocol}${path}`;
+  `/demo-${protocol}${path.startsWith("/") ? "" : "/"}${path}`;
