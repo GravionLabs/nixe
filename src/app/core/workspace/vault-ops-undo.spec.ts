@@ -90,7 +90,7 @@ describe("VaultOpsService Undo (#1842)", () => {
     vi.mocked(backend.lastVaultOperation).mockResolvedValue(commit("older"));
     await ops.rename("/v/x.log", "y.log");
     await ops.move(["/v/y.log"], "/v/d");
-    expect(offered()).toEqual([undefined, undefined]);
+    expect(undo.offer.mock.calls).toEqual([[null], [null]]);
   });
 
   it("offers the last commit of a move whose last entry is ignored", async () => {
@@ -116,6 +116,6 @@ describe("VaultOpsService Undo (#1842)", () => {
     vi.spyOn(backend, "dissolveCollection").mockRejectedValue("denied");
     await expect(ops.move(["/v/a.md"], "/v/d")).rejects.toBe("denied");
     await expect(ops.dissolveCollection("A")).rejects.toBe("denied");
-    expect(offered()).toEqual([undefined, undefined]);
+    expect(undo.offer.mock.calls).toEqual([[null], [null]]);
   });
 });
