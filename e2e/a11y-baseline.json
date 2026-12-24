@@ -1,6 +1,6 @@
 {
   "start": ["aria-input-field-name", "nested-interactive"],
-  "editor": ["aria-input-field-name", "color-contrast", "label", "nested-interactive"],
+  "editor": ["aria-input-field-name", "label", "nested-interactive"],
   "command-palette": ["nested-interactive"],
   "search": ["aria-input-field-name", "nested-interactive"],
   "backlinks": ["aria-input-field-name", "nested-interactive"],

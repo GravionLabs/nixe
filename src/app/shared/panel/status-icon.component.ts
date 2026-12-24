@@ -31,16 +31,16 @@ const GLYPHS: Record<ChangeKind, string> = {
       font-weight: 700;
     }
     .added {
-      color: #2da44e;
+      color: var(--nixe-added-color);
     }
     .modified {
-      color: #bf8700;
+      color: light-dark(var(--h-amber-800), var(--h-amber-300));
     }
     .deleted {
-      color: #cf222e;
+      color: var(--nixe-removed-color);
     }
     .renamed {
-      color: #0969da;
+      color: light-dark(var(--h-blue-700), var(--h-blue-300));
     }
   `,
 })
