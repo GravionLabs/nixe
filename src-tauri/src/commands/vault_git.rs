@@ -256,12 +256,12 @@ pub(crate) async fn git_commit_operation(
     paths: Vec<String>,
     name: Option<String>,
     email: Option<String>,
-) -> Result<(), CommandError> {
+) -> Result<Option<git::Operation>, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
     blocking_coded(move || {
         if !root.join(".git").exists() {
-            return Ok(());
+            return Ok(None);
         }
         git::commit_operation_paths(&root, &kind, &summary, &paths, fallback.as_ref())
     })

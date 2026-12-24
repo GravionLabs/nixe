@@ -752,8 +752,8 @@ describe("PluginHost markdown processors", () => {
           TabsService,
           TemplateService,
           VaultOpsService,
-          WorkspaceService,
         ].map((provide) => ({ provide, useValue: {} })),
+        { provide: WorkspaceService, useValue: { vaultRoot: () => null } },
       ],
     });
     const host = TestBed.inject(PluginHost);

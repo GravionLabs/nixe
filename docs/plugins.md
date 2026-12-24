@@ -1,7 +1,7 @@
 # Plugins
 
-The settings list the plugins of the vault and enable them ([The plugin list](#the-plugin-list)). Enabling
-does not run a plugin yet: nothing calls the host below.
+The settings list the plugins of the vault and enable them ([The plugin list](#the-plugin-list)). The enabled
+ones run while their vault is open, in the desktop app ([When plugins run](#when-plugins-run)).
 
 ## The plugin list
 
@@ -36,8 +36,24 @@ The core reads and writes the state (`src-tauri/src/plugins.rs`); `plugin-discov
 
 ## The plugin host
 
-`PluginHost` (`src/app/core/plugins/plugin-host.ts`) loads plugins written for Obsidian, unchanged. Only
-its tests call it, with the fixture in `fixtures/plugins/`. No part of the app loads a plugin yet.
+`PluginHost` (`src/app/core/plugins/plugin-host.ts`) loads plugins written for Obsidian, unchanged.
+
+## When plugins run
+
+`PluginRuntime` (`plugin-runtime.ts`, started in `app.config.ts`) keeps the host in step with the plugin list:
+
+- Opening a vault enables its confirmed and enabled plugins; closing it or opening another one disables them all.
+- Switching a plugin in the list enables or disables it at once. A plugin whose files changed is disabled when
+  the list is read again (on opening the vault or the settings), until it is confirmed again.
+- A plugin that fails shows its error in the list and is not tried again until it is switched off and on, its
+  files change or the vault is opened again.
+- No plugin is waited for: one that hangs in `onload` or `onunload` holds up no other.
+- `saveData` and `loadData` belong to the vault the plugin was enabled for: after it was closed, for example in
+  `onunload` on a vault switch, nothing is written (it would land in the other vault) and `loadData` answers
+  `null`. The host also sends the vault of the list (`PluginList.vault`) with every read and write: while the core
+  already has another vault open (during a switch, or after one that failed halfway) it refuses them, and both
+  reject.
+- The host is loaded with the first enabled plugin. The phones and the capture window run none.
 
 ## Loading
 
@@ -179,6 +195,10 @@ the older `number-headings-*` keys); **(and show options)** then shows its dialo
 setting into the front matter, as **Save settings to front matter** does. Its settings tab shows its controls and
 tooltips; the explanatory text it builds above them is dropped, like all DOM of a settings tab.
 
+`e2e/plugins.e2e.ts` enables it in the demo build, runs its numbering command and disables it. The demo has no
+`nixe-plugin` protocol: the test answers its URL with the wrapped `main.js`, so without the test a plugin enabled in
+the demo fails to load.
+
 ## Calendar
 
 1.5.10 loads unchanged (`fixtures/plugins/calendar/`, `plugin-workspace.spec.ts`). Its view opens in the sidebar and a
@@ -238,7 +258,7 @@ with a 403 a request
 - when a part of the path is a link, a file is no regular file or larger than 32 MiB, or `main.js` is no UTF-8.
 
 iOS and Android register no protocol (the module is built for the desktop only), and `tauri.ios.conf.json` and
-`tauri.android.conf.json` set `script-src` back to `'self'`. `src-tauri/tests/csp.rs` asserts the CSP of all three.
+`tauri.android.conf.json` set `script-src` back to `'self'`. `src-tauri/tests/it/csp.rs` asserts the CSP of all three.
 
 **The host** takes the code from `PLUGIN_CODE_LOADER`. In the app that is `PluginScriptService`
 (`plugin-script.service.ts`): it adds a `<script crossorigin="anonymous">` for the protocol URL, takes the function
@@ -246,4 +266,4 @@ the script hands over and removes the element. A syntax error throws nowhere: th
 the service rejects with the error of the window's `error` event, so the plugin is marked failed. The parameters and
 the name of the handover function are in `plugin-code.ts` and in `code.rs`; `plugin-code.spec.ts` checks that they
 agree. The specs have no protocol: `PluginCodeStand` (`src/testing/plugin-code-stand.ts`) makes the code from the
-text of a `main.js`. No part of the app loads a plugin yet.
+text of a `main.js`.

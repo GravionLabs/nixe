@@ -6,12 +6,12 @@ Nixe is a Tauri 2 desktop app: an Angular frontend (`src/`) and a Rust core (`sr
 
 - Node version: `.nvmrc`. Package manager: pnpm (`pnpm install --frozen-lockfile`).
 - Rust: 1.100.1, pinned in `rust-toolchain.toml` (CI and the release workflow read it); the crate is `src-tauri/Cargo.toml`.
-- Dependencies: a release younger than 7 days is not installed (`minimumReleaseAge` in `pnpm-workspace.yaml`). Renovate (`.github/renovate.json5`, run daily by `.github/workflows/renovate.yml`) opens the update pull requests against `release/next` (weekly on Monday, lock file maintenance on the first Monday of the month, security fixes at any time) with the same 7 days from the preset `github>GravionLabs/ci`; the preset `github>GravionLabs/ci:release-next` puts every non-major update and security fix into one pull request and every major into a second one, so the config sets no `groupName` of its own. The 7-day rule does not apply to GravionLabs/agent-scripts: own code, a new release is taken at once.
+- Dependencies: a release younger than 7 days is not installed (`minimumReleaseAge` in `pnpm-workspace.yaml`). Renovate (`.github/renovate.json5`, run daily by `.github/workflows/renovate.yml`) opens the update pull requests against `release/next` (weekly on Monday, lock file maintenance on the first Monday of the month, security fixes at any time) with the same 7 days from the preset `github>GravionLabs/ci`; the preset `github>GravionLabs/ci:release-next` puts every non-major update and security fix into one pull request and every major into a second one, so the config sets no `groupName` of its own. The crates that follow Tauri (`webkit2gtk`, `javascriptcore-rs`, `gtk`, `cairo-rs`, `objc2`, `objc2-*`, `block2`, `webview2-com`, `windows-core`) are disabled in the config, security fixes included: their versions change with a Tauri update. The 7-day rule does not apply to GravionLabs/agent-scripts: own code, a new release is taken at once.
 - Workflows reference actions of other owners by the commit SHA of a release with the version as comment (`owner/action@<sha> # v1.2.3`); Renovate raises the pins. Reusable workflows and actions of GravionLabs/ci follow the moving major tag (`GravionLabs/ci/...@v1`; policy in `.github/zizmor.yml`).
 
 ## Checks
 
-Run `pnpm check:changed` before opening a pull request. It is the gate (`.agents/config.json` `gate`): on the files changed against the base it runs the format check, oxlint, Stylelint, the type check of the app and `vitest related`, then the `checks` of the config (`check:temp-dirs`, `i18n:check`, the [ratchets](docs/ratchets.md), and the Rust steps when `src-tauri/` changed). It prints failures only, and one line on a pass. The base is `--base=<ref>`, else `$DELIVER_BASE`, else `release/next`; The Rust steps do not see `--base`; set `DELIVER_BASE` to move their base.
+Run `pnpm check:changed` before opening a pull request. It is the gate (`.agents/config.json` `gate`): on the files changed against the base it runs the format check, oxlint, Stylelint, the type check of the app and `vitest related` (for a changed `*.component.html` or `*.component.css` also the spec of that component), then the `checks` of the config (`check:temp-dirs`, `i18n:check`, the [ratchets](docs/ratchets.md), and the Rust steps when `src-tauri/` or a file the crate embeds changed, `crate_embeds` in `ci.yml`). It prints failures only, and one line on a pass. The base is `--base=<ref>`, else `$DELIVER_BASE`, else `release/next`; The Rust steps do not see `--base`; set `DELIVER_BASE` to move their base.
 
 The gate does not run these; run them when they apply. CI runs the full suites.
 
@@ -35,7 +35,7 @@ Run `pnpm format` (oxfmt, `.oxfmtrc.json`) and `cargo fmt --manifest-path src-ta
 ## UI
 
 - Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md`, then [`docs/STYLEGUIDE.md`](docs/STYLEGUIDE.md), which lists this project's rules and deviations; read a deep-dive file of either when its condition applies. Both are binding: a deviation needs a reason in the PR description.
-- The mapping of the controls to Helix primitives: [`ng-implementation` `references/helix.md`](.agents/skills/ng-implementation/references/helix.md). Exceptions to the lint rules for UI: `scripts/lint/helix-allow.json`.
+- The mapping of the controls to Helix primitives: `node_modules/@gravionlabs/helix-ui/styleguide/components.md`, section "Which primitive replaces which raw element". Exceptions to the lint rules for UI: `scripts/lint/helix-allow.json`.
 
 ## Conventions
 

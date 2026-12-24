@@ -100,7 +100,7 @@ With a global shortcut set, Nixe stays in the tray when you close its window. Qu
 
 ### Locations and Plugins
 
-**Locations** holds names for folders on this computer, such as `Books`, for [workspaces](./vault-config#several-folders-in-one-window). **Plugins** lists the plugins of the vault; this version of Nixe does not run them yet.
+**Locations** holds names for folders on this computer, such as `Books`, for [workspaces](./vault-config#several-folders-in-one-window). **Plugins** lists the plugins of the vault and turns them on for this computer. They run in the desktop app only; see [Plugins](./obsidian#plugins).
 
 ## Sync & Tools
 

@@ -434,3 +434,37 @@ fn the_source_texts_of_the_core_still_classify() {
         "the clone cancel text is the code name"
     );
 }
+
+#[test]
+fn a_failed_transfer_libgit2_files_under_the_os_is_network() {
+    use git2::{ErrorClass as Class, ErrorCode as Git};
+    for message in [
+        "SSL error: syscall failure: Resource temporarily unavailable",
+        "failed to send request: The operation timed out",
+        "failed to receive response: The operation timed out",
+        "failed to read data: The operation timed out",
+    ] {
+        let error = CommandError::git(&git_error(Class::Os, Git::GenericError, message));
+        assert_eq!(error.code, ErrorCode::Network, "{message}");
+    }
+    let file = CommandError::git(&git_error(
+        Class::Os,
+        Git::GenericError,
+        "failed to read file 'failed to read data.md'",
+    ));
+    assert_eq!(file.code, ErrorCode::Unknown);
+}
+
+/// The operations and the replacement turn the refused commit into its text.
+#[test]
+fn a_commit_refused_by_an_unfinished_merge_keeps_its_code_as_text() {
+    let sentence = crate::git::UNFINISHED_MERGE;
+    for raw in [
+        sentence.to_owned(),
+        format!("could not commit before the rename: {sentence}"),
+        format!("could not commit before the replacement: {sentence}"),
+    ] {
+        assert_eq!(code_of(&raw), ErrorCode::UnfinishedMerge, "{raw}");
+    }
+    assert_eq!(code_of(&format!("note: {sentence}")), ErrorCode::Unknown);
+}

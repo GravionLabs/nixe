@@ -125,6 +125,10 @@ ignored (`ExternalChangeTracker`). An editor that is still opening its note take
 the content it is built from. Activating a tab reads its note again, so a change no event reported
 is shown too, and the editor that is built then and its autosave start from the text on disk.
 
+A reload waits for the core to confirm that the file is UTF-8. After that wait the editor writes
+what the user typed meanwhile (refused, as below) and checks the change a second time against the
+current saver and tracker: typed text raises the conflict bar instead of being replaced.
+
 No save of the editor overwrites a change it has not seen (#1666). Every write of its `AutoSaver`
 passes the disk text it expects (`checked`: the text the editor was built from, last wrote or took
 over, `ExternalChangeTracker.shared`), and the core writes only while the disk holds it
@@ -132,6 +136,13 @@ over, `ExternalChangeTracker.shared`), and the core writes only while the disk h
 text: "Reload" takes it, "Keep mine" writes over exactly that text (refused again when the disk
 changed once more). A note that is left while its save is refused gets the typing as a copy next to
 it, as with any open conflict.
+
+The writes made outside the editor from a text the user saw are checked too
+(`DocumentService.writeOver`): a task checkbox and a property edit of the reading view (#1665), a
+property changed in the properties panel while the note is not edited, and "Save" of the merge dialog,
+which writes over the text the original held when the merge started (#1837). When the note changed in
+between, nothing is written and a notice says so; the merge dialog stays open with the merged text,
+and the conflict copy stays.
 
 A rename, move or trash made in the app reaches every tab of the file, shown or hidden, in either pane
 (#1595). Before the file moves or goes, `TabsService.flushFiles` writes what the tabs of it (or below a

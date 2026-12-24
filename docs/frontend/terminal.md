@@ -15,7 +15,9 @@ The PTY lives in the Rust core (`terminal_open`, `terminal_open_skill`, `termina
 | `core/terminal/terminal-backend.ts` | `invoke` and `listen` wrappers for the commands (also `terminal_skill_check` and `terminal_open_skill` of a skill run) and the events `terminal-output-<id>` (base64 bytes) and `terminal-exit-<id>`. A spec replaces it by a fake. |
 | `core/terminal/terminal-look.ts` | The font and colors of a terminal, read from the CSS variables ([Look](#look)). |
 | `core/terminal/terminal-height.ts` | Pure height rules: default 240, minimum 80, the note keeps 160px, sanitising. |
-| `features/terminal/terminal-panel.component.ts` | The panel: the tab strip, one xterm with its addons and session per tab, the splitter on the top edge (`hx-splitter`, [Splitters](README.md#splitters)): drag it, or ↑/↓ (Shift for larger steps), Home and End. |
+| `features/terminal/terminal-panel-focus.ts` | Where the focus of the panel goes ([Behaviour](#behaviour), Focus). |
+| `features/terminal/terminal-tabs.component.ts` | The tab list and its × buttons, with their keys ([Behaviour](#behaviour), Tab list keys). |
+| `features/terminal/terminal-panel.component.ts` | The panel: its bar, one xterm with its addons and session per tab, the splitter on the top edge (`hx-splitter`, [Splitters](README.md#splitters)): drag it, or ↑/↓ (Shift for larger steps), Home and End. |
 
 ## Look
 
@@ -60,6 +62,12 @@ panel and ends the session.
   (`TerminalService.available`), and only when it is one of the chosen `toolbarCommands`. Hiding keeps the component mounted, so
   the tabs and their sessions live on and show unchanged. The visibility is stored
   (`terminalVisible`) and survives a restart.
+- **Focus:** showing the panel, opening a tab and switching tabs put the focus into the shown terminal,
+  after the render (a hidden panel has `display: none`, and the browser ignores a focus there; #1835).
+  Moving through the tab list by key keeps the focus on the tabs.
+  Hiding the panel and closing the last tab give the focus back to the note (`FocusService.focusNote()`)
+  when it was in the panel, also before the command palette took it; a focus elsewhere stays. "Hide terminal" and the × of a tab leave the focus
+  where it is on mouse down (WebKit would drop it to the page before the click).
 - **Terminal off:** `toggle-terminal`, `new-terminal-tab`, `open-claude-in-vault` and
   `open-copilot-in-vault` (also "Update vault skills" and the vault setup) have the core show its
   native warning. After "Enable" the setting is saved and the action runs: the panel opens, with the
@@ -68,6 +76,16 @@ panel and ends the session.
 - **Missing agent CLI:** when the CLI of the `claude` or `copilot` preset is not installed, a tab with
   the default shell opens in the vault root instead, and a toast shows the install hint.
 - **Tab row:** the tabs (title and ×) are on the left, the actions in a toolbar of their own on the right, set off by a line: the icon button "New terminal" (the terminal icon of Poimen), the split button of the main agent (`+ Claude`; one click opens it, its menu lists the other presets; the setting `terminalMainAgent` picks the main agent) and "Hide terminal". The active tab has a line below it; no action button sits among the tabs.
+- **Tab list keys:** the tabs follow the tab pattern (`tablist`, `tab` with `aria-controls`, one `tabpanel` named by its tab per terminal). The list is one tab stop, the shown tab; the × of that tab is the next stop. The × buttons are siblings of the `tablist`, not its children, and a CSS subgrid places each after its tab.
+
+  | Key on a tab | Effect |
+  |---|---|
+  | ← / → | Shows the previous or next tab (wraps) and focuses it. |
+  | Home / End | Shows the first or last tab and focuses it. |
+  | Enter, Space, click | Puts the focus into the terminal of the tab. |
+  | Delete | Closes the tab. |
+
+  After Delete, or the × used by keyboard or screen reader, the focus is on the next tab (the previous one for the last in the row), or in the note when no tab is left. Keys inside a terminal go to the shell.
 - **Agent icons:** an agent tab (preset `claude` or `copilot`, and the presets `skills-update` and `claude-vault-setup` that Claude runs) shows its Lucide icon before the title (`asterisk` for Claude, `plane` for Copilot; 16 px, `currentColor`, `aria-hidden`; the title stays the name). The agent button and each entry of its menu show the icon of their agent (classes `nixe-icon-asterisk` and `nixe-icon-plane` in `styles.scss`, because the split button and the menu take icon classes only). A shell tab has no icon. The path data is in `core/terminal/terminal-icons.ts`, the icon names in `terminal-presets.ts` (`icon`); the same icons as poimen.
 - **Tabs:** `new-terminal-tab` (or the "New terminal" button) opens a tab with its own session and shows the panel; switching keeps the output of every tab (each has its own xterm, the others are hidden). Closing a tab (`close-terminal-tab` or its ×) ends only its session; hiding the panel ends none. Closing the last tab leaves the panel open and empty with a "New terminal" button. Turning the terminal off or opening another vault ends all sessions and forgets the tabs.
 - **First tab (#1361):** showing the panel without a tab (the first show in a vault, or `Mod+\`` after the last tab was closed and the panel hidden) opens the first tab (`TerminalService.seed()`). It runs the main agent: `terminalMainAgent` when its CLI is installed, else the first installed preset in the order of `TERMINAL_PRESETS` (Claude, Copilot), else the default shell, without the install-hint toast (the user did not ask for an agent; `firstTabPreset` in `terminal-presets.ts`). The installed CLIs are asked with one call, `terminal_presets_installed`, once per such show; a failed call counts as none. The answer is kept in `TerminalService.installedPresets` for the app session and asked again when the settings open (`SettingsPageService.open`), for the "not installed" mark. With `terminalOpenWith` = `shell` the first tab is the shell and nothing is asked. A tab opened while the check runs (or another vault) cancels the first tab. "New terminal" still opens a shell, and the split button opens the agent it names. The demo answers that no CLI is installed, because it starts no agent: its first tab is the echoing shell.

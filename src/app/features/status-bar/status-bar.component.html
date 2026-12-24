@@ -191,7 +191,26 @@
       />
     }
     <hx-status-app-version slot="end" />
-    <hx-status-update slot="end" [alwaysVisible]="true" />
+    <hx-status-update
+      slot="end"
+      [alwaysVisible]="true"
+      checkLabel="Check for updates"
+      i18n-checkLabel="@@statusbar.update.check"
+      checkingLabel="Checking for updates"
+      i18n-checkingLabel="@@statusbar.update.checking"
+      availableLabel="Update"
+      i18n-availableLabel="@@statusbar.update.available"
+      installingLabel="Installing update"
+      i18n-installingLabel="@@statusbar.update.installing"
+      errorLabel="Update failed"
+      i18n-errorLabel="@@statusbar.update.failed"
+      installLabel="Install and restart"
+      i18n-installLabel="@@statusbar.update.install"
+      retryLabel="Try again"
+      i18n-retryLabel="@@statusbar.update.retry"
+      upToDateLabel="Up to date"
+      i18n-upToDateLabel="@@statusbar.update.upToDate"
+    />
     <hx-status-item
       slot="end"
       kind="button"

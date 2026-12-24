@@ -65,10 +65,29 @@ but of the index state (`index_start`, `index/commands.rs`); see
 | `piped.rs`  | Where piped content (`nixe -`) waits for the viewer: a private per-user cache file ([command line](../cli.md#piped-content)). |
 | `tree.rs`   | `list_dir()`: turns a directory into the sidebar's `DirEntry[]`, `.order`-aware. |
 | `bases/`    | Parses `.base` files and answers a table view from the vault index ([bases](../bases.md)). |
-| `git/`      | Git of the vault with libgit2 behind the `GitBackend` trait, one file per topic: `status.rs` (status, `.gitignore` entries), `commit.rs` (commits, author), `operation.rs` (operations, Undo, discard and restore of a note), `history.rs` (note history, deleted and recent notes, vault log), `review.rs` (review branches and their changes). `mod.rs` holds the shared types and re-exports every item, so callers write `crate::git::…`; each file keeps the tests of its code. |
+| `git/`      | Git of the vault with libgit2 behind the `GitBackend` trait, one file per topic: `status.rs` (status, `.gitignore` entries), `commit.rs` (commits, author), `lfs.rs` (files of Git LFS, which no commit stores), `operation.rs` (operations, Undo, discard and restore of a note), `history.rs` (note history, deleted and recent notes, vault log), `review.rs` (review branches and their changes). `mod.rs` holds the shared types and re-exports every item, so callers write `crate::git::…`; each file keeps the tests of its code. |
 
 Continue with [tauri-commands.md](tauri-commands.md) for the full IPC surface, or
 [file-watching.md](file-watching.md) for how disk changes reach the UI.
+
+## Writes of the core
+
+A write of the core never replaces a note with a text computed from an older version of it. An
+operation that reads a note and writes it later keeps the text it read and writes through
+`write::replace_text_file`, or `write::rewrite_text_file` for an operation over many notes. A note
+that changed in between is computed once more from its new text; when that is not possible, or it
+changes again, it is skipped and named in the result or the error. The other notes are still
+written.
+
+- Find and replace (`vault::replace`): a changed note with excluded matches is skipped, because
+  the exclusions number the matches of the old text.
+- Rename and move (`vault::relink`): the files have moved then, so folder roles and reading
+  positions follow and the commit is made before the error names the notes whose links stayed.
+- Dissolving a link collection (`links::collections`): folder roles and colors follow and the error
+  names the notes whose links stayed, but no commit is made then.
+- Extract and merge (`vault::composer`): a new plan has to give the notes already written the same
+  text. A source that cannot be updated keeps its text and is not moved to `.trash/`.
+- Linking a mention (`vault::mentions`): skipped when the mention is gone from the new text.
 
 ## `vault::meta` and `vault::resolve`
 
@@ -80,7 +99,31 @@ broken links and count against unused attachments), inline and frontmatter tags,
 block ids, tasks (the line rule of `task-toggle.ts`), typed frontmatter properties (text, number, checkbox, date, list) and aliases. Code
 spans, fences and `%%comments%%` are skipped. Invalid frontmatter gives a note without
 properties and the warning `invalid-frontmatter`, never an error. Links inside frontmatter
-values are not extracted. In a table Obsidian writes the alias separator as `\|`
+values are not extracted.
+
+What is code is decided in one place, the line scanner `CodeLines`
+(`vault/meta/code_lines.rs`), which four callers share: the index (`extract`), the rename rewrite
+(`vault::relink::rewrite_lines`), the text the unlinked mentions are searched in (`prose_lines`)
+and the removal of comments by the site export (`site::comments`). A fenced block of backticks or
+`~~~` counts as code also inside a quote, a callout or a list item: its links, tags and block ids
+are not read or rewritten, and a `%%` in it (a Mermaid comment) opens no comment.
+
+A rename or move rewrites every form that points to a moved file: `[[wikilinks]]` and
+`![[embeds]]`, Markdown links and images (`(dest)` and `(<dest>)`), link reference definitions
+(`[label]: dest` and `<dest>`) and HTML `img src` and `a href`, also in a tag over several lines.
+Only the path changes; `#heading`, title, alt text, label and other attributes stay. A new name is
+percent-encoded where the form needs it (spaces and parentheses outside `<…>`; `&` as `&amp;` and
+quotes in HTML). Links in the frontmatter, code and `%%comments%%` stay.
+`meta/file_links.rs` returns the spans of the destinations to the index and to the rewrite, so
+both find the same links.
+
+A rename in the app refuses a new name with `#`, `^`, `[` or `]`, for notes, files and folders
+(`src/app/core/workspace/link-chars.ts`): a link reads them as a heading, a block
+or its own bracket. An entry that has one already keeps working: it can be renamed to a valid name,
+moved and deleted, and a Markdown link to it writes `#` as `%23`. The backend commands and renames
+outside the app are not checked.
+
+In a table Obsidian writes the alias separator as `\|`
 (`[[Note\|Alias]]`): the `\` is not part of the target, and the rename rewrite keeps it.
 
 `vault/resolve.rs` resolves a link target to a file. `Resolver::resolve_from(source, target)`
@@ -105,6 +148,12 @@ The rename rewrite writes a link in the form of `newLinkFormat` only when that t
 these rules from the note that holds it to the moved file. Otherwise it writes `./` before a
 relative path, a root-anchored `/path` in a Markdown link (so `[x](/Note.md)` in `folder/X.md`
 when `folder/Note.md` exists) and the full path in a wikilink.
+
+A move, an extract and a merge keep the file every wikilink of the moved text names. Such a
+link is resolved from the old place; when the same text still finds that file from the new place
+it stays as written, else it is rewritten by the rule above (`[[./Sib]]` after a move to another
+folder, a plain `[[README]]` that a nearer `README.md` would take over). Heading, block and alias
+stay. Links of other notes to a moved file, relative ones too, are redirected.
 
 `Resolver::resolve(target)` (and `resolve_link`) is for callers without a source note: no
 relative path, and an ambiguous name resolves to nothing. `resolveWikilink` of

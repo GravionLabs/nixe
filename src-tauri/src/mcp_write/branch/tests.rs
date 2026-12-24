@@ -338,3 +338,16 @@ fn with_several_roots_only_the_first_one_writes_to_the_branch() {
         Ok(Target::WorkingTree)
     ));
 }
+
+#[test]
+fn a_note_of_git_lfs_is_not_written_to_the_branch() {
+    let (dir, repo) = vault("lfs");
+    fs::write(dir.join(".gitattributes"), "*.md filter=lfs\n").unwrap();
+
+    let err = target("create_note")
+        .create(&dir, "A.md", "a\n")
+        .unwrap_err();
+
+    assert!(err.contains("Git LFS"), "{err}");
+    assert!(repo.find_reference("refs/heads/claude/notes").is_err());
+}

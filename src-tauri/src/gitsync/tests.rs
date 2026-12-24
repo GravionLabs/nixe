@@ -8,7 +8,13 @@ mod errors;
 mod fast_forward;
 mod first_push;
 mod interrupted_sync;
+mod lfs;
+mod saved_during_rebase;
+// WinHTTP, the transport of Windows, does not read the stall limit (`docs/vault-git.md`).
+#[cfg(not(windows))]
+mod stalled;
 mod undo_rebase;
+mod unfinished_merge;
 mod vault_lock;
 
 fn tmp(name: &str) -> TestDir {
@@ -19,15 +25,13 @@ fn tmp(name: &str) -> TestDir {
 fn remote(name: &str) -> (TestDir, String) {
     let bare = tmp(&format!("{name}-bare"));
     let mut opts = git2::RepositoryInitOptions::new();
-    opts.bare(true).initial_head("main");
+    opts.bare(true).initial_head("main").unwrap();
     Repository::init_opts(&bare, &opts).unwrap();
     let url = crate::test_url::file_url(&bare);
     let seed = tmp(&format!("{name}-seed"));
-    let repo = Repository::init_opts(
-        &seed,
-        git2::RepositoryInitOptions::new().initial_head("main"),
-    )
-    .unwrap();
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.initial_head("main").unwrap();
+    let repo = Repository::init_opts(&seed, &opts).unwrap();
     repo.remote("origin", &url).unwrap();
     fs::write(seed.join("a.md"), "one").unwrap();
     let mut idx = repo.index().unwrap();
@@ -189,8 +193,7 @@ fn sync_commits_pulls_and_pushes() {
             pulled: true,
             pushed: true,
             pulled_from: report.pulled_from.clone(),
-            conflicts: vec![],
-            repaired: vec![]
+            ..SyncReport::default()
         }
     );
     // The start is b's own commit of y.md; from there the pull brought x.md.
@@ -476,4 +479,22 @@ fn push_remote_commit(a: &Path) {
     fs::write(a.join("remote.md"), "remote").unwrap();
     commit_all(a, "remote commit").unwrap();
     push(a, None).unwrap();
+}
+
+#[test]
+fn a_sync_leaves_out_a_nested_repository() {
+    let (dirs, _a, b) = pair("sync-nested");
+    crate::git::test_support::nested_repo(&b, "clone");
+    fs::write(b.join("y.md"), "y").unwrap();
+    let store = credentials::MemoryStore::default();
+    let report = sync_vault(&b, Some(&ident()), &store).unwrap();
+    assert!(report.committed && report.pushed, "{report:?}");
+    let remote = Repository::open(&dirs[0]).unwrap();
+    let tree = remote
+        .find_reference("refs/heads/main")
+        .unwrap()
+        .peel_to_tree()
+        .unwrap();
+    assert!(tree.get_name("y.md").is_some());
+    assert!(tree.get_name("clone").is_none());
 }

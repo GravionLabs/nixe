@@ -5,6 +5,7 @@
 //! `crate::git::…` do not depend on the file:
 //! - `status`: the status of the working tree and the `.gitignore` entries of the vault
 //! - `commit`: commits of all or some changes and the author
+//! - `lfs`: the files of Git LFS, which no commit of Nixe stores (#1854)
 //! - `operation`: structural operations of the vault, Undo, discard and restore of a note
 //! - `history`: the history of a note, deleted and recent notes, the vault log
 //! - `review`: branches that wait for review and their changes
@@ -17,7 +18,7 @@
 
 use std::path::Path;
 
-use git2::Repository;
+use git2::{Repository, RepositoryState};
 use serde::Serialize;
 
 use crate::command_error::{CommandError, ErrorCode};
@@ -25,6 +26,7 @@ use crate::command_error::{CommandError, ErrorCode};
 mod commit;
 mod history;
 mod init;
+pub(crate) mod lfs;
 pub mod lock;
 mod operation;
 mod review;
@@ -60,6 +62,8 @@ pub enum ChangeKind {
     Added,
     Modified,
     Deleted,
+    /// Both sides of an unfinished merge, cherry-pick or revert changed it; only `status` sets it.
+    Conflicted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -69,10 +73,26 @@ pub struct GitChange {
     pub kind: ChangeKind,
     /// True for a new file Git does not track yet (not staged); only `status` sets it.
     pub untracked: bool,
+    /// A file of Git LFS whose raw content a commit leaves out (`lfs`); only `status` sets it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lfs: bool,
     /// The other half of a rename or move: on the deleted note the new path, on the added note
     /// the old one. Only `status` sets it, for a note whose text did not change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pair: Option<String>,
+}
+
+impl GitChange {
+    /// A change between two commits: it has nothing of the working tree.
+    fn committed(path: &str, kind: ChangeKind) -> Self {
+        Self {
+            path: path.to_owned(),
+            kind,
+            untracked: false,
+            lfs: false,
+            pair: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -96,7 +116,8 @@ pub struct Identity {
 
 pub trait GitBackend {
     fn status(&self) -> Result<GitStatus, CommandError>;
-    /// Stages all changes and commits; returns the id of the commit.
+    /// Stages all changes and commits; returns the id of the commit. A change of an LFS file is
+    /// left out (`lfs`).
     /// `message` defaults to `vault backup: <timestamp>`.
     fn commit(
         &self,
@@ -145,6 +166,33 @@ pub(crate) fn nothing_to_commit() -> CommandError {
     CommandError::coded(ErrorCode::NothingToSave, NOTHING_TO_COMMIT)
 }
 
+/// The sentence of a commit or sync that an unfinished merge, cherry-pick or revert refuses.
+pub const UNFINISHED_MERGE: &str =
+    "a merge, cherry-pick or revert is unfinished: finish or abort it in the terminal";
+
+/// The error `unfinished-merge` while `repo` is in the middle of a merge, cherry-pick or revert.
+/// A commit would end it as an ordinary commit, with the conflict markers in its notes, so every
+/// writer that commits on the branch asks this first and changes nothing.
+pub(crate) fn ensure_finished(repo: &Repository) -> Result<(), CommandError> {
+    let unfinished = matches!(
+        repo.state(),
+        RepositoryState::Merge
+            | RepositoryState::Revert
+            | RepositoryState::RevertSequence
+            | RepositoryState::CherryPick
+            | RepositoryState::CherryPickSequence
+    )
+    // Between two steps of a sequence libgit2 reports a clean state.
+    || repo.path().join("sequencer/todo").exists();
+    if unfinished {
+        return Err(CommandError::coded(
+            ErrorCode::UnfinishedMerge,
+            UNFINISHED_MERGE,
+        ));
+    }
+    Ok(())
+}
+
 /// The result of the topic files: the error carries its code unless another one is named.
 type Result<T, E = CommandError> = std::result::Result<T, E>;
 
@@ -183,7 +231,7 @@ impl GitBackend for Git2Backend {
 
 /// What the tests of the topic files share.
 #[cfg(test)]
-mod test_support {
+pub(crate) mod test_support {
     use super::*;
     use crate::test_dir::TestDir;
     use std::fs;
@@ -203,6 +251,23 @@ mod test_support {
         let backend = Git2Backend { repo };
         backend.commit(Some("init"), None).unwrap();
         (dir, backend)
+    }
+
+    /// A repository of its own with one commit, in the folder `rel` of the vault.
+    pub(crate) fn nested_repo(vault: &Path, rel: &str) -> git2::Repository {
+        let path = vault.join(rel);
+        fs::create_dir_all(&path).unwrap();
+        let repo = git2::Repository::init(&path).unwrap();
+        fs::write(path.join("inner.md"), "inner").unwrap();
+        {
+            let mut index = repo.index().unwrap();
+            index.add_path(Path::new("inner.md")).unwrap();
+            let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+            let sig = git2::Signature::now("T", "t@t").unwrap();
+            repo.commit(Some("HEAD"), &sig, &sig, "inner", &tree, &[])
+                .unwrap();
+        }
+        repo
     }
 
     pub(super) fn commit_file(

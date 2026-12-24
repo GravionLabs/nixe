@@ -78,6 +78,45 @@ describe("PaletteComponent", () => {
     rects.mockRestore();
   });
 
+  it("names the selected option for screen readers", () => {
+    const { palette, el, field, fixture } = render([vault, { kind: "vault", path: "/b" }]);
+    const selected = () =>
+      el.querySelector(`#${field().getAttribute("aria-activedescendant")}`)?.textContent;
+    expect(selected()).toContain("notes");
+    palette.selected.set(1);
+    fixture.detectChanges();
+    expect(selected()).toContain("/b");
+  });
+
+  it("names no option when nothing is listed", () => {
+    expect(render([], "x").field().hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("scrolls the selection into view and a changed query to the top", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { palette, el } = render([vault, { kind: "vault", path: "/b" }]);
+    const list = el.querySelector<HTMLElement>("#palette-list")!;
+    palette.selected.set(1);
+    TestBed.tick();
+    expect(scroll).toHaveBeenLastCalledWith({ block: "nearest" });
+    expect(scroll.mock.contexts.at(-1)).toBe(list.querySelectorAll("[role=option]")[1]);
+    list.scrollTop = 50;
+    palette.query.set("b");
+    TestBed.tick();
+    expect(list.scrollTop).toBe(0);
+    list.scrollTop = 50;
+    palette.selected.set(0);
+    TestBed.tick();
+    expect(list.scrollTop).toBe(0);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("marks its overlay panel, by which the terminal panel knows the palette", () => {
+    const { el } = render();
+    expect(el.querySelector(".palette-panel [role=combobox]")).not.toBeNull();
+  });
+
   it("runs the selected item with Enter, its primary action", () => {
     const { palette, enter } = render();
     enter();

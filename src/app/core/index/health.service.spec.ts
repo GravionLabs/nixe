@@ -106,8 +106,20 @@ describe("HealthService", () => {
   it("reports a failed link check", async () => {
     vi.spyOn(backend, "checkDeadLinks").mockRejectedValue(new Error("x"));
     await health.checkLinks("/vault");
-    expect(health.linkCheckFailed()).toBe(true);
+    expect(health.linkCheckError()).toBe("x");
     expect(health.deadLinks()).toBeNull();
     expect(health.checkingLinks()).toBe(false);
+  });
+
+  it("keeps the older dead links when there is no network", async () => {
+    const dead = [
+      { source: "a.md", url: "https://x.example/", reason: "404", snapshot: null, checked: "t" },
+    ];
+    const spy = vi.spyOn(backend, "checkDeadLinks").mockResolvedValue(dead);
+    await health.checkLinks("/vault");
+    spy.mockRejectedValue({ code: "network", params: {}, detail: "network: offline" });
+    await health.checkLinks("/vault", true);
+    expect(health.linkCheckError()).toBe("The server could not be reached");
+    expect(health.deadLinks()).toEqual(dead);
   });
 });

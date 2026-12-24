@@ -1,11 +1,12 @@
 //! Commits of the vault: all changes or chosen notes, and the author.
 
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use git2::{IndexAddOption, Repository, Signature};
+use git2::{Index, IndexAddOption, Repository, Signature};
 
-use super::{e, Git2Backend, GitBackend, Identity};
+use super::{e, lfs, Git2Backend, GitBackend, Identity};
 use crate::command_error::{CommandError, ErrorCode};
 
 /// `YYYY-MM-DD HH:MM:SS` in UTC.
@@ -63,6 +64,103 @@ pub(crate) fn signature(
     }
 }
 
+/// Whether libgit2 names a repository inside the vault (a clone, a linked worktree) that the
+/// vault does not record: such a folder, and only it, is listed with a trailing `/`. A recorded
+/// submodule has none.
+pub(super) fn is_nested_repository(path: &[u8]) -> bool {
+    path.ends_with(b"/")
+}
+
+/// `git add *` without the repositories inside the vault (#1828), which libgit2 refuses to add,
+/// and without the raw content of LFS files (#1854). Deletions are not staged.
+pub(super) fn add_all_files(repo: &Repository, index: &mut Index) -> Result<(), git2::Error> {
+    let mut skip = |path: &Path, _: &[u8]| -> i32 {
+        i32::from(
+            is_nested_repository(path.as_os_str().as_encoded_bytes())
+                || lfs::stores_raw(repo, path),
+        )
+    };
+    index.add_all(["*"], IndexAddOption::DEFAULT, Some(&mut skip))
+}
+
+/// The names in each folder that was looked at.
+type Listings = HashMap<PathBuf, HashSet<String>>;
+
+/// The tracked path `rel` as the working folder spells it, when only upper and lower case differ:
+/// the whole path, and how much of it reaches up to the first part that differs. `None` when
+/// `rel` is spelled like that on disk, or is not there at all.
+fn recased(workdir: &Path, rel: &str, listings: &mut Listings) -> Option<(String, usize)> {
+    let mut folder = workdir.to_path_buf();
+    let mut spelled = String::new();
+    let mut differs = None;
+    for part in rel.split('/') {
+        let names = listings.entry(folder.clone()).or_insert_with(|| {
+            std::fs::read_dir(&folder)
+                .map(|entries| {
+                    entries
+                        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        let name = if names.contains(part) {
+            part.to_owned()
+        } else {
+            let lower = part.to_lowercase();
+            names.iter().find(|n| n.to_lowercase() == lower)?.to_owned()
+        };
+        folder.push(&name);
+        if !spelled.is_empty() {
+            spelled.push('/');
+        }
+        spelled.push_str(&name);
+        if differs.is_none() && name != part {
+            differs = Some(spelled.len());
+        }
+    }
+    differs.map(|end| (spelled, end))
+}
+
+/// Gives the index entries of a case-only rename the spelling of the disk (#1843). With
+/// `core.ignorecase`, the default of Git on macOS and Windows, libgit2 takes both spellings for
+/// one path and sees no change. The entry is moved, not dropped, so a tracked file that `git add`
+/// would refuse (ignored, a submodule) is not committed as deleted. An entry stays when the index
+/// tracks the spelling of the disk too: two paths that differ in case only, as a case-sensitive
+/// device can commit them, are no rename.
+fn follow_recased(repo: &Repository, index: &mut Index) -> Result<(), git2::Error> {
+    let ignore_case = repo.config()?.get_bool("core.ignorecase").unwrap_or(false);
+    let Some(workdir) = repo.workdir().filter(|_| ignore_case) else {
+        return Ok(());
+    };
+    let mut tracked: Vec<Vec<u8>> = index.iter().map(|entry| entry.path).collect();
+    tracked.sort_unstable();
+    let is_tracked = |path: &[u8]| {
+        let folder = [path, b"/"].concat();
+        let first = tracked.partition_point(|p| *p < folder);
+        tracked.binary_search_by(|p| p.as_slice().cmp(path)).is_ok()
+            || tracked.get(first).is_some_and(|p| p.starts_with(&folder))
+    };
+    let mut listings = Listings::new();
+    let moved: Vec<(git2::IndexEntry, String)> = index
+        .iter()
+        .filter_map(|entry| {
+            let rel = std::str::from_utf8(&entry.path).ok()?;
+            let (spelled, end) = recased(workdir, rel, &mut listings)?;
+            (!is_tracked(&spelled.as_bytes()[..end])).then_some((entry, spelled))
+        })
+        .collect();
+    // All old ones first: libgit2 spells a new entry like the folders the index already has.
+    for (entry, _) in &moved {
+        let old = String::from_utf8_lossy(&entry.path);
+        index.remove_path(Path::new(old.as_ref()))?;
+    }
+    for (mut entry, spelled) in moved {
+        entry.path = spelled.into_bytes();
+        index.add(&entry)?;
+    }
+    Ok(())
+}
+
 impl Git2Backend {
     /// Stages all changes and commits; `GitBackend::commit` calls it.
     pub(super) fn commit_all(
@@ -71,12 +169,15 @@ impl Git2Backend {
         fallback: Option<&Identity>,
     ) -> Result<String, CommandError> {
         let repo = &self.repo;
+        super::ensure_finished(repo)?;
         let mut index = repo.index().map_err(e)?;
-        index
-            .add_all(["*"], IndexAddOption::DEFAULT, None)
-            .map_err(e)?;
+        follow_recased(repo, &mut index).map_err(e)?;
+        add_all_files(repo, &mut index).map_err(e)?;
         // `add_all` does not stage deletions.
-        index.update_all(["*"], None).map_err(e)?;
+        let mut skip_raw =
+            |path: &Path, _: &[u8]| -> i32 { i32::from(lfs::stores_raw(repo, path)) };
+        index.update_all(["*"], Some(&mut skip_raw)).map_err(e)?;
+        lfs::unstage_raw(repo, &mut index).map_err(e)?;
         index.write().map_err(e)?;
         let tree = index.write_tree().map_err(e)?;
         let message = message
@@ -84,9 +185,21 @@ impl Git2Backend {
             .filter(|m| !m.is_empty())
             .map(str::to_owned)
             .unwrap_or_else(default_message);
-        commit_tree(repo, tree, &message, fallback)?
-            .map(|oid| oid.to_string())
-            .ok_or_else(super::nothing_to_commit)
+        match commit_tree(repo, tree, &message, fallback)? {
+            Some(oid) => Ok(oid.to_string()),
+            None => Err(lfs::nothing_to_commit(&self.left_out()?)),
+        }
+    }
+
+    /// The changed files that a commit leaves out because of Git LFS.
+    pub(crate) fn left_out(&self) -> Result<Vec<String>, CommandError> {
+        Ok(self
+            .read_status()?
+            .changes
+            .into_iter()
+            .filter(|c| c.lfs)
+            .map(|c| c.path)
+            .collect())
     }
 
     /// Commits only the given paths; `GitBackend::commit_paths` calls it.
@@ -116,22 +229,29 @@ impl Git2Backend {
             .filter(|m| !m.is_empty())
             .map(str::to_owned)
             .unwrap_or_else(default_message);
-        commit_only(&self.repo, &rels, &message, fallback)?
-            .map(|oid| oid.to_string())
-            .ok_or_else(super::nothing_to_commit)
+        match commit_only(&self.repo, &rels, &message, fallback)? {
+            Some(oid) => Ok(oid.to_string()),
+            None => {
+                let mut left_out = self.left_out()?;
+                left_out.retain(|p| paths.contains(p));
+                Err(lfs::nothing_to_commit(&left_out))
+            }
+        }
     }
 }
 
 /// Commits `paths` (relative to the working folder) as they are there now on top of HEAD, and
 /// nothing else: what was staged before, e.g. with `git add` outside the app, neither goes into
 /// the commit nor leaves the index (#1593). The tree is built in an in-memory index from HEAD;
-/// the index of the repository changes only at `paths`. `None` when that changes no tree.
+/// the index of the repository changes only at `paths`. The raw content of an LFS file is left
+/// out; a pointer of it that Git with LFS staged is committed. `None` when that changes no tree.
 pub(super) fn commit_only(
     repo: &Repository,
     paths: &[&Path],
     message: &str,
     fallback: Option<&Identity>,
 ) -> Result<Option<git2::Oid>, CommandError> {
+    super::ensure_finished(repo)?;
     let workdir = repo
         .workdir()
         .ok_or_else(|| CommandError::plain("the vault has no working folder"))?;
@@ -141,9 +261,17 @@ pub(super) fn commit_only(
         tree_index.read_tree(&tree).map_err(e)?;
     }
     for rel in paths {
+        let raw = lfs::stores_raw(repo, rel);
+        if raw && !lfs::is_staged_pointer(repo, &live, rel) {
+            // Stays as HEAD has it (#1854).
+            continue;
+        }
         if workdir.join(rel).is_file() {
-            // Through the index of the repository, so its filters and file mode apply.
-            live.add_path(rel).map_err(e)?;
+            // Through the index of the repository, so its filters and file mode apply. A staged
+            // pointer is taken as it is: adding the file would replace it with the raw content.
+            if !raw {
+                live.add_path(rel).map_err(e)?;
+            }
             let entry = live
                 .get_path(rel, 0)
                 .ok_or_else(|| CommandError::plain(format!("could not stage {}", rel.display())))?;
@@ -211,227 +339,4 @@ pub fn vault_commit_paths(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::git::test_support::{commit_file, repo_with_commit, temp};
-    use crate::git::*;
-    use std::fs;
-    use std::path::Path;
-
-    #[test]
-    fn commit_stages_adds_changes_and_deletions() {
-        let (dir, backend) = repo_with_commit("commit");
-        fs::write(dir.join("b.md"), "new").unwrap();
-        fs::remove_file(dir.join("a.md")).unwrap();
-        backend.commit(Some("  my message  "), None).unwrap();
-        assert!(backend.status().unwrap().changes.is_empty());
-        let head = backend.repo.head().unwrap().peel_to_commit().unwrap();
-        assert_eq!(head.message().ok(), Some("my message"));
-        let tree = head.tree().unwrap();
-        assert!(tree.get_name("b.md").is_some());
-        assert!(tree.get_name("a.md").is_none());
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_partial_save_takes_only_the_chosen_notes() {
-        let (dir, backend) = repo_with_commit("partial");
-        commit_file(&dir, &backend, "mod.md", "old", "m");
-        commit_file(&dir, &backend, "del.md", "gone", "d");
-        commit_file(&dir, &backend, "old-name.md", "same text", "r");
-        commit_file(&dir, &backend, "keep-mod.md", "k", "k");
-        commit_file(&dir, &backend, "keep-del.md", "k", "k2");
-        fs::write(dir.join("mod.md"), "changed").unwrap();
-        fs::write(dir.join("new.md"), "fresh").unwrap();
-        fs::remove_file(dir.join("del.md")).unwrap();
-        fs::rename(dir.join("old-name.md"), dir.join("new-name.md")).unwrap();
-        fs::write(dir.join("keep-mod.md"), "kept open").unwrap();
-        fs::remove_file(dir.join("keep-del.md")).unwrap();
-        fs::write(dir.join("keep-new.md"), "open").unwrap();
-
-        let paths: Vec<String> = ["mod.md", "new.md", "del.md", "old-name.md", "new-name.md"]
-            .map(String::from)
-            .to_vec();
-        backend.commit_paths(&paths, Some("part"), None).unwrap();
-
-        let tree = backend.repo.head().unwrap().peel_to_tree().unwrap();
-        let text = |name: &str| {
-            let blob = tree
-                .get_name(name)
-                .unwrap()
-                .to_object(&backend.repo)
-                .unwrap();
-            String::from_utf8(blob.as_blob().unwrap().content().to_vec()).unwrap()
-        };
-        assert_eq!(text("mod.md"), "changed");
-        assert_eq!(text("new.md"), "fresh");
-        assert!(tree.get_name("del.md").is_none());
-        assert!(tree.get_name("old-name.md").is_none());
-        assert_eq!(text("new-name.md"), "same text");
-        // The others stay open.
-        assert_eq!(text("keep-mod.md"), "k");
-        assert!(tree.get_name("keep-del.md").is_some());
-        assert!(tree.get_name("keep-new.md").is_none());
-        let open: Vec<(String, ChangeKind)> = backend
-            .status()
-            .unwrap()
-            .changes
-            .into_iter()
-            .map(|c| (c.path, c.kind))
-            .collect();
-        assert_eq!(
-            open,
-            vec![
-                ("keep-del.md".to_string(), ChangeKind::Deleted),
-                ("keep-mod.md".to_string(), ChangeKind::Modified),
-                ("keep-new.md".to_string(), ChangeKind::Added),
-            ]
-        );
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_partial_save_leaves_out_what_was_staged_before() {
-        let (dir, backend) = repo_with_commit("partial-staged");
-        fs::write(dir.join("staged.md"), "s").unwrap();
-        let mut index = backend.repo.index().unwrap();
-        index.add_path(Path::new("staged.md")).unwrap();
-        index.write().unwrap();
-        fs::write(dir.join("b.md"), "b").unwrap();
-        backend
-            .commit_paths(&["b.md".to_string()], None, None)
-            .unwrap();
-        let tree = backend.repo.head().unwrap().peel_to_tree().unwrap();
-        assert!(tree.get_name("b.md").is_some());
-        assert!(tree.get_name("staged.md").is_none());
-        // It stays staged (#1593).
-        let status = backend.repo.status_file(Path::new("staged.md")).unwrap();
-        assert_eq!(status, git2::Status::INDEX_NEW);
-        let status = backend.repo.status_file(Path::new("b.md")).unwrap();
-        assert_eq!(status, git2::Status::CURRENT);
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_partial_save_of_a_deleted_note_keeps_what_was_staged_before() {
-        let (dir, backend) = repo_with_commit("partial-del-staged");
-        commit_file(&dir, &backend, "d.md", "d", "add d");
-        fs::write(dir.join("staged.md"), "s").unwrap();
-        let mut index = backend.repo.index().unwrap();
-        index.add_path(Path::new("staged.md")).unwrap();
-        index.write().unwrap();
-        fs::remove_file(dir.join("d.md")).unwrap();
-        backend
-            .commit_paths(&["d.md".to_string()], None, None)
-            .unwrap();
-        let tree = backend.repo.head().unwrap().peel_to_tree().unwrap();
-        assert!(tree.get_name("d.md").is_none());
-        assert!(tree.get_name("staged.md").is_none());
-        let status = backend.repo.status_file(Path::new("staged.md")).unwrap();
-        assert_eq!(status, git2::Status::INDEX_NEW);
-        assert!(backend.repo.status_file(Path::new("d.md")).is_err());
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_partial_save_refuses_an_empty_choice_and_paths_outside_the_vault() {
-        let (dir, backend) = repo_with_commit("partial-empty");
-        fs::write(dir.join("b.md"), "b").unwrap();
-        assert_eq!(
-            backend.commit_paths(&[], None, None).unwrap_err().code,
-            ErrorCode::NothingToSave
-        );
-        assert!(backend
-            .commit_paths(&["../x.md".to_string()], None, None)
-            .is_err());
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_partial_save_works_in_a_repository_without_a_commit() {
-        let dir = temp("partial-unborn");
-        let repo = Repository::init(&dir).unwrap();
-        repo.config().unwrap().set_str("user.name", "A").unwrap();
-        repo.config()
-            .unwrap()
-            .set_str("user.email", "a@b.c")
-            .unwrap();
-        fs::write(dir.join("a.md"), "a").unwrap();
-        fs::write(dir.join("b.md"), "b").unwrap();
-        let backend = Git2Backend { repo };
-        backend
-            .commit_paths(&["a.md".to_string()], None, None)
-            .unwrap();
-        let tree = backend.repo.head().unwrap().peel_to_tree().unwrap();
-        assert!(tree.get_name("a.md").is_some());
-        assert!(tree.get_name("b.md").is_none());
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn commit_uses_the_default_message_and_refuses_an_empty_commit() {
-        let (dir, backend) = repo_with_commit("default");
-        assert_eq!(
-            backend.commit(None, None).unwrap_err().code,
-            ErrorCode::NothingToSave
-        );
-        fs::write(dir.join("b.md"), "b").unwrap();
-        backend.commit(Some("  "), None).unwrap();
-        let head = backend.repo.head().unwrap().peel_to_commit().unwrap();
-        let message = head.message().unwrap();
-        assert!(message.starts_with("vault backup: 20"), "{message}");
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn the_author_comes_from_the_git_config() {
-        let (dir, backend) = repo_with_commit("author-config");
-        fs::write(dir.join("b.md"), "b").unwrap();
-        let fallback = Identity {
-            name: "Settings".into(),
-            email: "s@example.com".into(),
-        };
-        backend.commit(Some("m"), Some(&fallback)).unwrap();
-        let head = backend.repo.head().unwrap().peel_to_commit().unwrap();
-        assert_eq!(head.author().name().ok(), Some("Config Author"));
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn the_author_falls_back_to_the_settings() {
-        // No identity in the repository config; isolate from the user's global config.
-        let dir = temp("author-settings");
-        let repo = Repository::init(&dir).unwrap();
-        let empty = temp("author-settings-cfg");
-        let mut cfg = git2::Config::new().unwrap();
-        cfg.add_file(&empty.join("config"), git2::ConfigLevel::App, true)
-            .unwrap_or(());
-        repo.set_config(&cfg).unwrap();
-        fs::write(dir.join("a.md"), "a").unwrap();
-        let backend = Git2Backend { repo };
-        let err = backend.commit(Some("m"), None).unwrap_err();
-        assert_eq!(err.code, ErrorCode::NoAuthor, "{err}");
-        let blank = Identity {
-            name: " ".into(),
-            email: "x@y".into(),
-        };
-        assert!(backend.commit(Some("m"), Some(&blank)).is_err());
-        let fallback = Identity {
-            name: "Settings".into(),
-            email: "s@example.com".into(),
-        };
-        backend.commit(Some("m"), Some(&fallback)).unwrap();
-        let head = backend.repo.head().unwrap().peel_to_commit().unwrap();
-        assert_eq!(head.author().name().ok(), Some("Settings"));
-        assert_eq!(head.author().email().ok(), Some("s@example.com"));
-        let _ = fs::remove_dir_all(dir);
-        let _ = fs::remove_dir_all(empty);
-    }
-
-    #[test]
-    fn formats_timestamps_in_utc() {
-        assert_eq!(format_timestamp(0), "1970-01-01 00:00:00");
-        assert_eq!(format_timestamp(1_709_210_096), "2024-02-29 12:34:56");
-        assert_eq!(format_timestamp(951_782_400), "2000-02-29 00:00:00");
-    }
-}
+mod tests;

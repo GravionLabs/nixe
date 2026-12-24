@@ -6,8 +6,8 @@
 use std::path::Path;
 
 use super::{config, relink};
-use crate::git::{self, Identity};
-use crate::links;
+use crate::git::{self, Identity, Operation};
+use crate::links::{self, follow};
 
 /// `path` relative to the vault root with forward slashes, as it appears in a commit message.
 pub fn display(root: &Path, path: &Path) -> String {
@@ -36,6 +36,15 @@ pub fn rename_kind(from: &str, to: &str) -> &'static str {
     }
 }
 
+/// The result of an operation and the commit it made.
+#[derive(Debug, serde::Serialize)]
+pub struct Done<T> {
+    pub value: T,
+    /// `None` without Git, when nothing was to commit (ignored files) or the commit failed:
+    /// there is nothing to undo then.
+    pub operation: Option<Operation>,
+}
+
 /// Runs `op` between a checkpoint and the commit of the operation. `describe` returns the kind
 /// (`rename`, ...) and the first line of the message from the result of `op`. The whole of it
 /// runs under the lock of the vault (#1588), so no sync commits half of the operation.
@@ -46,23 +55,37 @@ pub fn commit_around<T>(
     op: impl FnOnce() -> Result<T, String>,
     describe: impl FnOnce(&T) -> (&'static str, String),
 ) -> Result<T, String> {
+    commit_around_done(root, reason, fallback, op, describe).map(|done| done.value)
+}
+
+/// [`commit_around`] with the commit it made.
+pub fn commit_around_done<T>(
+    root: &Path,
+    reason: &str,
+    fallback: Option<&Identity>,
+    op: impl FnOnce() -> Result<T, String>,
+    describe: impl FnOnce(&T) -> (&'static str, String),
+) -> Result<Done<T>, String> {
     git::lock::locked(root, || {
         let git = git::checkpoint(root, reason, fallback)?;
-        let done = op()?;
+        let value = op()?;
+        let mut operation = None;
         if git {
-            let (kind, summary) = describe(&done);
+            let (kind, summary) = describe(&value);
             // The operation is done: a failing commit must not hide it from the UI.
-            if let Err(e) = git::commit_operation(root, kind, &summary, fallback) {
+            operation = git::commit_operation(root, kind, &summary, fallback).unwrap_or_else(|e| {
                 log::warn!("the commit of the {kind} failed: {e}");
-            }
+                None
+            });
         }
-        Ok(done)
+        Ok(Done { value, operation })
     })
 }
 
 /// Renames or moves a file or folder and rewrites the links to it, as one operation (#241).
 /// The roles of `.nixe/config.json` follow in the same operation, so the commit (and its undo)
-/// holds both.
+/// holds both. So do the archive files of a link note (#1839): they are ignored by Git, so the
+/// commit lists them.
 pub fn rename(
     root: &Path,
     from: &Path,
@@ -70,19 +93,49 @@ pub fn rename(
     fallback: Option<&Identity>,
     referrers: impl Fn(&[String]) -> Option<Vec<String>>,
 ) -> Result<Vec<relink::Change>, String> {
+    rename_operation(root, from, to, fallback, referrers).map(|done| done.value)
+}
+
+/// [`rename`] with the commit it made.
+pub fn rename_operation(
+    root: &Path,
+    from: &Path,
+    to: &Path,
+    fallback: Option<&Identity>,
+    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
+) -> Result<Done<Vec<relink::Change>>, String> {
     let (rel_from, rel_to) = (display(root, from), display(root, to));
     let kind = rename_kind(&rel_from, &rel_to);
     // Not for paths outside the vault or into itself, which the rename refuses.
     let inside = from.starts_with(root) && to.starts_with(root);
+    // A restore from the trash is not a move: the deleted files have their own way back.
+    let in_trash = |p: &str| p == ".trash" || p.starts_with(".trash/");
+    let follows = inside && from != root && !in_trash(&rel_from) && !in_trash(&rel_to);
     if inside && from != root && !to.starts_with(from) {
         links::ignore_moved_archives(root, &rel_from, &rel_to)?;
     }
-    commit_around(
+    let mut unlinked = None;
+    let folder = from.is_dir();
+    if follows && !folder && follow::has_archive(root, &rel_from) {
+        let parent = rel_to.rsplit_once('/').map_or("", |(dir, _)| dir);
+        let archive = format!("{parent}/{}", links::ARCHIVE_DIR);
+        git::gitignore_ensure(root, &archive)?;
+    }
+    let done = commit_around_done(
         root,
         kind,
         fallback,
         || {
-            let changes = relink::rename_with_links(root, from, to, referrers)?;
+            let mut steps = match follows && folder {
+                true => follow::folder_steps(root, &rel_from, &rel_to),
+                false => Vec::new(),
+            };
+            let renamed = relink::rename_relinking(root, from, to, referrers)?;
+            // The rename happened: everything else follows before the skipped notes are reported.
+            unlinked = renamed.unlinked;
+            if follows && !folder {
+                steps = follow::follow_note(root, &rel_from, &rel_to);
+            }
             if let Err(e) = config::rename_roles(root, &rel_from, &rel_to) {
                 return Err(format!(
                     "renamed, but the folder roles could not follow: {e}"
@@ -95,18 +148,31 @@ pub fn rename(
                     ));
                 }
             }
-            Ok(changes)
+            Ok((renamed.changes, steps))
         },
-        |changes| {
+        |(changes, steps)| {
             (
                 kind,
                 format!(
-                    "{kind}: {rel_from} -> {rel_to}{}",
-                    links_suffix(changes.len())
+                    "{kind}: {rel_from} -> {rel_to}{}{}",
+                    links_suffix(changes.len()),
+                    match follow::step_trailers(steps) {
+                        lines if lines.is_empty() => lines,
+                        lines => format!("\n{lines}"),
+                    }
                 ),
             )
         },
-    )
+    );
+    let done = done.map(|done| Done {
+        value: done.value.0,
+        operation: done.operation,
+    });
+    match (done, unlinked) {
+        (done, None) => done,
+        (Ok(_), Some(unlinked)) => Err(unlinked),
+        (Err(e), Some(unlinked)) => Err(format!("{unlinked}; {e}")),
+    }
 }
 
 /// Moves the highlights and reading positions of the EPUB and PDF documents at `from`, or below the

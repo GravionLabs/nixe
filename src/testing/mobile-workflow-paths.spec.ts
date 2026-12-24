@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { matchesGlob, resolve } from "node:path";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { triggers } from "../../test/helpers/workflow-paths";
 
 /** #1703: the iOS and Android builds skip a pull request whose src-tauri/ changes are only test code. */
 const WORKFLOWS = [".github/workflows/ios.yml", ".github/workflows/android.yml"];
@@ -22,17 +23,6 @@ const triggerOf = (file: string): Trigger =>
 
 const pathsOf = (file: string): string[] => triggerOf(file).pull_request.paths;
 
-/** GitHub's `paths` filter: a file runs the workflow when the last pattern it matches is a positive one. */
-const triggers = (paths: string[], file: string): boolean => {
-  let included = false;
-  for (const pattern of paths) {
-    const negated = pattern.startsWith("!");
-    if (!matchesGlob(file, negated ? pattern.slice(1) : pattern)) continue;
-    included = !negated;
-  }
-  return included;
-};
-
 describe.each(WORKFLOWS)("path filter of %s", (file) => {
   const paths = pathsOf(file);
 
@@ -43,7 +33,7 @@ describe.each(WORKFLOWS)("path filter of %s", (file) => {
   });
 
   it.each([
-    "src-tauri/tests/release_workflow.rs",
+    "src-tauri/tests/it/release_workflow.rs",
     "src-tauri/src/gitsync/tests/fast_forward.rs",
     "src-tauri/src/gitsync/tests.rs",
   ])("does not run for the test file %s", (changed) => {
@@ -70,4 +60,4 @@ describe.each(WORKFLOWS)("cache writer of %s", (file) => {
   });
 });
 
-// The check of the mod tests declarations below src-tauri/src is the Rust test src-tauri/tests/test_modules.rs (#1701).
+// The check of the mod tests declarations below src-tauri/src is the Rust test src-tauri/tests/it/test_modules.rs (#1701).

@@ -14,6 +14,7 @@ Code: `core/editor/live-preview-core.ts` (pure line analysis), `core/editor/tabl
 - **Inline syntax** outside the cursor's block is hidden: heading marks, `**`, `*`, `~~`, `==`, backticks, `[[ ]]` (and the target of `[[a|b]]`) and the `[` `](url)` of links. List markers are drawn as bullets, task items as a checkbox that toggles the `[ ]`. The cursor's block is the heading line, the list item with its continuation lines, or the paragraph up to the blank lines.
 - **Code blocks** (#1524): a closed fence is a widget drawn by the pipeline of the reading view (`highlight.js`, then `decorateCodeBlocks`: language label and *Copy*); the fence lines do not show. *Copy* copies the code (`handleCopyClick`) and does not start editing; a click elsewhere puts the cursor on the clicked line (the first code line where the browser cannot tell it). Up and Down go into the block, on its first or last line (`enterSkippedBlock`; the other widgets are jumped over). *Wrap lines in code blocks* applies. An unclosed fence stays source, and so does a fence a plugin has a code block processor for: the live preview runs no plugin processors. While the source shows, its lines have a mono font and a background (also those of a `base` fence).
 - **Frontmatter as properties block** (#375): the frontmatter is replaced by a block widget (`PropertiesWidget`) that hosts `PropertiesComponent` (`app-properties`, created with `createComponent` through the hook `mountProperties` of `EditorComponent`). Folded it is the summary line, unfolded the list of properties; the block is 0.85 em and muted. The setting *Properties in document* (default *Folded*; a stored value is kept) and the command *Toggle properties* apply as in the reading view. *Hidden* draws nothing. The component gets the frontmatter text (`sourceText`) and hands an edit to the editor (`edited`), which replaces the frontmatter lines, so the edit goes through the editor's save and undo like typing. *Edit as source* (`editSource`) puts the cursor into the frontmatter. With the cursor in the frontmatter the YAML shows, in mono at 0.85 em (`cm-live-frontmatter`); a cursor at the very start of the note does not count, so a note opens with the block. Invalid frontmatter keeps its YAML and gets a warning widget above it. The source mode always shows the YAML; the gutter fold of the frontmatter (`folding.ts`) stays.
+- **Accessible names**: the text field of the note is named *Note \<title\>* (`editor.content.label`, the file name without `.md`; `noteName` in `editor-extensions.ts`, set again for every note that opens, so it follows a tab change and a rename). Each checkbox of a task line is named with the text of its task as it is drawn, without the hidden syntax; a task without text is named *Task* (`editor.task.label`). A checkbox in a rendered block (callout, embed) is named by the `<label>` the renderer puts around it and its text.
 - **Cost**: the block scan runs when the text changes (a pure pass over the lines), inline marks only for the visible lines, widgets are drawn by CodeMirror only when they scroll into view.
 
 - **Logic**: `core/editor/editor-core.ts` has no framework imports: `AutoSaver` (debounce),
@@ -97,7 +98,8 @@ Headings, list items and the frontmatter fold in the editor; headings also fold 
 
 - **Editor**: ⌘/Ctrl+F opens the `@codemirror/search` bar at the top (next, previous, match count,
   case, regex, whole word); ⌘/Ctrl+⌥+F opens it with the replace field, *replace* and *replace all*.
-  Escape closes the bar and returns the focus to the text. The bar uses the app's CSS variables.
+  Escape closes the bar and returns the focus to the text. The bar uses the app's CSS variables; its texts
+  and announcements are in the language of the app ([i18n.md](i18n.md)).
 - **Reading view**: ⌘/Ctrl+F (the `find` command) opens a bar in `ViewerComponent` that wraps the
   matches of the rendered note in `<mark class="find-hit">` and scrolls to the current one
   (Enter / Shift+Enter, ↑ / ↓). Diagrams are skipped; a match never crosses a block. The pure
@@ -110,7 +112,8 @@ CodeMirror completion for links and tags; nothing is offered in code.
 
 - `[[` lists the notes of the vault, fuzzy over file names and aliases. Choosing an alias inserts
   `[[Note|Alias]]`. `[[Note#` lists the headings of the note (`[[#` those of the open note) and
-  `[[Note#^` its block ids (`^id` at the end of a line); both are read from the note's text, so
+  `[[Note#^` its block ids (`^id` at the end of a line); both are read from the text of the note the
+  link leads to from the open one (`[[../Note#` included), so
   unsaved edits of the open note count. The link is closed with `]]`.
 - The note part follows `newNotes.linkFormat` of `.nixe/config.json` (`shortest`, `relative`,
   `absolute`; the `link_format` command reads it, the same reader the rename relinking uses).
@@ -125,9 +128,12 @@ CodeMirror completion for links and tags; nothing is offered in code.
 - **⌘/Ctrl+N** creates `Untitled.md` (`Untitled 1.md` … when taken) in the folder of
   `.nixe/config.json` (`newNotes.location` `current` for the folder of the open note, else
   `newNotes.folder`, else the role `inbox`), otherwise the vault root, and opens it in the editor.
-- A click on an **unresolved wikilink** creates its target by the same rule (a `folder/Name`
-  target is created at that path); the quick switcher creates a note from the query when
-  nothing matches.
+- A click on an **unresolved wikilink** (in the editor or the reading view) creates the missing
+  note where the link points, and the link then resolves. A target without a folder goes where
+  ⌘/Ctrl+N puts a note; a `folder/Name` target is created at that path from the vault root; a
+  target starting with `./` or `../` leads from the folder of the note with the link (`[[../New]]`
+  in `a/b/Note.md` creates `a/New.md`). A relative target that leaves the vault creates nothing and
+  shows a message. The quick switcher creates a note from the query when nothing matches.
 - The **sidebar context menu** (right click, F2 renames inline) offers New note, New folder,
   Rename, Delete and Reveal in Finder/Explorer. Delete moves to `.trash/` of the vault.
 - The **file tree** follows the WAI-ARIA tree pattern (`role="tree"`, `aria-multiselectable`,
@@ -139,7 +145,8 @@ CodeMirror completion for links and tags; nothing is offered in code.
   (or the empty area for the vault root) moves it, rewriting links as a rename does and listing the
   notes that change first. A move onto a name that is taken is refused before anything is moved.
 - Renaming or moving a note or folder rewrites the links to it in the notes that contain them
-  (`[[wikilinks]]`, `![[embeds]]` and Markdown links), like Obsidian's `alwaysUpdateLinks`.
+  (`[[wikilinks]]`, `![[embeds]]`, Markdown links and images, link reference definitions and HTML
+  `img src` / `a href`, [the forms](../backend/README.md#vaultmeta-and-vaultresolve)), like Obsidian's `alwaysUpdateLinks`.
   Aliases, headings and block references stay; the path form follows `newNotes.linkFormat` of
   `.nixe/config.json` (`shortest`, `relative`, `absolute`; the same reader and fallback as above). A folder rename first lists the notes
   that change and asks for confirmation. The Rust core reads the notes that link to the renamed

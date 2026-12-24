@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import type { ScriptInfo } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
-import { script } from "../../core/scripts/scripts.testing";
+import { otherReason, reason, script } from "../../core/scripts/scripts.testing";
 import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import type { TriggerResult } from "../../core/scripts/triggers-core";
@@ -20,6 +20,11 @@ import { ScriptNameDialogComponent } from "./script-name-dialog.component";
 import { ScriptsListComponent } from "./scripts-list.component";
 
 const COPILOT = 'the harness "copilot" does not run scripts in Nixe';
+const INVALID = reason(
+  "invalid",
+  { errors: "tools: must be an array of tool names" },
+  "invalid: tools: must be an array of tool names",
+);
 const SCRIPTS: ScriptInfo[] = [
   script(),
   script({
@@ -35,19 +40,19 @@ const SCRIPTS: ScriptInfo[] = [
     file: ".agents/scripts/other.md",
     name: "other",
     runnable: false,
-    reason: COPILOT,
-    blocked: COPILOT,
+    reason: otherReason(COPILOT),
+    blocked: otherReason(COPILOT),
     trust: "untrusted",
   }),
   script({
     file: ".agents/scripts/broken.md",
     name: "broken",
     valid: false,
-    validation: "invalid: tools: must be an array of tool names",
+    validation: INVALID,
     output: null,
     runnable: false,
-    reason: "invalid: tools: must be an array of tool names",
-    blocked: "invalid: tools: must be an array of tool names",
+    reason: INVALID,
+    blocked: INVALID,
   }),
 ];
 
@@ -144,13 +149,13 @@ describe("ScriptsListComponent", () => {
     script({ name: "triage", file: ".agents/scripts/triage.md", watch: ["Inbox"], ...over });
 
   it("shows whether a folder trigger is active, off or why it is not eligible", async () => {
-    const reason = "the vault is no Git repository, so there is no review branch to run on";
+    const text = "the vault is no Git repository, so there is no review branch to run on";
     invoke.mockImplementation(async () => [
-      watching({ triggerReason: reason }),
+      watching({ triggerReason: reason("no-git", {}, text) }),
       script({ watch: ["Clips"], triggerActive: true, triggerTrusted: true }),
     ]);
     const { fixture, field } = await list();
-    expect(field("triage", ".folder-trigger")).toBe(`Not eligible: ${reason}`);
+    expect(field("triage", ".folder-trigger")).toBe(`Not eligible: ${text}`);
     expect(field("summarize", ".folder-trigger")).toBe("Active");
 
     triggersEnabled.set(false);
@@ -158,6 +163,17 @@ describe("ScriptsListComponent", () => {
     expect(field("summarize", ".folder-trigger")).toBe(
       "Off: folder triggers are switched off in the settings",
     );
+  });
+
+  it("shows the English text of the core for a reason it does not know", async () => {
+    const unknown = reason("from-a-newer-core", {}, "the moon is in the way");
+    invoke.mockImplementation(async () => [
+      script({ runnable: false, reason: unknown, blocked: unknown }),
+      watching({ triggerReason: unknown }),
+    ]);
+    const { field } = await list();
+    expect(field("summarize", ".reason")).toBe("the moon is in the way");
+    expect(field("triage", ".folder-trigger")).toBe("Not eligible: the moon is in the way");
   });
 
   it("shows no folder trigger state without a watch entry", async () => {
@@ -178,7 +194,7 @@ describe("ScriptsListComponent", () => {
       ".agents/scripts/summarize.md": {
         state: "failed",
         file: "Inbox/b.md",
-        reason: "the run ended timeout",
+        reason: reason("run-ended", { status: "timeout" }, "the run ended timeout"),
         branch: null,
       },
     });

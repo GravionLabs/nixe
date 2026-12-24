@@ -35,7 +35,7 @@ import {
   discardedByReload,
   toCrlf,
 } from "../../core/editor/editor-core";
-import { openSession, unsavedCopyPath, type Session } from "./editor-session";
+import { fileNotFound, openSession, unsavedCopyPath, type Session } from "./editor-session";
 import { blocksOf, headingsOf } from "../../core/editor/completion-core";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { targetOf } from "../../core/preview/preview-core";
@@ -44,7 +44,8 @@ import { EditorService } from "../../core/editor/editor.service";
 import type { Attached } from "../../core/file/backend";
 import { backend } from "../../core/file/backend";
 import type { EditorLink } from "../../core/editor/editor-core";
-import { classifyHref, resolveLocalLink } from "../../core/markdown/link-resolver";
+import { LinkClickService } from "../../core/links/link-click.service";
+import { classifyHref } from "../../core/markdown/link-resolver";
 import { DocumentService } from "../../core/file/document.service";
 import { collectAttached, embedFor, pastedImageName } from "../../core/editor/attachment-core";
 import { headingLineOf } from "../../core/markdown/embed";
@@ -69,7 +70,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { CompletionData } from "./completion";
 import { FoldStateService } from "../../core/fold/fold-state.service";
-import { editorBehavior, editorTheme } from "./editor-extensions";
+import { editorBehavior, editorTheme, noteName, openFind } from "./editor-extensions";
 import { dispatchText } from "./text-change";
 import { BaseBlocks } from "../bases/base-blocks";
 import { ExternalCompareComponent } from "./external-compare.component";
@@ -79,7 +80,7 @@ import { mountLiveBase } from "./live-bases";
 import { mountLiveProperties } from "./live-properties";
 import type { FoldAction } from "./folding";
 import { foldAction, folding, restoreFolds } from "./folding";
-import { headingLineAt } from "../../core/composer/composer-core";
+import { headingLineOfCursor, selectionOf } from "./view-queries";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Pause after the last change before the counts are recomputed. */
@@ -101,6 +102,7 @@ export class EditorComponent implements OnDestroy {
   private readonly workspace = inject(WorkspaceService);
   private readonly ops = inject(VaultOpsService);
   private readonly workspaces = inject(WorkspacesService);
+  private readonly links = inject(LinkClickService);
   private readonly preview = inject(LinkPreviewService);
   private readonly settings = inject(SettingsService);
   private readonly editor = inject(EditorService);
@@ -167,9 +169,10 @@ export class EditorComponent implements OnDestroy {
       holdsNote: () => this.holdsNote(),
       editText: (change) => this.editText(change),
       attachPaths: (paths, options) => this.attachPaths(paths, options),
+      find: () => this.find(),
       fold: (action) => this.fold(action),
-      selection: () => this.selection(),
-      headingLine: () => this.headingLine(),
+      selection: () => (this.view ? selectionOf(this.view.state) : null),
+      headingLine: () => (this.view ? headingLineOfCursor(this.view.state) : null),
       view: () => (this.holdsNote() ? (this.view ?? null) : null),
     };
     this.doc.editorHook = (path, text) => this.onWatched(path, text);
@@ -343,6 +346,7 @@ export class EditorComponent implements OnDestroy {
               : this.preview.leave(),
           completion: this.completionData,
         }),
+        noteName(fileLabel(current)),
         folding((lines) => {
           if (this.session === session && !this.restoringFolds) this.folds.set(session.path, lines);
         }),
@@ -487,18 +491,8 @@ export class EditorComponent implements OnDestroy {
     }
   }
 
-  private selection(): { start: number; end: number; text: string } | null {
-    const view = this.view;
-    if (!view) return null;
-    const { from, to } = view.state.selection.main;
-    return from === to ? null : { start: from, end: to, text: view.state.sliceDoc(from, to) };
-  }
-
-  private headingLine(): number | null {
-    const view = this.view;
-    if (!view) return null;
-    const line = view.state.doc.lineAt(view.state.selection.main.head).number;
-    return headingLineAt(view.state.doc.toString(), line);
+  private find(): void {
+    if (this.view && this.holdsNote()) openFind(this.view, false);
   }
 
   private fold(action: FoldAction): void {
@@ -534,7 +528,7 @@ export class EditorComponent implements OnDestroy {
     if (!note) return openText;
     const root = this.workspace.vaultRoot();
     const files = this.workspace.vaultFiles();
-    const rel = root && files ? resolveWikilink(note, files) : null;
+    const rel = root && files && resolveWikilink(note, files, this.relativePath(this.doc.path()));
     if (!root || !rel || !isMarkdownPath(rel)) return "";
     return backend.readTextFile(joinPath(root, rel)).catch(() => "");
   }
@@ -744,15 +738,7 @@ export class EditorComponent implements OnDestroy {
   private onExternal(path: string, diskText: string): void {
     const session = this.session;
     if (!session || session.path !== path) return;
-    switch (session.tracker.classify(diskText, session.saver.dirty)) {
-      case "ignore":
-        return;
-      case "reload":
-        void this.reloadIfUtf8(session, diskText);
-        return;
-      case "conflict":
-        this.onRefused(session, diskText);
-    }
+    session.take(diskText, () => void this.reloadIfUtf8(session, diskText));
   }
 
   /** The disk holds `diskText`, not what the unsaved text was made from: the user chooses. */
@@ -785,7 +771,10 @@ export class EditorComponent implements OnDestroy {
   /** Loading lossy text would let the next save destroy the original bytes. */
   private async reloadIfUtf8(session: Session, text: string): Promise<boolean> {
     if (await backend.isUtf8File(session.path)) {
-      if (this.session === session) this.replaceText(session, text);
+      // The user may have typed during the wait, and its save may still be running.
+      await session.saver.flush();
+      // Judged again: text typed meanwhile is a conflict, not one to replace.
+      if (this.session === session) session.take(text, () => this.replaceText(session, text));
       return true;
     }
     this.failed.emit(
@@ -903,11 +892,7 @@ export class EditorComponent implements OnDestroy {
         case "local": {
           const current = this.session?.path;
           if (!current) return;
-          const resolved = await resolveLocalLink(href.path, {
-            currentFile: current,
-            wikiRoot: this.doc.wikiRoot() ?? current,
-            exists: backend.isFile,
-          });
+          const resolved = await this.links.resolveFile(href, current);
           if (!resolved) this.failed.emit(fileNotFound(href.path));
           else if (isMarkdownPath(resolved)) await this.openAt(resolved, href.anchor, newTab);
           else if (isReaderPath(resolved)) await this.openReader(resolved, href.anchor);
@@ -969,7 +954,7 @@ export class EditorComponent implements OnDestroy {
     if (!resolved) {
       await this.settle();
       await this.ops
-        .createNoteForLink(value)
+        .createNoteForLink(value, this.session?.path)
         .catch((err) => this.failed.emit(commandErrorMessage(err)));
       return;
     }
@@ -981,9 +966,4 @@ export class EditorComponent implements OnDestroy {
     if (!isMarkdownPath(path)) return;
     await this.openAt(path, heading, newTab);
   }
-}
-
-/** The notice of a link whose file does not exist. */
-function fileNotFound(path: string): string {
-  return $localize`:@@editor.link.fileNotFound:File not found: ${path}:path:`;
 }

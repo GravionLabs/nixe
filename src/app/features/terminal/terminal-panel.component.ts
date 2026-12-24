@@ -32,7 +32,6 @@ import {
   clampTerminalHeight,
   maxTerminalHeight,
 } from "../../core/terminal/terminal-height";
-import { TERMINAL_ICON_PATHS } from "../../core/terminal/terminal-icons";
 import { terminalLook } from "../../core/terminal/terminal-look";
 import {
   TERMINAL_PRESETS,
@@ -42,6 +41,8 @@ import {
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { panelFocus } from "./terminal-panel-focus";
+import { TerminalTabsComponent } from "./terminal-tabs.component";
 
 /** A tab at run time: its terminal and its session. `generation` makes output and exit of an old session ignored. */
 interface Run {
@@ -81,7 +82,7 @@ function agentIconClass(preset: TerminalPreset): string | undefined {
  */
 @Component({
   selector: "app-terminal-panel",
-  imports: [HxButton, HxSplitButton, HxSplitter, HxTooltip],
+  imports: [HxButton, HxSplitButton, HxSplitter, HxTooltip, TerminalTabsComponent],
   templateUrl: "./terminal-panel.component.html",
   styleUrl: "./terminal-panel.component.css",
   host: {
@@ -98,6 +99,7 @@ export class TerminalPanelComponent {
   private readonly backend = inject(TerminalBackend);
   private readonly commands = inject(CommandRegistry);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly focus = panelFocus();
 
   // Decorator query: signal queries are not registered when the specs run under the JIT compiler.
   @ViewChild("screens", { static: true }) private screens!: ElementRef<HTMLElement>;
@@ -112,9 +114,6 @@ export class TerminalPanelComponent {
   protected readonly agentLabel = computed(
     () => $localize`:@@terminal.agentButton:+ ${this.mainAgent().title}:agent:`,
   );
-  protected closeLabel(title: string): string {
-    return $localize`:@@terminal.closeTab:Close ${title}:title:`;
-  }
   /** The other agents, in the menu of the agent button. */
   protected readonly agentMenu = computed<HxMenuItem[]>(() =>
     TERMINAL_PRESETS.filter((p) => p !== this.mainAgent()).map((p) => ({
@@ -124,11 +123,6 @@ export class TerminalPanelComponent {
       command: () => void this.terminal.openPreset(p),
     })),
   );
-  /** The path data of an icon of a tab, `[]` for a name without an icon. */
-  protected iconPaths(name: string): readonly string[] {
-    return TERMINAL_ICON_PATHS[name] ?? [];
-  }
-
   /** The icon class of an agent on the split button and in its menu: `agentIconClass` in `styles.scss`. */
   protected agentIconClass(preset: TerminalPreset): string | undefined {
     return agentIconClass(preset);
@@ -142,6 +136,8 @@ export class TerminalPanelComponent {
     clampTerminalHeight(this.settings.terminalHeight(), this.windowHeight());
 
   private readonly runs = new Map<number, Run>();
+  /** The tab the keyboard moved to: its terminal does not take the focus from the tab list. */
+  private roving: number | null = null;
   private readonly ready = signal(false);
   private observer: ResizeObserver | null = null;
   private lookObserver: MutationObserver | null = null;
@@ -199,11 +195,19 @@ export class TerminalPanelComponent {
   /** Brings the terminals in line with the tabs: closes the removed, opens the new, shows the active one. */
   private sync(shown: boolean): void {
     const tabs = this.terminal.tabs();
+    // Asked first: removing a terminal takes the focus it has with it.
+    const focused = this.focus.inPanel();
+    let closed = false;
     for (const key of this.runs.keys()) {
-      if (!tabs.some((t) => t.key === key)) this.dispose(key);
+      if (tabs.some((t) => t.key === key)) continue;
+      this.dispose(key);
+      closed = true;
     }
     const showing = shown && !this.shown;
+    const hiding = !shown && this.shown;
     this.shown = shown;
+    // A panel that is hidden or lost its last tab gives the focus it had back to the note (#1835).
+    if (focused && (hiding || (shown && closed && tabs.length === 0))) this.focus.toNote();
     if (!shown) return;
     // A panel shown again without a tab opens the main agent again (#1361).
     if (tabs.length === 0) this.terminal.seed(showing);
@@ -215,9 +219,29 @@ export class TerminalPanelComponent {
     const run = active === null ? undefined : this.runs.get(active);
     if (!run) return;
     this.refit();
-    run.term.focus();
+    if (this.roving !== active) this.focusTerminal(run);
+    this.roving = null;
     if (run.session === null && !run.starting) void this.start(run);
     this.deliver();
+  }
+
+  /** A click on a tab, also by Enter or Space: the focus goes into its terminal. */
+  protected onTabPicked(key: number): void {
+    const run = this.runs.get(key);
+    if (run) this.focusTerminal(run);
+  }
+
+  /** The keyboard moves to another tab: `sync` leaves the focus in the tab list. */
+  protected onTabMoved(key: number): void {
+    this.roving = key;
+  }
+
+  /** Focuses the terminal of `run`, if it is still the shown one after the render. */
+  private focusTerminal(run: Run): void {
+    this.focus.afterRender(run.term, () => {
+      const current = this.runs.get(run.key) === run && this.terminal.activeKey() === run.key;
+      return current && this.terminal.open();
+    });
   }
 
   /**
@@ -232,7 +256,7 @@ export class TerminalPanelComponent {
     for (const key of pending.keys()) {
       const run = this.runs.get(key);
       if (!run) continue;
-      if (key === active && this.terminal.open()) run.term.focus();
+      if (key === active && this.terminal.open()) this.focusTerminal(run);
       if (run.session === null || !run.settled) continue;
       const text = this.terminal.takeInput(key);
       if (text !== null) run.term.paste(text);
@@ -295,12 +319,9 @@ export class TerminalPanelComponent {
     // Created outside the template, so the component styles do not reach it.
     el.style.cssText =
       "height:100%;padding:4px 8px;box-sizing:border-box;background:var(--nixe-term-bg)";
-    el.setAttribute("role", "region");
-    el.setAttribute(
-      "aria-label",
-      this.terminal.tabs().find((t) => t.key === key)?.title ??
-        $localize`:@@terminal.region:Terminal`,
-    );
+    el.id = `terminal-panel-${key}`;
+    el.setAttribute("role", "tabpanel");
+    el.setAttribute("aria-labelledby", `terminal-tab-${key}`);
     // xterm opens in an element without padding: FitAddon counts the padding of that parent as
     // room for cells.
     const body = document.createElement("div");

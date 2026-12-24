@@ -1,9 +1,14 @@
 {
-  "start": ["aria-input-field-name", "nested-interactive"],
-  "editor": ["aria-input-field-name", "color-contrast", "label", "nested-interactive"],
+  "start": ["nested-interactive"],
+  "editor": ["nested-interactive"],
   "command-palette": ["nested-interactive"],
-  "search": ["aria-input-field-name", "nested-interactive"],
-  "backlinks": ["aria-input-field-name", "nested-interactive"],
+  "search": ["nested-interactive"],
+  "backlinks": ["nested-interactive"],
   "settings": ["nested-interactive"],
-  "graph": ["nested-interactive"]
+  "graph": ["nested-interactive"],
+  "git-review": ["nested-interactive"],
+  "links": ["nested-interactive"],
+  "history": ["nested-interactive"],
+  "terminal": ["nested-interactive"],
+  "script-trust": ["color-contrast"]
 }

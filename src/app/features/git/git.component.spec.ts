@@ -222,6 +222,22 @@ describe("GitComponent", () => {
     expect(render(status).el.querySelector(".size-hint")).toBeNull();
   });
 
+  it("names the files of Git LFS that a save leaves out, without a discard for them", () => {
+    const { el } = render({
+      ...status,
+      changes: [
+        { path: "a.md", kind: "modified" },
+        { path: "pic.png", kind: "added", lfs: true },
+        { path: "x/y.png", kind: "modified", lfs: true },
+      ],
+    });
+    const hint = el.querySelector(".lfs-hint")!;
+    expect(hint.textContent).toContain("pic.png, x/y.png");
+    expect(hint.textContent).toContain("Commit them with Git");
+    expect(el.querySelectorAll("button.discard")).toHaveLength(1);
+    expect(render(status).el.querySelector(".lfs-hint")).toBeNull();
+  });
+
   it("shows no .gitignore hint when nothing is missing", () => {
     const { el } = render(status);
     expect(el.querySelector(".ignore-hint")).toBeNull();
@@ -339,6 +355,14 @@ describe("GitComponent", () => {
     buttons[0].click();
     await fixture.whenStable();
     expect(errors).toEqual(["no changes to discard"]);
+  });
+
+  it("marks a conflicted note as a conflict and offers no discard for it (#1849)", () => {
+    const { el } = render({ ...status, changes: [{ path: "a.md", kind: "conflicted" }] });
+    const mark = el.querySelector("app-status-icon [role=img]");
+    expect(mark?.getAttribute("aria-label")).toBe("Conflict");
+    expect(el.querySelector("button.discard")).toBeNull();
+    expect(el.querySelector("button.open")).not.toBeNull();
   });
 
   it("compares the saved version with now on a click and opens the note with Open", async () => {

@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { parseWikilinkTarget, resolveWikilink } from "./wikilink-resolver";
+import { describe, expect, it, vi } from "vitest";
+import { parseWikilinkTarget, resolveMarkdownPath, resolveWikilink } from "./wikilink-resolver";
 
 const files = [
   "Index.md",
@@ -87,6 +87,33 @@ describe("resolveWikilink", () => {
   });
 });
 
+describe("resolveWikilink, the lookup of a file list", () => {
+  it("normalizes each file name once for many links, not once per link", () => {
+    const many = Array.from({ length: 2000 }, (_, i) => `folder${i % 20}/note${i}.md`);
+    const names = new Set(many);
+    const normalize = vi.spyOn(String.prototype, "normalize");
+    try {
+      for (let i = 0; i < 200; i++)
+        expect(resolveWikilink(`note${i}`, many, "folder0/note0.md")).toBe(many[i]);
+      const ofFiles = normalize.mock.contexts.filter((name) => names.has(String(name)));
+      expect(ofFiles).toHaveLength(many.length);
+    } finally {
+      normalize.mockRestore();
+    }
+  });
+
+  it("gives new results for a new list: a file created, renamed or deleted", () => {
+    const before = ["a/Old.md"];
+    expect(resolveWikilink("New", before)).toBeNull();
+    expect(resolveWikilink("New", [...before, "New.md"])).toBe("New.md");
+    expect(resolveWikilink("Old", before)).toBe("a/Old.md");
+    const renamed = ["a/New.md"];
+    expect(resolveWikilink("Old", renamed)).toBeNull();
+    expect(resolveWikilink("New", renamed)).toBe("a/New.md");
+    expect(resolveWikilink("New", [])).toBeNull();
+  });
+});
+
 // The same cases as the Rust tests of `vault/resolve.rs` (`Resolver::resolve_from`), so the
 // reading view, embeds, link preview and mind map agree with the index (#1610, #1672).
 describe("resolveWikilink from a source note, over fixtures/vault/", () => {
@@ -141,5 +168,30 @@ describe("resolveWikilink from a source note, over fixtures/vault/", () => {
     expect(from("doc.pdf#page=2")).toBe("assets/doc.pdf");
     expect(from("Missing")).toBeNull();
     expect(from("#Heading")).toBeNull();
+  });
+});
+
+// The cases of the Rust test `a_markdown_link_prefers_the_sibling_over_the_root`
+// (`Resolver::resolve_markdown_from`), against the vault list alone, without a disk check (#1834).
+describe("resolveMarkdownPath, over fixtures/vault/", () => {
+  const md = (path: string, source = "folder/Relative.md") =>
+    resolveMarkdownPath(path, fixture, source);
+
+  it("prefers the file in the folder of the source over the one at the root", () => {
+    expect(md("Note.md")).toBe("folder/Note.md");
+    expect(md("/Note.md")).toBe("Note.md");
+    expect(md("../Note.md")).toBe("Note.md");
+    expect(md("./Deep.md")).toBe("folder/Deep.md");
+    expect(md("Note.md", "Index.md")).toBe("Note.md");
+  });
+
+  it("finds a name that is not in the folder anywhere, the nearest of several", () => {
+    expect(md("Index.md")).toBe("Index.md");
+    expect(md("Twin.md", "other/X.md")).toBe("other/Twin.md");
+  });
+
+  it("looks only in the source folder for a dot-segment path, and never above the root", () => {
+    expect(md("./Index.md")).toBeNull();
+    expect(md("../../Note.md")).toBeNull();
   });
 });

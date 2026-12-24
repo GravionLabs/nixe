@@ -31,8 +31,8 @@
   --nixe-active-indicator-color: var(--h-primary-color);
   --nixe-active-indicator-width: 3px;
   --nixe-callout-radius: var(--nixe-radius);
-  --nixe-added-color: #2da44e;
-  --nixe-removed-color: #cf222e;
+  --nixe-added-color: light-dark(var(--h-green-800), var(--h-green-300));
+  --nixe-removed-color: light-dark(var(--h-red-800), var(--h-red-300));
   --nixe-danger-color: #c0392b;
   --nixe-note-text: var(--nixe-font-text);
   --nixe-label-size-xs: 11px;
@@ -236,7 +236,7 @@ body {
 // ---------------------------------------------------------------------------
 :root:not(.app-dark) {
   @include meta.load-css("github-markdown-css/github-markdown-light.css");
-  @include meta.load-css("highlight.js/styles/github.css");
+  @include meta.load-css("highlight-light");
 }
 
 :root.app-dark {

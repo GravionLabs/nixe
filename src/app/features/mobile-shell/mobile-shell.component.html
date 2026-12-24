@@ -3,6 +3,8 @@
   [menuButton]="!settingsShown()"
   menuLabel="Menu"
   i18n-menuLabel="@@mobile.menu.label"
+  closeLabel="Close"
+  i18n-closeLabel="@@mobile.menu.close"
   [drawerOpen]="drawer.visible()"
   (drawerOpenChange)="$event ? drawer.open() : drawer.close()"
   [heading]="title()"
@@ -64,13 +66,13 @@
       <app-conflict-bar (failed)="actions.showError($event)" />
     }
 
-    <main #note [class.note-bar-room]="!noteShown() && !settingsShown()">
+    <div class="main" #note [class.note-bar-room]="!noteShown() && !settingsShown()">
       @if (tabs.showWorkspace()) {
         <app-workspace class="pane" [single]="true" />
       } @else {
         <app-start class="pane" (failed)="actions.showError($event)" />
       }
-    </main>
+    </div>
   </div>
 
   <div slot="bottom">

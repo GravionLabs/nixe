@@ -12,4 +12,10 @@ describe("demo convertFileSrc", () => {
   it("takes the protocol as Tauri's convertFileSrc does", () => {
     expect(convertFileSrc("/plugin.js", "nixe-plugin")).toBe("/demo-nixe-plugin/plugin.js");
   });
+
+  it("puts a slash before a path without one, as the id of a plugin", () => {
+    expect(convertFileSrc("number-headings", "nixe-plugin")).toBe(
+      "/demo-nixe-plugin/number-headings",
+    );
+  });
 });

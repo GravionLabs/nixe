@@ -236,7 +236,13 @@
     </p>
   } @else if (view.layout() === "cards") {
     <div class="scroll">
-      <div class="cards" role="region" aria-label="Links" i18n-aria-label="@@links.nav.links">
+      <div
+        class="cards"
+        role="grid"
+        aria-multiselectable="true"
+        aria-label="Links"
+        i18n-aria-label="@@links.nav.links"
+      >
         @for (link of shown(); track link.path) {
           <ng-container *ngTemplateOutlet="card; context: { $implicit: link }" />
         }
@@ -253,7 +259,7 @@
         (click)="selectRow($event)"
       >
         <ng-template hxTableBody let-link>
-          <td [class.selected]="isChosen(link)" [attr.aria-selected]="isChosen(link)">
+          <td [class.selected]="isChosen(link)" [appSelectedRow]="isChosen(link)">
             @if (link.pinned) {
               <ng-container [ngTemplateOutlet]="pinIcon" />
             }
@@ -340,7 +346,9 @@
 
 <!-- The card of a link, on the Links page and in the rows of the Dashboard. -->
 <ng-template #card let-link>
-  <article
+  <!-- A row of one cell in a grid: the card can say that it is selected (#1847). -->
+  <div
+    role="row"
     class="card"
     [class.unread]="link.status === 'unread'"
     [class.selected]="isChosen(link)"
@@ -351,97 +359,99 @@
     (pointerdown)="select(link, $event)"
     (pointerup)="release(link)"
   >
-    <div class="cover">
-      @if (cover(link); as source) {
-        <img
-          class="cover-image"
-          alt=""
-          loading="lazy"
-          [src]="source"
-          (error)="imageFailed(source)"
-        />
-      }
-      <span class="favicon">
-        @if (favicon(link); as source) {
+    <div class="card-cell" role="gridcell">
+      <div class="cover">
+        @if (cover(link); as source) {
           <img
+            class="cover-image"
             alt=""
             loading="lazy"
-            referrerpolicy="no-referrer"
             [src]="source"
-            (error)="view.faviconMissing(source)"
+            (error)="imageFailed(source)"
           />
-        } @else {
-          <ng-container [ngTemplateOutlet]="linkIcon" />
         }
-      </span>
-      @if (badges(link); as formats) {
-        <div class="badges">
-          <ng-container *ngTemplateOutlet="badgeList; context: { $implicit: link, formats }" />
-        </div>
-      }
-    </div>
-    <div class="heading">
-      @if (link.status === "unread") {
-        <hx-badge
-          class="unread-dot"
-          role="img"
-          aria-label="Unread"
-          i18n-aria-label="@@links.status.unread"
-        />
-      }
-      @if (link.pinned) {
-        <ng-container [ngTemplateOutlet]="pinIcon" />
-      }
-      @if (editing() === link.path) {
-        <ng-container *ngTemplateOutlet="titleEdit; context: { $implicit: link }" />
-      } @else {
-        <button
-          hx-button
-          variant="link"
-          type="button"
-          class="card-title"
-          [title]="texts.titleTip(link)"
-          (click)="clickTitle(link, $event)"
-          (dblclick)="beginEdit(link)"
-          (keydown.f2)="beginEdit(link)"
-        >
-          <span class="card-title-text">{{ link.title }}</span>
-        </button>
-      }
-      <ng-container *ngTemplateOutlet="more; context: { $implicit: link }" />
-    </div>
-    <div class="details">
-      @if (host(link); as name) {
-        <span class="host">
-          <ng-container [ngTemplateOutlet]="linkIcon" />
-          {{ name }}
-        </span>
-      }
-      @if (link.tags.length) {
-        <ul class="tags" aria-label="Tags" i18n-aria-label="@@links.column.tags">
-          @for (item of link.tags; track $index) {
-            <li>{{ item }}</li>
+        <span class="favicon">
+          @if (favicon(link); as source) {
+            <img
+              alt=""
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              [src]="source"
+              (error)="view.faviconMissing(source)"
+            />
+          } @else {
+            <ng-container [ngTemplateOutlet]="linkIcon" />
           }
-        </ul>
-      }
-    </div>
-    <footer>
-      @if (link.collection) {
-        <span class="collection" [title]="link.collection">
-          <span
-            class="color"
-            aria-hidden="true"
-            [attr.data-color]="colorOf(link)"
-            [style.background]="swatch(colorOf(link))"
-          ></span>
-          {{ link.collection }}
         </span>
-      }
-      @if (link.saved) {
-        <time class="saved" [attr.datetime]="link.saved">{{ date(link.saved) }}</time>
-      }
-    </footer>
-  </article>
+        @if (badges(link); as formats) {
+          <div class="badges">
+            <ng-container *ngTemplateOutlet="badgeList; context: { $implicit: link, formats }" />
+          </div>
+        }
+      </div>
+      <div class="heading">
+        @if (link.status === "unread") {
+          <hx-badge
+            class="unread-dot"
+            role="img"
+            aria-label="Unread"
+            i18n-aria-label="@@links.status.unread"
+          />
+        }
+        @if (link.pinned) {
+          <ng-container [ngTemplateOutlet]="pinIcon" />
+        }
+        @if (editing() === link.path) {
+          <ng-container *ngTemplateOutlet="titleEdit; context: { $implicit: link }" />
+        } @else {
+          <button
+            hx-button
+            variant="link"
+            type="button"
+            class="card-title"
+            [title]="texts.titleTip(link)"
+            (click)="clickTitle(link, $event)"
+            (dblclick)="beginEdit(link)"
+            (keydown.f2)="beginEdit(link)"
+          >
+            <span class="card-title-text">{{ link.title }}</span>
+          </button>
+        }
+        <ng-container *ngTemplateOutlet="more; context: { $implicit: link }" />
+      </div>
+      <div class="details">
+        @if (host(link); as name) {
+          <span class="host">
+            <ng-container [ngTemplateOutlet]="linkIcon" />
+            {{ name }}
+          </span>
+        }
+        @if (link.tags.length) {
+          <ul class="tags" aria-label="Tags" i18n-aria-label="@@links.column.tags">
+            @for (item of link.tags; track $index) {
+              <li>{{ item }}</li>
+            }
+          </ul>
+        }
+      </div>
+      <footer>
+        @if (link.collection) {
+          <span class="collection" [title]="link.collection">
+            <span
+              class="color"
+              aria-hidden="true"
+              [attr.data-color]="colorOf(link)"
+              [style.background]="swatch(colorOf(link))"
+            ></span>
+            {{ link.collection }}
+          </span>
+        }
+        @if (link.saved) {
+          <time class="saved" [attr.datetime]="link.saved">{{ date(link.saved) }}</time>
+        }
+      </footer>
+    </div>
+  </div>
 </ng-template>
 
 <!-- The "…" button of a card or a row. -->

@@ -164,7 +164,6 @@ macro_rules! command_handler {
             #[cfg(desktop)]
             links::manage::link_target,
             #[cfg(desktop)]
-            links::manage::move_link_archive,
             #[cfg(desktop)]
             links::manage::trash_link_archive,
             #[cfg(desktop)]

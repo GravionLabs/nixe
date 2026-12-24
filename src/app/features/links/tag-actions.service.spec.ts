@@ -61,6 +61,7 @@ describe("TagActionsService", () => {
   const tabs = { notice: signal<string | null>(null) };
   const notes = { editProperty: vi.fn() };
   const undo = { author: vi.fn(() => ({ name: null, email: null })), offer: vi.fn() };
+  const made = { id: "t1", kind: "tags", message: "tags: x -> w, 2 links" };
   const links = [link("L/a.md", ["x", "y"]), link("L/b.md", ["X"]), link("L/c.md", ["z"])];
   const calls = (command: string) =>
     vi
@@ -77,7 +78,7 @@ describe("TagActionsService", () => {
     notes.editProperty.mockResolvedValue(undefined);
     vi.mocked(ask).mockResolvedValue(true);
     vi.mocked(invoke).mockImplementation(async (command: string) =>
-      command === "git_checkpoint" ? true : undefined,
+      command === "git_checkpoint" ? true : command === "git_commit_operation" ? made : undefined,
     );
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -108,7 +109,16 @@ describe("TagActionsService", () => {
         paths: ["L/a.md", "L/b.md"],
       }),
     ]);
-    expect(undo.offer).toHaveBeenCalled();
+    expect(undo.offer).toHaveBeenCalledWith(made);
+  });
+
+  it("offers no Undo when the written notes made no commit, as ignored ones", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) =>
+      command === "git_checkpoint" ? true : null,
+    );
+    await service().rename("x", "w", links);
+    expect(undo.offer).not.toHaveBeenCalled();
+    expect(tabs.notice()).toBe("Changed 2 links.");
   });
 
   it("names a note that cannot be written, skips it and commits the others", async () => {

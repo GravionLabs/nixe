@@ -51,7 +51,7 @@ pub fn run(
     let path = if command == "new" {
         new_note(req, root)?
     } else {
-        append(req, root, app_data, input)?
+        append(req, root, app_data, input, appended)?
     };
     writeln!(out, "{}", path.display()).map_err(failed)?;
     if req.open {
@@ -117,6 +117,7 @@ fn append(
     root: &Path,
     app_data: &Path,
     input: &mut dyn Read,
+    mut compose: impl FnMut(String, &str) -> String,
 ) -> Result<PathBuf, CliError> {
     let (target, text) = if req.inbox {
         if req.folder.is_some() {
@@ -142,14 +143,8 @@ fn append(
     if text.is_empty() {
         return Err(usage("nothing to append"));
     }
-    let existing = match std::fs::read_to_string(&target) {
-        Ok(s) => s,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(CliError::Failed(format!("{}: {e}", target.display()))),
-    };
-    let content = appended(existing, &text);
     let write_root = write::write_root(Some(root), None, &target).map_err(failed)?;
-    write::write_text_file(&write_root, &target, &content).map_err(failed)?;
+    write::update_text_file(&write_root, &target, |old| compose(old, &text)).map_err(failed)?;
     Ok(target)
 }
 
@@ -221,6 +216,7 @@ pub(crate) fn open_in_viewer(path: &Path) -> Result<(), CliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     #[test]
     fn titles_become_note_names() {
@@ -230,6 +226,52 @@ mod tests {
         assert!(note_file_name("a/b").is_err());
         assert!(note_file_name("..").is_err());
         assert!(note_file_name("x#y").is_err());
+    }
+
+    /// Runs `append` to `Log.md` while another writer saves it after each of the first `saves`
+    /// reads; returns the result, the note and the number of reads.
+    fn append_with_writes_in_between(saves: usize) -> (Result<PathBuf, CliError>, String, usize) {
+        let root = TestDir::new("nixe-cli-append-");
+        let note = root.join("Log.md");
+        std::fs::write(&note, "start\n").unwrap();
+        let words = ["Log".to_string(), "mine".to_string()];
+        let req = Request {
+            positional: &words,
+            folder: None,
+            open: false,
+            inbox: false,
+        };
+        let mut reads = 0;
+        let result = append(
+            &req,
+            &root,
+            &root,
+            &mut std::io::empty(),
+            |existing, text| {
+                reads += 1;
+                if reads <= saves {
+                    std::fs::write(&note, format!("saved {reads}\n")).unwrap();
+                }
+                appended(existing, text)
+            },
+        );
+        (result, std::fs::read_to_string(&note).unwrap(), reads)
+    }
+
+    #[test]
+    fn append_adds_to_a_version_saved_in_between() {
+        let (result, note, reads) = append_with_writes_in_between(1);
+        assert!(result.is_ok());
+        assert_eq!(note, "saved 1\nmine\n");
+        assert_eq!(reads, 2);
+    }
+
+    #[test]
+    fn append_gives_up_when_the_note_keeps_changing() {
+        let (result, note, reads) = append_with_writes_in_between(usize::MAX);
+        assert!(matches!(result, Err(CliError::Failed(m)) if m.contains("changed on disk")));
+        assert_eq!(note, "saved 5\n");
+        assert_eq!(reads, 5);
     }
 
     #[test]

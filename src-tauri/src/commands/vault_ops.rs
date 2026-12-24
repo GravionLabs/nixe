@@ -19,16 +19,17 @@ pub(crate) async fn last_vault_operation(
     blocking_coded(move || git::last_operation(&root)).await
 }
 
-/// Reverts the last vault operation as a new commit; refused when it conflicts (#241).
+/// Reverts the last operation, or that of `id` only while it is the last, as a new commit (#241).
 #[tauri::command]
 pub(crate) async fn undo_vault_operation(
     state: State<'_, AppState>,
+    id: Option<String>,
     name: Option<String>,
     email: Option<String>,
 ) -> Result<git::Operation, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    blocking_coded(move || git::undo_operation(&root, fallback.as_ref())).await
+    blocking_coded(move || git::undo_operation(&root, id.as_deref(), fallback.as_ref())).await
 }
 
 /// The notes whose links a rename of `from` to `to` would rewrite; changes nothing. Walks the
@@ -79,7 +80,7 @@ pub(crate) async fn extract_text(
     embed: bool,
     name: Option<String>,
     email: Option<String>,
-) -> Result<Vec<vault::composer::Change>, CommandError> {
+) -> Result<vault::ops::Done<Vec<vault::composer::Change>>, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
     let summary = format!(
@@ -88,7 +89,7 @@ pub(crate) async fn extract_text(
         vault::ops::display(&root, Path::new(&target))
     );
     blocking(move || {
-        vault::ops::commit_around(
+        vault::ops::commit_around_done(
             &root,
             "extraction",
             fallback.as_ref(),
@@ -127,7 +128,7 @@ pub(crate) async fn merge_note(
     target: String,
     name: Option<String>,
     email: Option<String>,
-) -> Result<Vec<vault::composer::Change>, CommandError> {
+) -> Result<vault::ops::Done<Vec<vault::composer::Change>>, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
     let summary = format!(
@@ -136,7 +137,7 @@ pub(crate) async fn merge_note(
         vault::ops::display(&root, Path::new(&target))
     );
     blocking(move || {
-        vault::ops::commit_around(
+        vault::ops::commit_around_done(
             &root,
             "merge",
             fallback.as_ref(),
@@ -173,10 +174,7 @@ pub(crate) async fn replace_apply(
     email: Option<String>,
 ) -> Result<vault::replace::Applied, CommandError> {
     let root = vault_root_of(&state)?;
-    let fallback = match (name, email) {
-        (Some(name), Some(email)) => Some(git::Identity { name, email }),
-        _ => None,
-    };
+    let fallback = identity_of(name, email);
     crate::command_error::blocking(move || {
         vault::replace::apply_with_checkpoint(&root, &options, &exclusions, fallback.as_ref())
     })
@@ -196,17 +194,15 @@ pub(crate) fn link_mention(
     text: String,
 ) -> Result<(), CommandError> {
     let root = vault_root_of(&state)?;
-    let path = root.join(&source);
-    let content =
-        std::fs::read_to_string(&path).map_err(|e| CommandError::read(format!("{source}: {e}")))?;
+    let content = std::fs::read_to_string(root.join(&source))
+        .map_err(|e| CommandError::read(format!("{source}: {e}")))?;
     let title = target
         .rsplit('/')
         .next()
         .map(|n| n.rsplit_once('.').map_or(n, |(stem, _)| stem))
         .unwrap_or(&target);
-    let linked = vault::mentions::link(&content, line, start, end, &text, title)
-        .ok_or_else(|| format!("{source} changed, the mention is gone"))?;
-    (write::write_text_file(&root, &path, &linked)).map_err(CommandError::from)
+    (vault::mentions::link_in_note(&root, &source, &content, (line, start, end), &text, title))
+        .map_err(CommandError::from)
 }
 
 /// Where a new note goes, from `.nixe/config.json` of the vault or else the vault root.

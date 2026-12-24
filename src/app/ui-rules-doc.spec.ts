@@ -19,8 +19,8 @@ describe("AGENTS.md, UI section", () => {
   });
 
   it("links the mapping of the controls to an existing file", () => {
-    const mapping = ".agents/skills/ng-implementation/references/helix.md";
-    expect(ui).toContain(`(${mapping})`);
+    const mapping = "node_modules/@gravionlabs/helix-ui/styleguide/components.md";
+    expect(ui).toContain(`\`${mapping}\``);
     expect(existsSync(resolve(root, mapping))).toBe(true);
   });
 

@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use git2::{IndexAddOption, Repository, RepositoryInitOptions};
+use git2::{Repository, RepositoryInitOptions};
 
+use super::commit::add_all_files;
 use super::{e, write_failed, Identity};
 use crate::command_error::CommandError;
 
@@ -27,6 +28,7 @@ pub(crate) const GITIGNORE: &str = "# Nixe
 /// Turns `root` into a Git repository with the `.gitignore` block and a first commit of its
 /// files on the branch `main`; the working tree is clean afterwards. `remote` becomes `origin`
 /// (nothing is pushed here: the first sync pushes `main` and makes `origin/main` its upstream).
+/// LFS files stay out of the commit and so stay open (#1854).
 /// Refuses a folder that already is a repository. Returns the id of the commit.
 pub fn init_vault(
     root: &Path,
@@ -47,15 +49,14 @@ pub fn init_vault(
         Err(e) => return Err(write_failed(Path::new(".gitignore"))(e)),
     }
     // Always `main`, whatever `init.defaultBranch` says: the first sync pushes this branch.
-    let repo = Repository::init_opts(root, RepositoryInitOptions::new().initial_head("main"))
-        .map_err(e)?;
+    let mut options = RepositoryInitOptions::new();
+    options.initial_head("main").map_err(e)?;
+    let repo = Repository::init_opts(root, &options).map_err(e)?;
     if let Some(url) = remote.map(str::trim).filter(|u| !u.is_empty()) {
         repo.remote("origin", url).map_err(e)?;
     }
     let mut index = repo.index().map_err(e)?;
-    index
-        .add_all(["*"], IndexAddOption::DEFAULT, None)
-        .map_err(e)?;
+    add_all_files(&repo, &mut index).map_err(e)?;
     index.write().map_err(e)?;
     let tree = repo.find_tree(index.write_tree().map_err(e)?).map_err(e)?;
     let sig = super::signature(&repo, fallback)?;
@@ -123,6 +124,18 @@ mod tests {
             .collect();
         assert!(dirty.is_empty(), "the tree is clean: {dirty:?}");
         assert!(repo.find_remote("origin").is_err());
+    }
+
+    #[test]
+    fn a_folder_with_a_repository_in_a_subfolder_becomes_a_vault() {
+        let dir = TestDir::new("nixe-git-init-");
+        std::fs::write(dir.join("a.md"), "a").unwrap();
+        crate::git::test_support::nested_repo(&dir, "clone");
+        init_vault(&dir, None, Some(&identity())).unwrap();
+        let repo = Repository::open(&*dir).unwrap();
+        let tree = repo.head().unwrap().peel_to_tree().unwrap();
+        assert!(tree.get_path(Path::new("a.md")).is_ok());
+        assert!(tree.get_path(Path::new("clone")).is_err());
     }
 
     #[test]

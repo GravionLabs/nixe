@@ -316,8 +316,11 @@ export class ReviewService {
           : pluralForm(count) === "one"
             ? $localize`:@@review.taken.one:${count}:count: note taken over from the suggestion`
             : $localize`:@@review.taken.other:${count}:count: notes taken over from the suggestion`;
+      const whole = out.leftOut?.length
+        ? $localize`:Result of a review; done is the text of review.taken, files a list of file paths@@review.taken.leftOut:${text}:done:; not saved, commit with Git (Git LFS): ${out.leftOut.join(", ")}:files:`
+        : text;
       this.close();
-      this.result.set(out.warning ? `${text}. ${out.warning}` : text);
+      this.result.set(out.warning ? `${whole}. ${out.warning}` : whole);
       await this.git.refresh();
       await this.refresh();
     } catch (err) {

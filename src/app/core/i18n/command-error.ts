@@ -16,7 +16,11 @@ export const COMMAND_ERROR_CODES = [
   "push-rejected",
   "network",
   "conflict",
+  "unfinished-merge",
+  "not-last-operation",
   "nothing-to-save",
+  "lfs-file",
+  "lfs-blocked",
   "no-author",
   "cancelled",
   "invalid-url",
@@ -66,7 +70,18 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   network: () => $localize`:@@error.network:The server could not be reached`,
   conflict: () =>
     $localize`:@@error.conflict:Notes were changed in two places and could not be joined`,
-  "nothing-to-save": () => $localize`:@@error.nothingToSave:Nothing to save`,
+  "unfinished-merge": () =>
+    $localize`:@@error.unfinishedMerge:A merge, cherry-pick or revert is not finished. Finish or abort it in the terminal, then try again.`,
+  "not-last-operation": () =>
+    $localize`:@@error.notLastOperation:This is no longer the last operation, nothing was undone`,
+  "nothing-to-save": (p) =>
+    p["lfs"]
+      ? $localize`:@@error.nothingToSaveLfs:Nothing to save. Git LFS tracks these changed files, commit them with Git: ${p["lfs"]}:files:`
+      : $localize`:@@error.nothingToSave:Nothing to save`,
+  "lfs-file": (p) =>
+    $localize`:@@error.lfsFile:Git LFS tracks ${p["path"] ?? ""}:path:. Discard or restore it with Git.`,
+  "lfs-blocked": (p) =>
+    $localize`:Error of a sync; files is a list of file paths@@error.lfsBlocked:The server changed files of Git LFS that you changed too: ${p["files"] ?? ""}:files:. Commit them with Git, then sync again.`,
   "no-author": () => $localize`:@@error.noAuthor:The name and email of the author are missing`,
   cancelled: () => $localize`:@@error.cancelled:Cancelled`,
   "invalid-url": () =>

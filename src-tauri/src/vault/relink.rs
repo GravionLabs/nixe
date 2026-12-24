@@ -1,6 +1,7 @@
 //! Keeps links working when notes or folders are renamed or moved (#70), like Obsidian's
-//! `alwaysUpdateLinks`: `[[wikilinks]]`, `![[embeds]]` and Markdown links that point to a moved
-//! file are rewritten in the notes that contain them, in the form `newLinkFormat` asks for.
+//! `alwaysUpdateLinks`: `[[wikilinks]]`, `![[embeds]]`, Markdown links and images, link reference
+//! definitions and HTML `img src` and `a href` that point to a moved file are rewritten in the
+//! notes that contain them, in the form `newLinkFormat` asks for.
 //!
 //! `plan` is pure (file lists and note texts in, new texts out). `rename_with_links` reads every
 //! affected note first, renames, then writes all rewritten notes in one burst, so the vault
@@ -9,18 +10,28 @@
 //! Not rewritten: links in the frontmatter, links inside code spans, fenced code and `%%comments%%`.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
+use std::ops::Range;
 use std::path::Path;
 
 use serde::Serialize;
 
-use super::meta::{closes_fence, find_backtick_run, has_scheme, opens_fence, percent_decode};
-use super::meta::{split_frontmatter, Fence};
+use super::meta::file_links::{
+    file_link, html_destinations, link_destination, markdown_link, reference_destination,
+};
+use super::meta::percent_decode;
 use super::resolve::{fold, is_markdown_path, normalize, Resolver};
-use crate::write;
 
 mod format;
+mod lines;
+mod rename;
 pub use format::{link_format, LinkFormat};
+use lines::rewrite_whole;
+pub(super) use lines::{rewrite_lines, Edit};
+#[cfg(test)]
+use rename::finish_rename;
+use rename::plan_renaming;
+pub use rename::rename_with_links;
+pub(crate) use rename::{rename_relinking, Relinking};
 
 /// A file that changes its path; both vault-relative with forward slashes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +47,8 @@ pub struct Rewrite {
     pub from: String,
     /// Path after the move (equal to `from` for a note that stays).
     pub to: String,
+    /// The text `content` was computed from.
+    pub read: String,
     pub content: String,
     /// Number of links changed.
     pub links: usize,
@@ -97,6 +110,7 @@ pub fn plan(
             (links > 0).then(|| Rewrite {
                 from: from.to_string(),
                 to: to.to_string(),
+                read: text,
                 content,
                 links,
             })
@@ -114,98 +128,15 @@ struct Context<'a> {
 }
 
 fn rewrite_note(text: &str, from: &str, to: &str, ctx: &Context) -> (String, usize) {
-    rewrite_lines(text, |line, masked| link_edits(line, masked, from, to, ctx))
-}
-
-/// `text` with the edits `find` returns for each line outside the frontmatter, code fences, code
-/// spans and comments. `find` gets the line and the same line with code and comments blanked.
-/// Returns the new text and the number of edits.
-pub(super) fn rewrite_lines(
-    text: &str,
-    mut find: impl FnMut(&str, &str) -> Vec<Edit>,
-) -> (String, usize) {
-    let (bom, text) = match text.strip_prefix('\u{feff}') {
-        Some(rest) => ("\u{feff}", rest),
-        None => ("", text),
-    };
-    let body_start = split_frontmatter(text).map_or(0, |(_, body)| text.len() - body.len());
-    let mut out = String::with_capacity(text.len() + 64);
-    out.push_str(bom);
-    out.push_str(&text[..body_start]);
-    let mut fence: Option<Fence> = None;
-    let mut in_comment = false;
-    let mut total = 0;
-    for raw in text[body_start..].split_inclusive('\n') {
-        let line = raw.trim_end_matches(['\n', '\r']);
-        let ending = &raw[line.len()..];
-        if let Some(open) = &fence {
-            if closes_fence(line, open) {
-                fence = None;
-            }
-            out.push_str(raw);
-            continue;
-        }
-        if !in_comment {
-            if let Some(open) = opens_fence(line) {
-                fence = Some(open);
-                out.push_str(raw);
-                continue;
-            }
-        }
-        let masked = mask(line, &mut in_comment);
-        let mut edits = find(line, &masked);
-        total += edits.len();
-        edits.sort_by_key(|e| e.start);
-        let mut at = 0;
-        for e in &edits {
-            out.push_str(&line[at..e.start]);
-            out.push_str(&e.text);
-            at = e.end;
-        }
-        out.push_str(&line[at..]);
-        out.push_str(ending);
-    }
-    (out, total)
-}
-
-/// `line` with code spans and `%%comments%%` replaced by spaces; same byte length, so offsets
-/// in the result are offsets in `line`. `in_comment` carries a comment across lines.
-fn mask(line: &str, in_comment: &mut bool) -> String {
-    let mut bytes = line.as_bytes().to_vec();
-    let mut i = 0;
-    while i < bytes.len() {
-        if *in_comment {
-            let end = line[i..].find("%%").map(|e| i + e + 2);
-            let stop = end.unwrap_or(bytes.len());
-            bytes[i..stop].fill(b' ');
-            *in_comment = end.is_none();
-            i = stop;
-        } else if bytes[i] == b'`' {
-            let n = bytes[i..].iter().take_while(|b| **b == b'`').count();
-            match find_backtick_run(&line[i + n..], n) {
-                Some(close) => {
-                    let end = i + n + close + n;
-                    bytes[i..end].fill(b' ');
-                    i = end;
-                }
-                None => i += n,
-            }
-        } else if bytes[i..].starts_with(b"%%") {
-            *in_comment = true;
-            bytes[i..i + 2].fill(b' ');
-            i += 2;
-        } else {
-            i += 1;
-        }
-    }
-    // Only whole characters were blanked (the delimiters are ASCII), so this stays valid UTF-8.
-    String::from_utf8(bytes).unwrap_or_else(|_| line.to_string())
-}
-
-pub(super) struct Edit {
-    pub start: usize,
-    pub end: usize,
-    pub text: String,
+    let (text, links) = rewrite_lines(text, |line, masked| link_edits(line, masked, from, to, ctx));
+    // An HTML tag may span several lines.
+    let (text, html) = rewrite_whole(&text, |masked| {
+        html_destinations(masked)
+            .into_iter()
+            .filter_map(|(_, span)| destination_edit(&text, span, Form::Html, from, to, ctx))
+            .collect()
+    });
+    (text, links + html)
 }
 
 fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> Vec<Edit> {
@@ -213,6 +144,11 @@ fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> 
     let mut edits = Vec::new();
     let mut open_brackets: Vec<usize> = Vec::new();
     let mut i = 0;
+    if let Some(span) = reference_destination(masked) {
+        let angle = line[..span.start].ends_with('<');
+        let form = if angle { Form::Angle } else { Form::Bare };
+        edits.extend(destination_edit(line, span, form, from, to, ctx));
+    }
     while i < bytes.len() {
         match bytes[i] {
             b'[' if bytes.get(i + 1) == Some(&b'[') => {
@@ -231,9 +167,15 @@ fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> 
             }
             b'[' => open_brackets.push(i),
             b']' if bytes.get(i + 1) == Some(&b'(') && !open_brackets.is_empty() => {
-                open_brackets.pop();
-                if let Some((start, end, close)) = destination(masked, i + 2) {
-                    edits.extend(markdown_edit(line, start, end, from, to, ctx));
+                let open = open_brackets.pop().unwrap_or_default();
+                if let Some((span, well_formed, close)) = link_destination(masked, i + 2) {
+                    let image = open > 0 && bytes[open - 1] == b'!';
+                    // As in the index: only a title may follow the path, except in a note link.
+                    if well_formed || (!image && markdown_link(&masked[span.clone()]).is_some()) {
+                        let angle = line[..span.start].ends_with('<');
+                        let form = if angle { Form::Angle } else { Form::Bare };
+                        edits.extend(destination_edit(line, span, form, from, to, ctx));
+                    }
                     i = close;
                     continue;
                 }
@@ -246,23 +188,6 @@ fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> 
         i += 1;
     }
     edits
-}
-
-/// The destination of `(…)` after `](`: its `start..end` and the offset after the `)`.
-fn destination(line: &str, from: usize) -> Option<(usize, usize, usize)> {
-    let rest = &line[from..];
-    let close = rest.find(')')?;
-    let lead = rest[..close].len() - rest[..close].trim_start().len();
-    let inside = &rest[lead..close];
-    let (start, len) = if let Some(angle) = inside.strip_prefix('<') {
-        (from + lead + 1, angle.find('>')?)
-    } else {
-        (
-            from + lead,
-            inside.split_whitespace().next().map_or(0, str::len),
-        )
-    };
-    Some((start, start + len, from + close + 1))
 }
 
 fn wikilink_edit(
@@ -281,7 +206,16 @@ fn wikilink_edit(
         return None;
     }
     let old = ctx.old.resolve_from(from, target)?;
-    let new = ctx.moved.get(old.as_str())?;
+    let source_moved = from != to;
+    let new = match ctx.moved.get(old.as_str()).copied() {
+        Some(new) => new,
+        None if source_moved => old.as_str(),
+        None => return None,
+    };
+    // A link of a moved note that still finds its file from the new place stays as written.
+    if source_moved && ctx.new.resolve_from(to, target).as_deref() == Some(new) {
+        return None;
+    }
     let start = inner_start + (raw.len() - raw.trim_start().len());
     // A note is written without `.md` unless the link had an extension.
     let strip = new.to_lowercase().ends_with(".md") && !is_markdown_path(target);
@@ -293,20 +227,34 @@ fn wikilink_edit(
     })
 }
 
-fn markdown_edit(
-    line: &str,
-    start: usize,
-    end: usize,
+/// How a destination is written; each form needs other characters escaped.
+#[derive(Clone, Copy)]
+enum Form {
+    /// `(dest)` of a Markdown link and `[label]: dest`.
+    Bare,
+    /// `<dest>` in either of them.
+    Angle,
+    /// The value of an HTML `src` or `href`.
+    Html,
+}
+
+fn destination_edit(
+    text: &str,
+    span: Range<usize>,
+    form: Form,
     from: &str,
     to: &str,
     ctx: &Context,
 ) -> Option<Edit> {
-    let dest = &line[start..end];
-    if dest.is_empty() || dest.starts_with('#') || has_scheme(dest) {
-        return None;
-    }
+    let dest = &text[span.clone()];
+    let decoded = match form {
+        Form::Html => dest.replace("&amp;", "&"),
+        Form::Bare | Form::Angle => dest.to_string(),
+    };
+    // Only what the index lists: no URL, no folder, no `#heading` of the note itself.
+    file_link(&decoded)?;
     let path_len = dest.find('#').unwrap_or(dest.len());
-    let path = percent_decode(&dest[..path_len]);
+    let path = percent_decode(&decoded[..decoded.find('#').unwrap_or(decoded.len())]);
     let (old, relative) = match relative_target(&path, from, ctx) {
         Some(found) => (found, true),
         None => (ctx.old.resolve_from(from, &path)?, false),
@@ -319,17 +267,12 @@ fn markdown_edit(
         None if source_moved => old.as_str(),
         None => return None,
     };
-    let text = path_text(new, to, false, Kind::Markdown, ctx);
-    let angle = line[..start].ends_with('<');
-    let text = if angle {
-        text
-    } else {
-        encode_destination(&text)
-    };
-    (text != dest[..path_len]).then_some(Edit {
-        start,
-        end: start + path_len,
-        text,
+    let new_path = path_text(new, to, false, Kind::Markdown, ctx);
+    // A path that already reads so stays as written, however it is escaped.
+    (new_path != path).then(|| Edit {
+        start: span.start,
+        end: span.start + path_len,
+        text: encode_destination(&new_path, form),
     })
 }
 
@@ -418,17 +361,24 @@ fn relative_path(source: &str, target: &str) -> String {
     out.join("/")
 }
 
-fn encode_destination(path: &str) -> String {
+fn encode_destination(path: &str, form: Form) -> String {
     let mut out = String::with_capacity(path.len());
     for c in path.chars() {
-        match c {
-            ' ' => out.push_str("%20"),
-            '%' => out.push_str("%25"),
-            '(' => out.push_str("%28"),
-            ')' => out.push_str("%29"),
-            '<' => out.push_str("%3C"),
-            '>' => out.push_str("%3E"),
-            c => out.push(c),
+        match (c, form) {
+            ('%', _) => out.push_str("%25"),
+            // Would start the fragment.
+            ('#', _) => out.push_str("%23"),
+            ('<', _) => out.push_str("%3C"),
+            ('>', _) => out.push_str("%3E"),
+            // Would open a code span.
+            ('`', _) => out.push_str("%60"),
+            (' ', Form::Bare | Form::Html) => out.push_str("%20"),
+            ('(', Form::Bare | Form::Html) => out.push_str("%28"),
+            (')', Form::Bare | Form::Html) => out.push_str("%29"),
+            ('"', Form::Html) => out.push_str("%22"),
+            ('\'', Form::Html) => out.push_str("%27"),
+            ('&', Form::Html) => out.push_str("&amp;"),
+            (c, _) => out.push(c),
         }
     }
     out
@@ -456,12 +406,14 @@ pub(super) fn link_text(
 }
 
 /// `text`, written in `from`, as it reads in `to`: Markdown links with a path relative to the
-/// note are recomputed (wikilinks name notes vault-wide and stay). `files` is the vault.
+/// note are recomputed, and so are wikilinks that would name another file or none from there.
+/// `files` is the vault, `files_after` the vault with `to` in it.
 pub(super) fn relocate_links(
     text: &str,
     from: &str,
     to: &str,
     files: &[String],
+    files_after: &[String],
     format: LinkFormat,
 ) -> String {
     let moved = HashMap::new();
@@ -471,7 +423,7 @@ pub(super) fn relocate_links(
         old_files: files.iter().map(String::as_str).collect(),
         old_lower: files.iter().map(|f| (fold(f), f.as_str())).collect(),
         old: Resolver::new(files),
-        new: Resolver::new(files),
+        new: Resolver::new(files_after),
     };
     rewrite_note(text, from, to, &ctx).0
 }
@@ -511,29 +463,14 @@ fn moves_of(files: &[String], from: &str, to: &str) -> Vec<Move> {
         .collect()
 }
 
-/// The rewrites a rename of `from` to `to` would make. `referrers` names the notes that link to
-/// the given files (the index); `None` means it cannot tell and every note is checked.
+/// The rewrites a rename of `from` to `to` would make; see [`Relinking::plan`] for `referrers`.
 pub fn plan_rename(
     root: &Path,
     from: &Path,
     to: &Path,
     referrers: impl Fn(&[String]) -> Option<Vec<String>>,
 ) -> Vec<Rewrite> {
-    let (Some(from), Some(to)) = (relative_to(root, from), relative_to(root, to)) else {
-        return Vec::new();
-    };
-    let files = super::list_vault_files(root);
-    let moves = moves_of(&files, &from, &to);
-    let targets: Vec<String> = moves.iter().map(|m| m.from.clone()).collect();
-    let candidates = if targets.is_empty() {
-        Vec::new()
-    } else {
-        referrers(&targets).unwrap_or_else(|| files.clone())
-    };
-    plan(&files, &moves, link_format(root), &candidates, |path| {
-        let bytes = fs::read(root.join(path)).ok()?;
-        String::from_utf8(bytes).ok()
-    })
+    plan_renaming(root, from, to, referrers).rewrites
 }
 
 /// What a rename of `from` to `to` would change, for the confirmation.
@@ -552,36 +489,9 @@ pub fn preview(
         .collect()
 }
 
-/// Renames `from` to `to` and rewrites the links to it, in one go: the notes are read before
-/// the rename and written right after it. Nothing is written when the rename fails.
-pub fn rename_with_links(
-    root: &Path,
-    from: &Path,
-    to: &Path,
-    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Vec<Change>, String> {
-    let rewrites = plan_rename(root, from, to, referrers);
-    crate::fileops::rename_path(root, from, to)?;
-    let mut changes = Vec::new();
-    let mut failed = Vec::new();
-    for r in rewrites {
-        match write::write_text_file(root, &root.join(&r.to), &r.content) {
-            Ok(()) => changes.push(Change {
-                path: r.to,
-                links: r.links,
-            }),
-            Err(e) => failed.push(e),
-        }
-    }
-    if failed.is_empty() {
-        Ok(changes)
-    } else {
-        Err(format!(
-            "renamed, but links could not be updated: {}",
-            failed.join("; ")
-        ))
-    }
-}
-
+#[cfg(test)]
+mod form_tests;
+#[cfg(test)]
+mod moved_tests;
 #[cfg(test)]
 mod tests;

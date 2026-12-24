@@ -161,6 +161,20 @@ pub fn save(
     text: &str,
     now: &DateTime<FixedOffset>,
 ) -> Result<PathBuf, String> {
+    save_with(root, config, text, now, appended)
+}
+
+/// `save`, with the step that adds the text to the daily note given.
+fn save_with(
+    root: &Path,
+    config: &Config,
+    text: &str,
+    now: &DateTime<FixedOffset>,
+    compose: impl FnMut(String, &str) -> String,
+) -> Result<PathBuf, String> {
+    // Mobile saves inbox notes only, which have nothing to add to.
+    #[cfg(not(desktop))]
+    let _ = compose;
     let text = text.trim_end();
     if text.trim().is_empty() {
         return Err("nothing to capture".into());
@@ -176,10 +190,9 @@ pub fn save(
                     CliError::Usage(m) | CliError::Failed(m) => m,
                 },
             )?;
-            let existing = std::fs::read_to_string(&target)
-                .map_err(|e| format!("{}: {e}", target.display()))?;
             let write_root = write::write_root(Some(&root), None, &target)?;
-            write::write_text_file(&write_root, &target, &appended(existing, text))?;
+            let mut compose = compose;
+            write::update_text_file(&write_root, &target, |old| compose(old, text))?;
             Ok(target)
         }
         Target::Inbox => {
@@ -248,6 +261,9 @@ pub fn fetch_title(url: &str, timeout: Duration) -> Option<String> {
     extract_title(&String::from_utf8_lossy(&bytes))
 }
 
+#[cfg(all(test, desktop))]
+mod update_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,6 +322,15 @@ mod tests {
             std::fs::read_to_string(path).unwrap(),
             "- first\n- second\n"
         );
+    }
+
+    #[test]
+    fn appends_to_the_daily_note_in_the_vault_root_without_a_folder() {
+        let root = tmp("daily-no-folder");
+        let path = save(&root, &config(Target::Daily), "- first", &at()).unwrap();
+        let canonical = dunce::canonicalize(&*root).unwrap();
+        assert_eq!(path, canonical.join("2026-03-02.md"));
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "- first\n");
     }
 
     #[test]

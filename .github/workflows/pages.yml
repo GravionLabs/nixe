@@ -2,8 +2,8 @@ name: Pages
 
 # The public site on GitHub Pages (https://gravionlabs.github.io/nixe/): site/ (Astro Starlight, a pnpm project of
 # its own with its own lockfile, apart from the app's workspace). docs/ stays in the repository and is not published.
-# Pull requests to main or release/** that touch the site build it as a dry run, so a dead link fails before
-# the merge; a push to main deploys it (Settings -> Pages -> Source must be "GitHub Actions"). A manual run is a
+# Pull requests to main or release/** that touch the site or a file its tests read test and build it as a dry run,
+# so a dead link fails before the merge; a push to main deploys it (Settings -> Pages -> Source must be "GitHub Actions"). A manual run is a
 # dry run too. Build, deploy and concurrency of a push live in GravionLabs/ci. The dry run is a job of its own: that
 # reusable workflow has a deploy job that asks for `pages: write` and `id-token: write`, so every caller of it has to
 # grant both, also when the job is skipped.
@@ -14,7 +14,12 @@ on:
     branches: [main, "release/**"]
     paths:
       - "site/**"
+      - ".github/actions/pnpm-cache/**"
       - "skills/**"
+      # The files the tests of site/ read; src/testing/site-workflow-paths.spec.ts fails when one is missing.
+      - "docs/app-store/en-US/*.txt"
+      - "src-tauri/gen/android/app/src/main/AndroidManifest.xml"
+      - "src-tauri/gen/apple/nixe_iOS/PrivacyInfo.xcprivacy"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -47,8 +52,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-          cache-dependency-path: site/pnpm-lock.yaml
+      - uses: ./.github/actions/pnpm-cache
+        with:
+          lockfile: site/pnpm-lock.yaml
+          working-directory: site
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       # Dead links fail this step.

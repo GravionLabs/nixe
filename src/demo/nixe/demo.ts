@@ -352,7 +352,7 @@ export function createNixeDemo(): NixeDemo {
           linkColors.set(next + collection.slice(old.length), color);
         }
       }
-      return [];
+      return { value: [], operation: null };
     },
     link_colors: () => Object.fromEntries(linkColors),
     set_link_color: (a) => {

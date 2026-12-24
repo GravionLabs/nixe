@@ -1,11 +1,12 @@
 use super::*;
 use crate::test_dir::TestDir;
+use std::fs;
 
-fn files(list: &[&str]) -> Vec<String> {
+pub(super) fn files(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
-fn mv(from: &str, to: &str) -> Vec<Move> {
+pub(super) fn mv(from: &str, to: &str) -> Vec<Move> {
     vec![Move {
         from: from.into(),
         to: to.into(),
@@ -13,7 +14,7 @@ fn mv(from: &str, to: &str) -> Vec<Move> {
 }
 
 /// Rewrites `text` in `a.md` (which stays) after `from` moved to `to`.
-fn run(vault: &[&str], from: &str, to: &str, format: LinkFormat, text: &str) -> String {
+pub(super) fn run(vault: &[&str], from: &str, to: &str, format: LinkFormat, text: &str) -> String {
     let vault = files(vault);
     let source = "a.md".to_string();
     let texts = HashMap::from([(source.clone(), text.to_string())]);
@@ -25,7 +26,7 @@ fn run(vault: &[&str], from: &str, to: &str, format: LinkFormat, text: &str) -> 
         .map_or_else(|| text.to_string(), |r| r.content)
 }
 
-fn shortest(vault: &[&str], from: &str, to: &str, text: &str) -> String {
+pub(super) fn shortest(vault: &[&str], from: &str, to: &str, text: &str) -> String {
     run(vault, from, to, LinkFormat::Shortest, text)
 }
 
@@ -455,4 +456,39 @@ fn a_failed_rename_writes_nothing() {
     });
     assert!(err.is_err());
     assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "[[Old]]");
+}
+
+#[test]
+fn a_note_saved_between_read_and_write_keeps_the_saved_text() {
+    let root = vault(
+        "saved",
+        &[
+            ("Old.md", "[[Old]]"),
+            ("a.md", "[[Old]]"),
+            ("b.md", "[[Old]]"),
+        ],
+    );
+    let (from, to) = (root.join("Old.md"), root.join("New.md"));
+    let planned = plan_renaming(&root, &from, &to, |_| None);
+    fs::write(root.join("Old.md"), "[[Old]] moved, saved").unwrap();
+    fs::write(root.join("a.md"), "[[Old]] saved").unwrap();
+    fs::write(root.join("b.md"), "link removed").unwrap();
+    let done = finish_rename(&root, &from, &to, planned).unwrap();
+    let read = |p: &str| fs::read_to_string(root.join(p)).unwrap();
+    assert_eq!(read("New.md"), "[[New]] moved, saved");
+    assert_eq!(read("a.md"), "[[New]] saved");
+    assert_eq!(read("b.md"), "link removed");
+    assert_eq!(done.unlinked, None);
+    assert_eq!(done.changes.len(), 2);
+}
+
+#[test]
+fn rewrites_the_link_below_code_in_a_quote_or_a_list_and_none_inside() {
+    for (block, note) in crate::vault::meta::cases::notes() {
+        let got = shortest(&["a.md", "Old.md"], "Old.md", "New.md", &note);
+        assert_eq!(
+            got,
+            format!("{block}{}", note[block.len()..].replace("Old", "New"))
+        );
+    }
 }

@@ -6,13 +6,51 @@ x86_64), signs the Android APK and creates and publishes the release.
 
 A pre-release version (GitVersion label, for example `1.1.0-beta004`) builds the Windows installer as NSIS only
 (`--bundles nsis`): WiX accepts only a numeric pre-release identifier up to 65535 for an MSI. A stable version builds
-every target. `src-tauri/tests/release_workflow.rs` fails when the workflow loses that condition.
+every target. `src-tauri/tests/it/release_workflow.rs` fails when the workflow loses that condition.
 
 Runs of `release.yml` share a concurrency group per ref. Runs on `main` are queued and never cancelled, so two releases
 cannot push the changelog commit to `main` at once (#1598). A pull request run cancels its older run. GitHub keeps one
 pending run per group: a third run queued behind a running one replaces the pending one. Every job has a
-`timeout-minutes` (`release.yml`); `src-tauri/tests/release_workflow.rs` fails when one is missing or the concurrency
+`timeout-minutes` (`release.yml`); `src-tauri/tests/it/release_workflow.rs` fails when one is missing or the concurrency
 group loses its cancel rule.
+
+## Caches
+
+The repository has 10 GB of Actions caches (#1872). Over that, GitHub evicts the least recently used ones, and those of
+`release/next`, which pull requests against it restore, were gone a day after their save. A cache of `main` is visible to
+every branch, one of `release/next` only to `release/next` and to pull requests against it, so the release pull request
+does not see it.
+
+Sizes of one generation, rounded, as GitHub counts its limit (1 GB = 1024 MB); measured on 2026-12-24, the estimated
+rows are marked with `~`:
+
+| Cache                                       | Saved by                         | Branch         | Size        |
+| ------------------------------------------- | -------------------------------- | -------------- | ----------- |
+| Rust `rust (test)`                          | `ci.yml` `rust`                  | `release/next` | 0.75 GB     |
+| Rust `rust (macos-latest)`                  | `ci.yml` `rust-platform`         | `release/next` | 0.67 GB     |
+| Rust `rust (windows-latest)`                | `ci.yml` `rust-platform`         | `release/next` | 1.01 GB     |
+| Rust PDF export, Linux                      | `ci.yml` `pdf-export`            | `release/next` | 0.64 GB     |
+| Rust PDF export, macOS                      | `ci.yml` `pdf-export`            | `release/next` | 0.53 GB     |
+| Rust PDF export, Windows                    | `ci.yml` `pdf-export`            | `release/next` | 0.65 GB     |
+| Rust iOS simulator                          | `ios.yml`                        | `release/next` | 0.75 GB     |
+| Rust Android                                | `android.yml`                    | `release/next` | 0.50 GB     |
+| Gradle                                      | `android.yml`                    | `release/next` | 0.71 GB     |
+| pnpm store, Linux, macOS and Windows        | `ci.yml`, `ios.yml`, `android.yml` | `release/next` | 0.68 GB     |
+| Downloaded crates, Linux, macOS and Windows | `release.yml` `build`            | `main`         | ~0.47 GB    |
+| pnpm store of the site                      | `pages.yml` (deploy)             | `main`         | ~0.10 GB    |
+| CodeQL (GitHub default setup)               | CodeQL                           | `main`         | 0.16 GB     |
+| **Sum**                                     |                                  |                | **~7.6 GB** |
+
+- A change of a lock file or of the toolchain adds a second generation until GitHub evicts the old one, which nothing
+  reads any more.
+- A push to `main` saves only the downloaded crates (`~/.cargo` registry and git, `cache-targets: "false"`): the next
+  release compiles every dependency again, which makes it slower. It saves no pnpm store and no Gradle cache, so its
+  jobs download those from the npm registry, Maven Central and the Gradle Plugin Portal; the latter two can refuse
+  with `429` ([android.md](android.md#gradle-cache-in-ci)), then rerun the job.
+- `cache: pnpm` of `actions/setup-node` saves on every event, so no workflow uses it. `.github/actions/pnpm-cache`
+  restores the store everywhere and saves it only on a push or manual run on `release/next`.
+- `src/testing/workflow-caches.spec.ts` lists which workflow and event may save a cache. A new cache goes there and into
+  this table. The current list: `gh cache list --limit 100`.
 
 ## Installer metadata
 
@@ -37,7 +75,7 @@ A push to `main` (the merge of the release pull request) releases in this order 
 1. `release`: `GravionLabs/ci` `gh-release` with `publish: "false"` writes `CHANGELOG.md`, pushes the changelog commit
    and the tag `v<version>` to `main` and creates the GitHub release as a **draft** with the git-cliff notes (`cliff.toml`:
    each change once under its version; the `docs: update CHANGELOG.md` commit and the bodies of squash merges are no
-   entries, #1601; `src-tauri/tests/changelog.rs` checks the file) and the
+   entries, #1601; `src-tauri/tests/it/changelog.rs` checks the file) and the
    SBOM (`sbom.spdx.json`). A draft is not public: watchers are not notified, and `releases/latest/download/latest.json`
    still serves the previous release. Nothing is closed yet. `tauri/draft-release` then looks up the id of the
    draft in the release list by tag name and draft (`releases/tags/<tag>` does not find a draft).
@@ -55,14 +93,39 @@ A push to `main` (the merge of the release pull request) releases in this order 
      (not for a pre-release, which builds NSIS only), AppImage with `.sig`, deb, rpm, the APK, the 2 extension zips,
      `sbom.spdx.json` and `SHA256SUMS`.
 
-   Only then is the draft published, and afterwards `close-release-issues` and `close-milestones` of `GravionLabs/ci`
-   close the issues delivered by the release pull request and the milestones that shipped (a failure there only
-   warns: the release is out).
+   Only then is the draft published.
+5. `close-issues` and `close-milestones` (#1861): run side by side, only after `publish-release` succeeded. The first
+   runs `close-release-issues` of `GravionLabs/ci` for the issues delivered by the release pull request, the second
+   `close-milestones` for the milestones that shipped. Both work with `GH_PAT`, so their `GITHUB_TOKEN` has no
+   permission. A failure only warns: the release is out. Closing the issues can take long; its step stops after
+   20 minutes with a warning, and the run stays green.
 
-When a job fails, the release stays a draft and nothing is closed. The tag and the changelog commit are already on
-`main`; rerun the failed jobs, or delete the draft and the tag when the version is not shipped.
-`src-tauri/tests/release_workflow.rs` fails when `gh-release` loses `publish: "false"` or a close step moves before
-publishing.
+When a job up to `publish-release` fails, the release stays a draft and nothing is closed. The tag and the changelog
+commit are already on `main`; rerun the failed jobs, or delete the draft and the tag when the version is not shipped.
+`src-tauri/tests/it/release_workflow.rs` fails when `gh-release` loses `publish: "false"`, a close job no longer waits
+for `publish-release` or closing moves back into that job.
+
+### Repeating the closing by hand
+
+Both actions are idempotent. `close-milestones` does not wait for `close-issues`: a milestone that still had an open
+issue stays open (a notice in the run names the issues), so repeat it once they are closed. It never closes a
+milestone for a pre-release version.
+
+Rerun one job of the release run (it is possible while GitHub keeps the run, also when the job was green):
+
+```sh
+gh run view <run-id> --repo GravionLabs/nixe --json jobs --jq '.jobs[] | [.databaseId, .name] | @tsv'
+gh run rerun --repo GravionLabs/nixe --job <job-id>
+```
+
+Without the run, start the script of the action from a checkout of `GravionLabs/ci` (tag `v1`) with a signed-in `gh`.
+`DRY_RUN=true` in front only prints what it would close. `GITHUB_SHA` is the merge commit of the release pull request
+on `main`:
+
+```sh
+GITHUB_REPOSITORY=GravionLabs/nixe GITHUB_SHA=<merge-commit> VERSION=<version> bash versioning/close-release-issues/close.sh
+GITHUB_REPOSITORY=GravionLabs/nixe VERSION=<version> bash versioning/close-milestones/close.sh
+```
 
 ## Build provenance
 
@@ -71,7 +134,7 @@ provenance attestation (#1602): a signed statement that `release.yml` of this re
 with exactly this content. `checksums` creates it with `actions/attest-build-provenance`, first for every file that
 `SHA256SUMS` lists, then for `SHA256SUMS` itself; when that fails, the release stays a draft. `*.sig` and `latest.json`
 are not attested. Only `checksums` gets `id-token: write` and `attestations: write`;
-`src-tauri/tests/release_workflow.rs` checks it. Releases made before #1602 have no build provenance.
+`src-tauri/tests/it/release_workflow.rs` checks it. Releases made before #1602 have no build provenance.
 
 Check a downloaded file with the [GitHub CLI](https://cli.github.com/) (signed in with `gh auth login`):
 

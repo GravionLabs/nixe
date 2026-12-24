@@ -125,6 +125,18 @@ test.describe("a narrow window (#1214)", () => {
     });
   }
 
+  test("measures again when the buttons grow in a bar of the same size", async ({ page }) => {
+    await resize(page, 1800);
+    await ready(page);
+    await chooseButtons(page, 12);
+    await resize(page, 720);
+    await expect.poll(() => commands(page).count()).toBeGreaterThan(0);
+    await expect.poll(() => misplaced(page)).toEqual([]);
+    // Like the phone sizes, which can apply after the bar was measured at its new width.
+    await page.addStyleTag({ content: "hx-app-toolbar button.hx-button { min-width: 44px; }" });
+    await expect.poll(() => misplaced(page)).toEqual([]);
+  });
+
   test("moves the buttons into the menu and keeps the note name", async ({ page }) => {
     await resize(page, 1800);
     await ready(page);
@@ -172,6 +184,9 @@ test.describe("note actions", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(more(page)).toBeFocused();
+    // The menu leaves the DOM on the key, before Angular renders: an Enter in between opens and closes
+    // it in one render, and it never shows again. The attribute follows that render.
+    await expect(more(page)).toHaveAttribute("aria-expanded", "false");
 
     await page.keyboard.press("Enter");
     await expect(menu.getByRole("menuitem", { name: "New link" })).toBeFocused();

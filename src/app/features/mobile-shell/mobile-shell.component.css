@@ -38,14 +38,14 @@
 }
 
 /* The note bar floats over the end of this box. */
-main {
+.main {
   position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
 }
 
-main.note-bar-room {
+.main.note-bar-room {
   padding-bottom: var(--nixe-note-bar-space, 0px);
 }
 

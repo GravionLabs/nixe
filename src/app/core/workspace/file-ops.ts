@@ -1,5 +1,8 @@
 /** Pure helpers of the file operations (#69). */
 
+import { isRelative, join, parseWikilinkTarget } from "../markdown/wikilink-resolver";
+import { refuseLinkChars } from "./link-chars";
+
 const INVALID_NAME_CHARS = /[\\:*?"<>|#^[\]]/gu;
 
 /** `Untitled.md`, then `Untitled 1.md`, `Untitled 2.md` … the first name not in `taken` (case-insensitive). */
@@ -10,29 +13,56 @@ export function uniqueName(taken: Iterable<string>, stem: string, ext: string): 
   return name;
 }
 
+export interface LinkedNote {
+  folder: string;
+  name: string;
+  /** Set for a relative link: `folder` is where it points, so "" is the vault root. */
+  relative?: true;
+}
+
 /**
  * The vault-relative folder and the file name of a note created from a wikilink target.
  * Characters that are invalid in file names are dropped; null when nothing is left.
+ *
+ * With `source`, a target starting with `./` or `../` leads from the folder of that note, as
+ * `resolveWikilink` reads it: `source` is vault-relative, or null for a note outside the vault.
+ * "outside" when such a target leaves the vault. Else `.` and `..` are dropped.
  */
-export function noteFromLinkTarget(target: string): { folder: string; name: string } | null {
-  const hash = target.indexOf("#");
-  const parts = (hash >= 0 ? target.slice(0, hash) : target)
-    .replace(/\\/g, "/")
+export function noteFromLinkTarget(
+  target: string,
+  source?: string | null,
+): LinkedNote | "outside" | null {
+  const link = parseWikilinkTarget(target).note;
+  const relative = source !== undefined && isRelative(link);
+  const parts = link
     .split("/")
-    .map((p) => p.replace(INVALID_NAME_CHARS, "").trim())
-    .filter((p) => p && p !== "." && p !== "..");
+    .map((part) => {
+      if (part === "." || part === "..") return relative ? part : "";
+      const clean = part.replace(INVALID_NAME_CHARS, "").trim();
+      return clean === "." || clean === ".." ? "" : clean;
+    })
+    .filter(Boolean);
   const last = parts.pop();
-  if (!last) return null;
-  return { folder: parts.join("/"), name: /\.md$/iu.test(last) ? last : `${last}.md` };
+  if (!last || last === "." || last === "..") return null;
+  const name = /\.md$/iu.test(last) ? last : `${last}.md`;
+  if (!relative) return { folder: parts.join("/"), name };
+  // Only the target is cleaned: the folders of the source note are kept as they are.
+  const path = source === null ? null : join(source, [...parts, name].join("/"));
+  if (path === null) return "outside";
+  return { folder: path.slice(0, Math.max(path.lastIndexOf("/"), 0)), name, relative: true };
 }
 
-/** The name typed for a rename: trimmed, without separators; a note keeps its extension when none is typed. */
+/**
+ * The name typed for a rename: trimmed, without separators; a note keeps its extension when none is
+ * typed. Null when it is not a file name; throws when a new name would break links.
+ */
 export function renamedName(oldName: string, typed: string): string | null {
   const name = typed.trim();
   if (!name || name === "." || name === ".." || /[\\/:*?"<>|]/u.test(name)) return null;
   const ext = /^.+(\.[^./\\]+)$/u.exec(oldName)?.[1] ?? "";
-  if (/\.md$/iu.test(ext) && !/\.[^.]+$/u.test(name)) return name + ext;
-  return name;
+  const full = /\.md$/iu.test(ext) && !/\.[^.]+$/u.test(name) ? name + ext : name;
+  refuseLinkChars(oldName, full);
+  return full;
 }
 
 /** `path` after `from` was renamed to `to`; unchanged when it is not `from` or below it. */

@@ -60,6 +60,8 @@ const DATA_ONLY: Record<string, string> = {
 
 /** Single paths that a spec names but does not read from the repository; with the reason. */
 const ALLOWED: Record<string, string> = {
+  "src/testing/site-workflow-paths.spec.ts: site":
+    "the prefix of the paths it leaves out; its input, site/tests/, is in tests_keep",
   "src/testing/docs-map.spec.ts: docs":
     "reads every doc below docs/; an edited doc is skipped by decision of 2026-12-20 (#1701), an added, removed or renamed one runs",
   "src/app/i18n-adr-doc.spec.ts: docs/adr": "checks only that the linked ADRs exist",
@@ -67,10 +69,15 @@ const ALLOWED: Record<string, string> = {
   "src/testing/bundle-metadata.spec.ts: src-tauri":
     "the installer files of tauri.conf.json, below src-tauri/windows/",
   "src/testing/check-changed.spec.ts: src-tauri": "the title of a test on a fixture repository",
+  "src/testing/check-changed.spec.ts: docs/backend/tauri-commands.md":
+    "written into a fixture repository",
+  "src/testing/check-changed.spec.ts: docs/vault-git.md": "written into a fixture repository",
   "src/testing/ratchets.spec.ts: scripts/ratchets/baselines": "a fixture below a temp directory",
   "src/testing/ratchets.spec.ts: scripts/ratchets/baselines/file-size.json":
     "a fixture below a temp directory",
   "src/testing/i18n-unmarked-ratchet.spec.ts: scripts/ratchets/baselines/i18n-unmarked.json":
+    "a fixture below a temp directory",
+  "src/testing/report-flaky-e2e.spec.ts: scripts/ratchets/baselines/e2e-flaky.txt":
     "a fixture below a temp directory",
 };
 
@@ -111,7 +118,7 @@ describe("inputs of the tests outside the skip set of ci.yml", () => {
   it("reads the skip set of the filter step", () => {
     expect(skipped("docs/vault-git.md")).toBe(true);
     expect(skipped("src-tauri/src/gitsync.rs")).toBe(true);
-    expect(skipped("src-tauri/tests/changelog.rs")).toBe(true);
+    expect(skipped("src-tauri/tests/it/changelog.rs")).toBe(true);
     expect(skipped("scripts/ratchets/baselines/file-size.json")).toBe(true);
     expect(skipped("site/download.md")).toBe(true);
     expect(skipped("docs/README.md")).toBe(false);

@@ -319,7 +319,7 @@ module.exports = class extends Plugin {
   });
 
   it("can be registered again by a reload", async () => {
-    await host.reload(DEMO);
+    await host.reload(DEMO, "/vault");
     run("open");
     await vi.waitFor(() => expect(views.panels()).toHaveLength(1));
   });

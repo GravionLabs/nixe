@@ -5,11 +5,13 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Instant;
 
 use super::*;
+use crate::scripts::reason::ReasonCode;
 use crate::scripts::{list_with, trust, trust_with, ScriptInfo};
 use crate::test_dir::TestDir;
 
 mod host;
 mod vault_lock;
+mod watch;
 
 /// The start of the injected clock: 2027-01-15, ms since the epoch.
 const T0: i64 = 1_800_000_000_000;
@@ -232,7 +234,7 @@ impl Fx {
         let mut out: Vec<String> = repo
             .branches(Some(BranchType::Local))
             .unwrap()
-            .map(|b| b.unwrap().0.name().unwrap().unwrap().to_owned())
+            .map(|b| b.unwrap().0.name().unwrap().to_owned())
             .filter(|n| n.starts_with(DEFAULT_PREFIX))
             .collect();
         out.sort();
@@ -270,7 +272,11 @@ impl Fx {
 }
 
 fn reason_of(fx: &Fx, file: &str) -> Option<String> {
-    fx.info(file).trigger_reason
+    fx.info(file).trigger_reason.map(String::from)
+}
+
+fn code_of(fx: &Fx, file: &str) -> Option<ReasonCode> {
+    fx.info(file).trigger_reason.map(|r| r.code)
 }
 
 #[test]
@@ -436,7 +442,7 @@ fn a_file_changing_while_the_script_runs_is_offered_not_run() {
     let offered = engine.offered();
     assert_eq!(offered.len(), 1);
     assert_eq!(offered[0].file, "inbox/c.md");
-    assert!(offered[0].reason.contains("changed while the script ran"));
+    assert_eq!(offered[0].reason.code, ReasonCode::ChangedDuringRun);
 
     // the user chooses it
     engine.run_offered(SCRIPT, "inbox/c.md").unwrap();
@@ -569,7 +575,8 @@ fn the_25th_start_in_24_hours_is_offered_instead() {
         [FileState::Queued, FileState::Offered]
     );
     let offered = engine.offered();
-    assert!(offered[0].reason.contains("limit of 24"), "{offered:?}");
+    assert_eq!(offered[0].reason.code, ReasonCode::DailyLimit);
+    assert_eq!(offered[0].reason.params["limit"], "24");
 }
 
 #[test]
@@ -628,8 +635,10 @@ fn a_failed_run_and_a_run_that_changed_no_note_leave_no_branch() {
         .handled(&fx.key(), SCRIPT, "inbox/fail.md", &sha256_hex(b"f\n")));
     let offered = engine.offered();
     assert_eq!(offered.len(), 1);
+    assert_eq!(offered[0].reason.code, ReasonCode::RunFailed);
+    assert!(offered[0].reason.cause.is_some());
     assert!(
-        offered[0].reason.starts_with("the run failed"),
+        offered[0].reason.detail.starts_with("the run failed"),
         "{offered:?}"
     );
 
@@ -642,7 +651,7 @@ fn a_failed_run_and_a_run_that_changed_no_note_leave_no_branch() {
     assert_eq!(done.state, FileState::Done);
     assert_eq!(done.branch, None);
     assert!(
-        done.reason.unwrap().contains("data.bin"),
+        done.reason.unwrap().params["files"].contains("data.bin"),
         "dropped files are named"
     );
     // it ended ok: handled, with or without a change (ADR 0011)
@@ -691,6 +700,17 @@ fn scripts_that_cannot_trigger_say_why_and_never_run() {
         .unwrap()
         .contains("show without Edit or Write"));
     assert!(reason_of(&fx, &input).unwrap().contains("tone"));
+    assert_eq!(code_of(&fx, &untrusted), Some(ReasonCode::NotTrusted));
+    assert_eq!(
+        code_of(&fx, &plain_trust),
+        Some(ReasonCode::TriggerNotTrusted)
+    );
+    assert_eq!(code_of(&fx, &replace), Some(ReasonCode::OutputReplace));
+    assert_eq!(code_of(&fx, &show), Some(ReasonCode::OutputShow));
+    assert_eq!(
+        fx.info(&input).trigger_reason.unwrap().params["input"],
+        "tone"
+    );
     for s in fx.list() {
         assert!(!s.trigger_active, "{}", s.file);
         assert_eq!(s.watch, ["inbox"]);
@@ -735,9 +755,10 @@ fn a_changed_script_does_not_trigger_until_trusted_again() {
         "tools: [Read, Edit, Write]\ntriggers:\n  - watch: inbox\n  - schedule: \"0 8 * * *\"\n",
     );
     let info = fx.info(SCRIPT);
-    assert!(info.trigger_reason.unwrap().contains("changed since"));
+    assert_eq!(info.trigger_reason.unwrap().code, ReasonCode::TrustChanged);
     assert_eq!(info.ignored_triggers.len(), 1);
-    assert!(info.ignored_triggers[0].contains("poimen"));
+    assert_eq!(info.ignored_triggers[0].code, ReasonCode::ScheduleIgnored);
+    assert!(info.ignored_triggers[0].detail.contains("poimen"));
 }
 
 #[test]
@@ -820,35 +841,4 @@ fn a_start_refused_because_the_script_runs_elsewhere_keeps_the_file_waiting() {
     fx.settle(&engine);
     assert_eq!(fx.calls().len(), 1);
     assert_eq!(fx.states("inbox/a.md").last(), Some(&FileState::Done));
-}
-
-#[test]
-fn watch_entries_are_folders_with_subfolders_or_globs_inside_the_vault() {
-    let set = matcher(&["inbox".into()]).unwrap();
-    assert!(set.is_match("inbox/a.md"));
-    assert!(set.is_match("inbox/sub/b.pdf"));
-    assert!(!set.is_match("inboxes/a.md"));
-    assert!(!set.is_match("notes/inbox/a.md"));
-
-    let set = matcher(&["./clips/*.md".into()]).unwrap();
-    assert!(set.is_match("clips/a.md"));
-    assert!(!set.is_match("clips/a.pdf"));
-
-    for bad in ["", ".", "/abs", "../out", "a/../../b", "c:/x"] {
-        assert!(matcher(&[bad.into()]).is_err(), "{bad}");
-    }
-
-    let parsed = watch_entries(&serde_json::json!([
-        { "watch": "inbox" },
-        { "schedule": "0 8 * * *" },
-        { "other": 1 },
-        { "watch": 3 }
-    ]));
-    assert_eq!(parsed.watch, ["inbox"]);
-    assert_eq!(parsed.ignored.len(), 3);
-
-    assert!(candidate("inbox/a.md"));
-    assert!(!candidate("inbox/.a.md"));
-    assert!(!candidate(".git/config"));
-    assert!(!candidate("inbox/a.md.nixe-tmp"));
 }

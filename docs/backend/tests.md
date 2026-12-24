@@ -3,12 +3,18 @@
 A test that needs a directory uses a guard that removes it when it drops, also when the test panics:
 
 - Unit tests (`src-tauri/src/`): `crate::test_dir::TestDir::new("nixe-<area>-<name>-")` (`src/test_dir.rs`, test builds only). It derefs to `&Path` and its path is canonical.
-- Integration tests (`src-tauri/tests/`): include the same file with `#[path = "../src/test_dir.rs"] mod test_dir;`, or use `tempfile::TempDir`.
+- Integration tests (`src-tauri/tests/it/`): `use crate::test_dir::TestDir;` (`main.rs` includes the same file once), or use `tempfile::TempDir`.
 - Bind the guard to a variable that lives as long as the path is used. `tmp("x").join("v")` drops the guard at the end of the statement, so the directory is gone (and a later `create_dir_all` recreates it as a leak). A helper that returns a path built from the guard returns the guard too.
 - A test never builds `env::temp_dir().join(format!("...{}", std::process::id()))` by hand. With the process id in the name every `cargo test` run creates a new directory, and "remove it before create" only clears the same pid. In 2026-11 thousands of such directories filled the 1,048,576 inodes of a tmpfs `/tmp` (ENOSPC, the desktop froze).
 - A fixed path of the product (`piped::file_path()`) is not written by a test: the code under test takes the path, and the test passes one below its `TestDir`.
 
 `pnpm check:temp-dirs` (`scripts/check-test-temp-dirs.mjs`, in the `checks` CI job, which runs on every pull request) fails for a tracked Rust file under `src-tauri` whose test code names `env::temp_dir()`, creates files, and has neither a guard (`TestDir`, `TempDir`, `tempdir(`, `tempfile::`) nor a `remove_dir_all` after use. It is a per-file heuristic: it does not replace the review of the guard's lifetime above. To check a run, set `TMPDIR` to an empty directory, run `cargo test` and list it.
+
+## One integration test binary
+
+The integration tests are one binary, `it`: `src-tauri/tests/it/main.rs` declares one `mod` per topic. A new test file is a module there, not a new file directly under `tests/`: each of those is a binary of its own that links the whole crate. `cargo test --manifest-path src-tauri/Cargo.toml --test it <module>::` runs one module. The modules share one process and run in parallel, so a test changes no environment variable or working directory of the process. A process a test starts gets no `NIXE_*`, `POIMEN_*` or `HERDR_*` variable and a `HOME` below its `TestDir` (`command` in `tests/it/mcp.rs`).
+
+Debug and test builds keep line tables only for the crate and no debuginfo for dependencies (`[profile.dev]` in `src-tauri/Cargo.toml`): a backtrace names file and line of the crate, a debugger shows no variables. For one session with full debuginfo set `CARGO_PROFILE_DEV_DEBUG=true`.
 
 ## End to end in a real web view
 
@@ -21,9 +27,9 @@ A debug build renders from the command line for it: with `NIXE_RENDER_E2E=<url>`
 
 ## Frontend tests on a crate change
 
-The cheap checks of the whole repository (format, lint, `check:temp-dirs`, the ratchets, `i18n:check`) run in the `checks` job of `ci.yml` on every pull request. `pnpm test` (vitest, with the extension tests), `pnpm build` and the extension build run in the `frontend` job only when the `changes` job sets `tests=true` (#1701). It is `false` only when every changed file lies in a set that neither vitest nor the builds read: an edited (not added, removed or renamed) file under `docs/`, and any file below `site/`, `src-tauri/src/`, `scripts/ratchets/baselines/` and of `src-tauri/tests/*.rs`, except the files a spec reads (`tests_keep` of `ci.yml`: `docs/README.md`, the docs a spec checks, `site/package.json`, `lib.rs`, `command_error.rs`, `native_host.rs`, `plugins/code.rs`). Any other file, an error while listing the files, a push and a manual run give `true`.
+The cheap checks of the whole repository (format, lint, `check:temp-dirs`, the ratchets, `i18n:check`) run in the `checks` job of `ci.yml` on every pull request. `pnpm test` (vitest, with the extension tests), `pnpm build` and the extension build run in the `frontend` job only when the `changes` job sets `tests=true` (#1701). It is `false` only when every changed file lies in a set that neither vitest nor the builds read: an edited (not added, removed or renamed) file under `docs/`, and any file below `site/`, `src-tauri/src/`, `scripts/ratchets/baselines/` and of the `.rs` files of `src-tauri/tests/` and `src-tauri/tests/it/`, except the files a spec reads (`tests_keep` of `ci.yml`: `docs/README.md`, the docs a spec checks, `site/package.json`, `site/pnpm-workspace.yaml`, `lib.rs`, `command_error.rs`, `native_host.rs`, `plugins/code.rs`). Any other file, an error while listing the files, a push and a manual run give `true`.
 
-`src/testing/ci-test-inputs.spec.ts` fails when a spec, a test or a test helper names an existing path of that set: add the path to `tests_keep`, or, when the spec does not read it (a fixture, a test title), to the `ALLOWED` list of the guard with the reason. A spec that reads a folder by a computed path is not seen by the guard. A check of the crate's sources belongs in `src-tauri/tests/` (the `rust` job runs it for every crate change): `tests/test_modules.rs` checks that every `mod tests` below `src/` is under `#[cfg(test)]`. An edited doc that breaks the anchor check of `src/testing/docs-map.spec.ts` shows on the push run of `release/next`.
+`src/testing/ci-test-inputs.spec.ts` fails when a spec, a test or a test helper names an existing path of that set: add the path to `tests_keep`, or, when the spec does not read it (a fixture, a test title), to the `ALLOWED` list of the guard with the reason. A spec that reads a folder by a computed path is not seen by the guard. A check of the crate's sources belongs in `src-tauri/tests/` (the `rust` job runs it for every crate change): `tests/it/test_modules.rs` checks that every `mod tests` below `src/` is under `#[cfg(test)]`. An edited doc that breaks the anchor check or the link check (every relative link to a `.md` file in `docs/`, `skills/`, `evals/` and the root) of `src/testing/docs-map.spec.ts` shows on the push run of `release/next`.
 
 ## Clippy and cargo-deny
 

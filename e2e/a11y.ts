@@ -16,9 +16,13 @@ export interface Violation {
   detail: string;
 }
 
-/** The serious and critical violations of the page as it is now, one per rule. */
-export async function scan(page: Page): Promise<Violation[]> {
-  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+/**
+ * The serious and critical violations of the page as it is now, one per rule: of all rules of `TAGS`,
+ * or of the given `rules` only.
+ */
+export async function scan(page: Page, rules?: string[]): Promise<Violation[]> {
+  const axe = new AxeBuilder({ page });
+  const { violations } = await (rules ? axe.withRules(rules) : axe.withTags(TAGS)).analyze();
   return violations
     .filter((v) => FAILING_IMPACTS.has(v.impact ?? ""))
     .map((v) => ({

@@ -265,7 +265,7 @@ describe("LinksComponent", () => {
     const tile = (id: string) =>
       el.querySelector<HTMLButtonElement>(`.tile[data-tile="${id}"] .tile-open`)!;
     const row = (label: string) =>
-      [...el.querySelectorAll(`[role="group"][aria-label="${label}"] .card-title`)].map((e) =>
+      [...el.querySelectorAll(`[role="grid"][aria-label="${label}"] .card-title`)].map((e) =>
         e.textContent!.trim(),
       );
     const sections = () =>
@@ -769,7 +769,7 @@ describe("LinksComponent", () => {
       ],
     ]);
     const { el } = await shown();
-    const card = el.querySelector("article")!;
+    const card = el.querySelector(".card")!;
     const text = (selector: string) => card.querySelector(selector)?.textContent?.trim();
     expect(card.querySelector('hx-badge[role="img"][aria-label="Unread"]')).not.toBeNull();
     expect(text(".host")).toBe("example.com");
@@ -1056,7 +1056,7 @@ describe("LinksComponent", () => {
     expect(swatchOf(entry("collection", "Empty"))).toBeNull();
     expect(swatchOf(el.querySelector('[aria-label="Collection Recipes"]')!)).toBe("teal");
     expect(swatchOf(el.querySelector('[aria-label="Collection Empty"]')!)).toBeNull();
-    const cards = [...el.querySelectorAll("article .collection")];
+    const cards = [...el.querySelectorAll(".card .collection")];
     expect(cards.length).toBeGreaterThan(0);
     expect(cards.map(swatchOf)).toEqual(cards.map(() => "teal"));
   });
@@ -1288,7 +1288,7 @@ describe("LinksComponent", () => {
     view.status.set("all");
     await settle();
     document.body.append(el);
-    const card = el.querySelectorAll("article")[1]!;
+    const card = el.querySelectorAll(".card")[1]!;
     const { highlighted } = await drag(card, entry("page", "Links"), settle);
     expect(highlighted).toBe(true);
     expect(save).toHaveBeenCalledWith("Links/Recipes/Two.md", {}, "Links");
@@ -1298,7 +1298,7 @@ describe("LinksComponent", () => {
   it("moves nothing for a drop elsewhere, on the own collection or from a button", async () => {
     const { el, entry, settle } = await shown();
     document.body.append(el);
-    const card = el.querySelector("article")!;
+    const card = el.querySelector(".card")!;
     await drag(card, entry("page", "Dashboard"), settle);
     await drag(card, entry("page", "Links"), settle);
     await drag(el.querySelector(".more")!, entry("collection", "Empty"), settle);
@@ -1659,12 +1659,12 @@ describe("LinksComponent", () => {
       };
       const targets = (el: HTMLElement, layout: "cards" | "table") =>
         layout === "cards"
-          ? [...el.querySelectorAll<HTMLElement>(".card")]
+          ? [...el.querySelectorAll<HTMLElement>('[role="grid"] > [role="row"]')]
           : [...el.querySelectorAll<HTMLElement>("td .note-link")].map(
               (title) => title.closest("tr")!.children[1] as HTMLElement,
             );
       const marked = (el: HTMLElement, layout: "cards" | "table") =>
-        [...el.querySelectorAll(layout === "cards" ? ".card" : "td[aria-selected]")]
+        [...el.querySelectorAll(layout === "cards" ? '[role="grid"] > [role="row"]' : "tbody tr")]
           .map((e, i) => (e.getAttribute("aria-selected") === "true" ? i : -1))
           .filter((i) => i >= 0);
       const count = (el: HTMLElement) => el.querySelector(".selection-count")?.textContent?.trim();

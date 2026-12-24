@@ -2,7 +2,7 @@
 
 import type { ConfigFault } from "../workspace/vault-config-schema";
 import { loggedInvoke as invoke } from "../log/logged-invoke";
-import type { GitAuthor } from "./backend-git";
+import type { GitAuthor, Done } from "./backend-git";
 import type { IndexedLink } from "./backend-index";
 import type { DirEntry, TreeFilter } from "./tree-listing";
 
@@ -414,7 +414,7 @@ export const vaultBackend = {
   createDir: (path: string) => invoke<void>("create_dir", { path }),
   /** Moves a file or folder inside the vault, fails rather than replace, and rewrites the links to it in one batch. */
   renamePath: (from: string, to: string, author?: GitAuthor) =>
-    invoke<RelinkChange[]>("rename_path", { from, to, ...author }),
+    invoke<Done<RelinkChange[]>>("rename_path", { from, to, ...author }),
   /** The notes an extraction into `target` would change; changes nothing. */
   extractPreview: (source: string, target: string, what: ExtractWhat, embed: boolean) =>
     invoke<ComposeChange[]>("extract_preview", { source, target, what, embed }),
@@ -425,13 +425,13 @@ export const vaultBackend = {
     what: ExtractWhat,
     embed: boolean,
     author?: GitAuthor,
-  ) => invoke<ComposeChange[]>("extract_text", { source, target, what, embed, ...author }),
+  ) => invoke<Done<ComposeChange[]>>("extract_text", { source, target, what, embed, ...author }),
   /** The notes a merge of `source` into `target` would change; changes nothing. */
   mergePreview: (source: string, target: string) =>
     invoke<ComposeChange[]>("merge_preview", { source, target }),
   /** Appends `source` to `target`, rewrites the links to it and moves it to `.trash/`. */
   mergeNote: (source: string, target: string, author?: GitAuthor) =>
-    invoke<ComposeChange[]>("merge_note", { source, target, ...author }),
+    invoke<Done<ComposeChange[]>>("merge_note", { source, target, ...author }),
   /** Every replacement a find and replace would make, per note; changes nothing. */
   replacePreview: (options: ReplaceOptions) =>
     invoke<NoteReplacements[]>("replace_preview", { options }),
@@ -447,7 +447,7 @@ export const vaultBackend = {
     invoke<RelinkChange[]>("relink_preview", { from, to }),
   /** Moves a file or folder to `.trash/` of the vault; returns the new path. */
   trashPath: (path: string, author?: GitAuthor) =>
-    invoke<string>("trash_path", { path, ...author }),
+    invoke<Done<string>>("trash_path", { path, ...author }),
   newNoteLocation: () => invoke<NewNoteLocation>("new_note_location"),
   /** The template folder of `.nixe/config.json` (vault-relative); null when it names none. */
   templateFolder: () => invoke<string | null>("template_folder"),
@@ -592,9 +592,6 @@ export const vaultBackend = {
     url: string,
     archive: string[],
   ) => invoke<string>("link_target", { from, folder, title, url, archive }),
-  /** Moves the archive files of a link note that moved; returns its `archive` list afterwards. */
-  moveLinkArchive: (from: string, to: string, files: string[]) =>
-    invoke<{ files: string[]; failed: string[] }>("move_link_archive", { from, to, files }),
   /** Moves the archive files of a deleted link note to the trash; returns what moved and why others stayed. */
   trashLinkArchive: (note: string, files: string[]) =>
     invoke<{ trashed: TrashedArchiveFile[]; failed: string[] }>("trash_link_archive", {
@@ -632,7 +629,7 @@ export const vaultBackend = {
     invoke<CollectionContents>("collection_contents", { collection }),
   /** Moves everything in a collection into its parent and removes the folder. */
   dissolveCollection: (collection: string, author?: GitAuthor) =>
-    invoke<MovedEntry[]>("dissolve_collection", { collection, ...author }),
+    invoke<Done<MovedEntry[]>>("dissolve_collection", { collection, ...author }),
   /**
    * Writes the link notes of the vault, or of one collection, as a bookmark file (Netscape HTML)
    * to `file`; the same code as `nixe export-links`.

@@ -258,6 +258,13 @@ impl BranchTarget {
                 self.name
             ));
         }
+        // This blob would be the content without the filter of Git LFS (#1854).
+        if git::lfs::is_lfs(repo, Path::new(rel)) {
+            return Err(format!(
+                "{rel} is tracked by Git LFS; nothing was written to {}",
+                self.name
+            ));
+        }
         let blob = repo.blob(content.as_bytes()).map_err(e)?;
         let parts: Vec<&str> = rel.split('/').collect();
         let new_tree = with_blob(repo, Some(tree), &parts, blob)?;

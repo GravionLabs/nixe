@@ -11,6 +11,16 @@ on:
 # No default token permissions: every job names its own.
 permissions: {}
 
+env:
+  # The same for every job: rust-cache hashes the CARGO_* variables into the key.
+  CARGO_INCREMENTAL: 0
+
+# Caches (#1872, docs/releasing.md "Caches"): the repository has 10 GB, and those of release/next, which pull requests
+# restore, need about 7 GB of it. A push to main therefore saves only the downloaded crates (~/.cargo registry and git),
+# which the next release uses again, and no compiled target directory, pnpm store or Gradle cache.
+# Cargo cache of a release before: about 4.4 GB (five target directories). After: about 0.5 GB (one per system).
+# Limit of the repository: 10 GB.
+
 # Runs of one ref share a group. Runs on main (the release pushes) are queued, never cancelled: two releases must
 # not push the changelog commit to main at once (#1598). A pull request cancels its older run instead.
 # GitHub keeps one pending run per group, so a third run queued behind a running one replaces the pending one.
@@ -51,7 +61,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+      - uses: ./.github/actions/pnpm-cache
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - name: Install Linux dependencies
@@ -62,14 +72,20 @@ jobs:
       - uses: GravionLabs/ci/rust/setup@v1
         with:
           workspaces: src-tauri
-          # A pull request only restores the cache (#1203).
-          cache-save: ${{ github.ref == 'refs/heads/main' }}
+          # The downloaded crates only, saved by `build` (above `jobs`).
+          cache: "false"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          shared-key: release-registry
+          cache-targets: "false"
+          save-if: "false"
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   # Push to main (the merge of the release PR): git-cliff writes CHANGELOG.md and commits it to main ([skip ci]),
   # the version is tagged and the GitHub release is created as a draft with the git-cliff notes and the SBOM
   # (GravionLabs/ci gh-release, publish: "false"). Nothing is public and nothing is closed yet: publish-release
-  # checks the assets, publishes the release and then closes the issues and milestones (#1600).
+  # checks the assets and publishes the release; close-issues and close-milestones run after it (#1600, #1861).
   # GH_PAT pushes the changelog commit past the main ruleset.
   release:
     needs: [determine-version, test]
@@ -88,7 +104,7 @@ jobs:
           changelog-file: CHANGELOG.md
           cliff-config: cliff.toml
           update-changelog: "true"
-          # publish-release publishes it and closes the issues and milestones afterwards.
+          # publish-release publishes it; close-issues and close-milestones run afterwards.
           publish: "false"
           token: ${{ secrets.GH_PAT }}
 
@@ -133,7 +149,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+      - uses: ./.github/actions/pnpm-cache
       - name: Require the updater signing key
         if: env.PUBLISH == 'true'
         shell: bash
@@ -176,9 +192,15 @@ jobs:
       - uses: GravionLabs/ci/rust/setup@v1
         with:
           workspaces: src-tauri
-          # A pull request only restores the cache (#1203).
-          cache-save: ${{ github.ref == 'refs/heads/main' }}
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          # The downloaded crates only, one cache per system (above `jobs`). A pull request only restores it (#1203).
+          cache: "false"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          shared-key: release-registry
+          cache-targets: "false"
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-24.04'
         run: |
@@ -268,7 +290,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+      - uses: ./.github/actions/pnpm-cache
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter nixe-extension build
       - name: Zip the packages
@@ -302,7 +324,6 @@ jobs:
       SIGN_ANDROID: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       # The NDK that docs/android.md names; installed below.
       NDK_VERSION: 29.0.14206865
-      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -311,7 +332,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+      - uses: ./.github/actions/pnpm-cache
       # Fails before the long build. It gets no secret, only whether each one is set.
       - name: Require the Android signing secrets
         if: env.SIGN_ANDROID == 'true'
@@ -358,8 +379,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
-          # Only main saves the cache (#1203).
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # The release saves no Gradle cache: it would not fit beside the caches of release/next (#1872).
+          cache-read-only: true
       # build-tools for zipalign and apksigner.
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
@@ -372,8 +393,14 @@ jobs:
         with:
           workspaces: src-tauri
           targets: aarch64-linux-android
-          # A pull request only restores the cache (#1203).
-          cache-save: ${{ github.ref == 'refs/heads/main' }}
+          # The downloaded crates only, saved by `build` (above `jobs`).
+          cache: "false"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          shared-key: release-registry
+          cache-targets: "false"
+          save-if: "false"
       - run: pnpm install --frozen-lockfile
       # Gradle never signs: the build, with every install script, cargo build script and Gradle plugin, gets
       # no signing secret.
@@ -473,7 +500,7 @@ jobs:
           subject-path: ${{ runner.temp }}/assets/SHA256SUMS
 
   # The draft is published only when latest.json has the four desktop platforms and every asset is attached
-  # (scripts/check-release-assets.mts); the issues and milestones of the release are closed after publishing.
+  # (scripts/check-release-assets.mts).
   publish-release:
     needs: [determine-version, release, build, extension, android, checksums]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -481,8 +508,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write # read the draft, publish it
-      issues: write # close-release-issues, close-milestones
-      pull-requests: read # close-release-issues reads the release PR
     env:
       VERSION: ${{ needs.determine-version.outputs.semver }}
       RELEASE_ID: ${{ needs.release.outputs.release-id }}
@@ -516,14 +541,39 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false --silent
-      # gh-release skips both with publish: "false"; they run only after the release is public. Like there, a
-      # failure only warns: the release itself is done.
+
+  # gh-release closes nothing with publish: "false"; the two jobs below do it, only after the release is public.
+  # Each is a job of its own, so that closing many issues does not keep the milestones open (#1861). Like in
+  # gh-release, a failure only warns: the release itself is done. Both actions work with GH_PAT alone, so
+  # GITHUB_TOKEN gets no permission.
+  close-issues:
+    needs: [determine-version, publish-release]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Above the limit of the step: a job that reaches its limit is cancelled, a step only fails.
+    timeout-minutes: 25
+    permissions: {}
+    steps:
       - name: Close the issues delivered by the release
+        id: close
+        timeout-minutes: 20
         continue-on-error: true
         uses: GravionLabs/ci/versioning/close-release-issues@v1
         with:
           version: ${{ needs.determine-version.outputs.semver }}
           token: ${{ secrets.GH_PAT }}
+      - name: Warn when not all issues were closed
+        if: steps.close.outcome == 'failure'
+        run: |
+          echo "::warning::Closing the issues failed or reached its limit; see docs/releasing.md to repeat it."
+
+  close-milestones:
+    needs: [determine-version, publish-release]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
       - name: Close the milestones shipped with the release
         continue-on-error: true
         uses: GravionLabs/ci/versioning/close-milestones@v1

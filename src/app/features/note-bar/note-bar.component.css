@@ -1,12 +1,14 @@
 /*
  * A pill floating and centered at the bottom, over the end of the note; the bottom slot of the mobile shell
  * keeps it above the safe area. The buttons wrap into rows on a window too narrow for one. They sit side
- * by side without a gap (their own padding keeps them apart), so all eight fit into one row from 390 px wide.
+ * by side without a gap (their own padding keeps them apart), so all eight fit into one row from 360 px wide
+ * (#1858): eight times 44px and the border are 354px, which leaves 3px beside the bar and no padding inside.
+ * The padding at the sides comes back as soon as the window has room for it.
  */
 :host {
   position: absolute;
   bottom: var(--h-space-2);
-  inset-inline: var(--h-space-2);
+  inset-inline: 2px;
   z-index: 10;
   display: flex;
   flex-wrap: wrap;
@@ -15,7 +17,7 @@
   gap: var(--h-space-1) 0;
   width: fit-content;
   margin-inline: auto;
-  padding: var(--h-space-1);
+  padding: var(--h-space-1) clamp(0px, (100vw - 366px) / 2, var(--h-space-1));
   border: 1px solid var(--h-content-border-color);
   /* Half of the height of one row: a pill, and still round corners with two rows. */
   border-radius: calc(var(--nixe-row-height, 2.75rem) / 2 + var(--h-space-1));
@@ -24,6 +26,11 @@
   user-select: none;
   -webkit-user-select: none;
   transition: transform var(--h-transition-duration);
+}
+
+/* The view modes are as narrow as the other buttons, so the bar has one row at 360px (#1858). */
+:host ::ng-deep .hx-select-button-option {
+  padding-inline: 0;
 }
 
 /* Out of the way (#1405): slid below the bottom edge, with room for its shadow. */

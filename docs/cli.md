@@ -88,6 +88,14 @@ exits with `1` when a link is dead. The plain `nixe check` never touches the net
 - A request is HEAD, then GET when the server answers 405 or 403. A link is dead on 404, 410, a
   DNS failure or 3 timeouts (10 s each). Every other answer, such as 5xx or a refused connection,
   does not count as dead.
+- Offline is no verdict. When host names do not resolve or requests time out, and the run reaches
+  no host at all (no link host and not the Wayback API), no link is reported as dead and nothing is cached: `check`
+  prints the rest of the report without the `Dead links` section (`--json` without `deadLinks`)
+  and exits with `1` and an error that names the missing network. Older cached results stay. The
+  `Vault health` view shows the network error and keeps the list of the run before.
+- A temporary resolver failure ("temporary failure in name resolution", on Windows the error
+  11002) is no verdict either: the
+  link is not cached and the next run requests it again.
 - At most 4 requests run at the same time and requests to one host are 1 s apart (constants in
   `src-tauri/src/links/dead.rs`).
 - Results are cached with their check date in the app data directory (`link-check/`), never in the

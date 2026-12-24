@@ -65,7 +65,9 @@ describe("external change bar (template)", () => {
 ViewChild("host", { isSignal: true } as ViewChild)(EditorComponent.prototype, "host");
 
 /** An editor of `/v/x.md` whose UTF-8 check answers when the test says so. */
-function mount() {
+function mount(
+  given: { path?: string; workspace?: object; workspaces?: object; ops?: object } = {},
+) {
   let answer: (utf8: boolean) => void = () => undefined;
   const asked = vi.fn();
   let check: Promise<boolean> | undefined;
@@ -83,7 +85,7 @@ function mount() {
       {
         provide: DocumentService,
         useValue: {
-          path: signal("/v/x.md"),
+          path: signal(given.path ?? "/v/x.md"),
           content: signal("text"),
           missing: signal(false),
           pendingLine: signal(null),
@@ -120,9 +122,9 @@ function mount() {
       { provide: FoldStateService, useValue: { linesOf: async () => [] } },
       { provide: HxMessageService, useValue: {} },
       { provide: TabsService, useValue: {} },
-      { provide: WorkspaceService, useValue: {} },
-      { provide: WorkspacesService, useValue: {} },
-      { provide: VaultOpsService, useValue: {} },
+      { provide: WorkspaceService, useValue: given.workspace ?? {} },
+      { provide: WorkspacesService, useValue: given.workspaces ?? {} },
+      { provide: VaultOpsService, useValue: given.ops ?? {} },
     ],
   });
   TestBed.overrideComponent(EditorComponent, {
@@ -137,6 +139,7 @@ function mount() {
   fixture.detectChanges();
   return {
     fixture,
+    path: TestBed.inject(DocumentService).path,
     outline,
     preview,
     asked,
@@ -166,5 +169,87 @@ describe("EditorComponent destroy", () => {
     const { fixture, preview } = mount();
     fixture.destroy();
     expect(preview.close).toHaveBeenCalled();
+  });
+});
+
+describe("EditorComponent find", () => {
+  it("opens one search panel with the focus in its field (#1870)", async () => {
+    const { fixture, asked, answer } = mount({ path: "/v/Ideas.md" });
+    const editor = TestBed.inject(EditorService);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    // Before the note is there, there is nothing to search.
+    editor.handle!.find!();
+    expect(el.querySelector(".cm-search")).toBeNull();
+    await answer(true);
+    await vi.waitFor(() => expect(el.querySelector(".cm-content")).not.toBeNull());
+
+    editor.handle!.find!();
+    const field = el.querySelector<HTMLInputElement>(".cm-search input[name=search]")!;
+    expect(document.activeElement).toBe(field);
+
+    // Mod+F in the editor runs the keymap and then the command: still one panel.
+    el.querySelector<HTMLElement>(".cm-content")!.focus();
+    editor.handle!.find!();
+    expect(el.querySelectorAll(".cm-search")).toHaveLength(1);
+    expect(document.activeElement).toBe(field);
+    fixture.destroy();
+    el.remove();
+  });
+});
+
+describe("EditorComponent name of the text field", () => {
+  it("follows the note after a tab change and a rename", async () => {
+    const { fixture, path, asked, answer } = mount({ path: "/v/Ideas.md" });
+    const name = () =>
+      (fixture.nativeElement as HTMLElement)
+        .querySelector(".cm-content")
+        ?.getAttribute("aria-label");
+    const open = async (next: string, checks: number) => {
+      path.set(next);
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(checks));
+      await answer(true);
+    };
+    await open("/v/Ideas.md", 1);
+    await vi.waitFor(() => expect(name()).toBe("Note Ideas"));
+    await open("/v/other/Plans.md", 2); // another tab
+    await vi.waitFor(() => expect(name()).toBe("Note Plans"));
+    await open("/v/other/Goals.md", 3); // the same note, renamed
+    await vi.waitFor(() => expect(name()).toBe("Note Goals"));
+    fixture.destroy();
+  });
+});
+
+describe("EditorComponent relative wikilinks", () => {
+  function inFolder(files: string[]) {
+    const createNoteForLink = vi.fn(async () => null);
+    const { fixture } = mount({
+      path: "/v/a/b/x.md",
+      workspace: { vaultRoot: signal("/v"), vaultFiles: signal(files) },
+      workspaces: { resolveLink: async () => undefined },
+      ops: { createNoteForLink },
+    });
+    return { editor: fixture.componentInstance, createNoteForLink };
+  }
+
+  it("passes the open note on when it creates the missing note", async () => {
+    const { editor, createNoteForLink } = inFolder([]);
+    // The editor of the note is not built here: stand in for its session.
+    editor["session"] = { path: "/v/a/b/x.md" } as never;
+    vi.spyOn(editor as unknown as { settle(): Promise<void> }, "settle").mockResolvedValue();
+    await editor["openWikilink"]("../New", false);
+    editor["session"] = null;
+    expect(createNoteForLink).toHaveBeenCalledWith("../New", "/v/a/b/x.md");
+  });
+
+  it("offers the headings of the note that a relative link leads to", async () => {
+    const { editor } = inFolder(["a/Note.md", "Note.md"]);
+    vi.mocked(invoke).mockImplementation((_, args) =>
+      Promise.resolve((args as { path: string }).path === "/v/a/Note.md" ? "# Here" : "# Else"),
+    );
+    const found = await editor["completionData"].headings("../Note", "");
+    expect(found.map((h) => h.text)).toEqual(["Here"]);
   });
 });

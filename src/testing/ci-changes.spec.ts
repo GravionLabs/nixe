@@ -105,12 +105,12 @@ describe("ci changes filter", () => {
         ".github/workflows/release.yml",
         "docs/releasing.md",
         "site/download.md",
-        "src-tauri/tests/release_workflow.rs",
+        "src-tauri/tests/it/release_workflow.rs",
       ],
     ],
     [
       "#1686 (changelog)",
-      ["CHANGELOG.md", "cliff.toml", "docs/releasing.md", "src-tauri/tests/changelog.rs"],
+      ["CHANGELOG.md", "cliff.toml", "docs/releasing.md", "src-tauri/tests/it/changelog.rs"],
     ],
     [
       "#1694 (git sync)",
@@ -168,7 +168,7 @@ describe("ci changes filter", () => {
           "added src-tauri/src/scripts/trigger/tests/vault_lock.rs",
         ],
       ],
-      ["site and crate tests", ["removed site/download.md", "src-tauri/tests/changelog.rs"]],
+      ["site and crate tests", ["removed site/download.md", "src-tauri/tests/it/changelog.rs"]],
     ])("skips them for the files of %s", (_, files) => {
       expect(tests({ files })).toBe("false");
     });
@@ -180,7 +180,7 @@ describe("ci changes filter", () => {
           ".github/workflows/release.yml",
           "docs/releasing.md",
           "site/download.md",
-          "src-tauri/tests/release_workflow.rs",
+          "src-tauri/tests/it/release_workflow.rs",
         ],
       ],
       [
@@ -196,6 +196,7 @@ describe("ci changes filter", () => {
         ],
       ],
       ["the error codes read by command-error.spec.ts", ["src-tauri/src/command_error.rs"]],
+      ["the reason codes read by script-reason.spec.ts", ["src-tauri/src/scripts/reason.rs"]],
       ["a skill script", ["skills/x/scripts/y.ps1"]],
       ["ci.yml", [".github/workflows/ci.yml"]],
       ["an added doc (docs-map.spec.ts reads the names)", ["added docs/new.md"]],
@@ -206,6 +207,8 @@ describe("ci changes filter", () => {
       ["a doc a spec reads", ["docs/theming.md"]],
       ["the app-store texts", ["docs/app-store/en-US/description.txt"]],
       ["the site package read by bundle-metadata.spec.ts", ["site/package.json"]],
+      ["the site workspace file read by renovate-schedule.spec.ts", ["site/pnpm-workspace.yaml"]],
+      ["a site test read by site-workflow-paths.spec.ts", ["added site/tests/new.test.ts"]],
       ["the native host read by the extension build", ["src-tauri/src/native_host.rs"]],
       ["a crate test fixture", ["src-tauri/tests/fixtures/mind/x.md"]],
       ["the crate manifest", ["src-tauri/Cargo.toml"]],
@@ -226,7 +229,7 @@ describe("ci changes filter", () => {
 
   it.each([
     "src-tauri/src/epub.rs",
-    "src-tauri/tests/changelog.rs",
+    "src-tauri/tests/it/changelog.rs",
     "src-tauri/Cargo.lock",
     ".cargo/config.toml",
     "rust-toolchain.toml",

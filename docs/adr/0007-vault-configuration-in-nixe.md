@@ -38,7 +38,7 @@ vault.
 (the expiry). Amendment of 2026-12-20 (#1674, owner decision of 2026-12-19): the fallback has
 ended. Every value comes from `.nixe/config.json` or its default; a key it does not set is not
 looked up in `.obsidian/`. Nixe still reads `.obsidian/` in exactly these places, and a guard
-test (`src-tauri/tests/obsidian_reads.rs`) fails on a new one:
+test (`src-tauri/tests/it/obsidian_reads.rs`) fails on a new one:
 
 - the import below (`vault::import`);
 - the vault detection: a folder with `.obsidian/` is a vault root (`workspace::RootKind::Obsidian`,

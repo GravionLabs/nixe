@@ -4,7 +4,6 @@ import { defineConfig } from "@playwright/test";
 // `pnpm start:demo` serves it on port 1422. Chromium in a light and a dark project; the EPUB reader
 // and the PDF tab in WebKit as well.
 const URL = "http://localhost:1422";
-const A11Y = /a11y\.e2e\.ts$/;
 
 export default defineConfig({
   testDir: "e2e",
@@ -14,7 +13,10 @@ export default defineConfig({
   globalTimeout: process.env["CI"] ? 8 * 60_000 : undefined,
   forbidOnly: !!process.env["CI"],
   retries: process.env["CI"] ? 1 : 0,
-  reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
+  // The JSON report names the tests that passed only on the retry (scripts/report-flaky-e2e.mts).
+  reporter: process.env["CI"]
+    ? [["list"], ["html", { open: "never" }], ["json", { outputFile: "test-results/report.json" }]]
+    : "list",
   outputDir: "test-results",
   use: {
     baseURL: URL,
@@ -25,8 +27,7 @@ export default defineConfig({
   },
   projects: [
     { name: "light", use: { browserName: "chromium", colorScheme: "light" } },
-    // The accessibility scan (#1390) runs in `light` only.
-    { name: "dark", testIgnore: A11Y, use: { browserName: "chromium", colorScheme: "dark" } },
+    { name: "dark", use: { browserName: "chromium", colorScheme: "dark" } },
     // WebKit delivers no events to the book frame (#615): the reader is checked there as well, and
     // PDF.js, which runs in WebKitGTK on Linux (#833).
     { name: "webkit", testMatch: /(epub|pdf)\.e2e\.ts$/, use: { browserName: "webkit" } },

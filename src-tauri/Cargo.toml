@@ -47,7 +47,7 @@ ignore = "0.4"
 # `--include` of the folder PDF export (#600); `ignore` already brings it.
 globset = "0.4"
 regex = "1"
-git2 = { version = "0.21.0", features = ["https", "vendored-libgit2", "vendored-openssl"] }
+git2 = { version = "0.22.0", features = ["https", "vendored-libgit2", "vendored-openssl"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 # `nixe mcp`: read-only MCP server over stdio (protocol 2026-07-28, checked against the spec).
 rmcp = { version = "3.10", default-features = false, features = ["server", "macros", "schemars", "transport-io"] }
@@ -137,6 +137,14 @@ cairo-rs = { version = "0.18", features = ["png"] }
 # The test of the Android certificate bundle (#1487); on Linux `git2` compiles the same vendored OpenSSL.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 openssl = "0.10"
+
+# Debug and test builds (#1918): line tables for the crate, so a backtrace names file and line, and no
+# debuginfo for the dependencies. It keeps `target/` small and linking fast.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

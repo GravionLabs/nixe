@@ -79,20 +79,42 @@ export function noteName(path: string): string {
 }
 
 export interface Folder {
+  /** The path of the vault, as the host wants it in `vault`: names may repeat. */
   vault: string;
   /** The vault-relative folder, as the host wants it in `folder`. */
   folder: string;
   label: string;
 }
 
+/**
+ * The name of each vault. A name that several vaults share gets the shortest end of the path that
+ * only its own vault has.
+ */
+function vaultLabels(vaults: VaultInfo[]): string[] {
+  const parts = vaults.map((v) => v.path.split(/[\\/]/).filter(Boolean));
+  return vaults.map((v, i) => {
+    const others = parts.filter((_, j) => j !== i && vaults[j]?.name === v.name);
+    if (others.length === 0) return v.name;
+    const own = parts[i] ?? [];
+    for (let length = 1; length <= own.length; length++) {
+      const end = own.slice(-length).join("/");
+      if (others.every((other) => other.slice(-length).join("/") !== end)) {
+        return `${v.name} (${end})`;
+      }
+    }
+    return `${v.name} (${v.path})`;
+  });
+}
+
 /** The folders to choose from: the links folder of each vault and its sub folders. */
 export function folderChoices(vaults: VaultInfo[]): Folder[] {
   const many = vaults.length > 1;
-  return vaults.flatMap((v) =>
+  const labels = vaultLabels(vaults);
+  return vaults.flatMap((v, i) =>
     [v.folder, ...v.folders].map((folder) => ({
-      vault: v.name,
+      vault: v.path,
       folder,
-      label: many ? `${v.name}: ${folder}` : folder,
+      label: many ? `${labels[i]}: ${folder}` : folder,
     })),
   );
 }

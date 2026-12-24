@@ -100,6 +100,8 @@
   [collapsed]="shell.shownView() === null"
   (collapsedChange)="settings.sidebarVisible.set(!$event)"
   [activeId]="shell.activeView()"
+  resizerLabel="Resize sidebar"
+  i18n-resizerLabel="@@app.sidebar.resize"
 >
   <app-toolbar slot="toolbar" (failed)="showError($event)" />
 
@@ -163,13 +165,13 @@
       <app-conflict-bar (failed)="showError($event)" />
     }
 
-    <main>
+    <div class="main">
       @if (tabs.showWorkspace()) {
         <app-workspace class="pane" />
       } @else {
         <app-start class="pane" (failed)="showError($event)" />
       }
-    </main>
+    </div>
 
     @if (terminal.available()) {
       <app-terminal-panel />

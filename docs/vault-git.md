@@ -46,6 +46,53 @@ Conflict copies are notes: commit them, the user resolves them. The index, the c
 the window state and the app settings are not in the vault at all (they live in the app data
 directory).
 
+## Repositories inside the vault
+
+Nixe does not commit a repository inside the vault: a folder with its own `.git`, such as a cloned
+project or a linked worktree (`.claude/worktrees/x`). **Back it up on its own**, with its own
+remote; the vault's history holds none of its files, not as a submodule entry either. Commit, sync,
+rename and the other operations take everything else, and the Git view does not count the folder as
+a change. A submodule the vault already records stays recorded, and notes the vault committed
+before their folder got its own `.git` stay part of the vault.
+
+## Git LFS
+
+libgit2 runs no filters, so Nixe cannot turn a file into the pointer of Git LFS. A commit or sync
+therefore **never stores the raw content of a file** that `.gitattributes` gives `filter=lfs`
+(`git/lfs.rs`, #1854). Commit such a file with Git and `git-lfs`; Nixe runs neither, and it uploads
+and downloads no LFS object.
+
+- **Commit and sync** leave a changed or new LFS file out and take every other change. The file stays
+  as it is in the folder. The Git view names the files and offers no discard for them, and the sync
+  result names them. When nothing else changed, **Save** makes no commit and says why; with a remote,
+  **Save and sync** still syncs.
+- **Committed as usual:** a deletion, and a file that holds a pointer (not downloaded, or staged by
+  Git with LFS). After a rename of a downloaded file, the removal of the old path is committed, the
+  new path is not.
+- **No change:** a file whose content is exactly what its committed pointer names is not listed.
+- **Staged outside the app:** raw content that `git add` staged without `git-lfs` is taken out of
+  the index by a commit of all changes; the file itself stays.
+- **A pull that changes a file with a local change** fails (`lfs-blocked`) and names it; the file
+  stays as it is and nothing is pulled. Commit it with Git, then sync again.
+- **A pull that changes a file without a local change** can leave the pointer text in the folder,
+  since no filter runs: `git lfs pull` brings the content. That holds too for a file that has its
+  content and no change, when the index does not know it as such (e.g. a copied vault).
+- **Undo of a rename or move** of a downloaded file does not move the content back: the operation
+  committed only the removal of the old path, so Undo writes the pointer text there and the content
+  stays at the new path, as a file that is left out. Move it back by hand, or delete it and run
+  `git lfs pull`.
+- **Discard and restore** refuse an LFS file (`lfs-file`); use Git.
+- **The finish of a review** writes an accepted LFS note to the folder, leaves it out of the commit
+  and names it in the result. When every accepted note is such a file, it makes no commit.
+- The other writers keep to the same rule: the first commit of a new vault, the input commit of a
+  script run, and MCP writes to a branch (refused).
+- The repair of an interrupted sync moves changed LFS files to `.git/nixe-lfs-aside/` while it
+  aborts the rebase and puts them back, also when the repair fails; the next sync puts back what a
+  cut-off repair left there. A file that was written again since is not overwritten: it stays, and
+  the older version lands beside it as a conflict copy, which is left out like any LFS file. When
+  the attributes do not cover the copy's name, the older version stays in that folder and the sync
+  fails (`repair-failed`) until it is moved out.
+
 ## `.gitignore` block
 
 Copy this block to the `.gitignore` of the vault.
@@ -114,19 +161,83 @@ without a manual `git push -u`:
 ## Changes saved during a sync
 
 The sync commits the open changes first, then fetches. A note saved after that commit (autosave, an
-MCP write, a script, the CLI) is never reset by the pull (#1589). When the remote is only ahead,
-`gitsync::pull_rebase_keeping_both` fast-forwards like `git merge --ff-only`:
+MCP write, a script, the CLI) is never reset by the pull (#1589, #1830). The pull
+(`gitsync::pull_rebase_keeping_both`) touches the working tree only with one safe checkout, and
+moves the branch only afterwards:
 
-- It checks out the remote's tree safely first and moves the branch only afterwards. A file changed
-  since the commit that the remote did not change stays as it is and uncommitted; the next sync
-  commits it.
-- When the remote changed such a file too, the checkout writes nothing. The sync commits the open
-  changes (`vault backup: <timestamp>`) and rebases instead, so a note both sides changed keeps
-  both versions as a conflict copy.
+- When the remote is only ahead, it checks out the remote's tree, like `git merge --ff-only`.
+- When both sides have commits, it first commits what was saved since (`vault backup:
+  <timestamp>`), then replays the local commits on the remote's **in memory**: the working tree
+  and the branch stay as they are, a conflict keeps both versions in the replayed commit, and no
+  rebase is left to abort. Then it checks out the result.
+- A file changed since the last commit that the checkout does not change stays as it is and
+  uncommitted; the next sync commits it.
+- When the checkout would change such a file, it writes nothing. The sync commits the open changes
+  and starts the pull over, so a note both sides changed keeps both versions as a conflict copy.
+  After 5 attempts it fails with "notes kept changing while the sync pulled; they are all kept,
+  sync again". Nothing is lost, and the next sync tries again.
 - A checkout that fails while writing (a locked file, no permission) is undone: the files it
   already wrote get their old version back, HEAD stays where it was, and the sync fails with the
-  error. The next sync starts from the same state, so it never commits the half-old tree as a
-  revert of the remote's edits.
+  error. The same happens when the branch then cannot move (a locked ref). The next sync starts
+  from the same state, so it never commits the half-old tree as a revert of the remote's edits.
+
+## Undo of a structural operation
+
+Undo (`git::undo_operation`) takes the last rename, move, delete or other operation back as a new
+commit. It first commits the open changes (`checkpoint before undo`), and it refuses an undo that
+conflicts with later changes before it commits anything. A note saved while Undo runs (autosave,
+an MCP write, a script, the CLI) is never reset (#1838). Like the pull above, Undo writes the
+undo commit without moving the branch, brings it to the working tree with one safe checkout and
+moves the branch only afterwards:
+
+- A saved note that the operation did not change keeps its text and stays uncommitted.
+- When the checkout would change a saved note, it writes nothing. Undo commits the save with a new
+  checkpoint and starts over, so a change that can be joined with the undo is kept in the result. A
+  change that cannot be joined refuses the Undo ("later changes conflict with it"). After 5
+  attempts it fails with "its notes kept changing, nothing was changed, try again".
+- A failed Undo, also one whose checkout fails while writing or whose branch cannot move, leaves
+  `HEAD` and the index as before. Its checkpoints are taken back, so what they held is open again,
+  and the files the checkout wrote get their old version back.
+- A commit made outside the app meanwhile (Git CLI, a script) stays: Undo starts over on top of
+  it. When such an Undo fails, `HEAD` and the index stay as they are, checkpoints included.
+
+### When Undo is offered
+
+The toast after an operation offers only the commit that this operation made: the command returns
+it, and the toast names and undoes exactly that one. **No Undo is offered** when the operation made
+no commit:
+
+- the vault is no Git repository;
+- nothing that Git tracks changed, as after a rename, move or delete of a file that Git ignores
+  (a rename that also rewrites links in tracked notes does commit them, and is offered);
+- the commit failed (it is logged).
+
+The last operation before stays recorded. A move of several entries offers the last commit it made.
+When another operation was recorded before the user clicks **Undo**, nothing is undone and the
+toast says that it is no longer the last operation (`not-last-operation`; a sync that rebased the
+commit does not count, it is matched by its `Nixe-Operation-Id`). The command "Undo the last vault
+operation" takes back the last recorded one, whichever it is.
+
+## A server that does not answer
+
+A server can accept the connection and then stay silent (network change, standby, captive portal).
+Clone, fetch and push give up then (`libgit2_options::set_network_timeouts`, set once when the app or the
+command line starts):
+
+| Limit | Value |
+|---|---|
+| Connect | 15 s |
+| No data received or sent | 60 s |
+
+The second limit counts the silence, not the whole transfer: a slow transfer that still makes
+progress is not cut off. The operation ends with the error code `network`: the app shows "The
+server could not be reached". The vault lock is free at once; what
+the sync committed stays, and the next sync sends it.
+
+**Windows** differs, because libgit2 uses the HTTP client of Windows there (WinHTTP), which does not
+read these limits. A connection takes up to 60 s, a server that sends no answer is given up after
+about 90 s (the default of WinHTTP, also `network`), and a transfer that stops in the middle of an
+answer is not limited: restart the app then.
 
 ## A push the server refuses
 
@@ -152,7 +263,8 @@ in the middle of its rebase, with HEAD detached. The next sync repairs that firs
   the detached HEAD (by a sync of an older version) are committed (`vault backup: <timestamp>`) and
   replayed onto the branch; a note the branch changed too keeps both versions as a conflict copy. A
   rebase step that was applied but not committed is no change of the user and is dropped with the
-  rebase; its commit is still on the branch.
+  rebase; its commit is still on the branch. Only an older version or the Git CLI leaves such a
+  rebase: the pull replays in memory.
 - **Detached HEAD.** The open changes are committed on the detached HEAD, then the local branch it
   continues (whose tip it is or descends from) is moved to it and checked out. Several such
   branches: the nearest one, else the one with an upstream. A HEAD that continues no branch, or
@@ -161,8 +273,28 @@ in the middle of its rebase, with HEAD detached. The next sync repairs that firs
 - The result of the sync tells what was repaired (`SyncReport.repaired`: `interrupted-rebase`,
   `detached-head`), e.g. "Synced (received, sent); repaired first: the interrupted last sync was
   cleaned up".
-- Other unfinished states (a merge, a cherry-pick) are not repaired. A rebase libgit2 cannot open
+- Other unfinished states (a merge, a cherry-pick, a revert) are not repaired, see
+  [An unfinished merge](#an-unfinished-merge-cherry-pick-or-revert). A rebase libgit2 cannot open
   (one of the Git CLI) fails the sync with `repair-failed`.
+
+## An unfinished merge, cherry-pick or revert
+
+A `git pull`, `merge`, `cherry-pick` or `revert` in a terminal can stop with a conflict. Nixe does
+not resolve it, and it does not commit or sync until it is finished or aborted there (`git merge
+--continue` or `--abort`, and the same for the other two): a commit of Nixe would end it as an
+ordinary commit, with the conflict markers in the notes (#1849).
+
+- Every writer that commits on the branch asks first (`git::ensure_finished`): the sync, **Save**,
+  the checkpoint before a rename, move, delete or replacement (so the operation itself is refused
+  too), Undo, discard, restore and the finish of a review. It changes nothing and fails with the
+  error code `unfinished-merge`; the app says to finish or abort it in the terminal.
+- It also counts as unfinished when all conflicts are resolved and only the commit is missing, and
+  between two steps of a cherry-pick or revert of several commits (`.git/sequencer/todo`).
+- The automatic sync shows the message once and does not repeat it at the next interval.
+- The Git view lists the conflicted notes (`git_vault_status`, kind `conflicted`) with a conflict
+  mark and offers no **Discard changes** for them.
+- A conflict without such an operation (after `git stash pop`) is listed the same way, but does not
+  stop a commit or sync.
 
 ## The vault lock
 

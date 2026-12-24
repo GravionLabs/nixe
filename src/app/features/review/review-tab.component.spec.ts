@@ -167,6 +167,12 @@ describe("ReviewTabComponent", () => {
       (b) => b.textContent!.trim() === label || b.getAttribute("aria-label") === label,
     )!;
 
+  it("tells removed and added sections apart by a sign, not only by colour", () => {
+    const css = readFileSync("src/app/features/review/review-tab.component.css", "utf8");
+    expect(css).toMatch(/pre\.del::before\s*\{\s*content: "− ";/);
+    expect(css).toMatch(/pre\.add::before\s*\{\s*content: "\+ ";/);
+  });
+
   it("accepts or rejects a note and a section", () => {
     const { el, service } = render();
     expect(el.querySelectorAll(".section")).toHaveLength(2);

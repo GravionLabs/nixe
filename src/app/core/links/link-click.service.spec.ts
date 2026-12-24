@@ -69,6 +69,21 @@ describe("LinkClickService", () => {
     expect(notify).toHaveBeenCalledWith("File not found: gone.md");
   });
 
+  it("opens a note of another folder, at its heading", async () => {
+    TestBed.inject(WorkspaceService).vaultFiles = signal(["a.md", "x/New.md"]) as never;
+    vi.spyOn(backend, "isFile").mockImplementation(async (p) => p === "/v/x/New.md");
+    const { notify } = await click('<a href="New.md#part">x</a>');
+    expect(tabs.openPreview).toHaveBeenCalledWith("/v/x/New.md", { anchor: "part" });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("searches the vault for no file: URL", async () => {
+    TestBed.inject(WorkspaceService).vaultFiles = signal(["tmp/b.md"]) as never;
+    vi.spyOn(backend, "isFile").mockImplementation(async (p) => p === "/v/tmp/b.md");
+    const { notify } = await click('<a href="file:///tmp/b.md">x</a>');
+    expect(notify).toHaveBeenCalledWith("File not found: /tmp/b.md");
+  });
+
   it("opens no relative link without a file it is relative to", async () => {
     const isFile = vi.spyOn(backend, "isFile");
     const { event } = await click('<a href="other.md">x</a>', { from: null });
@@ -87,7 +102,15 @@ describe("LinkClickService", () => {
     await click(link);
     expect(ops.createNoteForLink).not.toHaveBeenCalled();
     await click(link, { readingView: true });
-    expect(ops.createNoteForLink).toHaveBeenCalledWith("New");
+    expect(ops.createNoteForLink).toHaveBeenCalledWith("New", "/v/a.md");
+  });
+
+  it("shows why a missing note could not be created", async () => {
+    ops.createNoteForLink.mockRejectedValueOnce(new Error("The path is outside the vault"));
+    const link = '<a class="wikilink" data-target="../New">x</a>';
+    const { notify } = await click(link, { readingView: true });
+    expect(ops.createNoteForLink).toHaveBeenCalledWith("../New", "/v/a.md");
+    expect(notify).toHaveBeenCalledWith("The path is outside the vault");
   });
 
   it.each([

@@ -5,7 +5,7 @@ import type { MarkdownIt } from "markdown-it";
 import { withMark } from "./app-attributes";
 import { expandEmbeds } from "./embed-expander";
 import { backend } from "../file/backend";
-import { classifyHref } from "./link-resolver";
+import { classifyHref, resolveVaultLink } from "./link-resolver";
 import { createMarkdownRenderer } from "./markdown-renderer";
 import { renderNote, type RenderedNote } from "./note";
 import { dirname, isAbsolutePath, isUncPath, joinPath } from "./paths";
@@ -96,7 +96,8 @@ export class MarkdownService {
   /**
    * Relative image paths resolve against the document's folder; paths starting
    * with "/" resolve against the wiki/repository root (as on GitHub and Azure
-   * DevOps, e.g. "/.attachments/image.png").
+   * DevOps, e.g. "/.attachments/image.png"). A path that names no file of the
+   * vault there resolves vault-wide, as in the index of the core.
    */
   private imageUrl(src: string | null): string | null {
     const target = classifyHref(src);
@@ -111,11 +112,23 @@ export class MarkdownService {
     // A note names no server to load from.
     if (isUncPath(path)) return null;
 
-    const { filePath, wikiRoot } = this.current;
-    if (path.startsWith("/") && wikiRoot && !path.startsWith(wikiRoot)) {
-      return convertFileSrc(joinPath(wikiRoot, path));
-    }
-    if (isAbsolutePath(path)) return convertFileSrc(path);
-    return filePath ? convertFileSrc(joinPath(dirname(filePath), path)) : null;
+    const { filePath, wikiRoot, vaultRoot, vaultFiles } = this.current;
+    const rooted = path.startsWith("/") && !!wikiRoot && !path.startsWith(wikiRoot);
+    let file: string | null = null;
+    if (rooted) file = joinPath(wikiRoot, path);
+    else if (isAbsolutePath(path)) file = path;
+    else if (filePath) file = joinPath(dirname(filePath), path);
+
+    // A file below the wiki root wins over the search of the vault, as in a click.
+    const listed = rooted && vaultFiles?.includes(vaultRelative(vaultRoot ?? null, file) ?? "");
+    const found =
+      listed || target.fileUrl
+        ? null
+        : resolveVaultLink(target.path, filePath, {
+            root: vaultRoot ?? null,
+            files: vaultFiles ?? null,
+          });
+    const shown = found ?? file;
+    return shown === null ? null : convertFileSrc(shown);
   }
 }

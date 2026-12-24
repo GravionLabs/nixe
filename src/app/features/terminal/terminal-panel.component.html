@@ -9,46 +9,7 @@
   (valueChange)="settings.terminalHeight.set($event)"
 />
 <div class="bar">
-  <div class="tabs" role="tablist" aria-label="Terminals" i18n-aria-label="@@terminal.tabs">
-    @for (tab of terminal.tabs(); track tab.key) {
-      <div class="tab" [class.active]="tab.key === terminal.activeKey()">
-        <button
-          hx-button
-          type="button"
-          role="tab"
-          class="tab-title"
-          variant="text"
-          severity="secondary"
-          size="small"
-          [attr.aria-selected]="tab.key === terminal.activeKey()"
-          (click)="terminal.selectTab(tab.key)"
-        >
-          @if (tab.icon) {
-            <svg class="tab-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              @for (d of iconPaths(tab.icon); track d) {
-                <path [attr.d]="d" />
-              }
-            </svg>
-          }
-          {{ tab.title }}
-        </button>
-        <button
-          hx-button
-          type="button"
-          class="tab-close"
-          variant="text"
-          severity="secondary"
-          size="small"
-          iconOnly
-          [attr.aria-label]="closeLabel(tab.title)"
-          [hx-tooltip]="closeLabel(tab.title)"
-          (click)="terminal.closeTab(tab.key)"
-        >
-          <span aria-hidden="true">×</span>
-        </button>
-      </div>
-    }
-  </div>
+  <app-terminal-tabs (picked)="onTabPicked($event)" (moved)="onTabMoved($event)" />
   <div
     class="actions"
     role="toolbar"
@@ -98,6 +59,7 @@
       i18n-hx-tooltip="@@terminal.hide"
       [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
       [attr.aria-keyshortcuts]="shortcuts.aria('toggle-terminal')"
+      (mousedown)="$event.preventDefault()"
       (click)="terminal.hide()"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>

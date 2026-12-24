@@ -42,6 +42,9 @@ export function explainSyncError(error: unknown): string {
       return $localize`:@@sync.explain.auth:GitHub needs a valid access token. Add one in the sync settings.`;
     case "conflict":
       return $localize`:@@sync.explain.conflict:Some notes were changed in two places and could not be joined. Nothing is lost; try again.`;
+    case "unfinished-merge":
+    case "lfs-blocked":
+      return commandErrorMessage(error);
     case "no-author":
       return $localize`:@@sync.explain.noAuthor:Your name and email are missing. Add them under Author in the sync settings.`;
     case "network":
@@ -88,10 +91,13 @@ export function describeSync(report: SyncReport): string {
   const text = repairs.length
     ? $localize`:@@sync.done.repaired:${synced}:done:; repaired first: ${repairs.join("; ")}:repairs:`
     : synced;
-  if (n === 0) return text;
+  const whole = report.leftOut?.length
+    ? $localize`:@@sync.done.leftOut:${text}:done:; not saved, commit with Git (Git LFS): ${report.leftOut.join(", ")}:files:`
+    : text;
+  if (n === 0) return whole;
   return pluralForm(n) === "one"
-    ? $localize`:@@sync.done.conflicts.one:${text}:done:; ${n}:count: note changed on both sides, both versions kept`
-    : $localize`:@@sync.done.conflicts.other:${text}:done:; ${n}:count: notes changed on both sides, both versions kept`;
+    ? $localize`:@@sync.done.conflicts.one:${whole}:done:; ${n}:count: note changed on both sides, both versions kept`
+    : $localize`:@@sync.done.conflicts.other:${whole}:done:; ${n}:count: notes changed on both sides, both versions kept`;
 }
 
 /** Git state of the vault. `status` stays null for a vault without a repository: no Git UI then. */
@@ -443,7 +449,9 @@ export class GitService {
   async saveAndSync(message: string): Promise<void> {
     const status = this.status();
     const partial = this.selection() === "some";
-    if (status && status.changes.length > 0) await this.commit(message);
+    // With only LFS files changed there is nothing to save, but the sync still runs and names them.
+    const onlyLfs = !partial && status?.hasRemote && status.changes.every((c) => c.lfs);
+    if (status && status.changes.length > 0 && !onlyLfs) await this.commit(message);
     if (!partial && this.status()?.hasRemote) await this.sync();
   }
 

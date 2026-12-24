@@ -40,7 +40,8 @@ export class PropertiesPanelComponent {
 
   protected readonly text = computed(() => this.outline.editorText() ?? this.doc.content());
 
-  protected async apply(next: string): Promise<void> {
+  /** `shown`: the text the panel showed when the change was made. */
+  protected async apply(next: string, shown: string): Promise<void> {
     const handle = this.editor.editing() ? this.editor.handle : null;
     if (handle?.applyText) {
       handle.applyText(next);
@@ -49,7 +50,8 @@ export class PropertiesPanelComponent {
     const path = this.doc.path();
     if (!path) return;
     try {
-      await this.doc.write(path, next);
+      // Only over the text the panel shows: a change made meanwhile stays.
+      await this.doc.writeOver(path, shown, next);
     } catch (err) {
       this.failed.emit(commandErrorMessage(err));
     }

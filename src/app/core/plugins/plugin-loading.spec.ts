@@ -72,8 +72,8 @@ describe("PluginHost loading", () => {
           TabsService,
           TemplateService,
           VaultOpsService,
-          WorkspaceService,
         ].map((provide) => ({ provide, useValue: {} })),
+        { provide: WorkspaceService, useValue: { vaultRoot: () => null } },
       ],
     });
     host = TestBed.inject(PluginHost);
@@ -91,7 +91,7 @@ describe("PluginHost loading", () => {
   it("loads the fixture plugin through the replaceable loader and registers its commands", async () => {
     const stand = pluginCodeStand();
     stand.set("number-headings-obsidian", mainJs);
-    await host.enable(manifest);
+    await host.enable(manifest, "/vault");
     expect(stand.loaded).toEqual(["number-headings-obsidian"]);
     expect(registry.all().map((c) => c.id)).toEqual([
       "number-headings-obsidian:number-headings-with-options",
@@ -115,7 +115,7 @@ describe("PluginHost loading", () => {
 
   it("reports a plugin whose code the loader refuses as failed", async () => {
     // The stand has no code for it, as the core has none for a plugin that is not confirmed.
-    await expect(host.enable(DEMO)).rejects.toThrow('No main.js for "demo"');
+    await expect(host.enable(DEMO, "/vault")).rejects.toThrow('No main.js for "demo"');
     expect(failures.of("demo")).toBe('No main.js for "demo"');
     expect(host.registrationCount("demo")).toBe(0);
   });

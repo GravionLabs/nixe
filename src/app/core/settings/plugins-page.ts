@@ -46,7 +46,7 @@ export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
           id: "plugins",
           description:
             plugins.error() ??
-            $localize`:@@settings.plugins.description:The plugins in \`.nixe/plugins/\` of this vault. A plugin is disabled until you enable it on this device. This version of Nixe does not run plugins yet.`,
+            $localize`:@@settings.plugins.description:The plugins in \`.nixe/plugins/\` of this vault. A plugin is disabled until you enable it on this device; enabled plugins run in the desktop app.`,
           items:
             list.length > 0
               ? items(list)

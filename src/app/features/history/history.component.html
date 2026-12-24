@@ -33,7 +33,9 @@
     <hx-list i18n-aria-label="@@history.versions" aria-label="Versions">
       <ul class="timeline" #list (scroll)="onScroll(list)">
         @for (group of groups(); track group.label) {
-          <li class="day" role="presentation">{{ group.label }}</li>
+          <li class="day">
+            <h3 class="day-label">{{ group.label }}</h3>
+          </li>
           @for (entry of group.entries; track entry.id ?? "uncommitted") {
             <li (contextmenu)="openMenu($event, entry)">
               <button

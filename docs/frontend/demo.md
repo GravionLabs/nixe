@@ -94,18 +94,65 @@ The jobs are a required check for frontend changes: they are part of the `needs`
 for a pull request that changes no frontend path. A failed one uploads its report and traces.
 In CI only the retry of a failed test records a trace.
 
+### A test that needs the retry
+
+In CI a failed test runs once more. One that passes then leaves the job green, so
+`scripts/report-flaky-e2e.mts` reads the JSON report of the run (`test-results/report.json`) and lists
+these tests, with project and file, in the summary of each `e2e` job. A test that is not in the list
+of known ones also gets a warning annotation. The job does not fail: a slow runner does not block a
+merge.
+
+For a new one:
+
+1. Run it repeatedly, under load as on the runner:
+   `CI=1 pnpm e2e <file> --project=<project> --repeat-each=20`. With `CI` the retry records a trace.
+2. Fix the cause in the test or in the app, usually a missing wait on a condition.
+3. If it cannot be fixed now, open an issue. To list the test as known, add a line to
+   `scripts/ratchets/baselines/e2e-flaky.txt`:
+   `#<issue> › <project> › <file> › <title>`, the title with its `describe` blocks, joined by ` › `.
+   The list can only shrink ([ratchets.md](../ratchets.md)): a new entry fails the `ratchets` check, and
+   the owner merges it by hand.
+
+Remove the line when the test is fixed.
+
 ### Accessibility scan
 
-`e2e/a11y.e2e.ts` runs axe (`@axe-core/playwright`, tags `wcag2a`, `wcag2aa`, `wcag21aa`) in the
-project `light` on these screens of the demo build: start page, editor with a note, command palette,
-search panel, backlinks panel, settings, graph tab and new-vault dialog. A violation of impact
-`serious` or `critical` fails the run. The helper is `e2e/a11y.ts`.
+`e2e/a11y.e2e.ts` runs axe (`@axe-core/playwright`, tags `wcag2a`, `wcag2aa`, `wcag21aa`) on these
+screens of the demo build:
+
+| Screen (key in the baseline) | What it shows |
+| --- | --- |
+| `start` | The start page. |
+| `editor` | The editor with a note. |
+| `command-palette` | The command palette. |
+| `search` | The search panel. |
+| `backlinks` | The backlinks panel. |
+| `settings` | The settings tab. |
+| `graph` | The graph tab. |
+| `new-vault` | The new-vault dialog. |
+| `git-review` | The Git view with the review of a suggestion and its diff. |
+| `links` | The Links view with its link cards. |
+| `history` | The note history with the version list and the diff of a version. |
+| `terminal` | The terminal panel below a note. axe does not read the text the terminal itself draws. |
+| `script-trust` | The dialog that asks to trust a script. |
+| `phone-note` | A note on a phone (390 px). |
+| `phone-drawer` | The drawer on a phone (390 px). |
+
+The project `light` runs all rules of these tags. The project `dark` runs `color-contrast` alone, as
+only the colors differ; its key in the baseline ends in ` (dark)` (`"editor (dark)"`). A violation of
+impact `serious` or `critical` fails the run. The helper is `e2e/a11y.ts`.
 
 The violations that already exist are in `e2e/a11y-baseline.json`, a list of rule ids per screen. It
-can only shrink: a rule that is not listed for the screen fails, and a listed rule that no longer
-occurs fails as stale until you remove it. Fix a new violation instead of adding it. An entry covers
-the rule on the whole screen, so another element that breaks a listed rule on that screen passes.
-To scan a new screen, add it to `SCREENS` of the spec.
+shrinks: a rule that is not listed for the screen fails, and a listed rule that no longer occurs
+fails as stale until you remove it. Fix a new violation instead of adding it. A new entry needs a
+reason in the table below, such as a defect of Helix with its issue. An entry covers the rule on the
+whole screen, so another element that breaks a listed rule on that screen passes.
+To scan a new screen, add it to `SCREENS` of the spec and to the table above.
+
+| Entry | Reason |
+| --- | --- |
+| `nested-interactive` (all screens that list it) | `hx-tab-bar` of Helix puts the close button inside `role="tab"` ([helix#1752](https://github.com/GravionLabs/helix/issues/1752)). |
+| `color-contrast` of `script-trust` | The text of a warning `hx-message` of Helix has 2.8:1 in the light theme ([helix#1751](https://github.com/GravionLabs/helix/issues/1751)). |
 
 ## Screenshots
 

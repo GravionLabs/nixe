@@ -21,7 +21,7 @@ test("Mod+Alt+R writes @path of the open note into the terminal and focuses it",
   // The terminal is on and hidden: the shortcut shows it. The demo has no agent, so the first tab is the shell.
   await page.evaluate(() => (window.__demoDialog = { ask: true }));
   await page.keyboard.press(`${MOD}+\``);
-  const screen = page.getByRole("region", { name: "Terminal 1" });
+  const screen = page.getByRole("tabpanel", { name: "Terminal 1" });
   await expect(screen).toBeVisible();
   await page.getByRole("button", { name: "Hide terminal" }).click();
   await expect(screen).toBeHidden();
@@ -50,13 +50,18 @@ test("the context menu of a file writes its reference into the terminal", async 
   await ready(page);
   await page.evaluate(() => (window.__demoDialog = { ask: true }));
   await page.keyboard.press(`${MOD}+\``);
-  await expect(page.getByRole("region", { name: "Terminal 1" })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Terminal 1" })).toBeVisible();
   await takeCalls(page);
 
   await page.getByRole("treeitem").filter({ hasText: "Daily" }).first().click({ button: "right" });
+  // The menu renders a frame after the click: before that an Escape reaches nothing and the menu
+  // stays over the next row (#1866).
+  const menu = page.getByRole("menu", { name: "File actions" });
+  await expect(menu).toBeVisible();
   // A folder has no entry; a file has.
-  await expect(page.getByRole("menuitem", { name: /Reference in terminal/ })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /Reference in terminal/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
   await page.getByRole("treeitem").filter({ hasText: "Home" }).first().click({ button: "right" });
   await page.getByRole("menuitem", { name: /Reference in terminal/ }).click();
   await expect.poll(() => typed(page)).toEqual(["@Home.md "]);

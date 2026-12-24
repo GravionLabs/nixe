@@ -1,0 +1,36 @@
+name: pnpm cache
+description: >-
+  Restores the pnpm store; only a push or manual run on release/next saves it (#1872). `cache: pnpm` of setup-node
+  saves on every event. Key and path are those of setup-node, so that its caches are restored too. Run it after
+  pnpm and Node.js are set up.
+
+inputs:
+  lockfile:
+    description: The pnpm-lock.yaml the key hashes, from the repository root
+    default: pnpm-lock.yaml
+  working-directory:
+    description: The pnpm project
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - name: Find the pnpm store
+      id: store
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+        echo "arch=$(node -p 'process.arch')" >> "$GITHUB_OUTPUT"
+    - name: Restore and save the pnpm store
+      if: github.event_name != 'pull_request' && github.ref == 'refs/heads/release/next'
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: node-cache-${{ runner.os }}-${{ steps.store.outputs.arch }}-pnpm-${{ hashFiles(inputs.lockfile) }}
+    - name: Restore the pnpm store
+      if: github.event_name == 'pull_request' || github.ref != 'refs/heads/release/next'
+      uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: node-cache-${{ runner.os }}-${{ steps.store.outputs.arch }}-pnpm-${{ hashFiles(inputs.lockfile) }}

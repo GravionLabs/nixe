@@ -5,7 +5,7 @@ use crate::gitsync::repair::Repair;
 
 /// Leaves `b` as a sync killed during its rebase does: `committed` local commits replayed onto
 /// the fetched remote branch, the next one applied but not committed, the rebase never finished.
-fn interrupt_rebase(b: &Path, committed: usize) {
+pub(super) fn interrupt_rebase(b: &Path, committed: usize) {
     let repo = Repository::open(b).unwrap();
     let tip = fetch_branch(&repo, "main", None).unwrap().unwrap();
     let upstream = repo.find_annotated_commit(tip).unwrap();
@@ -49,6 +49,28 @@ fn on_branch_and_pushed(b: &Path, bare: &Path) {
             .refname_to_id("refs/heads/main")
             .unwrap()
     );
+}
+
+#[test]
+fn the_repair_keeps_a_nested_repository() {
+    let (dirs, a, b) = pair("mid-rebase-nested");
+    crate::git::test_support::nested_repo(&b, "clone");
+    fs::write(b.join("y.md"), "y").unwrap();
+    crate::git::vault_commit(&b, Some("add y"), Some(&ident())).unwrap();
+    push_remote_commit(&a);
+    interrupt_rebase(&b, 0);
+    fs::write(b.join("z.md"), "z").unwrap();
+
+    let report = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap();
+
+    assert_eq!(report.repaired, vec![Repair::InterruptedRebase]);
+    assert_eq!(
+        fs::read_to_string(b.join("clone/inner.md")).unwrap(),
+        "inner"
+    );
+    assert!(Repository::open(b.join("clone")).unwrap().head().is_ok());
+    assert_eq!(on_remote(&dirs[0], "z.md").as_deref(), Some("z"));
+    assert_eq!(on_remote(&dirs[0], "clone"), None);
 }
 
 #[test]

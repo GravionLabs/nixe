@@ -1,6 +1,7 @@
 /** The scripts, the reader and export, highlights, the app settings, quick capture and the log. The calls are wrapped by `backend.ts`. */
 
 import { loggedInvoke as invoke } from "../log/logged-invoke";
+import type { ScriptReason } from "../scripts/script-reason";
 import type { CssFile } from "../appearance/appearance-core";
 
 /** A declared input of an agent script. */
@@ -39,14 +40,14 @@ export interface ScriptInfo {
   /** The hash of the read the other fields come from. */
   sha256: string;
   valid: boolean;
-  validation: string | null;
+  validation: ScriptReason | null;
   /** The validation problems one by one; empty for a valid script. */
   issues: ScriptIssue[];
   runnable: boolean;
   /** Why the script cannot run. */
-  reason: string | null;
+  reason: ScriptReason | null;
   /** Why it cannot run whatever is granted; null when only grants (or nothing) are missing. */
-  blocked: string | null;
+  blocked: ScriptReason | null;
   /** The tool entries that need a grant. */
   grantTools: string[];
   /** The prompt or the output path holds `{selection}`. */
@@ -56,13 +57,13 @@ export interface ScriptInfo {
   /** The folders or globs of the `watch` entries of `triggers` (#299). */
   watch: string[];
   /** The trigger entries Nixe does not run, each with why. */
-  ignoredTriggers: string[];
+  ignoredTriggers: ScriptReason[];
   /** The trust of the current hash includes the trigger statement. */
   triggerTrusted: boolean;
   /** The folder trigger runs when files arrive. */
   triggerActive: boolean;
   /** Why a script with a `watch` entry does not trigger; null when it does or has none. */
-  triggerReason: string | null;
+  triggerReason: ScriptReason | null;
 }
 
 /** The event of the folder triggers: every state of a file of a trigger. */
@@ -74,7 +75,7 @@ export interface ScriptTriggerEvent {
   /** The vault-relative path of the file. */
   file: string;
   state: "queued" | "running" | "done" | "failed" | "offered";
-  reason: string | null;
+  reason: ScriptReason | null;
   /** The review branch of a finished run that changed notes. */
   branch: string | null;
 }
@@ -83,7 +84,7 @@ export interface ScriptTriggerEvent {
 export interface OfferedFile {
   script: string;
   file: string;
-  reason: string;
+  reason: ScriptReason;
 }
 
 export type ScriptStatus = "ok" | "error" | "failed" | "timeout" | "cancelled" | "refused";
@@ -97,7 +98,7 @@ export interface AndroidRelease {
 /** The end of a script run. */
 export interface ScriptRunResult {
   status: ScriptStatus;
-  reason: string | null;
+  reason: ScriptReason | null;
   text: string;
   changedFiles: string[] | null;
   outputError: string | null;
@@ -259,7 +260,7 @@ export interface PluginFolder {
   changed: boolean;
 }
 
-/** The plugin folders of the vault `vault`, the key `pluginSetEnabled` wants back. */
+/** The plugin folders of the vault `vault`, the key the other plugin commands want back. */
 export interface PluginList {
   vault: string;
   plugins: PluginFolder[];
@@ -277,10 +278,15 @@ export const appBackend = {
    */
   pluginSetEnabled: (vault: string, id: string, enabled: boolean, sha256: string | null) =>
     invoke<void>("plugin_set_enabled", { vault, id, enabled, sha256 }),
-  /** The text of `.nixe/plugins/<id>/data.json`; null when the plugin has no data yet. */
-  pluginDataLoad: (id: string) => invoke<string | null>("plugin_data_load", { id }),
-  /** Replaces `data.json` of the plugin; `text` must be JSON. */
-  pluginDataSave: (id: string, text: string) => invoke<void>("plugin_data_save", { id, text }),
+  /**
+   * The text of `.nixe/plugins/<id>/data.json`; null when the plugin has no data yet. Rejects when
+   * `vault` is not the open one.
+   */
+  pluginDataLoad: (vault: string, id: string) =>
+    invoke<string | null>("plugin_data_load", { vault, id }),
+  /** Replaces `data.json` of the plugin; `text` must be JSON. Rejects like `pluginDataLoad`. */
+  pluginDataSave: (vault: string, id: string, text: string) =>
+    invoke<void>("plugin_data_save", { vault, id, text }),
   skillAgents: () => invoke<SkillAgentInfo[]>("skill_agents"),
   /** Trusts the script only while it still has the hash the dialog showed. */
   scriptTrust: (file: string, sha256: string, grants: string[], trigger: boolean) =>

@@ -105,6 +105,7 @@ import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { INSERT_NOTE_REFERENCE } from "../../core/commands/terminal.commands";
 import { QUIET_MS, TerminalPanelComponent } from "./terminal-panel.component";
+import { TerminalTabsComponent } from "./terminal-tabs.component";
 
 interface FakeTerm {
   rows: number;
@@ -237,9 +238,8 @@ describe("TerminalPanelComponent", () => {
   });
 
   function override(): void {
-    TestBed.overrideComponent(TerminalPanelComponent, {
-      set: { styleUrl: undefined, styles: [] },
-    });
+    for (const type of [TerminalPanelComponent, TerminalTabsComponent])
+      TestBed.overrideComponent(type, { set: { styleUrl: undefined, styles: [] } });
   }
 
   async function render() {
@@ -266,8 +266,6 @@ describe("TerminalPanelComponent", () => {
     const tablist = el.querySelector('[role="tablist"]')!;
     const toolbar = el.querySelector('[role="toolbar"]')!;
     expect(tablist.contains(toolbar)).toBe(false);
-    // Only tabs and their close buttons are in the tab list.
-    expect(tablist.querySelectorAll("button:not([role=tab]):not(.tab-close)")).toHaveLength(0);
     expect(
       Array.from(toolbar.querySelectorAll("button")).map((b) => b.getAttribute("aria-label")),
     ).toEqual(["New terminal", null, "More agents", "Hide terminal"]);

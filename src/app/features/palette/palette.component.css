@@ -1,8 +1,26 @@
+/* Only the list scrolls (#1881): the field and the key hints stay. With the padding of the dialog (3.5rem)
+   the palette is at most 60% of the window high. */
+.body {
+  display: flex;
+  flex-direction: column;
+}
+
+.body:not(.mobile) {
+  max-height: calc(60dvh - 3.5rem);
+}
+
+.body > :not(ul) {
+  flex: none;
+}
+
 .search {
   padding: 10px;
 }
 
 ul {
+  --palette-heading-height: calc(var(--h-font-size-xs) * 1.5 + var(--h-space-2) + 2px);
+
+  min-height: 0;
   margin: 0;
   padding: 0 0 6px;
   list-style: none;
@@ -17,6 +35,10 @@ ul.mobile {
 li.selected,
 li:not(.group, .empty):hover {
   background: var(--h-content-border-color);
+}
+
+.group ~ li[role="option"] {
+  scroll-margin-top: var(--palette-heading-height);
 }
 
 /* The layout of a list row: the content of the button starts at the left and shares one baseline. */
@@ -97,7 +119,15 @@ li:not(.group, .empty):hover {
   margin-right: 6px;
 }
 
+/* The heading of the group in view stays at the top; a row scrolled into view stops below it. */
 .group {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  box-sizing: border-box;
+  height: var(--palette-heading-height);
+  line-height: 1.5;
+  background: var(--h-dialog-background);
   padding: var(--h-space-2) 14px 2px;
   color: var(--h-text-muted-color);
   font-size: var(--h-font-size-xs);

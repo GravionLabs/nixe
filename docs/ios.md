@@ -35,6 +35,18 @@ in a vault under Git also *Git* (commit, discard, review) and the note history. 
 the command palette, which the *…* menu of the note bar opens
 ([frontend/README.md](frontend/README.md#phone-layout)).
 
+## Note bar
+
+The bar floating over the end of the note holds back, the view modes (reading, live preview, source),
+*Aa* (zoom), the note sheet, the tab count and *…*. It has one row on a phone 360 px wide or wider, and
+every button is at least 44 px in both directions. On a narrower screen it wraps into a second row, so no
+button is cut off.
+
+*Find in note or PDF* of the *…* menu searches what the tab shows (#1870): in the live preview and the
+source view it opens the search panel of the editor with the focus in its field, in the reading view and
+in a PDF their find bar. The panel of the editor lies above the note, away from the keyboard, and its
+fields and buttons have the sizes of the phone (text of 16px, so iOS does not zoom into a field).
+
 ## Tabs
 
 The phone has no tab bar, but opening a note adds a tab and typing keeps it, as on the desktop. The
@@ -164,7 +176,7 @@ archiving a page (`links::clip_with`, the archive queue) stay desktop only.
 
 ## Upload rules of App Store Connect
 
-`src-tauri/tests/ios_bundle.rs` (`cargo test`, also on Linux) checks them:
+`src-tauri/tests/it/ios_bundle.rs` (`cargo test`, also on Linux) checks them:
 
 - No PNG of `AppIcon.appiconset` has an alpha channel. They are `src-tauri/icons/icon-source.svg`
   without the rounded corners (`rx`) of its background, saved as RGB: iOS rounds the corners

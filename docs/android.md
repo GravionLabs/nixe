@@ -26,6 +26,10 @@ note bar opens the tab overview: every open tab with its title and type, a tap s
 close action, and *Close all* closes every tab once its text is written; a tab whose text cannot be
 written stays open ([ios.md](ios.md#tabs), #1667).
 
+The note bar is the one of iOS ([ios.md](ios.md#note-bar)): one row from a width of 360 px, the common
+width of an Android phone, with buttons of at least 44 px; below that it wraps. Its *…* menu holds
+*Find in note or PDF*, which works in the editor too ([ios.md](ios.md#note-bar), #1870).
+
 ## Sign-in and token
 
 The Git token is kept as [ADR 0022](adr/0022-the-git-token-on-android.md) decides, one per remote
@@ -304,8 +308,9 @@ The jobs `android (debug build)` (`android.yml`) and `android` (`release.yml`) r
 from Maven Central and the Gradle Plugin Portal again, which refuse several runs at once with `429`
 (#1697).
 
-- Only `release/next` (`android.yml`) and `main` (`release.yml`) save the cache. Pull requests only
-  restore it. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
+- Only `release/next` (`android.yml`) saves the cache; pull requests only restore it. `release.yml` saves none
+  (#1872, [releasing.md](releasing.md#caches)): a release run on `main` finds no cache of `release/next` and downloads
+  the dependencies; on a `429`, rerun the job. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
   (#1608), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
   has evicted the cache (unused for 7 days, or over the limit of the repository), start it by hand:
   `gh workflow run android.yml --ref release/next`.
@@ -386,13 +391,19 @@ always has a higher code. `bundle.android.versionCode` stays unset.
 ## The committed project
 
 `applicationId` is `dev.nixe.app` and `minSdk` 29 (Android 10, also `bundle.android.minSdkVersion`
-in `tauri.conf.json`). `src-tauri/tests/android_project.rs` (`cargo test`, no SDK needed) checks
+in `tauri.conf.json`). `src-tauri/tests/it/android_project.rs` (`cargo test`, no SDK needed) checks
 both, that Gradle does not sign, the version code ([Release build](#release-build)), the checksum of the
 Gradle distribution and the two changes that the build needs on top of what `tauri android init` writes.
 After a regeneration, check that `distributionSha256Sum` is still set.
 
 - `buildSrc/.../BuildTask.kt` calls `pnpm`. Init writes the name of the pnpm process, which is
   `pnpm-native` with pnpm 12 and is not on the `PATH`; set it back after a regeneration.
+- `app/build.gradle.kts` sets the Kotlin target with `kotlin { compilerOptions { jvmTarget } }`: Kotlin 2.4 turned
+  the `kotlinOptions` block that `tauri android init` writes into an error. Kotlin 2.4.20 supports Gradle 7.6.3 to
+  9.7.0 and the Android Gradle plugin 8.5.2 to 9.3.1 (kotlinlang.org, Gradle configure project), so the wrapper
+  (8.14.3) and the plugin (8.11.0) stay; set it again after a regeneration.
+  The Gradle scripts of the Tauri plugins use the same block until `tauri-plugin-dialog` 2.8, `-fs` 2.7 and `-opener` 2.7
+  (a build of Kotlin 2.4 with older ones fails), so keep `Cargo.lock` at or above them.
 - `.cargo/config.toml` at the root of the repository points `RANLIB_<target>` of the four targets at
   `src-tauri/gen/android/ndk-ranlib.sh`. The vendored OpenSSL of `git2` calls `<target>-ranlib`, which
   the NDK has not shipped since r23. It is at the root because Gradle runs cargo from there.
