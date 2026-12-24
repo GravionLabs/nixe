@@ -31,13 +31,37 @@
   enabledManagers: ["npm", "cargo", "github-actions", "gradle", "gradle-wrapper"],
   ignorePaths: ["**/node_modules/**", "**/target/**"],
   // A known vulnerability gets a pull request at once, outside the schedule (it joins the group of the preset).
-  vulnerabilityAlerts: { enabled: true, labels: ["security"], schedule: ["at any time"] },
+  // No `enabled: true` here (it is on by default): Renovate forces these settings on a security fix, so it would
+  // override the `enabled: false` of the rule below for the crates that follow Tauri.
+  vulnerabilityAlerts: { labels: ["security"], schedule: ["at any time"] },
   osvVulnerabilityAlerts: true,
   packageRules: [
     {
       // Majors (in the group "all major dependencies" of the preset) are labelled, and a person decides.
       matchUpdateTypes: ["major"],
       addLabels: ["major"],
+    },
+    {
+      // These crates follow Tauri (#1836): no update and no security fix of their own, a new version comes with a
+      // Tauri update. An update by itself makes Cargo stop or splits the types, and the grouped pull request fails.
+      // Linux: wry fixes webkit2gtk "=2.0.2" and javascriptcore-rs "=1.1.2"; gtk 0.18 (Tauri, wry, tao) and
+      // cairo-rs 0.18 are of the same gtk-rs release, another one links the native library gdk-3 twice.
+      // Apple and Windows: Tauri, wry and tao fix objc2 0.6, block2 0.6, objc2-* 0.3, webview2-com 0.39 and
+      // windows-core 0.62 (Cargo.lock of 2026-12-23: tauri 2.12.0, wry 0.57.0, tao 0.37.1). Nixe gets the webview
+      // as their types (src-tauri/Cargo.toml), so another version does not fit them.
+      matchManagers: ["cargo"],
+      matchPackageNames: [
+        "webkit2gtk",
+        "javascriptcore-rs",
+        "gtk",
+        "cairo-rs",
+        "objc2",
+        "objc2-*",
+        "block2",
+        "webview2-com",
+        "windows-core",
+      ],
+      enabled: false,
     },
   ],
 }
