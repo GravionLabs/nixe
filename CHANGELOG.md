@@ -5,6 +5,67 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.60.0] — 2026-12-24
+
+### Bug Fixes
+- **deps**: Update dependency org.jetbrains.kotlin:kotlin-gradle-plugin to v2 [security] (#1805)
+- **deps**: Update git2 to 0.22 (RUSTSEC-2026-0706) (#1874)
+- **daily**: Create the daily note in the vault root when no folder is set (#1875)
+- **editor**: Do not replace text typed while a changed note reloads (#1876)
+- **terminal**: Put the focus into the shown terminal and give it back to the note (#1877)
+- **renovate**: Leave the crates of Tauri alone and exempt helix in the site (#1878)
+- **editor**: Keep the merge dialog and the properties panel from writing over a changed note (#1883)
+- **statusbar**: Keep branch, changes and ahead/behind apart (#1884)
+- **git**: A repository or worktree inside the vault no longer blocks commit, sync and rename (#1886)
+- **release**: Close issues and milestones in jobs of their own (#1885)
+- **relink**: Keep the targets of wikilinks on move, extract and merge (#1887)
+- **cli**: An append to a note no longer overwrites a text saved in between (#1888)
+- **markdown**: Open and show Markdown links and images that resolve vault-wide (#1889)
+- **mobile**: Keep the note bar in one row from a width of 360 px (#1890)
+- **a11y**: Valid roles for link cards, the version list and the main landmark (#1894)
+- **links**: Take the archive files along when the file tree moves a link note (#1891)
+- **git**: End a stalled connection with a network error (#1893)
+- **ci**: Run the site tests when a file they read changes (#1895)
+- **config**: Let the template and folder settings follow a rename (#1899)
+- **a11y**: Readable contrast for diffs and Git states (#1897)
+- **links**: No dead link verdict without a network (#1900)
+- **toolbar**: Measure the buttons again when the controls grow (#1902)
+- **tests**: Compare the 2000 note search with the index build, not a fixed limit (#1901)
+- **vault**: Replace, rename and merge no longer overwrite a note saved in between (#1898)
+- **e2e**: A comment on a PDF highlight is saved empty in first attempts (#1904)
+- **a11y**: The terminal tabs follow the tab pattern (#1905)
+- **palette**: The search field stays and the selection stays in view (#1907)
+- **extension**: Save the page into the chosen one of two vaults of the same name (#1906)
+- **e2e**: Wait for the menu and the settled editor before acting (#1908)
+- **git**: A note saved while a sync rebases is kept (#1912)
+- **workspace**: Create the note of a relative link where it points (#1913)
+- **a11y**: Name the note editor and its task checkboxes (#1916)
+- **vault**: A code block in a quote or list opens no comment (#1915)
+- **git**: Undo keeps a note that is saved while it runs (#1917)
+- **relink**: Rewrite every link form the index lists on rename (#1922)
+- **undo**: Offer only the operation that was just made (#1924)
+- **i18n**: Set the German texts of the Helix settings, update status and resizer (#1926)
+- **git**: Commit a rename that changes only upper and lower case (#1929)
+- **workspace**: Refuse #, ^, [ and ] in a new name on rename (#1930)
+- **git**: Refuse commit and sync during an unfinished merge (#1931)
+
+
+### Features
+- **plugins**: The app loads, unloads and reloads the enabled plugins of the open vault (#1879)
+- **i18n**: Translate why a script or trigger cannot run (#1911)
+- **i18n**: Translate the find and replace panel of the editor (#1921)
+- **mobile**: Find in the note while editing (#1927)
+- **git**: Leave files with filter=lfs out of the commit (#1932)
+
+
+### Performance
+- **markdown**: Prepare the file list once for wikilink resolution (#1896)
+
+
+### Refactoring
+- **test**: One integration test binary and slim debug builds (#1925)
+
+
 ## [1.59.0] — 2026-12-21
 
 ### Bug Fixes
