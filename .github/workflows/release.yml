@@ -69,7 +69,7 @@ jobs:
   # Push to main (the merge of the release PR): git-cliff writes CHANGELOG.md and commits it to main ([skip ci]),
   # the version is tagged and the GitHub release is created as a draft with the git-cliff notes and the SBOM
   # (GravionLabs/ci gh-release, publish: "false"). Nothing is public and nothing is closed yet: publish-release
-  # checks the assets, publishes the release and then closes the issues and milestones (#1600).
+  # checks the assets and publishes the release; close-issues and close-milestones run after it (#1600, #1861).
   # GH_PAT pushes the changelog commit past the main ruleset.
   release:
     needs: [determine-version, test]
@@ -88,7 +88,7 @@ jobs:
           changelog-file: CHANGELOG.md
           cliff-config: cliff.toml
           update-changelog: "true"
-          # publish-release publishes it and closes the issues and milestones afterwards.
+          # publish-release publishes it; close-issues and close-milestones run afterwards.
           publish: "false"
           token: ${{ secrets.GH_PAT }}
 
@@ -473,7 +473,7 @@ jobs:
           subject-path: ${{ runner.temp }}/assets/SHA256SUMS
 
   # The draft is published only when latest.json has the four desktop platforms and every asset is attached
-  # (scripts/check-release-assets.mts); the issues and milestones of the release are closed after publishing.
+  # (scripts/check-release-assets.mts).
   publish-release:
     needs: [determine-version, release, build, extension, android, checksums]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -481,8 +481,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write # read the draft, publish it
-      issues: write # close-release-issues, close-milestones
-      pull-requests: read # close-release-issues reads the release PR
     env:
       VERSION: ${{ needs.determine-version.outputs.semver }}
       RELEASE_ID: ${{ needs.release.outputs.release-id }}
@@ -516,14 +514,39 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false --silent
-      # gh-release skips both with publish: "false"; they run only after the release is public. Like there, a
-      # failure only warns: the release itself is done.
+
+  # gh-release closes nothing with publish: "false"; the two jobs below do it, only after the release is public.
+  # Each is a job of its own, so that closing many issues does not keep the milestones open (#1861). Like in
+  # gh-release, a failure only warns: the release itself is done. Both actions work with GH_PAT alone, so
+  # GITHUB_TOKEN gets no permission.
+  close-issues:
+    needs: [determine-version, publish-release]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Above the limit of the step: a job that reaches its limit is cancelled, a step only fails.
+    timeout-minutes: 25
+    permissions: {}
+    steps:
       - name: Close the issues delivered by the release
+        id: close
+        timeout-minutes: 20
         continue-on-error: true
         uses: GravionLabs/ci/versioning/close-release-issues@v1
         with:
           version: ${{ needs.determine-version.outputs.semver }}
           token: ${{ secrets.GH_PAT }}
+      - name: Warn when not all issues were closed
+        if: steps.close.outcome == 'failure'
+        run: |
+          echo "::warning::Closing the issues failed or reached its limit; see docs/releasing.md to repeat it."
+
+  close-milestones:
+    needs: [determine-version, publish-release]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
       - name: Close the milestones shipped with the release
         continue-on-error: true
         uses: GravionLabs/ci/versioning/close-milestones@v1
