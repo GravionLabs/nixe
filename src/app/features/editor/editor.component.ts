@@ -70,7 +70,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { CompletionData } from "./completion";
 import { FoldStateService } from "../../core/fold/fold-state.service";
-import { editorBehavior, editorTheme } from "./editor-extensions";
+import { editorBehavior, editorTheme, noteName } from "./editor-extensions";
 import { dispatchText } from "./text-change";
 import { BaseBlocks } from "../bases/base-blocks";
 import { ExternalCompareComponent } from "./external-compare.component";
@@ -345,6 +345,7 @@ export class EditorComponent implements OnDestroy {
               : this.preview.leave(),
           completion: this.completionData,
         }),
+        noteName(fileLabel(current)),
         folding((lines) => {
           if (this.session === session && !this.restoringFolds) this.folds.set(session.path, lines);
         }),

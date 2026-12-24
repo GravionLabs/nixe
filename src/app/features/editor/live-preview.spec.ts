@@ -96,6 +96,30 @@ describe("livePreview", () => {
     expect(box?.checked).toBe(false);
   });
 
+  const names = (v: EditorView) =>
+    [...v.dom.querySelectorAll("input.cm-live-task")].map((b) => b.getAttribute("aria-label"));
+
+  it("names each checkbox with the text of its task, without the hidden syntax", () => {
+    const v = mount(
+      "x\n\n- [ ] Buy **milk** at `the shop`\n- [x] Read [[notes/a|the note]] and [docs](u.md)",
+      0,
+    );
+    expect(names(v)).toEqual(["Buy milk at the shop", "Read the note and docs"]);
+  });
+
+  it("gives a task without text a generic name", () => {
+    const v = mount("x\n\n- [ ]\n- [x]   ", 0);
+    expect(names(v)).toEqual(["Task", "Task"]);
+  });
+
+  it("renames the checkbox when the text of its task changes", () => {
+    const v = mount("x\n\n- [ ] old", 0);
+    v.dispatch({
+      changes: { from: v.state.doc.length - 3, to: v.state.doc.length, insert: "new" },
+    });
+    expect(names(v)).toEqual(["new"]);
+  });
+
   it("toggles the task from the checkbox", () => {
     const v = mount(DOC, 0);
     const box = v.dom.querySelector<HTMLElement>("input.cm-live-task")!;
