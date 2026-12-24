@@ -60,6 +60,8 @@ const DATA_ONLY: Record<string, string> = {
 
 /** Single paths that a spec names but does not read from the repository; with the reason. */
 const ALLOWED: Record<string, string> = {
+  "src/testing/site-workflow-paths.spec.ts: site":
+    "the prefix of the paths it leaves out; its input, site/tests/, is in tests_keep",
   "src/testing/docs-map.spec.ts: docs":
     "reads every doc below docs/; an edited doc is skipped by decision of 2026-12-20 (#1701), an added, removed or renamed one runs",
   "src/app/i18n-adr-doc.spec.ts: docs/adr": "checks only that the linked ADRs exist",
