@@ -2,9 +2,10 @@
 //! existing note, and merge a note into another one.
 //!
 //! The planning is pure (file list and note texts in, the new texts out), so the confirmation can
-//! show every note that changes before anything is written. Applying reads nothing again: all
-//! texts were read while planning, and the writes follow in one burst, so the vault watcher
-//! reports one debounced batch.
+//! show every note that changes before anything is written. All texts are read while planning,
+//! and the writes follow in one burst, so the vault watcher reports one debounced batch. A note
+//! that changed in between is planned again, once, and skipped when the writes already done do
+//! not fit the new plan.
 //!
 //! Links that follow the text:
 //! - Extract: `[[Source#Heading]]` and `[[Source#^block]]` for a heading or block id that moved
@@ -18,19 +19,13 @@
 //! Not rewritten: Markdown links with a `#heading` fragment, links in the frontmatter, in code and
 //! in `%%comments%%`.
 
-use std::collections::HashSet;
-use std::fs;
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
 use super::meta::{self, closes_fence, opens_fence, split_frontmatter};
-use super::relink::{
-    link_format, link_text, plan, relative_to, relocate_links, rewrite_lines, Edit, LinkFormat,
-    Move,
-};
+use super::relink::{link_text, plan, relocate_links, rewrite_lines, Edit, LinkFormat, Move};
 use super::resolve::{is_markdown_path, Resolver};
-use crate::write;
 
 /// What happens to a note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -79,6 +74,8 @@ pub struct Plan {
     pub writes: Vec<(String, String)>,
     pub trash: Option<String>,
     pub changes: Vec<Change>,
+    /// The texts the plan was computed from.
+    pub reads: HashMap<String, String>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -535,144 +532,14 @@ pub fn plan_merge(
     Ok(result)
 }
 
-// ---------------------------------------------------------------------------------------------
-// On disk
-// ---------------------------------------------------------------------------------------------
-
-fn read_note(root: &Path, path: &str) -> Option<String> {
-    String::from_utf8(fs::read(root.join(path)).ok()?).ok()
-}
-
-fn rel(root: &Path, path: &str) -> Result<String, String> {
-    relative_to(root, Path::new(path)).ok_or_else(|| format!("not a path of the vault: {path}"))
-}
-
-fn candidates(
-    files: &[String],
-    source: &str,
-    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Vec<String> {
-    referrers(&[source.to_string()]).unwrap_or_else(|| files.to_vec())
-}
-
-/// What `extract` would change; writes nothing.
-pub fn preview_extract(
-    root: &Path,
-    source: &str,
-    what: &What,
-    target: &str,
-    embed: bool,
-    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Vec<Change>, String> {
-    Ok(plan_extract_on_disk(root, source, what, target, embed, referrers)?.changes)
-}
-
-fn plan_extract_on_disk(
-    root: &Path,
-    source: &str,
-    what: &What,
-    target: &str,
-    embed: bool,
-    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Plan, String> {
-    let (source, target) = (rel(root, source)?, rel(root, target)?);
-    let files = super::list_vault_files(root);
-    let found = candidates(&files, &source, referrers);
-    plan_extract(
-        &files,
-        link_format(root),
-        &source,
-        what,
-        &target,
-        embed,
-        &found,
-        |p| read_note(root, p),
-    )
-}
-
-/// Moves the text into the target note and leaves a link or an embed. Returns the notes changed.
-pub fn extract(
-    root: &Path,
-    source: &str,
-    what: &What,
-    target: &str,
-    embed: bool,
-    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Vec<Change>, String> {
-    let plan = plan_extract_on_disk(root, source, what, target, embed, referrers)?;
-    apply(root, plan)
-}
-
-/// What `merge` would change; writes nothing.
-pub fn preview_merge(
-    root: &Path,
-    source: &str,
-    target: &str,
-    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Vec<Change>, String> {
-    Ok(plan_merge_on_disk(root, source, target, referrers)?.changes)
-}
-
-fn plan_merge_on_disk(
-    root: &Path,
-    source: &str,
-    target: &str,
-    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Plan, String> {
-    let (source, target) = (rel(root, source)?, rel(root, target)?);
-    let files = super::list_vault_files(root);
-    let found = candidates(&files, &source, referrers);
-    plan_merge(&files, link_format(root), &source, &target, &found, |p| {
-        read_note(root, p)
-    })
-}
-
-/// Appends `source` to `target`, rewrites the links to it and moves it to `.trash/`.
-pub fn merge(
-    root: &Path,
-    source: &str,
-    target: &str,
-    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Vec<Change>, String> {
-    let plan = plan_merge_on_disk(root, source, target, referrers)?;
-    apply(root, plan)
-}
-
-/// Writes the planned texts in one burst, the target first: when that fails nothing else is
-/// touched. A later failure is reported after the rest was done, so no text is lost.
-fn apply(root: &Path, plan: Plan) -> Result<Vec<Change>, String> {
-    let mut failed = Vec::new();
-    for (i, (path, content)) in plan.writes.iter().enumerate() {
-        let abs = root.join(path);
-        let result = match abs.parent() {
-            Some(dir) if !dir.exists() => crate::fileops::create_dir(root, dir).map_err(Into::into),
-            _ => Ok(()),
-        }
-        .and_then(|()| write::write_text_file(root, &abs, content));
-        if let Err(e) = result {
-            if i == 0 {
-                return Err(e);
-            }
-            failed.push(e);
-        }
-    }
-    // The text is in the target now, so a failed link rewrite does not hold back the trash.
-    if let Some(source) = &plan.trash {
-        if let Err(e) = crate::fileops::trash_path(root, &root.join(source)).map_err(String::from) {
-            failed.push(e);
-        }
-    }
-    if failed.is_empty() {
-        Ok(plan.changes)
-    } else {
-        Err(format!(
-            "done, but not everything could be updated: {}",
-            failed.join("; ")
-        ))
-    }
-}
+mod disk;
+#[cfg(test)]
+use disk::{apply, plan_extract_on_disk, plan_merge_on_disk};
+pub use disk::{extract, merge, preview_extract, preview_merge};
 
 #[cfg(test)]
 mod link_tests;
+#[cfg(test)]
+mod saved_tests;
 #[cfg(test)]
 mod tests;

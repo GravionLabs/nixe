@@ -23,7 +23,7 @@ describe("HighlightCommentDialogComponent", () => {
     fixture.autoDetectChanges();
     await fixture.whenStable();
     const field = document.querySelector<HTMLTextAreaElement>("textarea.comment")!;
-    return { service, answer, field, fixture };
+    return { service, answer, field };
   }
 
   const type = (field: HTMLTextAreaElement, value: string) => {
@@ -44,6 +44,14 @@ describe("HighlightCommentDialogComponent", () => {
     document.querySelector<HTMLFormElement>("#highlight-comment-form")!.requestSubmit();
     expect(await answer).toBe("My thought,\nover two lines");
     expect(service.commentRequest()).toBeNull();
+  });
+
+  it("saves the typed comment when Save comes before the next change detection", async () => {
+    const { field, answer } = await open();
+    // No await between the input and the click: no change detection runs in between.
+    type(field, "at once");
+    document.querySelector<HTMLElement>('button[type="submit"]')!.click();
+    expect(await answer).toBe("at once");
   });
 
   it("saves with Ctrl+Enter or Cmd+Enter in the field", async () => {

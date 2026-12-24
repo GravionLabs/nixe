@@ -442,3 +442,42 @@ fn a_nested_repository_does_not_block_a_rename() {
 }
 
 mod archive;
+
+#[test]
+fn a_rename_with_a_link_that_stays_commits_and_then_names_the_note() {
+    use crate::vault::config;
+    let root = repo("unlinked");
+    fs::create_dir_all(root.join("In")).unwrap();
+    fs::create_dir_all(root.join(".nixe")).unwrap();
+    fs::write(root.join("In/a.md"), "one").unwrap();
+    fs::write(
+        root.join(config::SOURCE),
+        "{\n  \"folders\": {\"inbox\": \"In\"}\n}",
+    )
+    .unwrap();
+    // A second `a` keeps the folder in the link.
+    fs::create_dir_all(root.join("Other")).unwrap();
+    fs::write(root.join("Other/a.md"), "two").unwrap();
+    // The longer link would take the note over the size limit of a write.
+    let link = "[[In/a]]";
+    let big = link.to_owned() + &"x".repeat(crate::write::MAX_BYTES - link.len());
+    fs::write(root.join("big.md"), &big).unwrap();
+    git::vault_commit(&root, Some("init"), None).unwrap();
+
+    let error = super::rename(&root, &root.join("In"), &root.join("Eingang"), None, |_| {
+        None
+    })
+    .unwrap_err();
+    assert!(error.contains("big.md"), "{error}");
+    assert_eq!(fs::read_to_string(root.join("big.md")).unwrap(), big);
+    assert_eq!(
+        config::Config::load(&root).role_folder("inbox").as_deref(),
+        Some("Eingang")
+    );
+    assert_eq!(log(&root), ["rename: In -> Eingang", "init"]);
+    assert!(git::vault_status(&root)
+        .unwrap()
+        .unwrap()
+        .changes
+        .is_empty());
+}

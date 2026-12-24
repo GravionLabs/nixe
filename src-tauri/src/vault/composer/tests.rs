@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_dir::TestDir;
 use std::collections::HashMap;
+use std::fs;
 
 pub(super) fn files(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
