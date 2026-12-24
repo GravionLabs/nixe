@@ -74,6 +74,11 @@ mod gitsync;
 mod highlights;
 mod inbox_note;
 mod index;
+#[expect(
+    unsafe_code,
+    reason = "the global options of libgit2 have only unsafe setters"
+)]
+mod libgit2_options;
 mod links;
 mod logging;
 mod login_path;
@@ -247,26 +252,10 @@ fn queue_file(app: &AppHandle, path: String) {
     let _ = app.emit(OPEN_FILE_EVENT, ());
 }
 
-/// Points libgit2 at the system certificates of Android; a failure is logged and Git goes on.
-#[cfg(target_os = "android")]
-#[expect(
-    unsafe_code,
-    reason = "the certificate file is a global option of libgit2"
-)]
-fn trust_system_certificates(app: &AppHandle) {
-    let Some(bundle) = android_tls::system_bundle(app.path().app_data_dir()) else {
-        return;
-    };
-    // SAFETY: only `setup` calls this, before any Git call, so nothing uses libgit2 yet.
-    if let Err(e) = unsafe { git2::opts::set_ssl_cert_file(&bundle) } {
-        log::warn!("certificate bundle not accepted by libgit2: {e}");
-    }
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Before the command line and before any thread: the limits are global to the process.
-    gitsync::set_network_timeouts();
+    libgit2_options::set_network_timeouts();
 
     // `nixe search …` and friends answer on the terminal and never start the window.
     #[cfg(desktop)]
@@ -382,7 +371,7 @@ pub fn run() {
         #[cfg(desktop)]
         std::thread::spawn(login_path::login_path);
         #[cfg(target_os = "android")]
-        trust_system_certificates(app.handle());
+        libgit2_options::trust_system_certificates(app.handle());
         let cwd = std::env::current_dir().unwrap_or_default();
         let args: Vec<String> = std::env::args().collect();
         let piped = piped::file_path();

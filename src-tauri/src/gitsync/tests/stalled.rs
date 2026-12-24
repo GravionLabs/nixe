@@ -2,6 +2,7 @@
 //! (#1829), and a slow one is waited for.
 
 use super::*;
+use crate::libgit2_options::apply_network_timeouts;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};

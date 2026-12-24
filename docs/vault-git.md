@@ -140,7 +140,7 @@ MCP write, a script, the CLI) is never reset by the pull (#1589). When the remot
 ## A server that does not answer
 
 A server can accept the connection and then stay silent (network change, standby, captive portal).
-Clone, fetch and push give up then (`gitsync::set_network_timeouts`, set once when the app or the
+Clone, fetch and push give up then (`libgit2_options::set_network_timeouts`, set once when the app or the
 command line starts):
 
 | Limit | Value |
