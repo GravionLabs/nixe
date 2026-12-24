@@ -176,7 +176,7 @@ pub fn merge(
 }
 
 /// Writes one planned note. `done` holds the notes written before it: a new plan has to give
-/// them the same text. Returns the text the note holds afterwards.
+/// them the same text. Returns the text written, `None` when the note needs no write any more.
 fn write_note(
     root: &Path,
     planned: &OnDisk,
@@ -184,7 +184,7 @@ fn write_note(
     done: &[(String, String)],
     path: &str,
     content: &str,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let abs = root.join(path);
     if let Some(dir) = abs.parent().filter(|d| !d.exists()) {
         crate::fileops::create_dir(root, dir).map_err(String::from)?;
@@ -210,13 +210,12 @@ fn write_note(
     let read = reads.get(path).map(String::as_str);
     match write::rewrite_text_file(root, &abs, read, content, again)? {
         Rewritten::Skipped => Err(write::skipped(path)),
-        // Only a second computation ends here, so `seen` holds the text of the note.
-        Rewritten::Kept => Ok(seen.unwrap_or(used)),
+        Rewritten::Kept => Ok(None),
         Rewritten::Written => {
             if let Some(now) = seen {
                 reads.insert(path.to_string(), now);
             }
-            Ok(used)
+            Ok(Some(used))
         }
     }
 }
@@ -234,7 +233,8 @@ fn trash_merged(
     if let Some(now) = now.filter(|now| reads.get(source) != Some(now)) {
         let next = planned.replan(reads, source, &now)?;
         // The first write is the target, the only one that holds the text of the source.
-        let Some((target, written)) = done.first() else {
+        let first = planned.plan.writes.first().map(|(path, _)| path);
+        let Some((target, written)) = done.first().filter(|(path, _)| Some(path) == first) else {
             return Err(write::skipped(source));
         };
         let content = next
@@ -258,7 +258,8 @@ pub(super) fn apply(root: &Path, planned: OnDisk) -> Result<Vec<Change>, String>
     let mut failed = Vec::new();
     for (i, (path, content)) in planned.plan.writes.iter().enumerate() {
         match write_note(root, &planned, &mut reads, &done, path, content) {
-            Ok(written) => done.push((path.clone(), written)),
+            Ok(Some(written)) => done.push((path.clone(), written)),
+            Ok(None) => {}
             Err(e) if i == 0 => return Err(e),
             Err(e) => failed.push(e),
         }

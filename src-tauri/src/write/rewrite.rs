@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use super::{write_checked, write_text_file, Expected};
+use super::{write_checked, Expected};
 
 /// `write_text_file` for a note that was read before: nothing is written unless the file still
 /// holds `expected`, so a change made in between is not overwritten.
@@ -46,8 +46,7 @@ pub(crate) fn rewrite_text_file(
 ) -> Result<Rewritten, String> {
     let written = match read {
         Some(read) => replace_text_file(root, path, read, content),
-        None if path.exists() => Err(format!("{}: exists already", path.display())),
-        None => write_text_file(root, path, content),
+        None => write_checked(root, path, content, Expected::Absent),
     };
     let Err(error) = written else {
         return Ok(Rewritten::Written);
@@ -72,4 +71,22 @@ pub(crate) fn rewrite_text_file(
 /// How a note that was skipped is named in the message of an operation.
 pub(crate) fn skipped(path: &str) -> String {
     format!("{path}: changed meanwhile, skipped")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+
+    #[test]
+    fn a_note_that_appeared_meanwhile_is_computed_again() {
+        let root = TestDir::new("nixe-write-rewrite-");
+        let note = root.join("a.md");
+        fs::write(&note, "theirs ").unwrap();
+        let done = rewrite_text_file(&root, &note, None, "mine", |now| {
+            Again::Write(format!("{now}mine"))
+        });
+        assert_eq!(done, Ok(Rewritten::Written));
+        assert_eq!(fs::read_to_string(&note).unwrap(), "theirs mine");
+    }
 }

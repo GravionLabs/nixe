@@ -75,3 +75,20 @@ fn merge_keeps_notes_saved_between_read_and_write() {
     assert_eq!(get(&root, "c.md"), "[[b]] saved\n");
     assert!(!root.join("a.md").exists());
 }
+
+#[test]
+fn merge_writes_the_notes_after_one_that_needs_no_write_any_more() {
+    let root = disk(&[
+        ("a.md", "a\n"),
+        ("b.md", "b\n"),
+        ("c.md", "[[a]]\n"),
+        ("d.md", "[[a]]\n"),
+    ]);
+    let at = |p: &str| root.join(p).to_string_lossy().into_owned();
+    let planned = plan_merge_on_disk(&root, &at("a.md"), &at("b.md"), |_| None).unwrap();
+    fs::write(root.join("c.md"), "no link\n").unwrap();
+    fs::write(root.join("d.md"), "[[a]] saved\n").unwrap();
+    apply(&root, planned).unwrap();
+    assert_eq!(get(&root, "c.md"), "no link\n");
+    assert_eq!(get(&root, "d.md"), "[[b]] saved\n");
+}
