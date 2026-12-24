@@ -14,6 +14,44 @@ pending run per group: a third run queued behind a running one replaces the pend
 `timeout-minutes` (`release.yml`); `src-tauri/tests/release_workflow.rs` fails when one is missing or the concurrency
 group loses its cancel rule.
 
+## Caches
+
+The repository has 10 GB of Actions caches (#1872). Over that, GitHub evicts the least recently used ones, and those of
+`release/next`, which pull requests against it restore, were gone a day after their save. A cache of `main` is visible to
+every branch, one of `release/next` only to `release/next` and to pull requests against it, so the release pull request
+does not see it.
+
+Sizes of one generation, rounded, as GitHub counts its limit (1 GB = 1024 MB); measured on 2026-12-24, the estimated
+rows are marked with `~`:
+
+| Cache                                       | Saved by                         | Branch         | Size        |
+| ------------------------------------------- | -------------------------------- | -------------- | ----------- |
+| Rust `rust (test)`                          | `ci.yml` `rust`                  | `release/next` | 0.75 GB     |
+| Rust `rust (macos-latest)`                  | `ci.yml` `rust-platform`         | `release/next` | 0.67 GB     |
+| Rust `rust (windows-latest)`                | `ci.yml` `rust-platform`         | `release/next` | 1.01 GB     |
+| Rust PDF export, Linux                      | `ci.yml` `pdf-export`            | `release/next` | 0.64 GB     |
+| Rust PDF export, macOS                      | `ci.yml` `pdf-export`            | `release/next` | 0.53 GB     |
+| Rust PDF export, Windows                    | `ci.yml` `pdf-export`            | `release/next` | 0.65 GB     |
+| Rust iOS simulator                          | `ios.yml`                        | `release/next` | 0.75 GB     |
+| Rust Android                                | `android.yml`                    | `release/next` | 0.50 GB     |
+| Gradle                                      | `android.yml`                    | `release/next` | 0.71 GB     |
+| pnpm store, Linux, macOS and Windows        | `ci.yml`, `ios.yml`, `android.yml` | `release/next` | 0.68 GB     |
+| Downloaded crates, Linux, macOS and Windows | `release.yml` `build`            | `main`         | ~0.47 GB    |
+| pnpm store of the site                      | `pages.yml` (deploy)             | `main`         | ~0.10 GB    |
+| CodeQL (GitHub default setup)               | CodeQL                           | `main`         | 0.16 GB     |
+| **Sum**                                     |                                  |                | **~7.6 GB** |
+
+- A change of a lock file or of the toolchain adds a second generation until GitHub evicts the old one, which nothing
+  reads any more.
+- A push to `main` saves only the downloaded crates (`~/.cargo` registry and git, `cache-targets: "false"`): the next
+  release compiles every dependency again, which makes it slower. It saves no pnpm store and no Gradle cache, so its
+  jobs download those from the npm registry, Maven Central and the Gradle Plugin Portal; the latter two can refuse
+  with `429` ([android.md](android.md#gradle-cache-in-ci)), then rerun the job.
+- `cache: pnpm` of `actions/setup-node` saves on every event, so no workflow uses it. `.github/actions/pnpm-cache`
+  restores the store everywhere and saves it only on a push or manual run on `release/next`.
+- `src/testing/workflow-caches.spec.ts` lists which workflow and event may save a cache. A new cache goes there and into
+  this table. The current list: `gh cache list --limit 100`.
+
 ## Installer metadata
 
 `bundle` in `tauri.conf.json` names the description, the publisher (GravionLabs), the copyright and the license

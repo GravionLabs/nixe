@@ -18,9 +18,10 @@ const load = (name: string): Workflow =>
   parse(readFileSync(resolve(__dirname, "../../.github/workflows", name), "utf8")) as Workflow;
 
 describe.each([
-  { file: "android.yml", job: "debug", writer: "refs/heads/release/next" },
-  { file: "release.yml", job: "android", writer: "refs/heads/main" },
-])("Gradle cache of $file", ({ file, job, writer }) => {
+  { file: "android.yml", job: "debug", readOnly: "${{ github.ref != 'refs/heads/release/next' }}" },
+  // #1872: the release saves none, it would not fit beside the caches of release/next.
+  { file: "release.yml", job: "android", readOnly: true },
+])("Gradle cache of $file", ({ file, job, readOnly }) => {
   const steps = load(file).jobs[job].steps;
   const at = steps.findIndex((s) => s.uses?.startsWith("gradle/actions/setup-gradle@"));
   const step = steps[at];
@@ -30,8 +31,8 @@ describe.each([
     expect(step.with?.["cache-provider"]).toBe("basic");
   });
 
-  it("saves the cache on one branch only", () => {
-    expect(step.with?.["cache-read-only"]).toBe(`\${{ github.ref != '${writer}' }}`);
+  it("saves the cache on release/next at most", () => {
+    expect(step.with?.["cache-read-only"]).toBe(readOnly);
   });
 
   it("keeps the wrapper validation on", () => {
