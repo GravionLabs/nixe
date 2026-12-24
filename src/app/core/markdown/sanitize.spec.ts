@@ -240,6 +240,11 @@ describe("images that the index resolves vault-wide", () => {
     ]);
   });
 
+  it("shows the image of the own folder, not the one of that name at the vault root", () => {
+    const vaultFiles = ["img.png", "notes/img.png"];
+    expect(sources("![i](img.png)", { vaultFiles })).toEqual(["/v/notes/img.png"]);
+  });
+
   it("keeps the own folder for an ambiguous or missing name", () => {
     expect(sources("![a](two.png)\n\n![b](gone.png)\n\n![c](../../out.png)")).toEqual([
       "/v/notes/two.png",
