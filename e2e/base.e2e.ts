@@ -115,7 +115,7 @@ test("a base is renamed in its tab", async ({ page }) => {
       ...FAKE_VAULT,
       list_dir: [entry("Home.md", FAKE_NOTE), entry("Library.base", "/fake/Notes/Library.base")],
       relink_preview: [],
-      rename_path: [],
+      rename_path: { value: [], operation: null },
       write_app_bookmarks: null,
     },
   });

@@ -7,6 +7,7 @@ import type {
   NewNoteLocation,
   RelinkChange,
   TrashedLink,
+  VaultOperation,
 } from "../file/backend";
 import { backend } from "../file/backend";
 import { EditorService } from "../editor/editor.service";
@@ -14,6 +15,7 @@ import { commandErrorMessage } from "../i18n/command-error";
 import { DocumentService } from "../file/document.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { basename, dirname, joinPath } from "../markdown/paths";
+import { confirmRelink } from "./confirm-relink";
 import { folderBase, noteFromLinkTarget, planMove, renamedName, uniqueName } from "./file-ops";
 import { TabsService } from "../tabs/tabs.service";
 import { vaultRelative } from "../terminal/note-reference";
@@ -250,10 +252,10 @@ export class VaultOpsService {
     await this.editor.handle?.flush();
     const folder = await backend.isDir(path);
     const changes = await backend.relinkPreview(path, to).catch(() => [] as RelinkChange[]);
-    if (changes.length > 0 && !(await this.confirmRelink(changes, "Rename", folder))) return path;
-    await this.apply(path, to);
+    if (changes.length > 0 && !(await confirmRelink(changes, "Rename", folder))) return path;
+    const operation = await this.apply(path, to);
     await this.changed();
-    await this.undo.offer();
+    this.undo.offer(operation);
     return to;
   }
 
@@ -265,11 +267,11 @@ export class VaultOpsService {
     await this.editor.handle?.flush();
     const changes = await backend.relinkPreview(path, to).catch(() => [] as RelinkChange[]);
     const verb = dirname(path) === dirname(to) ? "Rename" : "Move";
-    if (changes.length > 0 && !(await this.confirmRelink(changes, verb, false))) return false;
+    if (changes.length > 0 && !(await confirmRelink(changes, verb, false))) return false;
     await before();
-    await this.apply(path, to);
+    const operation = await this.apply(path, to);
     await this.changed();
-    await this.undo.offer();
+    this.undo.offer(operation);
     return true;
   }
 
@@ -301,12 +303,20 @@ export class VaultOpsService {
         changes.set(c.path, c);
       }
     }
-    if (changes.size > 0 && !(await this.confirmRelink([...changes.values()], "Move"))) return [];
+    if (changes.size > 0 && !(await confirmRelink([...changes.values()], "Move"))) return [];
+    const last = () => backend.lastVaultOperation().catch(() => null);
+    const before = await last();
+    let made: VaultOperation | null = null;
     try {
-      for (const m of moves) await this.apply(m.from, m.to);
+      for (const m of moves) made = (await this.apply(m.from, m.to)) ?? made;
+    } catch (err) {
+      // A move that failed after it was committed (a note kept its old link) returned no commit.
+      const after = await last();
+      if (after && after.id !== before?.id) made = after;
+      throw err;
     } finally {
       await this.changed();
-      await this.undo.offer();
+      this.undo.offer(made);
     }
     return moves.map((m) => m.to);
   }
@@ -321,14 +331,19 @@ export class VaultOpsService {
     await this.editor.handle?.flush();
     // `collection` is relative to the links folder: every tab of the vault writes its text first.
     await this.tabs.flushFiles(vault);
+    let made: VaultOperation | null = null;
     try {
-      const moved = await backend.dissolveCollection(collection, this.undo.author());
+      const { value: moved, operation } = await backend.dissolveCollection(
+        collection,
+        this.undo.author(),
+      );
+      made = operation;
       for (const { from, to } of moved) {
         this.follow(joinPath(vault, from), joinPath(vault, to));
       }
     } finally {
       await this.changed();
-      await this.undo.offer();
+      this.undo.offer(made);
     }
   }
 
@@ -355,7 +370,7 @@ export class VaultOpsService {
           changes.set(c.path, known ? { ...c, links: known.links + c.links } : c);
         }
       }
-      if (changes.size > 0 && !(await this.confirmRelink([...changes.values()], "Move"))) {
+      if (changes.size > 0 && !(await confirmRelink([...changes.values()], "Move"))) {
         return null;
       }
     }
@@ -400,12 +415,16 @@ export class VaultOpsService {
     }
   }
 
-  /** Renames on disk and brings the bookmarks and the tabs along. */
-  private async apply(path: string, to: string): Promise<void> {
+  /**
+   * Renames on disk and brings the bookmarks and the tabs along. Returns the commit of the
+   * rename, `null` when it made none.
+   */
+  private async apply(path: string, to: string): Promise<VaultOperation | null> {
     // Every tab of the entry writes its text first: none may write it to the old path afterwards.
     await this.tabs.flushFiles(path);
-    await backend.renamePath(path, to, this.undo.author());
+    const { operation } = await backend.renamePath(path, to, this.undo.author());
     this.follow(path, to);
+    return operation;
   }
 
   /** Brings the bookmarks and the tabs (notes and back/forward lists) along with an entry that moved. */
@@ -446,35 +465,12 @@ export class VaultOpsService {
     const warning = this.roles.deleteWarning(path);
     // Pending text is written first, so closing an editor cannot recreate the note afterwards.
     await this.tabs.flushFiles(path);
-    const trashed = await backend.trashPath(path, this.undo.author());
+    const { value: trashed, operation } = await backend.trashPath(path, this.undo.author());
     // Its tabs in either pane show no note any more (#1595).
     this.tabs.closeFileTabs([path]);
     await this.changed();
-    if (offer) await this.undo.offer();
+    if (offer) this.undo.offer(operation);
     return { warning, trashed };
-  }
-
-  private confirmRelink(changes: RelinkChange[], verb = "Rename", folder = true): Promise<boolean> {
-    const shown = changes.slice(0, 10).map((c) => `• ${c.path} (${c.links})`);
-    if (changes.length > shown.length)
-      shown.push(
-        $localize`:@@workspace.relink.more:… and ${changes.length - shown.length}:count: more`,
-      );
-    return ask(
-      $localize`:@@workspace.relink.message:Links in ${changes.length}:count: note(s) will be updated:\n\n${shown.join("\n")}:list:`,
-      {
-        title:
-          verb === "Move"
-            ? $localize`:@@workspace.relink.titleMove:Move`
-            : folder
-              ? $localize`:@@workspace.relink.titleRenameFolder:Rename folder`
-              : $localize`:@@workspace.relink.titleRenameNote:Rename note`,
-        okLabel:
-          verb === "Move"
-            ? $localize`:@@workspace.relink.okMove:Move`
-            : $localize`:@@workspace.relink.okRename:Rename`,
-      },
-    );
   }
 
   reveal(path: string): Promise<void> {

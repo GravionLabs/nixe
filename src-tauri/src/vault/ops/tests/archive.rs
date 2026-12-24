@@ -49,7 +49,7 @@ fn a_moved_link_note_takes_its_archive_and_undo_brings_both_back() {
         .changes
         .is_empty());
 
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     assert_eq!(read(&root, "Links/.archive/A.html"), "copy of A");
     // Git checks the note out with CRLF with `core.autocrlf` (Git for Windows).
     let note = read(&root, "Links/A.md").replace("\r\n", "\n");
@@ -63,7 +63,7 @@ fn a_renamed_link_note_keeps_its_archive_working() {
     tree_move(&root, "Links/A.md", "Links/B.md");
     assert!(read(&root, "Links/B.md").contains(".archive/B.html"));
     assert_eq!(read(&root, "Links/.archive/B.html"), "copy of A");
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     assert_eq!(read(&root, "Links/.archive/A.html"), "copy of A");
     assert!(!root.join("Links/.archive/B.html").exists());
 }
@@ -73,7 +73,7 @@ fn undo_of_a_case_only_rename_keeps_the_archive_file() {
     let root = link_vault("archive-case");
     tree_move(&root, "Links/A.md", "Links/a.md");
     assert_eq!(read(&root, "Links/.archive/a.html"), "copy of A");
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     let names: Vec<_> = fs::read_dir(root.join("Links/.archive"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
@@ -90,7 +90,7 @@ fn a_taken_archive_name_is_not_overwritten() {
     assert_eq!(read(&root, "Other/.archive/A.html"), "someone else's");
     assert_eq!(read(&root, "Other/.archive/A 2.html"), "copy of A");
     assert!(read(&root, "Other/A.md").contains(".archive/A 2.html"));
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     assert_eq!(read(&root, "Links/.archive/A.html"), "copy of A");
     assert_eq!(read(&root, "Other/.archive/A.html"), "someone else's");
 }
@@ -102,7 +102,7 @@ fn an_archive_file_of_another_note_is_copied_and_not_taken() {
     tree_move(&root, "Links/A.md", "Other/A.md");
     assert_eq!(read(&root, "Links/.archive/A.html"), "copy of A");
     assert_eq!(read(&root, "Other/.archive/A.html"), "copy of A");
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     assert_eq!(read(&root, "Links/.archive/A.html"), "copy of A");
     assert!(!root.join("Other/.archive/A.html").exists());
 }
@@ -120,7 +120,7 @@ fn several_notes_and_a_whole_folder_keep_their_archives() {
     tree_move(&root, "Other", "Moved");
     assert_eq!(read(&root, "Moved/.archive/A.html"), "copy of A");
     assert!(read(&root, "Moved/A.md").contains(HTML));
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     assert_eq!(read(&root, "Other/.archive/A.html"), "copy of A");
     assert_eq!(read(&root, "Other/.archive/C.html"), "copy of C");
     assert!(!root.join("Moved").exists());

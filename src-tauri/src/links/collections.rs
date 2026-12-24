@@ -321,7 +321,7 @@ pub async fn dissolve_collection(
     collection: String,
     name: Option<String>,
     email: Option<String>,
-) -> Result<Vec<Moved>, CommandError> {
+) -> Result<crate::vault::ops::Done<Vec<Moved>>, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     let fallback = crate::commands::vault_git::identity_of(name, email);
     let referrers = crate::commands::files::referrers_of(app);
@@ -334,13 +334,13 @@ fn dissolve_in_git(
     collection: &str,
     fallback: Option<&git::Identity>,
     referrers: impl Fn(&[String]) -> Option<Vec<String>>,
-) -> Result<Vec<Moved>, String> {
+) -> Result<crate::vault::ops::Done<Vec<Moved>>, String> {
     let found = locate(root, collection)?;
     // With a clash nothing moves.
     if found.clashes(&found.items()?)?.is_empty() {
         super::ignore_moved_archives(&found.root, &found.folder, &found.parent)?;
     }
-    crate::vault::ops::commit_around(
+    crate::vault::ops::commit_around_done(
         root,
         "delete",
         fallback,
@@ -524,7 +524,7 @@ mod tests {
         assert_eq!(read(&root, "Links/Sub/.archive/Two.html"), "sub");
         assert_eq!(committed_archives(&root), Vec::<String>::new());
 
-        git::undo_operation(&root, None).unwrap();
+        git::undo_operation(&root, None, None).unwrap();
         assert!(root.join("Links/A/Sub/Two.md").is_file());
         // The ignored files do not move back; they are neither lost nor committed later.
         git::vault_commit(&root, Some("later"), None).ok();
@@ -557,7 +557,7 @@ mod tests {
             assert_eq!(archived(to), ["own", "sub"], "{to}");
             assert_eq!(committed_archives(&root), Vec::<String>::new(), "{to}");
 
-            git::undo_operation(&root, None).unwrap();
+            git::undo_operation(&root, None, None).unwrap();
             assert!(root.join("Links/A/One.md").is_file(), "{to}");
             git::vault_commit(&root, Some("later"), None).ok();
             assert_eq!(archived("Links/A"), ["own", "sub"], "{to}");

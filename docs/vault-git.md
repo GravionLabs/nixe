@@ -163,6 +163,23 @@ moves the branch only afterwards:
 - A commit made outside the app meanwhile (Git CLI, a script) stays: Undo starts over on top of
   it. When such an Undo fails, `HEAD` and the index stay as they are, checkpoints included.
 
+### When Undo is offered
+
+The toast after an operation offers only the commit that this operation made: the command returns
+it, and the toast names and undoes exactly that one. **No Undo is offered** when the operation made
+no commit:
+
+- the vault is no Git repository;
+- nothing that Git tracks changed, as after a rename, move or delete of a file that Git ignores
+  (a rename that also rewrites links in tracked notes does commit them, and is offered);
+- the commit failed (it is logged).
+
+The last operation before stays recorded. A move of several entries offers the last commit it made.
+When another operation was recorded before the user clicks **Undo**, nothing is undone and the
+toast says that it is no longer the last operation (`not-last-operation`; a sync that rebased the
+commit does not count, it is matched by its `Nixe-Operation-Id`). The command "Undo the last vault
+operation" takes back the last recorded one, whichever it is.
+
 ## A server that does not answer
 
 A server can accept the connection and then stay silent (network change, standby, captive portal).

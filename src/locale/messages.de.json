@@ -291,6 +291,7 @@
     "error.pushRejected": "Der Server hat den Push von {$ref} abgelehnt: {$reason}",
     "error.network": "Der Server war nicht erreichbar",
     "error.conflict": "Notizen wurden an zwei Stellen geändert und konnten nicht zusammengeführt werden",
+    "error.notLastOperation": "Das ist nicht mehr die letzte Operation, nichts wurde rückgängig gemacht",
     "error.nothingToSave": "Nichts zu speichern",
     "error.noAuthor": "Name und E-Mail-Adresse des Autors fehlen",
     "error.cancelled": "Abgebrochen",

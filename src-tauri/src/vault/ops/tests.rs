@@ -83,7 +83,7 @@ fn undo_reverts_the_operation_also_after_later_edits() {
     git::vault_commit(&root, Some("init"), None).unwrap();
     rename(&root, "a.md", "b.md").unwrap();
     fs::write(root.join("c.md"), "other, edited").unwrap();
-    let undone = git::undo_operation(&root, None).unwrap();
+    let undone = git::undo_operation(&root, None, None).unwrap();
     assert_eq!(undone.message, "rename: a.md -> b.md");
     assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "one");
     assert!(!root.join("b.md").exists());
@@ -98,7 +98,7 @@ fn undo_reverts_the_operation_also_after_later_edits() {
         .is_empty());
     // Undone once: nothing left to undo.
     assert!(git::last_operation(&root).unwrap().is_none());
-    assert!(git::undo_operation(&root, None).is_err());
+    assert!(git::undo_operation(&root, None, None).is_err());
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn a_conflicting_undo_is_refused_and_changes_nothing() {
     fs::write(root.join("a.md"), "new note").unwrap();
     git::vault_commit(&root, Some("later"), None).unwrap();
     let before = log(&root);
-    let err = git::undo_operation(&root, None).unwrap_err();
+    let err = git::undo_operation(&root, None, None).unwrap_err();
     assert_eq!(err.code, crate::command_error::ErrorCode::Conflict);
     assert!(err.detail.contains("nothing was changed"), "{err}");
     assert_eq!(log(&root), before);
@@ -126,7 +126,7 @@ fn open_edits_are_committed_before_an_undo() {
     git::vault_commit(&root, Some("init"), None).unwrap();
     rename(&root, "a.md", "b.md").unwrap();
     fs::write(root.join("b.md"), "edited").unwrap();
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "edited");
     assert!(log(&root).contains(&"checkpoint before undo".to_string()));
 }
@@ -139,7 +139,7 @@ fn without_git_the_operation_just_runs() {
     assert!(dir.join("b.md").exists());
     assert!(!dir.join(".git").exists());
     assert!(git::last_operation(&dir).unwrap().is_none());
-    assert!(git::undo_operation(&dir, None).is_err());
+    assert!(git::undo_operation(&dir, None, None).is_err());
 }
 
 #[test]
@@ -242,7 +242,7 @@ fn a_moved_book_keeps_its_highlights_and_position_and_undo_moves_them_back() {
         .changes
         .is_empty());
 
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     assert!(root.join("Books/Emma.epub").exists());
     assert_eq!(
         highlights::list(&root, &vault, "Books/Emma.epub", None),
@@ -274,7 +274,7 @@ fn a_renamed_folder_takes_the_highlights_and_positions_of_its_books_and_undo_res
         position_path(&root, &vault, "Library/Emma.epub").as_deref(),
         Some("Library/Emma.epub")
     );
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     assert_eq!(
         highlights::list(&root, &vault, "Books/Emma.epub", None),
         vec![h]
@@ -419,7 +419,7 @@ fn a_rename_moves_the_roles_in_the_same_commit_and_undo_restores_both() {
         .unwrap()
         .changes
         .is_empty());
-    git::undo_operation(&root, None).unwrap();
+    git::undo_operation(&root, None, None).unwrap();
     assert!(root.join("In/a.md").exists());
     assert_eq!(
         config::Config::load(&root).role_folder("inbox").as_deref(),
@@ -480,4 +480,20 @@ fn a_rename_with_a_link_that_stays_commits_and_then_names_the_note() {
         .unwrap()
         .changes
         .is_empty());
+}
+
+#[test]
+fn a_rename_of_an_ignored_file_makes_no_operation_and_keeps_the_older_one() {
+    let root = repo("ignored");
+    fs::write(root.join(".gitignore"), "*.log\n").unwrap();
+    fs::write(root.join("a.md"), "one").unwrap();
+    fs::write(root.join("x.log"), "log").unwrap();
+    git::vault_commit(&root, Some("init"), None).unwrap();
+    let rename = |from: &str, to: &str| {
+        rename_operation(&root, &root.join(from), &root.join(to), None, |_| None).unwrap()
+    };
+    let older = rename("a.md", "b.md").operation.unwrap();
+    assert_eq!(older.message, "rename: a.md -> b.md");
+    assert_eq!(rename("x.log", "y.log").operation, None);
+    assert_eq!(git::last_operation(&root).unwrap(), Some(older));
 }

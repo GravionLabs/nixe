@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from "@angular/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 
 import { EditorService } from "../editor/editor.service";
-import type { ComposeChange, ExtractWhat } from "../file/backend";
+import type { ComposeChange, ExtractWhat, VaultOperation } from "../file/backend";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { basename, joinPath } from "../markdown/paths";
@@ -171,17 +171,19 @@ export class ComposerService {
       return false;
     }
     await this.editor.handle?.flush();
+    let made: VaultOperation | null;
     if (job.kind === "merge") {
-      await backend.mergeNote(source, target, this.undo.author());
+      made = (await backend.mergeNote(source, target, this.undo.author())).operation;
       this.editor.editing.set(false);
       await this.workspace.reloadTree();
       await this.doc.open(target, { addToHistory: false });
     } else {
-      await backend.extractText(source, target, job.what, embed, this.undo.author());
+      const author = this.undo.author();
+      made = (await backend.extractText(source, target, job.what, embed, author)).operation;
       await this.workspace.reloadTree();
       await this.doc.reload();
     }
-    await this.undo.offer();
+    this.undo.offer(made);
     return true;
   }
 
