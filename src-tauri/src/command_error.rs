@@ -164,6 +164,15 @@ const NETWORK_PHRASES: [&str; 12] = [
     "no route to host",
 ];
 
+/// The starts of the messages of libgit2 for a failed transfer that it files under the class `Os`:
+/// a socket that fails or times out below TLS, and the same in WinHTTP (#1829).
+const TRANSFER_FAILURES: [&str; 4] = [
+    "SSL error: syscall failure",
+    "failed to send request",
+    "failed to receive response",
+    "failed to read data",
+];
+
 impl CommandError {
     /// The error of a module that knows its code: `classify` never reads its text.
     pub fn coded(code: ErrorCode, detail: impl Into<String>) -> Self {
@@ -195,8 +204,9 @@ impl CommandError {
         self
     }
 
-    /// A libgit2 error, by its class and code and never by its message: a failure of the
-    /// network (class `Net`, code `Timeout`) is `network`, a conflict `conflict`, a folder
+    /// A libgit2 error, by its class and code and not by its message: a failure of the
+    /// network (class `Net`, code `Timeout`, and the `Os` errors of `TRANSFER_FAILURES`, which
+    /// only their fixed start tells from a file error) is `network`, a conflict `conflict`, a folder
     /// without a repository `not-a-repository`; any other is `unknown` with the message as
     /// `detail`. The classes `Http` and `Ssh` are not `network`: libgit2 also uses them for the
     /// answer of a server it reached (an HTTP 403 or 404, a rejected login, code `Auth`), whose
@@ -205,6 +215,13 @@ impl CommandError {
         use git2::{ErrorClass as Class, ErrorCode as Git};
         let code = match (error.class(), error.code()) {
             (Class::Net, _) | (_, Git::Timeout) => ErrorCode::Network,
+            (Class::Os, _)
+                if TRANSFER_FAILURES
+                    .iter()
+                    .any(|start| error.message().starts_with(start)) =>
+            {
+                ErrorCode::Network
+            }
             (_, Git::Conflict | Git::MergeConflict | Git::Unmerged) => ErrorCode::Conflict,
             (Class::Repository, Git::NotFound) => ErrorCode::NotARepository,
             _ => ErrorCode::Unknown,

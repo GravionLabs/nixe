@@ -1836,7 +1836,6 @@
     "links.action.reportFailed": "{$verb}: {$list}.",
     "links.action.reportStayed": "Archivdateien oder Links sind geblieben: {$warnings}.",
     "links.action.moveFailed": "{$title} wurde nicht verschoben",
-    "links.action.archiveFollowFailed": "Das Archiv von {$title} ist der Notiz nicht gefolgt",
     "links.action.renameFailed": "{$title} wurde nicht umbenannt",
     "links.badge.reader": "Lesetext",
     "links.badge.html": "HTML",

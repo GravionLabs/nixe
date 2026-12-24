@@ -224,7 +224,6 @@ A remote operation (`credentials.rs`, `gitsync::with_auth`) fails with `auth-req
 |---|---|---|---|
 | `share_queue_pending` | `() -> usize` | `StartComponent` | How many links and images of the share queue of this device wait to be saved; 0 where there is none. |
 | `link_target` | `(from, folder, title?, url, archive) -> Result<String, CommandError>` | `LinkActionsService` | Desktop only. The vault-relative path the link note `from` takes in `folder`, numbered while the name is taken. |
-| `move_link_archive` | `(from: String, to: String, files: Vec<String>) -> Result<ArchiveMove, CommandError>` | `LinkActionsService` | Desktop only. Brings the archive files of a moved note to the `.archive/` folder of its new place; returns the new `files` and the `failed` ones. |
 | `trash_link_archive` / `restore_link_archive` | `(note, files) -> Result<ArchiveTrash, CommandError>` / `(note, files) -> Result<Vec<String>, CommandError>` | `LinkActionsService` | Desktop only. Moves the archive files of a deleted note to `.trash/.archive/`, and puts them back next to the restored note; the reasons why files stayed are returned. |
 | `export_links` | `(file: String, collection: Option<String>) -> Result<ExportedLinks, CommandError>` | `CollectionActionsService`, `LinkActionsService` | Desktop only. `nixe export-links` for the app: the link notes of the vault or of one collection as a bookmark file. |
 
