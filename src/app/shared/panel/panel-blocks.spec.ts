@@ -182,6 +182,12 @@ describe("shared panel blocks", () => {
     expect(labels).toEqual(["New", "Changed", "Deleted", "Renamed"]);
   });
 
+  it("takes the status colors from the tokens of styles.scss, without literals", () => {
+    const source = readFileSync(resolve(__dirname, "status-icon.component.ts"), "utf8");
+    expect(source).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+    for (const name of ["added", "removed"]) expect(source).toContain(`var(--nixe-${name}-color)`);
+  });
+
   it("shows an empty state with an action that fires", () => {
     const { fixture, el } = render();
     expect(el.querySelector("app-empty-state")!.textContent).toContain("Nothing");
