@@ -2,9 +2,12 @@
 //! edit that turns one into a `[[link]]`. Code blocks, code spans, comments, frontmatter and
 //! existing links never count.
 
+use std::path::Path;
+
 use serde::Serialize;
 
 use super::meta::prose_lines;
+use crate::write::{self, Again, Rewritten};
 
 /// One occurrence of a term in the prose of a note.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -124,9 +127,50 @@ pub fn link(
     None
 }
 
+/// [`link`] on the note `source` of the vault `root`, which was read as `read`. A note that
+/// changed meanwhile is linked in its new text, or left alone when the mention is gone there.
+pub fn link_in_note(
+    root: &Path,
+    source: &str,
+    read: &str,
+    (line, start, end): (usize, usize, usize),
+    text: &str,
+    title: &str,
+) -> Result<(), String> {
+    let gone = || format!("{source} changed, the mention is gone");
+    let linked = link(read, line, start, end, text, title).ok_or_else(gone)?;
+    let again = |now: &str| match link(now, line, start, end, text, title) {
+        Some(linked) => Again::Write(linked),
+        None => Again::Skip,
+    };
+    let path = root.join(source);
+    match write::rewrite_text_file(root, &path, Some(read), &linked, again)? {
+        Rewritten::Skipped => Err(write::skipped(source)),
+        Rewritten::Written | Rewritten::Kept => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
+
+    #[test]
+    fn a_note_saved_between_read_and_write_keeps_the_saved_text() {
+        let root = TestDir::new("nixe-mention-saved-");
+        let note = root.join("a.md");
+        let link = |read: &str| link_in_note(&root, "a.md", read, (1, 4, 7), "foo", "foo");
+        std::fs::write(&note, "see foo\nsaved\n").unwrap();
+        link("see foo\n").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&note).unwrap(),
+            "see [[foo]]\nsaved\n"
+        );
+        std::fs::write(&note, "gone\n").unwrap();
+        let error = link("see foo\n").unwrap_err();
+        assert_eq!(error, "a.md: changed meanwhile, skipped");
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), "gone\n");
+    }
 
     fn terms(t: &[&str]) -> Vec<String> {
         t.iter().map(|s| s.to_string()).collect()

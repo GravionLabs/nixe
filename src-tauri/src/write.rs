@@ -5,7 +5,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod rewrite;
 mod update;
+pub use rewrite::replace_text_file;
+pub(crate) use rewrite::{rewrite_text_file, skipped, Again, Rewritten};
 #[cfg(desktop)]
 pub(crate) use update::update_text_file;
 use update::Expected;
@@ -100,17 +103,6 @@ pub fn editor_write_root(
 /// crash leaves either the old or the new note, never half of one.
 pub fn write_text_file(root: &Path, path: &Path, content: &str) -> Result<(), String> {
     write_checked(root, path, content, Expected::Any)
-}
-
-/// `write_text_file` for a note that was read before: nothing is written unless the file still
-/// holds `expected`, so a change made in between is not overwritten.
-pub fn replace_text_file(
-    root: &Path,
-    path: &Path,
-    expected: &str,
-    content: &str,
-) -> Result<(), String> {
-    write_checked(root, path, content, Expected::Text(expected))
 }
 
 fn write_checked(
