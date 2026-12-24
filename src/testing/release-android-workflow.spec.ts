@@ -74,9 +74,19 @@ describe("android job of the release workflow", () => {
     expect(run.indexOf("trap ")).toBeLessThan(run.indexOf("base64 --decode"));
   });
 
+  // The default waits of the script are what fits into timeout-minutes (#1933).
+  it("gives the build step no secret and no other wait", () => {
+    const build = android.steps.find((s) => s.run?.includes("tauri android build"))!;
+    expect(build.env).toBeUndefined();
+    expect(JSON.stringify(workflow)).not.toContain("ANDROID_BUILD_RETRY_WAIT_SECONDS");
+  });
+
   it("builds an arm64 APK named after the release version", () => {
-    const build = index((s) => s.run?.startsWith("pnpm tauri") ?? false);
-    expect(android.steps[build].run).toBe("pnpm tauri android build --apk --target aarch64 --ci");
+    const build = index((s) => s.run?.includes("tauri android build") ?? false);
+    // #1933: through the script that repeats it after a refusal of a Maven repository.
+    expect(android.steps[build].run).toBe(
+      "node scripts/android/build-with-retry.mts pnpm tauri android build --apk --target aarch64 --ci",
+    );
     expect(step("Take the unsigned APK").run).toContain("app-universal-release-unsigned.apk");
     expect(step("Sign the APK").run).toContain(
       '--out "$RUNNER_TEMP/Nixe_${VERSION}_android_arm64.apk"',
