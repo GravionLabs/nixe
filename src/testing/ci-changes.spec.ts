@@ -196,6 +196,7 @@ describe("ci changes filter", () => {
         ],
       ],
       ["the error codes read by command-error.spec.ts", ["src-tauri/src/command_error.rs"]],
+      ["the reason codes read by script-reason.spec.ts", ["src-tauri/src/scripts/reason.rs"]],
       ["a skill script", ["skills/x/scripts/y.ps1"]],
       ["ci.yml", [".github/workflows/ci.yml"]],
       ["an added doc (docs-map.spec.ts reads the names)", ["added docs/new.md"]],

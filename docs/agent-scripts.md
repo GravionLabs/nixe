@@ -64,6 +64,18 @@ shows its validation message. A `watch` trigger names its folder; a `schedule` t
 command, on the open note; it is disabled when no grant would let the script run. *Edit* opens the
 file. The scripts are not part of the file tree.
 
+### Why a script cannot run
+
+The list, the palette, the result panel and the offered files show why a script or a trigger does not
+run in the language of the app. The core sends each reason as `{ code, params, detail, cause }`: the
+codes and their parameters are in `src-tauri/src/scripts/reason.rs`, the texts in
+`src/app/core/scripts/script-reason.ts` (a spec fails when a code has no text). `detail` is the
+English text: the log gets it, and it shows for a code the app does not know. `cause` is the reason
+of a failed run (`run-failed`). Texts of the runner library stay English: the problems of an invalid
+file (`invalid`, parameter `errors`) and everything with the code `other`, which also holds errors of
+Git and of the file system. The errors of the commands themselves (*Trust*, *Run selected*) are
+[command errors](../src-tauri/src/command_error.rs), not these reasons.
+
 While the list is first read, the view shows placeholders. Without a script it offers **New agent
 script**; when the list cannot be read, it says so and offers *Retry*.
 

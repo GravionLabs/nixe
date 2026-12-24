@@ -6,6 +6,7 @@ use super::*;
 use crate::test_dir::TestDir;
 
 mod host;
+mod reasons;
 
 /// A vault, the app data directory with the trust store, the runner state and the fake harness.
 struct Fixture {
@@ -177,9 +178,11 @@ fn lists_valid_invalid_and_copilot_scripts_of_the_folder_only() {
 
     let b = &listed[0];
     assert!(!b.valid && !b.runnable);
-    let why = b.validation.as_deref().unwrap();
-    assert!(why.contains("timeout"), "{why}");
-    assert_eq!(b.reason.as_deref(), Some(why));
+    let why = b.validation.as_ref().unwrap();
+    assert_eq!(why.code, ReasonCode::Invalid);
+    assert!(why.params["errors"].contains("timeout"), "{why}");
+    assert_eq!(why.detail, format!("invalid: {}", why.params["errors"]));
+    assert_eq!(b.reason.as_ref(), Some(why));
     // The same one by one, with the key each belongs to.
     assert!(
         b.issues.iter().any(|i| i.key == "timeout"),
@@ -190,7 +193,10 @@ fn lists_valid_invalid_and_copilot_scripts_of_the_folder_only() {
 
     let c = &listed[1];
     assert!(c.valid && !c.runnable);
-    assert_eq!(c.reason.as_deref(), Some(COPILOT_REASON));
+    assert_eq!(
+        c.reason,
+        Some(Reason::new(ReasonCode::HarnessCopilot, COPILOT_REASON))
+    );
 }
 
 #[test]
@@ -230,19 +236,6 @@ fn only_a_file_of_the_folder_is_a_script_path() {
 }
 
 #[test]
-fn a_missing_program_names_it() {
-    let fx = Fixture::new();
-    let host = fx.host("nixe-no-such-agent");
-    let file = fx.script("a", "", "Do it.");
-    let s = fx.get(&host, &file);
-    assert!(!s.runnable);
-    assert_eq!(
-        s.reason.as_deref(),
-        Some("nixe-no-such-agent was not found: install it and sign in")
-    );
-}
-
-#[test]
 fn a_tool_that_needs_a_grant_is_runnable_only_with_it() {
     let fx = Fixture::new();
     let host = fx.host(&existing_program(&fx));
@@ -254,7 +247,9 @@ fn a_tool_that_needs_a_grant_is_runnable_only_with_it() {
     let s = fx.get(&host, &file);
     assert!(!s.runnable);
     let why = s.reason.unwrap();
-    assert!(why.contains("Bash, WebFetch"), "{why}");
+    assert_eq!(why.code, ReasonCode::ToolsNeedGrant);
+    assert_eq!(why.params["tools"], "Bash, WebFetch");
+    let why = why.detail;
     assert!(!why.contains("Read") && !why.contains("Edit"), "{why}");
 
     trust_current(
@@ -272,7 +267,7 @@ fn a_tool_that_needs_a_grant_is_runnable_only_with_it() {
     trust_current(&fx, &host, &file, &["Bash(git status)", "WebFetch"]);
     let s = fx.get(&host, &file);
     assert!(!s.runnable);
-    assert!(s.reason.unwrap().contains("Bash"));
+    assert!(s.reason.unwrap().detail.contains("Bash"));
 }
 
 #[test]
@@ -308,8 +303,8 @@ fn the_list_says_what_the_trust_dialog_and_a_start_need() {
     // What no grant changes blocks the script.
     let host = fx.host("no-such-agent");
     let info = fx.get(&host, &granted);
-    assert_eq!(info.blocked.as_deref(), info.reason.as_deref());
-    assert!(info.blocked.unwrap().contains("no-such-agent"));
+    assert_eq!(info.blocked, info.reason);
+    assert!(info.blocked.unwrap().detail.contains("no-such-agent"));
 }
 
 #[test]
@@ -379,14 +374,14 @@ fn an_untrusted_or_changed_script_starts_nothing() {
 
     let r = fx.run(&host, &file, &cancel);
     assert_eq!(r.status, "refused");
-    assert!(r.reason.unwrap().contains("not trusted"));
+    assert_eq!(r.reason.unwrap().code, ReasonCode::FileNotTrusted);
     assert!(!fx.calls().exists());
 
     trust_current(&fx, &host, &file, &[]);
     fs::write(fx.vault().join(&file), "---\nname: a\n---\nDo it twice.\n").unwrap();
     let r = fx.run(&host, &file, &cancel);
     assert_eq!(r.status, "refused");
-    assert!(r.reason.unwrap().contains("changed"));
+    assert_eq!(r.reason.unwrap().code, ReasonCode::FileChanged);
     assert!(!fx.calls().exists());
 }
 
@@ -399,7 +394,7 @@ fn a_trusted_script_that_cannot_run_starts_nothing() {
     trust_current(&fx, &host, &file, &[]);
     let r = fx.run(&host, &file, &AtomicBool::new(false));
     assert_eq!(r.status, "refused");
-    assert!(r.reason.unwrap().contains("Bash"));
+    assert_eq!(r.reason.unwrap().params["tools"], "Bash");
     assert!(!fx.calls().exists());
 }
 

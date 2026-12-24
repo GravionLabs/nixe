@@ -2,6 +2,7 @@
 //! the commit of the changed notes. Its Git steps take the lock of the vault (#1658).
 
 use super::*;
+use crate::scripts::runner_reason;
 use git2::{Signature, StatusOptions, WorktreeAddOptions};
 
 pub(super) fn remove_worktree(repo: &Repository, name: &str, dir: &Path) {
@@ -117,30 +118,51 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
     };
     match read_script(&script_file) {
         Ok(read) if read.sha256.eq_ignore_ascii_case(sha256) => {}
-        Ok(_) => return Ended::refused(format!("{script} changed since it was trusted")),
+        Ok(_) => {
+            let reason = Reason::new(
+                ReasonCode::ChangedSinceTrusted,
+                format!("{script} changed since it was trusted"),
+            );
+            return Ended::refused(reason.with("file", script));
+        }
         Err(e) => return Ended::refused(e),
     }
     if !candidate(file) {
-        return Ended::refused(format!("{file}: not a file of the vault"));
+        let reason = Reason::new(
+            ReasonCode::NotVaultFile,
+            format!("{file}: not a file of the vault"),
+        );
+        return Ended::refused(reason.with("file", file));
     }
     let input = match fs::symlink_metadata(ctx.vault.join(file)) {
         Ok(m) if m.is_file() => match fs::read(ctx.vault.join(file)) {
             Ok(bytes) => bytes,
             Err(e) => return Ended::refused(format!("{file}: {e}")),
         },
-        _ => return Ended::refused(format!("{file} is gone")),
+        _ => {
+            let reason = Reason::new(ReasonCode::FileGone, format!("{file} is gone"));
+            return Ended::refused(reason.with("file", file));
+        }
     };
     let input_sha = sha256_hex(&input);
     // The Git steps of the run take the lock of the vault (#1658): the branch from `HEAD` and the
     // input commit, then the commit of the changed notes. The script runs between them without
     // it, so a long run never holds up a sync. A busy vault refuses or fails the run.
-    let started = crate::git::lock::locked(&ctx.vault, || -> Result<_, String> {
-        let repo = Repository::open(&ctx.vault)
-            .map_err(|e| format!("the vault is no Git repository: {}", e.message()))?;
+    let failed = |code, what: &str, error: &str| {
+        Reason::new(code, format!("{what}: {error}")).with("error", error)
+    };
+    let started = crate::git::lock::locked(&ctx.vault, || -> Result<_, Reason> {
+        let repo = Repository::open(&ctx.vault).map_err(|e| {
+            failed(
+                ReasonCode::NoRepository,
+                "the vault is no Git repository",
+                e.message(),
+            )
+        })?;
         let head = repo
             .head()
             .and_then(|h| h.peel_to_commit())
-            .map_err(|e| format!("the vault has no commit: {}", e.message()))?;
+            .map_err(|e| failed(ReasonCode::NoCommit, "the vault has no commit", e.message()))?;
         let branch = branch_name(&repo, prefix, name, now);
         repo.branch(&branch, &head, false)
             .map_err(|e| format!("{branch}: {}", e.message()))?;
@@ -161,7 +183,7 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
     );
     let wt_dir = ctx.data_dir.join(RUNS_DIR).join(&wt_name);
     let mut ended = (|| {
-        let wt = crate::git::lock::locked(&ctx.vault, || -> Result<_, String> {
+        let wt = crate::git::lock::locked(&ctx.vault, || -> Result<_, Reason> {
             fs::create_dir_all(ctx.data_dir.join(RUNS_DIR))
                 .map_err(|e| format!("{}: {e}", ctx.data_dir.display()))?;
             let reference = repo
@@ -169,8 +191,13 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
                 .map_err(|e| e.message().to_owned())?;
             let mut opts = WorktreeAddOptions::new();
             opts.reference(Some(&reference));
-            repo.worktree(&wt_name, &wt_dir, Some(&opts))
-                .map_err(|e| format!("the worktree of the run: {}", e.message()))?;
+            repo.worktree(&wt_name, &wt_dir, Some(&opts)).map_err(|e| {
+                failed(
+                    ReasonCode::WorktreeFailed,
+                    "the worktree of the run",
+                    e.message(),
+                )
+            })?;
             let wt = Repository::open(&wt_dir).map_err(|e| e.message().to_owned())?;
             let target = wt_dir.join(file);
             // The branch may hold a link at or above the file.
@@ -180,8 +207,13 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
                 "script input: {file}\n\n{}: {file}\n",
                 crate::git::SCRIPT_INPUT_TRAILER
             );
-            commit_paths(&wt, &[file.to_owned()], &message)
-                .map_err(|e| format!("the input commit: {}", e.message()))?;
+            commit_paths(&wt, &[file.to_owned()], &message).map_err(|e| {
+                failed(
+                    ReasonCode::InputCommitFailed,
+                    "the input commit",
+                    e.message(),
+                )
+            })?;
             Ok(wt)
         })?;
         let request = Request {
@@ -201,7 +233,7 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
             status: outcome.record.status.as_str(),
             busy: outcome.record.status == Status::Refused
                 && outcome.reason.as_deref() == Some(BUSY),
-            reason: outcome.reason,
+            reason: outcome.reason.map(runner_reason),
             branch: None,
             dropped_files: Vec::new(),
             input_sha256: Some(input_sha.clone()),
@@ -209,17 +241,22 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
         if outcome.record.status != Status::Ok {
             return Ok(ended);
         }
-        crate::git::lock::locked(&ctx.vault, || -> Result<(), String> {
+        crate::git::lock::locked(&ctx.vault, || -> Result<(), Reason> {
             let (notes, others) = changed(&wt).map_err(|e| e.message().to_owned())?;
             ended.dropped_files = others;
             if !notes.is_empty() {
-                commit_paths(&wt, &notes, &format!("script {name}: {file}"))
-                    .map_err(|e| format!("the commit of the run: {}", e.message()))?;
+                commit_paths(&wt, &notes, &format!("script {name}: {file}")).map_err(|e| {
+                    failed(
+                        ReasonCode::RunCommitFailed,
+                        "the commit of the run",
+                        e.message(),
+                    )
+                })?;
                 ended.branch = Some(branch.clone());
             }
             Ok(())
         })?;
-        Ok::<_, String>(ended)
+        Ok::<_, Reason>(ended)
     })()
     .unwrap_or_else(|e| Ended {
         status: Status::Failed.as_str(),

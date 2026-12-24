@@ -5,7 +5,7 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { script } from "../../core/scripts/scripts.testing";
+import { otherReason, script } from "../../core/scripts/scripts.testing";
 import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { ScriptNameDialogComponent } from "./script-name-dialog.component";
@@ -161,8 +161,16 @@ describe("ScriptInputsDialogComponent", () => {
 
 describe("ScriptOfferedDialogComponent", () => {
   const files = [
-    { script: ".agents/scripts/triage.md", file: "Inbox/a.md", reason: "the run failed: boom" },
-    { script: ".agents/scripts/triage.md", file: "Inbox/b.md", reason: "it arrived late" },
+    {
+      script: ".agents/scripts/triage.md",
+      file: "Inbox/a.md",
+      reason: otherReason("the run failed: boom"),
+    },
+    {
+      script: ".agents/scripts/triage.md",
+      file: "Inbox/b.md",
+      reason: otherReason("it arrived late"),
+    },
   ];
 
   async function open(offered = files) {
