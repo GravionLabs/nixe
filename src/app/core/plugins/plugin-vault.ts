@@ -103,8 +103,7 @@ export class PluginVault {
   private epoch = 0;
   private root = new TFolder("/");
   private readonly entries = new Map<string, TAbstractFile>();
-  /** The paths of the files in `entries`; null after a change, until a link is resolved. */
-  private paths: string[] | null = null;
+  private paths: string[] | null = null; // of the files, until `entries` change
   /** Counts the changes of the entries, for whoever waits for a file the vault does not know yet. */
   private readonly changes = signal(0);
   private readonly caches = new Map<TFile, CachedMetadata>();
@@ -318,9 +317,7 @@ export class PluginVault {
     if (/^\.\.?\//.test(link)) return relative;
 
     const target = link.replace(/^\/+/, "");
-    // The same array until the entries change: the resolver prepares a file list once.
-    this.paths ??= this.files().map((f) => f.path);
-    const unique = resolveWikilink(target, this.paths);
+    const unique = resolveWikilink(target, (this.paths ??= this.files().map((f) => f.path)));
     // A path from the vault root comes before one from the folder of the note.
     if (unique !== null && (unique === target || unique === `${target}.md`)) return at(unique);
     if (relative) return relative;
