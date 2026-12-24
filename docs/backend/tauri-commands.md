@@ -216,7 +216,7 @@ A remote operation (`credentials.rs`, `gitsync::with_auth`) fails with `auth-req
 | `tags` | `() -> Result<Vec<TagCount>, CommandError>` | completion, `BaseComponent` | The tags of the vault with their counts. |
 | `search_notes` | `(query: String) -> Result<Vec<SearchHit>, CommandError>` | `SearchService` | Full-text search of the open vault. |
 | `vault_health` | `(exclude: Vec<String>) -> Result<HealthReport, CommandError>` | `HealthService` | The health report of the vault from the index. |
-| `check_dead_links` | `(root: String, exclude: Vec<String>, force: bool) -> Result<Vec<DeadLink>, CommandError>` | `HealthService` | The dead links of the link notes; requests the network. `force` asks again for links checked within a week. |
+| `check_dead_links` | `(root: String, exclude: Vec<String>, force: bool) -> Result<Vec<DeadLink>, CommandError>` | `HealthService` | The dead links of the link notes; requests the network. `force` asks again for links checked within a week. Fails with `network` when offline. |
 
 ## Links
 

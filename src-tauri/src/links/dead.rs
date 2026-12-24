@@ -5,9 +5,15 @@
 //!
 //! Dead means: HTTP 404 or 410, a DNS failure, or [`ATTEMPTS`] timeouts in a row. Every other
 //! answer (also 5xx, a refused connection, a TLS error) is not dead: it may be a passing outage.
+//!
+//! Being offline is no verdict: when lookups fail or time out and the run reaches no host at all,
+//! [`check`] fails with [`OFFLINE`] and writes nothing. A temporary resolver failure is never
+//! cached.
 
 use std::collections::{HashMap, VecDeque};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -29,12 +35,18 @@ pub const CACHE_DAYS: i64 = 7;
 /// The Wayback Machine availability API; the URL to look up is appended, percent-encoded.
 pub const WAYBACK_API: &str = "https://archive.org/wayback/available?url=";
 
+/// The error of a run without a network. The `network:` prefix gives the app its code.
+pub const OFFLINE: &str =
+    "network: no network connection, the links were not checked (no host could be reached)";
+
 /// What one request found out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Probe {
     Status(u16),
     /// The host name does not resolve.
     NoHost,
+    /// The resolver could not answer for now: no verdict.
+    Unresolved,
     Timeout,
     /// Any other failure (refused connection, TLS error, bad URL).
     Failed,
@@ -169,6 +181,8 @@ fn probe(url: &str, get: bool, timeout: Duration) -> Probe {
         Ok(r) => Probe::Status(r.status().as_u16()),
         Err(ureq::Error::HostNotFound) => Probe::NoHost,
         Err(ureq::Error::Timeout(_)) => Probe::Timeout,
+        // Before `is_dns_failure`: Linux puts both phrases into one message.
+        Err(ureq::Error::Io(e)) if is_temporary_dns_failure(&e, cfg!(windows)) => Probe::Unresolved,
         Err(ureq::Error::Io(e)) if is_dns_failure(&e.to_string()) => Probe::NoHost,
         Err(_) => Probe::Failed,
     }
@@ -184,10 +198,21 @@ fn is_dns_failure(message: &str) -> bool {
         "nodename nor servname",
         "no address associated",
         "no such host",
-        "temporary failure in name resolution",
     ]
     .iter()
     .any(|m| message.contains(m))
+}
+
+/// The resolver gave up for now: `EAI_AGAIN` (the offline answer on Linux), or `WSATRY_AGAIN` on
+/// Windows, where the message follows the system language and only the code tells.
+#[cfg(desktop)]
+fn is_temporary_dns_failure(error: &std::io::Error, windows: bool) -> bool {
+    const WSATRY_AGAIN: i32 = 11002;
+    (windows && error.raw_os_error() == Some(WSATRY_AGAIN))
+        || error
+            .to_string()
+            .to_lowercase()
+            .contains("temporary failure in name resolution")
 }
 
 #[cfg(not(desktop))]
@@ -209,8 +234,11 @@ fn fetch_text(_url: &str, _timeout: Duration) -> Option<String> {
     None
 }
 
+/// One request, injected so that tests need no resolver.
+type Prober<'a> = &'a (dyn Fn(&str, bool, Duration) -> Probe + Sync);
+
 /// The request, repeated up to [`ATTEMPTS`] times while it times out.
-fn probe_retry(url: &str, get: bool, timeout: Duration) -> Probe {
+fn probe_retry(url: &str, get: bool, timeout: Duration, probe: Prober) -> Probe {
     let mut last = Probe::Timeout;
     for _ in 0..ATTEMPTS {
         last = probe(url, get, timeout);
@@ -221,12 +249,18 @@ fn probe_retry(url: &str, get: bool, timeout: Duration) -> Probe {
     last
 }
 
-/// HEAD, then GET when the server refuses HEAD (405, 403). `Some(reason)` when dead.
-fn dead_reason(url: &str, timeout: Duration) -> Option<&'static str> {
-    let mut result = probe_retry(url, false, timeout);
+/// HEAD, then GET when the server refuses HEAD (405, 403).
+fn request(url: &str, timeout: Duration, probe: Prober) -> Probe {
+    let result = probe_retry(url, false, timeout, probe);
     if matches!(result, Probe::Status(405 | 403)) {
-        result = probe_retry(url, true, timeout);
+        probe_retry(url, true, timeout, probe)
+    } else {
+        result
     }
+}
+
+/// `Some(reason)` when dead.
+fn dead_reason(result: &Probe) -> Option<&'static str> {
     match result {
         Probe::Status(404) => Some("404"),
         Probe::Status(410) => Some("410"),
@@ -236,13 +270,29 @@ fn dead_reason(url: &str, timeout: Duration) -> Option<&'static str> {
     }
 }
 
-/// The closest snapshot the Wayback availability API knows for `url`.
-fn snapshot(url: &str, s: &Settings) -> Option<String> {
+/// Whether an answer of `host` (as [`host_of`] gives it) shows that there is a network: an IP
+/// address and `localhost` also answer without one.
+fn needs_network(host: &str) -> bool {
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => host,
+    };
+    let name = name.trim_start_matches('[').trim_end_matches(']');
+    name != "localhost" && name.parse::<IpAddr>().is_err()
+}
+
+/// The closest snapshot the Wayback availability API knows for `url`; `None` when the API did
+/// not answer.
+fn snapshot(url: &str, s: &Settings) -> Option<Option<String>> {
     let body = fetch_text(
         &format!("{}{}", s.wayback_api, percent_encode(url)),
         s.timeout,
     )?;
-    let json: serde_json::Value = serde_json::from_str(&body).ok()?;
+    Some(closest_snapshot(&body))
+}
+
+fn closest_snapshot(body: &str) -> Option<String> {
+    let json: serde_json::Value = serde_json::from_str(body).ok()?;
     let closest = json.get("archived_snapshots")?.get("closest")?;
     if closest.get("available")?.as_bool()? {
         closest.get("url")?.as_str().map(str::to_string)
@@ -272,18 +322,23 @@ impl HostGate {
     }
 }
 
-/// Checks `urls` (each once) with at most `s.concurrency` requests at a time.
+/// Checks `urls` (each once) with at most `s.concurrency` requests at a time. A URL without a
+/// verdict is left out. Fails with [`OFFLINE`] when a lookup failed or timed out and no host was
+/// reached.
 fn check_urls(
     urls: Vec<String>,
     s: &Settings,
     now: DateTime<FixedOffset>,
-) -> Vec<(String, Verdict)> {
+    probe: Prober,
+) -> Result<Vec<(String, Verdict)>, String> {
     let gate = HostGate {
         delay: s.host_delay,
         next: Mutex::new(HashMap::new()),
     };
     let queue = Mutex::new(VecDeque::from(urls));
     let done = Mutex::new(Vec::new());
+    let reached = AtomicBool::new(false);
+    let lookup_failed = AtomicBool::new(false);
     std::thread::scope(|scope| {
         for _ in 0..s.concurrency.max(1) {
             scope.spawn(|| loop {
@@ -293,36 +348,70 @@ fn check_urls(
                 let reason = match host_of(&url) {
                     Some(host) => {
                         gate.wait(&host);
-                        dead_reason(&url, s.timeout)
+                        let result = request(&url, s.timeout, probe);
+                        match result {
+                            Probe::Status(_) if needs_network(&host) => {
+                                reached.store(true, Ordering::Relaxed);
+                            }
+                            Probe::NoHost => lookup_failed.store(true, Ordering::Relaxed),
+                            // A lookup that hangs ends as a timeout, not as a failed lookup.
+                            Probe::Timeout if needs_network(&host) => {
+                                lookup_failed.store(true, Ordering::Relaxed);
+                            }
+                            Probe::Unresolved => {
+                                lookup_failed.store(true, Ordering::Relaxed);
+                                continue;
+                            }
+                            _ => {}
+                        }
+                        dead_reason(&result)
                     }
                     // Not an http(s) address: nothing to request.
                     None => None,
                 };
-                let snapshot = reason.and_then(|_| snapshot(&url, s));
+                let found = reason.and_then(|_| snapshot(&url, s));
+                // The lookup of a snapshot is a request of this run too.
+                if found.is_some() {
+                    reached.store(true, Ordering::Relaxed);
+                }
                 done.lock().unwrap().push((
                     url,
                     Verdict {
                         checked: now.to_rfc3339(),
                         dead: reason.is_some(),
                         reason: reason.unwrap_or_default().to_string(),
-                        snapshot,
+                        snapshot: found.flatten(),
                     },
                 ));
             });
         }
     });
-    done.into_inner().unwrap()
+    if lookup_failed.into_inner() && !reached.into_inner() {
+        return Err(OFFLINE.to_string());
+    }
+    Ok(done.into_inner().unwrap())
 }
 
 /// The dead links among `notes`. A URL checked within [`CACHE_DAYS`] comes from the cache at
 /// `cache` unless `force`; the others are requested and the cache is written again. The result
-/// is sorted by note path.
+/// is sorted by note path. Without a network it fails with [`OFFLINE`] and the cache stays.
 pub fn check(
     notes: &[LinkNote],
     cache: &Path,
     force: bool,
     s: &Settings,
     now: DateTime<FixedOffset>,
+) -> Result<Vec<DeadLink>, String> {
+    check_with(notes, cache, force, s, now, &probe)
+}
+
+fn check_with(
+    notes: &[LinkNote],
+    cache: &Path,
+    force: bool,
+    s: &Settings,
+    now: DateTime<FixedOffset>,
+    probe: Prober,
 ) -> Result<Vec<DeadLink>, String> {
     let mut stored = load_cache(cache);
     let mut todo: Vec<String> = Vec::new();
@@ -333,7 +422,7 @@ pub fn check(
         }
     }
     if !todo.is_empty() {
-        for (url, verdict) in check_urls(todo, s, now) {
+        for (url, verdict) in check_urls(todo, s, now, probe)? {
             stored.urls.insert(url, verdict);
         }
         save_cache(cache, &stored)?;
@@ -356,200 +445,4 @@ pub fn check(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
-
-    /// A local HTTP server: `/ok` 200, `/gone` 404, `/removed` 410, `/nohead` 405 for HEAD and
-    /// 200 for GET, `/slow` never answers, `/wayback` answers the availability API.
-    struct Server {
-        base: String,
-        hits: Arc<AtomicUsize>,
-    }
-
-    fn serve() -> Server {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        let hits = Arc::new(AtomicUsize::new(0));
-        let counter = hits.clone();
-        let snapshot_url = "http://web.archive.org/web/2020/https://gone.example/";
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { continue };
-                counter.fetch_add(1, Ordering::SeqCst);
-                std::thread::spawn(move || {
-                    let mut line = String::new();
-                    BufReader::new(stream.try_clone().unwrap())
-                        .read_line(&mut line)
-                        .unwrap();
-                    let mut parts = line.split_whitespace();
-                    let (method, target) = (parts.next().unwrap(), parts.next().unwrap());
-                    let (status, body) = match target.split('?').next().unwrap() {
-                        "/ok" => ("200 OK", String::new()),
-                        "/gone" => ("404 Not Found", String::new()),
-                        "/removed" => ("410 Gone", String::new()),
-                        "/nohead" if method == "HEAD" => ("405 Method Not Allowed", String::new()),
-                        "/nohead" => ("200 OK", String::new()),
-                        "/wayback" if target.contains("gone.example") => (
-                            "200 OK",
-                            format!(
-                                r#"{{"archived_snapshots":{{"closest":{{"available":true,"url":"{snapshot_url}"}}}}}}"#
-                            ),
-                        ),
-                        "/wayback" => ("200 OK", r#"{"archived_snapshots":{}}"#.to_string()),
-                        "/slow" => {
-                            std::thread::sleep(Duration::from_secs(3));
-                            return;
-                        }
-                        _ => ("500 Internal Server Error", String::new()),
-                    };
-                    let _ = write!(
-                        stream,
-                        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                        if method == "HEAD" { 0 } else { body.len() },
-                        if method == "HEAD" { "" } else { &body }
-                    );
-                });
-            }
-        });
-        Server { base, hits }
-    }
-
-    fn settings(server: &Server) -> Settings {
-        Settings {
-            concurrency: 2,
-            host_delay: Duration::from_millis(1),
-            timeout: Duration::from_millis(150),
-            wayback_api: format!("{}/wayback?url=", server.base),
-        }
-    }
-
-    fn note(path: &str, url: String) -> LinkNote {
-        LinkNote {
-            path: path.into(),
-            url,
-        }
-    }
-
-    fn at(s: &str) -> DateTime<FixedOffset> {
-        DateTime::parse_from_rfc3339(s).unwrap()
-    }
-
-    /// A cache file in a directory of its own, which is removed when the guard drops.
-    fn cache_file(name: &str) -> (TestDir, PathBuf) {
-        let dir = TestDir::new(&format!("nixe-dead-{name}-"));
-        let file = dir.join("link-check").join("v.json");
-        (dir, file)
-    }
-
-    #[test]
-    fn alive_dead_and_timeout() {
-        let server = serve();
-        let notes = vec![
-            note("a.md", format!("{}/ok", server.base)),
-            note("b.md", format!("{}/gone", server.base)),
-            note("c.md", format!("{}/removed", server.base)),
-            note("d.md", format!("{}/slow", server.base)),
-            note("e.md", format!("{}/nohead", server.base)),
-            note("f.md", format!("{}/error", server.base)),
-        ];
-        let dead = check(
-            &notes,
-            &cache_file("kinds").1,
-            false,
-            &settings(&server),
-            at("2026-11-24T10:00:00+00:00"),
-        )
-        .unwrap();
-        let found: Vec<(&str, &str)> = dead
-            .iter()
-            .map(|d| (d.source.as_str(), d.reason.as_str()))
-            .collect();
-        // 200, 405 then GET 200 and a 500 are not dead.
-        assert_eq!(
-            found,
-            [("b.md", "404"), ("c.md", "410"), ("d.md", "timeout")]
-        );
-        assert_eq!(dead[0].snapshot, None);
-    }
-
-    #[test]
-    fn dns_failure_is_dead_and_gets_a_snapshot() {
-        let server = serve();
-        let url = "http://gone.example.invalid/".to_string();
-        let notes = vec![note("a.md", url.clone())];
-        // The lookup of the snapshot answers for `gone.example`, which the encoded URL holds.
-        let s = Settings {
-            wayback_api: format!("{}/wayback?url=", server.base),
-            ..settings(&server)
-        };
-        let dead = check(
-            &notes,
-            &cache_file("dns").1,
-            false,
-            &s,
-            at("2026-11-24T10:00:00+00:00"),
-        )
-        .unwrap();
-        assert_eq!(dead.len(), 1);
-        assert_eq!(dead[0].reason, "dns");
-        assert_eq!(
-            dead[0].snapshot.as_deref(),
-            Some("http://web.archive.org/web/2020/https://gone.example/")
-        );
-    }
-
-    #[test]
-    fn cached_results_are_kept_for_seven_days_unless_forced() {
-        let server = serve();
-        let (_dir, cache) = cache_file("cache");
-        let notes = vec![note("b.md", format!("{}/gone", server.base))];
-        let s = settings(&server);
-        let first = at("2026-11-24T10:00:00+00:00");
-        check(&notes, &cache, false, &s, first).unwrap();
-        // HEAD of the check plus the (empty) snapshot lookup.
-        let after_first = server.hits.load(Ordering::SeqCst);
-        assert_eq!(after_first, 2);
-
-        let again = check(&notes, &cache, false, &s, at("2026-11-30T10:00:00+00:00")).unwrap();
-        assert_eq!(server.hits.load(Ordering::SeqCst), after_first);
-        assert_eq!(again[0].checked, first.to_rfc3339());
-
-        check(&notes, &cache, false, &s, at("2026-12-01T10:00:01+00:00")).unwrap();
-        assert_eq!(server.hits.load(Ordering::SeqCst), after_first * 2);
-
-        check(&notes, &cache, true, &s, at("2026-12-01T10:00:02+00:00")).unwrap();
-        assert_eq!(server.hits.load(Ordering::SeqCst), after_first * 3);
-    }
-
-    #[test]
-    fn host_gate_spaces_requests_to_one_host() {
-        let gate = HostGate {
-            // Long enough that a slow runner does not look like a second pause (macOS).
-            delay: Duration::from_millis(500),
-            next: Mutex::new(HashMap::new()),
-        };
-        let start = Instant::now();
-        gate.wait("a.example");
-        gate.wait("a.example");
-        gate.wait("b.example");
-        assert!(start.elapsed() >= gate.delay && start.elapsed() < gate.delay * 2);
-    }
-
-    #[test]
-    fn helpers() {
-        assert_eq!(
-            host_of("https://User@Example.com:8080/a?b").as_deref(),
-            Some("example.com:8080")
-        );
-        assert_eq!(host_of("ftp://x"), None);
-        assert_eq!(
-            percent_encode("https://a.b/c d"),
-            "https%3A%2F%2Fa.b%2Fc%20d"
-        );
-    }
-}
+mod tests;
