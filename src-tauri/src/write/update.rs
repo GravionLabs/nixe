@@ -15,7 +15,6 @@ pub(super) enum Expected<'a> {
     /// Whatever is there.
     Any,
     /// No file.
-    #[cfg(desktop)]
     Absent,
     /// This text.
     Text(&'a str),
@@ -26,7 +25,6 @@ impl Expected<'_> {
     pub(super) fn check(&self, target: &Path) -> std::io::Result<()> {
         let problem = match self {
             Expected::Any => return Ok(()),
-            #[cfg(desktop)]
             Expected::Absent => match fs::symlink_metadata(target) {
                 Ok(_) => CHANGED,
                 Err(_) => return Ok(()),

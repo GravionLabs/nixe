@@ -81,6 +81,7 @@ pub fn rename(
     if inside && from != root && !to.starts_with(from) {
         links::ignore_moved_archives(root, &rel_from, &rel_to)?;
     }
+    let mut unlinked = None;
     let folder = from.is_dir();
     if follows && !folder && follow::has_archive(root, &rel_from) {
         let parent = rel_to.rsplit_once('/').map_or("", |(dir, _)| dir);
@@ -96,12 +97,12 @@ pub fn rename(
                 true => follow::folder_steps(root, &rel_from, &rel_to),
                 false => Vec::new(),
             };
-            let renamed = relink::rename_with_links(root, from, to, referrers);
-            // Also when only the links could not be updated.
-            if follows && !folder && renamed_away(from, to) {
+            let renamed = relink::rename_relinking(root, from, to, referrers)?;
+            // The rename happened: everything else follows before the skipped notes are reported.
+            unlinked = renamed.unlinked;
+            if follows && !folder {
                 steps = follow::follow_note(root, &rel_from, &rel_to);
             }
-            let changes = renamed?;
             if let Err(e) = config::rename_roles(root, &rel_from, &rel_to) {
                 return Err(format!(
                     "renamed, but the folder roles could not follow: {e}"
@@ -114,7 +115,7 @@ pub fn rename(
                     ));
                 }
             }
-            Ok((changes, steps))
+            Ok((renamed.changes, steps))
         },
         |(changes, steps)| {
             (
@@ -129,14 +130,12 @@ pub fn rename(
                 ),
             )
         },
-    )?;
-    Ok(done.0)
-}
-
-/// Whether the file `from` is now at `to`, also under another case on a file system that ignores it.
-fn renamed_away(from: &Path, to: &Path) -> bool {
-    to.is_file()
-        && (!from.exists() || dunce::canonicalize(from).ok() == dunce::canonicalize(to).ok())
+    );
+    match (done.map(|(changes, _)| changes), unlinked) {
+        (done, None) => done,
+        (Ok(_), Some(unlinked)) => Err(unlinked),
+        (Err(e), Some(unlinked)) => Err(format!("{unlinked}; {e}")),
+    }
 }
 
 /// Moves the highlights and reading positions of the EPUB and PDF documents at `from`, or below the

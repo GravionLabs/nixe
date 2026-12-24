@@ -23,8 +23,11 @@ const TYPECHECK = {
   config: 'tsconfig.app.json',
   args: ['-p', 'tsconfig.app.json', '--noEmit', '--composite', 'false'],
 };
+// <dir>/<name>.component.html|css: <name>.component.spec.ts beside it, which `vitest related` does not find (#1864).
 // skills/<group>/<name>/<file>: the tests under test/skills/<group>/ whose text names <name> and the base name of the file
 const testsFor = (file: string): string[] => {
+  const component = /^(.+\.component)\.(html|css)$/.exec(file);
+  if (component) return [`${component[1]}.spec.ts`]; // the step drops a spec that does not exist
   const m = /^skills\/([^/]+)\/([^/]+)\/(.+)$/.exec(file);
   if (!m) return [];
   const [, group, name, rest] = m;
