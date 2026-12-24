@@ -119,6 +119,93 @@ describe.each(["light", "dark"] as const)("contrast in the %s theme", (scope) =>
   });
 });
 
+// The colours of diffs and Git states (#1860): `light-dark(var(--h-…), var(--h-…))`.
+describe.each(["light", "dark"] as const)("diff and Git colors in the %s theme", (scope) => {
+  const styles = readFileSync(resolve(root, "src/styles.scss"), "utf8");
+  const sidebar = readFileSync(
+    resolve(root, "src/app/features/sidebar/sidebar.component.css"),
+    "utf8",
+  );
+  const pick = (light: string, dark: string) =>
+    resolveColor(scope, scope === "dark" ? dark : light);
+  const token = (name: string) => {
+    const m = styles.match(
+      new RegExp(
+        `--nixe-${name}-color: light-dark\\(var\\((--h-[a-z0-9-]+)\\), var\\((--h-[a-z0-9-]+)\\)\\)`,
+      ),
+    );
+    expect(m, name).not.toBeNull();
+    return pick(m![1], m![2]);
+  };
+  const git = (selector: string) => {
+    const rule = sidebar.slice(sidebar.indexOf(`${selector} .git-status`));
+    const m = rule.match(/light-dark\(var\((--h-[a-z0-9-]+)\), var\((--h-[a-z0-9-]+)\)\)/);
+    expect(m, selector).not.toBeNull();
+    return pick(m![1], m![2]);
+  };
+  const over = (top: string, alpha: number, under: string) => {
+    const [t, u] = [rgb(top), rgb(under)];
+    return `#${t
+      .map((v, i) =>
+        Math.round(v * alpha + u[i] * (1 - alpha))
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")}`;
+  };
+  const page = () => resolveColor(scope, "--h-content-background");
+  const frame = () => resolveColor(scope, "--h-surface-frame");
+  const primary = () => resolveColor(scope, "--h-primary-color");
+  /** The pairs `[text, background]` below 4.5:1. */
+  const below = (...pairs: [string, string][]) =>
+    pairs.filter(([fg, bg]) => contrast(fg, bg) < 4.5).map(([fg, bg]) => `${fg} on ${bg}`);
+
+  it.each(["added", "removed"])("%s lines and counts are at least 4.5:1", (name) => {
+    const color = token(name);
+    const tint = over(color, 0.15, page());
+    const text = resolveColor(scope, "--h-text-color");
+    expect(below([color, page()], [color, tint], [text, tint])).toEqual([]);
+  });
+
+  const icon = (selector: string) => {
+    const source = readFileSync(
+      resolve(root, "src/app/shared/panel/status-icon.component.ts"),
+      "utf8",
+    );
+    const rule = source.slice(source.indexOf(`${selector} {`));
+    const value = rule.slice(0, rule.indexOf("}"));
+    const own = value.match(/var\(--nixe-([a-z]+)-color\)/);
+    if (own) return token(own[1]);
+    const m = value.match(/light-dark\(var\((--h-[a-z0-9-]+)\), var\((--h-[a-z0-9-]+)\)\)/);
+    expect(m, selector).not.toBeNull();
+    return pick(m![1], m![2]);
+  };
+
+  it.each(["added", "modified", "deleted", "renamed"])(
+    "the %s status icon is at least 4.5:1, also in the current row",
+    (kind) => {
+      const color = icon(`.${kind}`);
+      const pairs = [page(), frame()].flatMap((bg): [string, string][] => [
+        [color, bg],
+        [color, over(primary(), 0.12, bg)],
+      ]);
+      expect(below(...pairs)).toEqual([]);
+    },
+  );
+
+  it.each(["m", "a", "u"])(
+    "git-%s in the file tree is at least 4.5:1, also when selected",
+    (kind) => {
+      expect(
+        below(
+          [git(`.row.git-${kind}`), frame()],
+          [git(`.row.selected.git-${kind}`), over(primary(), 0.3, frame())],
+        ),
+      ).toEqual([]);
+    },
+  );
+});
+
 // The focus ring (#253) is a non-text indicator: at least 3:1 against the surface it is on.
 describe.each(["light", "dark"] as const)("focus ring in the %s theme", (scope) => {
   it.each(["--h-content-background", "--h-surface-frame"])("is at least 3:1 on %s", (bg) => {

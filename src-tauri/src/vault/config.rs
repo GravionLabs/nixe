@@ -3,7 +3,9 @@
 //! set has its default. `.obsidian/` is only read by the import (`vault::import`, ADR 0007). The writers (#446) set and remove
 //! a folder role and follow a rename; they keep the other keys and their order.
 
+mod follow;
 mod roles;
+use follow::{follow_path_settings, moved_path};
 pub use roles::STANDARD_FOLDER_ROLES;
 
 use std::collections::BTreeMap;
@@ -782,15 +784,6 @@ pub fn remove_folder_role(root: &Path, path: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-/// `path` after `from` became `to`; `None` when `path` is neither `from` nor below it.
-fn moved_path(path: &str, from: &str, to: &str) -> Option<String> {
-    if path == from {
-        return Some(to.to_string());
-    }
-    let rest = path.strip_prefix(from)?.strip_prefix('/')?;
-    Some(format!("{to}/{rest}"))
-}
-
 /// The colors a collection of links can have (#681): the names of theme palettes. The frontend
 /// holds the same list (`collection-colors.ts`).
 pub const LINK_COLORS: &[&str] = &[
@@ -981,9 +974,10 @@ fn follow_link_colors(
 }
 
 /// Follows the rename or move of `from` to `to` (vault-relative): the path of every role in
-/// `folders` and `files` that is `from` or below it becomes the path under `to`, and the keys of
-/// `links.colors` follow their folders. Returns how many were changed; the file is not written
-/// when none is.
+/// `folders` and `files` that is `from` or below it becomes the path under `to`, so do the path
+/// settings (`daily.template`, `daily.folder`, `newNotes.folder`, `templates.folder`,
+/// `attachments.folder`), and the keys of `links.colors` follow their folders. Returns how many
+/// were changed; the file is not written when none is.
 pub fn rename_roles(root: &Path, from: &str, to: &str) -> Result<usize, String> {
     let (Ok(Some(from)), Ok(Some(to))) = (vault_path(from), vault_path(to)) else {
         return Ok(0);
@@ -1014,6 +1008,7 @@ pub fn rename_roles(root: &Path, from: &str, to: &str) -> Result<usize, String> 
             }
         }
     }
+    changed += follow_path_settings(&mut json, &from, &to);
     let links_after = links_folder_in(&json);
     changed += follow_link_colors(
         &mut json,

@@ -192,6 +192,23 @@ mark {
   font-size: 8px;
 }
 
+/* The tint of a selected row takes contrast: a darker step there in the light scheme. */
+.row.selected.git-m .label,
+.row.selected.git-m .git-status,
+.row.selected .git-folder {
+  color: light-dark(var(--h-amber-900), var(--h-amber-300));
+}
+
+.row.selected.git-a .label,
+.row.selected.git-a .git-status {
+  color: light-dark(var(--h-green-900), var(--h-green-300));
+}
+
+.row.selected.git-u .label,
+.row.selected.git-u .git-status {
+  color: light-dark(var(--h-teal-800), var(--h-teal-300));
+}
+
 .row.flash {
   animation: reveal-flash 2s ease-out;
 }
