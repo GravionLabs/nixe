@@ -62,6 +62,20 @@ and compares the key lists with the JSON Schema. Generating it would add a build
 dependency (a JSON Schema to Zod converter) for one small file; the fixtures catch a drift the same
 way and the Zod schema can use `looseObject` and an own-role rule that reads better by hand.
 
+## Keys that follow a rename
+
+A rename or move in Nixe (of a folder or file, also one above it) updates, in the same operation:
+
+- every path of `folders` and `files`;
+- `daily.folder`, `newNotes.folder`, `templates.folder` and `attachments.folder`;
+- `daily.template`, also when its value has no `.md` (it stays without);
+- the keys of `links.colors`, which are folders below the links folder.
+
+A value relative to the note (`.`, `./...`) and a value that does not name the renamed path stay as
+written; without a match the file is not written. A changed path is written vault-relative, without
+outer slashes. A rename outside Nixe is not followed. The app settings (`dailyFolder` and others)
+are not part of the vault and do not change.
+
 ## Rules the schema does not carry
 
 The command `validate_vault_config(text?)` (read-only; `backend.validateVaultConfig`) returns
