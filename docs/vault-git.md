@@ -72,8 +72,8 @@ and downloads no LFS object.
 - **No change:** a file whose content is exactly what its committed pointer names is not listed.
 - **Staged outside the app:** raw content that `git add` staged without `git-lfs` is taken out of
   the index by a commit of all changes; the file itself stays.
-- **A pull that changes a file with a local change** fails (`lfs-blocked`) and names it; the branch
-  and the file stay. Commit it with Git, then sync again.
+- **A pull that changes a file with a local change** fails (`lfs-blocked`) and names it; the file
+  stays as it is and nothing is pulled. Commit it with Git, then sync again.
 - **A pull that changes a file without a local change** can leave the pointer text in the folder,
   since no filter runs: `git lfs pull` brings the content.
 - **Discard and restore** refuse an LFS file (`lfs-file`); use Git.

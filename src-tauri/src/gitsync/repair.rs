@@ -79,9 +79,9 @@ pub fn interrupted_rebase(
         .map_err(git)?
         .id();
     let base = last_rebased(&repo, head)?;
-    let written = commit_written_changes(&repo, head, fallback)?;
+    let (written, lfs_files) = commit_written_changes(&repo, head, fallback)?;
     // No commit holds these, and the abort and the checkout below would overwrite or remove them.
-    set_lfs_aside(&repo)?;
+    set_lfs_aside(&repo, &lfs_files)?;
     let tip = written.unwrap_or(head);
     rebase.abort().map_err(git)?;
     drop(rebase);
@@ -129,12 +129,13 @@ fn last_rebased(repo: &Repository, head: Oid) -> Result<Oid, CommandError> {
 /// Commits what the user changed in the working tree on top of `head` (without moving HEAD)
 /// and returns that commit; `None` when nothing changed. The index of a rebase step holds the
 /// step's result and the working tree matches it; only what differs from the index is the
-/// user's. A conflicted path holds the markers of the step and is left out.
+/// user's. A conflicted path holds the markers of the step and is left out. Also returns the
+/// user's changed LFS files, which the commit does not hold.
 fn commit_written_changes(
     repo: &Repository,
     head: Oid,
     fallback: Option<&Identity>,
-) -> Result<Option<Oid>, CommandError> {
+) -> Result<(Option<Oid>, Vec<String>), CommandError> {
     let workdir = repo
         .workdir()
         .ok_or_else(|| fail("the repository has no working directory"))?
@@ -148,7 +149,7 @@ fn commit_written_changes(
         | Status::WT_DELETED
         | Status::WT_RENAMED
         | Status::WT_TYPECHANGE;
-    let paths: Vec<String> = repo
+    let (lfs_files, paths): (Vec<String>, Vec<String>) = repo
         .statuses(Some(&mut opts))
         .map_err(git)?
         .iter()
@@ -158,10 +159,9 @@ fn commit_written_changes(
         .collect::<Result<Vec<_>, _>>()
         .map_err(git)?
         .into_iter()
-        .filter(|p| !lfs::stores_raw(repo, Path::new(p)))
-        .collect();
+        .partition(|p| lfs::stores_raw(repo, Path::new(p)));
     if paths.is_empty() {
-        return Ok(None);
+        return Ok((None, lfs_files));
     }
     let parent = repo.find_commit(head).map_err(git)?;
     let mut index = repo.index().map_err(git)?;
@@ -178,13 +178,13 @@ fn commit_written_changes(
     // Only the tree was wanted: the index on disk stays the rebase's for the abort.
     index.read(true).map_err(git)?;
     if tree_id == parent.tree_id() {
-        return Ok(None);
+        return Ok((None, lfs_files));
     }
     let tree = repo.find_tree(tree_id).map_err(git)?;
     let sig = crate::git::signature(repo, fallback)?;
     let message = crate::git::default_message();
     repo.commit(None, &sig, &sig, &message, &tree, &[&parent])
-        .map(Some)
+        .map(|id| (Some(id), lfs_files))
         .map_err(git)
 }
 
@@ -192,16 +192,13 @@ fn commit_written_changes(
 const LFS_ASIDE: &str = "nixe-lfs-aside";
 
 /// Moves the changed LFS files out of the working tree into `.git` (#1854).
-fn set_lfs_aside(repo: &Repository) -> Result<(), CommandError> {
+fn set_lfs_aside(repo: &Repository, paths: &[String]) -> Result<(), CommandError> {
     let Some(workdir) = repo.workdir() else {
         return Ok(());
     };
-    for path in lfs::raw_changes(repo).map_err(git)? {
-        move_file(
-            &workdir.join(&path),
-            &repo.path().join(LFS_ASIDE).join(&path),
-        )
-        .map_err(|e| fail(format!("{path}: {e}")))?;
+    for path in paths {
+        move_file(&workdir.join(path), &repo.path().join(LFS_ASIDE).join(path))
+            .map_err(|e| fail(format!("{path}: {e}")))?;
     }
     Ok(())
 }

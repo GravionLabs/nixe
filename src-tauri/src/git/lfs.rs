@@ -105,6 +105,9 @@ pub(crate) fn raw_changes(repo: &Repository) -> Result<Vec<String>, git2::Error>
         .collect())
 }
 
+/// An index path to take back and its id and mode in HEAD; `None` when HEAD has no such file.
+type Restore = (Vec<u8>, Option<(Oid, u32)>);
+
 /// Takes raw content of LFS files out of `index`, e.g. what `git add` without Git LFS staged: the
 /// entry gets the version of HEAD again, a new one is removed. A pointer stays, and so does a
 /// blob HEAD holds already (a moved file), which adds nothing to the history.
@@ -117,7 +120,7 @@ pub(crate) fn unstage_raw(repo: &Repository, index: &mut Index) -> Result<(), gi
             git2::TreeWalkResult::Ok
         })?;
     }
-    let raw: Vec<(Vec<u8>, Option<(Oid, u32)>)> = index
+    let raw: Vec<Restore> = index
         .iter()
         .filter_map(|entry| {
             let rel = Path::new(std::str::from_utf8(&entry.path).ok()?);

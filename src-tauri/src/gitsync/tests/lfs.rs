@@ -128,3 +128,21 @@ fn a_sync_puts_back_what_a_cut_off_repair_left_aside() {
     assert_eq!(fs::read_to_string(b.join("pictures/new.png")).unwrap(), RAW);
     assert!(!b.join(".git/nixe-lfs-aside").exists());
 }
+
+#[test]
+fn the_repair_does_not_put_back_what_the_rebase_step_wrote() {
+    let (dirs, a, b) = lfs_pair("lfs-step");
+    // Two local commits with the raw content, as Nixe made them before (#1854).
+    for text in ["v1", "v2"] {
+        fs::write(b.join("old.png"), text).unwrap();
+        commit_all(&b, text).unwrap();
+    }
+    push_remote_commit(&a);
+    interrupted_sync::interrupt_rebase(&b, 0);
+
+    sync(&b).unwrap();
+
+    assert_eq!(fs::read_to_string(b.join("old.png")).unwrap(), "v2");
+    assert_eq!(remote_text(&dirs[0], "old.png").as_deref(), Some("v2"));
+    assert!(clean(&b));
+}
