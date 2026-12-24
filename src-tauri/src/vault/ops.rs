@@ -54,6 +54,17 @@ pub fn commit_around<T>(
     fallback: Option<&Identity>,
     op: impl FnOnce() -> Result<T, String>,
     describe: impl FnOnce(&T) -> (&'static str, String),
+) -> Result<T, String> {
+    commit_around_done(root, reason, fallback, op, describe).map(|done| done.value)
+}
+
+/// [`commit_around`] with the commit it made.
+pub fn commit_around_done<T>(
+    root: &Path,
+    reason: &str,
+    fallback: Option<&Identity>,
+    op: impl FnOnce() -> Result<T, String>,
+    describe: impl FnOnce(&T) -> (&'static str, String),
 ) -> Result<Done<T>, String> {
     git::lock::locked(root, || {
         let git = git::checkpoint(root, reason, fallback)?;
@@ -110,7 +121,7 @@ pub fn rename_operation(
         let archive = format!("{parent}/{}", links::ARCHIVE_DIR);
         git::gitignore_ensure(root, &archive)?;
     }
-    let done = commit_around(
+    let done = commit_around_done(
         root,
         kind,
         fallback,

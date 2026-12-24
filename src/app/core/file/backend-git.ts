@@ -67,7 +67,7 @@ export interface VaultOperation {
 }
 
 /** The result of an operation and the commit it made; `null` when there is nothing to undo. */
-export interface Operated<T> {
+export interface Done<T> {
   value: T;
   operation: VaultOperation | null;
 }

@@ -42,7 +42,7 @@ fn undo_with_saves(
                     .unwrap();
             }
         },
-        || undo_operation(dir, None),
+        || undo_operation(dir, None, None),
     )
 }
 
@@ -160,7 +160,7 @@ fn a_commit_made_outside_the_app_before_the_checkout_is_kept_by_undoing_again() 
                 commit_outside(&root, "note-5.md", "committed");
             }
         },
-        || undo_operation(&dir, None),
+        || undo_operation(&dir, None, None),
     )
     .unwrap();
     assert!(has_the_outside_commit(&backend));
@@ -186,7 +186,7 @@ fn a_failed_undo_keeps_a_commit_made_outside_the_app_below_its_checkpoints() {
             let text = format!("[[b]]\n\n\n\ntyped {checkout}\n");
             fs::write(root.join("links.md"), text).unwrap();
         },
-        || undo_operation(&dir, None),
+        || undo_operation(&dir, None, None),
     )
     .unwrap_err();
     assert!(err.detail.contains("kept changing"), "{err}");
@@ -208,7 +208,7 @@ fn an_undo_whose_branch_cannot_move_leaves_head_and_the_working_tree() {
     let before = head_of(&backend);
     let branch = backend.repo.head().unwrap().name().unwrap().to_owned();
     fs::write(dir.join(".git").join(format!("{branch}.lock")), "").unwrap();
-    assert!(undo_operation(&dir, None).is_err());
+    assert!(undo_operation(&dir, None, None).is_err());
     assert_eq!(head_of(&backend), before);
     assert_eq!(fs::read_to_string(dir.join("b.md")).unwrap(), "a");
     assert!(!dir.join("a.md").exists());

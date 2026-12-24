@@ -4,6 +4,7 @@ use crate::git::*;
 use std::fs;
 use std::path::Path;
 
+mod named;
 mod saved_during_undo;
 
 fn changes_of(dir: &Path) -> Vec<(String, ChangeKind)> {
@@ -31,7 +32,7 @@ fn an_operation_of_paths_commits_only_them_and_undo_takes_it_back() {
     );
     // `b.md` stays open.
     assert_eq!(changes_of(&dir).len(), 1);
-    undo_operation(&dir, None).unwrap();
+    undo_operation(&dir, None, None).unwrap();
     assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
     let _ = fs::remove_dir_all(dir);
 }
@@ -110,7 +111,7 @@ fn two_operations_get_different_operation_ids_and_the_undo_repeats_its_id() {
     );
     assert_eq!(second_id.len(), 16);
     assert_ne!(first_id, second_id);
-    undo_operation(&dir, None).unwrap();
+    undo_operation(&dir, None, None).unwrap();
     assert_eq!(
         trailer(&head_message(), OPERATION_ID_TRAILER),
         Some(second_id)
@@ -132,7 +133,7 @@ fn restore_writes_an_older_version_keeps_the_current_one_and_undo_brings_it_back
     // The unsaved state was committed before, so it is in the history.
     let history = note_history(&dir, "a.md", 0, 10).unwrap();
     assert_eq!(history.len(), 4);
-    undo_operation(&dir, None).unwrap();
+    undo_operation(&dir, None, None).unwrap();
     assert_eq!(
         fs::read_to_string(dir.join("a.md")).unwrap(),
         "third, unsaved"
@@ -169,7 +170,7 @@ fn discard_gives_a_changed_note_its_saved_version_and_undo_brings_the_edit_back(
     assert_eq!(op.kind, "discard");
     assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
     assert!(changes_of(&dir).is_empty());
-    undo_operation(&dir, None).unwrap();
+    undo_operation(&dir, None, None).unwrap();
     assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "edited");
     let _ = fs::remove_dir_all(dir);
 }
@@ -188,7 +189,7 @@ fn discard_removes_a_new_note_and_its_empty_folder_and_undo_restores_it() {
         changes_of(&dir),
         [("other.md".to_string(), ChangeKind::Added)]
     );
-    undo_operation(&dir, None).unwrap();
+    undo_operation(&dir, None, None).unwrap();
     assert_eq!(
         fs::read_to_string(dir.join("sub/deep/n.md")).unwrap(),
         "new"
@@ -212,7 +213,7 @@ fn discard_restores_a_deleted_note_also_in_a_removed_folder() {
         "deleted text"
     );
     assert!(changes_of(&dir).is_empty());
-    undo_operation(&dir, None).unwrap();
+    undo_operation(&dir, None, None).unwrap();
     assert!(!dir.join("old/d.md").exists());
     let _ = fs::remove_dir_all(dir);
 }
@@ -283,7 +284,7 @@ fn discard_leaves_a_file_staged_outside_the_app_out_of_its_commits_and_staged() 
     // The note itself is committed and its index entry matches the commit.
     assert!(staged_with(&dir, "a.md", "a"));
     assert_eq!(changes_of(&dir), [("b.md".to_string(), ChangeKind::Added)]);
-    undo_operation(&dir, None).unwrap();
+    undo_operation(&dir, None, None).unwrap();
     assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "edited");
 }
 
@@ -403,7 +404,7 @@ fn restore_and_undo_keep_the_line_endings_of_the_work_tree_with_and_without_auto
         );
         assert!(changes_of(&dir).is_empty(), "autocrlf={autocrlf}");
 
-        undo_operation(&dir, None).unwrap();
+        undo_operation(&dir, None, None).unwrap();
         assert_eq!(
             fs::read_to_string(dir.join("a.md")).unwrap(),
             format!("alpha{eol}gamma{eol}"),
@@ -423,90 +424,4 @@ fn restore_of_the_version_the_note_has_is_refused_with_and_without_autocrlf() {
         assert!(changes_of(&dir).is_empty(), "autocrlf={autocrlf}");
         let _ = fs::remove_dir_all(dir);
     }
-}
-
-#[test]
-fn a_change_of_an_ignored_file_only_gives_no_operation() {
-    let (dir, backend) = repo_with_commit("op-ignored");
-    fs::write(dir.join(".gitignore"), "*.log\n").unwrap();
-    backend.commit(Some("ignore"), None).unwrap();
-    fs::write(dir.join("a.md"), "a2").unwrap();
-    let made = commit_operation(&dir, "rename", "first", None).unwrap();
-    assert_eq!(made, last_operation(&dir).unwrap());
-    assert_eq!(made.clone().unwrap().message, "first");
-    fs::write(dir.join("x.log"), "ignored").unwrap();
-    assert_eq!(
-        commit_operation(&dir, "rename", "second", None).unwrap(),
-        None
-    );
-    assert_eq!(last_operation(&dir).unwrap(), made);
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn an_undo_of_a_named_operation_is_refused_after_another_one() {
-    let (dir, _backend) = repo_with_commit("op-named");
-    fs::write(dir.join("a.md"), "a2").unwrap();
-    let first = commit_operation(&dir, "rename", "first", None)
-        .unwrap()
-        .unwrap();
-    fs::write(dir.join("b.md"), "b").unwrap();
-    let second = commit_operation(&dir, "rename", "second", None)
-        .unwrap()
-        .unwrap();
-    fs::write(dir.join("b.md"), "open edit").unwrap();
-    let err = undo_named_operation(&dir, &first.id, None).unwrap_err();
-    assert_eq!(err.code, ErrorCode::NotLastOperation);
-    // Nothing changed: no checkpoint, no undo.
-    assert_eq!(last_operation(&dir).unwrap(), Some(second.clone()));
-    assert_eq!(changes_of(&dir).len(), 1);
-    fs::write(dir.join("b.md"), "b").unwrap();
-    assert_eq!(
-        undo_named_operation(&dir, &second.id, None).unwrap(),
-        second
-    );
-    // The older one is the last one again, so its toast may undo it.
-    assert_eq!(undo_named_operation(&dir, &first.id, None).unwrap(), first);
-    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn a_named_operation_is_still_found_after_a_rebase_gave_it_a_new_commit_id() {
-    let (dir, backend) = repo_with_commit("op-rebased");
-    fs::write(dir.join("a.md"), "a2").unwrap();
-    let made = commit_operation(&dir, "rename", "first", None)
-        .unwrap()
-        .unwrap();
-    let repo = &backend.repo;
-    let commit = repo.head().unwrap().peel_to_commit().unwrap();
-    let rebased = commit
-        .amend(
-            Some("HEAD"),
-            None,
-            Some(&git2::Signature::now("Other", "o@example.com").unwrap()),
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-    assert_ne!(rebased.to_string(), made.id);
-    undo_named_operation(&dir, &made.id, None).unwrap();
-    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn a_discard_that_commits_nothing_offers_no_older_operation() {
-    let (dir, backend) = repo_with_commit("op-discard-none");
-    fs::write(dir.join("b.md"), "b").unwrap();
-    commit_operation(&dir, "rename", "older", None).unwrap();
-    // Staged, but the file is as saved again: a change without anything to commit.
-    fs::write(dir.join("a.md"), "staged").unwrap();
-    let mut index = backend.repo.index().unwrap();
-    index.add_path(Path::new("a.md")).unwrap();
-    index.write().unwrap();
-    fs::write(dir.join("a.md"), "a").unwrap();
-    assert!(discard_note(&dir, "a.md", None).is_err());
-    let _ = fs::remove_dir_all(dir);
 }

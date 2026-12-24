@@ -170,7 +170,7 @@ fn trash_in_git(
     fallback: Option<&git::Identity>,
 ) -> Result<vault::ops::Done<String>, String> {
     let rel = vault::ops::display(root, Path::new(path));
-    vault::ops::commit_around(
+    vault::ops::commit_around_done(
         root,
         "delete",
         fallback,

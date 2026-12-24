@@ -78,10 +78,10 @@ describe("VaultUndoService", () => {
     expect(workspace.reloadTree).not.toHaveBeenCalled();
   });
 
-  it("offers nothing for an action without a commit, although an older one is recorded", async () => {
+  it("offers nothing for an action without a commit, although an older one is recorded", () => {
     // A rename of an ignored file: the last recorded operation is the one before.
     const last = vi.spyOn(backend, "lastVaultOperation").mockResolvedValue(op);
-    await undo.offer(null);
+    undo.offer(null);
     expect(undo.notice()).toBeNull();
     expect(last).not.toHaveBeenCalled();
   });

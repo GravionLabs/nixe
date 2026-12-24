@@ -15,6 +15,7 @@ import { commandErrorMessage } from "../i18n/command-error";
 import { DocumentService } from "../file/document.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { basename, dirname, joinPath } from "../markdown/paths";
+import { confirmRelink } from "./confirm-relink";
 import { folderBase, noteFromLinkTarget, planMove, renamedName, uniqueName } from "./file-ops";
 import { TabsService } from "../tabs/tabs.service";
 import { vaultRelative } from "../terminal/note-reference";
@@ -251,7 +252,7 @@ export class VaultOpsService {
     await this.editor.handle?.flush();
     const folder = await backend.isDir(path);
     const changes = await backend.relinkPreview(path, to).catch(() => [] as RelinkChange[]);
-    if (changes.length > 0 && !(await this.confirmRelink(changes, "Rename", folder))) return path;
+    if (changes.length > 0 && !(await confirmRelink(changes, "Rename", folder))) return path;
     const operation = await this.apply(path, to);
     await this.changed();
     this.undo.offer(operation);
@@ -266,7 +267,7 @@ export class VaultOpsService {
     await this.editor.handle?.flush();
     const changes = await backend.relinkPreview(path, to).catch(() => [] as RelinkChange[]);
     const verb = dirname(path) === dirname(to) ? "Rename" : "Move";
-    if (changes.length > 0 && !(await this.confirmRelink(changes, verb, false))) return false;
+    if (changes.length > 0 && !(await confirmRelink(changes, verb, false))) return false;
     await before();
     const operation = await this.apply(path, to);
     await this.changed();
@@ -302,7 +303,7 @@ export class VaultOpsService {
         changes.set(c.path, c);
       }
     }
-    if (changes.size > 0 && !(await this.confirmRelink([...changes.values()], "Move"))) return [];
+    if (changes.size > 0 && !(await confirmRelink([...changes.values()], "Move"))) return [];
     const last = () => backend.lastVaultOperation().catch(() => null);
     const before = await last();
     let made: VaultOperation | null = null;
@@ -369,7 +370,7 @@ export class VaultOpsService {
           changes.set(c.path, known ? { ...c, links: known.links + c.links } : c);
         }
       }
-      if (changes.size > 0 && !(await this.confirmRelink([...changes.values()], "Move"))) {
+      if (changes.size > 0 && !(await confirmRelink([...changes.values()], "Move"))) {
         return null;
       }
     }
@@ -470,29 +471,6 @@ export class VaultOpsService {
     await this.changed();
     if (offer) this.undo.offer(operation);
     return { warning, trashed };
-  }
-
-  private confirmRelink(changes: RelinkChange[], verb = "Rename", folder = true): Promise<boolean> {
-    const shown = changes.slice(0, 10).map((c) => `• ${c.path} (${c.links})`);
-    if (changes.length > shown.length)
-      shown.push(
-        $localize`:@@workspace.relink.more:… and ${changes.length - shown.length}:count: more`,
-      );
-    return ask(
-      $localize`:@@workspace.relink.message:Links in ${changes.length}:count: note(s) will be updated:\n\n${shown.join("\n")}:list:`,
-      {
-        title:
-          verb === "Move"
-            ? $localize`:@@workspace.relink.titleMove:Move`
-            : folder
-              ? $localize`:@@workspace.relink.titleRenameFolder:Rename folder`
-              : $localize`:@@workspace.relink.titleRenameNote:Rename note`,
-        okLabel:
-          verb === "Move"
-            ? $localize`:@@workspace.relink.okMove:Move`
-            : $localize`:@@workspace.relink.okRename:Rename`,
-      },
-    );
   }
 
   reveal(path: string): Promise<void> {
