@@ -82,6 +82,13 @@ hx-select {
   overflow-wrap: anywhere;
 }
 
+.card-cell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
 /* The card or row the keys act on: the mark of the active entry of a list (docs/theming.md). */
 .card.selected {
   background: var(--nixe-active-background);

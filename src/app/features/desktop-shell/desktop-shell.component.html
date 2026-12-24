@@ -163,13 +163,13 @@
       <app-conflict-bar (failed)="showError($event)" />
     }
 
-    <main>
+    <div class="main">
       @if (tabs.showWorkspace()) {
         <app-workspace class="pane" />
       } @else {
         <app-start class="pane" (failed)="showError($event)" />
       }
-    </main>
+    </div>
 
     @if (terminal.available()) {
       <app-terminal-panel />
