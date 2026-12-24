@@ -145,7 +145,8 @@ CodeMirror completion for links and tags; nothing is offered in code.
   (or the empty area for the vault root) moves it, rewriting links as a rename does and listing the
   notes that change first. A move onto a name that is taken is refused before anything is moved.
 - Renaming or moving a note or folder rewrites the links to it in the notes that contain them
-  (`[[wikilinks]]`, `![[embeds]]` and Markdown links), like Obsidian's `alwaysUpdateLinks`.
+  (`[[wikilinks]]`, `![[embeds]]`, Markdown links and images, link reference definitions and HTML
+  `img src` / `a href`, [the forms](../backend/README.md#vaultmeta-and-vaultresolve)), like Obsidian's `alwaysUpdateLinks`.
   Aliases, headings and block references stay; the path form follows `newNotes.linkFormat` of
   `.nixe/config.json` (`shortest`, `relative`, `absolute`; the same reader and fallback as above). A folder rename first lists the notes
   that change and asks for confirmation. The Rust core reads the notes that link to the renamed

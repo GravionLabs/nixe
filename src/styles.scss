@@ -236,7 +236,7 @@ body {
 // ---------------------------------------------------------------------------
 :root:not(.app-dark) {
   @include meta.load-css("github-markdown-css/github-markdown-light.css");
-  @include meta.load-css("highlight.js/styles/github.css");
+  @include meta.load-css("highlight-light");
 }
 
 :root.app-dark {

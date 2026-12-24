@@ -9,38 +9,69 @@ pub(in crate::vault) fn rewrite_lines(
     text: &str,
     mut find: impl FnMut(&str, &str) -> Vec<Edit>,
 ) -> (String, usize) {
-    let (bom, text) = match text.strip_prefix('\u{feff}') {
-        Some(rest) => ("\u{feff}", rest),
-        None => ("", text),
+    let mut edits = Vec::new();
+    for (start, line, masked) in prose(text) {
+        let mut found = find(line, &masked);
+        found.sort_by_key(|e| e.start);
+        edits.extend(found.into_iter().map(|e| Edit {
+            start: start + e.start,
+            end: start + e.end,
+            text: e.text,
+        }));
+    }
+    apply(text, edits)
+}
+
+/// Like `rewrite_lines`, for what spans lines: `find` gets the whole text with the frontmatter,
+/// code and comments blanked byte for byte, and returns its edits in the order of the text.
+pub(super) fn rewrite_whole(text: &str, find: impl FnOnce(&str) -> Vec<Edit>) -> (String, usize) {
+    let mut bytes: Vec<u8> = text
+        .bytes()
+        .map(|b| if matches!(b, b'\n' | b'\r') { b } else { b' ' })
+        .collect();
+    for (start, _, masked) in prose(text) {
+        bytes[start..start + masked.len()].copy_from_slice(masked.as_bytes());
+    }
+    // Every byte is one of a whole masked line or an ASCII byte, so this stays valid UTF-8.
+    let masked = String::from_utf8(bytes).unwrap_or_else(|_| text.to_string());
+    apply(text, find(&masked))
+}
+
+/// The lines of `text` that are neither frontmatter nor code: the offset, the line without its
+/// break and the line with code spans and comments blanked.
+fn prose(text: &str) -> Vec<(usize, &str, String)> {
+    let bom = if text.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
     };
-    let body_start = split_frontmatter(text).map_or(0, |(_, body)| text.len() - body.len());
-    let mut out = String::with_capacity(text.len() + 64);
-    out.push_str(bom);
-    out.push_str(&text[..body_start]);
+    let body_start =
+        bom + split_frontmatter(&text[bom..]).map_or(0, |(_, body)| text.len() - bom - body.len());
+    let mut out = Vec::new();
     let mut code = CodeLines::default();
     let mut in_comment = false;
-    let mut total = 0;
+    let mut start = body_start;
     for raw in text[body_start..].split_inclusive('\n') {
         let line = raw.trim_end_matches(['\n', '\r']);
-        let ending = &raw[line.len()..];
-        if code.is_code(line, in_comment) {
-            out.push_str(raw);
-            continue;
+        if !code.is_code(line, in_comment) {
+            out.push((start, line, mask(line, &mut in_comment)));
         }
-        let masked = mask(line, &mut in_comment);
-        let mut edits = find(line, &masked);
-        total += edits.len();
-        edits.sort_by_key(|e| e.start);
-        let mut at = 0;
-        for e in &edits {
-            out.push_str(&line[at..e.start]);
-            out.push_str(&e.text);
-            at = e.end;
-        }
-        out.push_str(&line[at..]);
-        out.push_str(ending);
+        start += raw.len();
     }
-    (out, total)
+    out
+}
+
+/// `text` with `edits`, which are sorted and do not overlap, and their number.
+fn apply(text: &str, edits: Vec<Edit>) -> (String, usize) {
+    let mut out = String::with_capacity(text.len() + 64);
+    let mut at = 0;
+    for e in &edits {
+        out.push_str(&text[at..e.start]);
+        out.push_str(&e.text);
+        at = e.end;
+    }
+    out.push_str(&text[at..]);
+    (out, edits.len())
 }
 
 /// `line` with code spans and `%%comments%%` replaced by spaces; same byte length, so offsets

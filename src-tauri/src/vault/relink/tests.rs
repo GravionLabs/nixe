@@ -14,7 +14,7 @@ pub(super) fn mv(from: &str, to: &str) -> Vec<Move> {
 }
 
 /// Rewrites `text` in `a.md` (which stays) after `from` moved to `to`.
-fn run(vault: &[&str], from: &str, to: &str, format: LinkFormat, text: &str) -> String {
+pub(super) fn run(vault: &[&str], from: &str, to: &str, format: LinkFormat, text: &str) -> String {
     let vault = files(vault);
     let source = "a.md".to_string();
     let texts = HashMap::from([(source.clone(), text.to_string())]);
@@ -26,7 +26,7 @@ fn run(vault: &[&str], from: &str, to: &str, format: LinkFormat, text: &str) -> 
         .map_or_else(|| text.to_string(), |r| r.content)
 }
 
-fn shortest(vault: &[&str], from: &str, to: &str, text: &str) -> String {
+pub(super) fn shortest(vault: &[&str], from: &str, to: &str, text: &str) -> String {
     run(vault, from, to, LinkFormat::Shortest, text)
 }
 
