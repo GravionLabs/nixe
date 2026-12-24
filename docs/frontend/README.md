@@ -112,6 +112,14 @@ runs the commands that declare `keys`, and the palette (⌘/Ctrl+P, the `>` mode
 `when` holds, ranked by fuzzy match on the title, with their shortcuts; the ones run last come first. Plugins will register
 into the same registry.
 
+The overlay sits at the top of the window, so its top edge does not move while typing. It is at most
+60% of the window height and shrinks to its content with few results. Only the list scrolls: the search
+field and the key hints stay. With an empty `>` query the heading of the group in view sticks to the
+top of the list. The arrow keys, also when they wrap around, scroll the selected row into view below
+that heading, a changed query shows the list from its top, and the input names the selected option
+(`aria-activedescendant`). In the phone layout the list instead leaves room for the on-screen keyboard
+(`100dvh` minus the rest of the palette).
+
 A command may have an `icon` (the `d` of a path in a 24×24 view box, drawn as a stroke) and, when it
 has a state, `active()`. The buttons at the end of the toolbar are commands, chosen by the user (see
 [Toolbar buttons](#toolbar-buttons)); by default `bookmark-note` | `new-note`, `daily-note` |
