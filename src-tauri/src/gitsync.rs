@@ -1,7 +1,7 @@
 //! The sync cycle (commit, pull --rebase, push) and the token handling of remote operations
 //! with libgit2, because iOS has no Git CLI. The token lives in the Keychain, never on disk.
 
-mod checkout;
+pub(crate) mod checkout;
 #[cfg(test)]
 mod probe;
 pub mod repair;

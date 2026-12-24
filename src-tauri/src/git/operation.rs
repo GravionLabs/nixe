@@ -21,6 +21,8 @@ const UNDO_TRAILER: &str = "Nixe-Undo";
 const OPERATION_ID_TRAILER: &str = "Nixe-Operation-Id";
 /// Trailer of the input commit of a script branch (ADR 0011): `Nixe-Script-Input: <path>`.
 pub(crate) const SCRIPT_INPUT_TRAILER: &str = "Nixe-Script-Input";
+/// How often Undo starts over while its notes are saved, before it gives up.
+const UNDO_ATTEMPTS: u32 = 5;
 /// How far back the last operation is looked for.
 const OPERATION_WALK: usize = 200;
 
@@ -170,7 +172,10 @@ pub fn last_operation(root: &Path) -> Result<Option<Operation>, CommandError> {
 }
 
 /// Reverts the last operation as a new commit, also when edits came after it. Open changes
-/// are committed first. A revert that conflicts is refused and changes nothing.
+/// are committed first. A revert that conflicts is refused and changes nothing. Notes may be
+/// saved while this runs; none of them is reset (#1838): only a safe checkout brings the undo
+/// to the working tree, and a save to a note of the operation starts the Undo over. A failed
+/// Undo leaves HEAD and the index where they were.
 pub fn undo_operation(root: &Path, fallback: Option<&Identity>) -> Result<Operation, CommandError> {
     super::lock::locked(root, || undo_locked(root, fallback))
 }
@@ -183,42 +188,142 @@ fn undo_locked(root: &Path, fallback: Option<&Identity>) -> Result<Operation, Co
     let target = repo
         .find_commit(git2::Oid::from_str(&op.id).map_err(e)?)
         .map_err(e)?;
-    let refused = || {
-        format!(
-            "cannot undo \"{}\": later changes conflict with it, nothing was changed",
-            op.message
-        )
-    };
-    let conflicts = |head: &git2::Commit| -> Result<git2::Index, CommandError> {
-        let index = repo.revert_commit(&target, head, 0, None).map_err(e)?;
-        if index.has_conflicts() {
-            return Err(CommandError::coded(ErrorCode::Conflict, refused()));
-        }
-        Ok(index)
-    };
     // Refuse before the open changes are committed.
     let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(e)?;
-    conflicts(&head)?;
-    checkpoint(root, "undo", fallback)?;
-    let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(e)?;
-    let mut index = conflicts(&head)?;
-    let tree = repo
-        .find_tree(index.write_tree_to(repo).map_err(e)?)
-        .map_err(e)?;
-    let sig = super::commit::signature(repo, fallback)?;
-    let mut message = format!("undo: {}\n\n{UNDO_TRAILER}: {}\n", op.message, op.id);
-    if let Some(op_id) = trailer(target.message().unwrap_or_default(), OPERATION_ID_TRAILER) {
-        message.push_str(&format!("{OPERATION_ID_TRAILER}: {op_id}\n"));
+    revert(repo, &target, &head, &op)?;
+    let original = head.id();
+    let staged: Vec<_> = repo.index().map_err(e)?.iter().collect();
+    // Where this Undo left HEAD: at the start, or at its last checkpoint.
+    let mut reached = original;
+    if let Err(err) = commit_undo(root, repo, &target, &op, fallback, &mut reached) {
+        rewind(repo, original, reached, &staged).map_err(|undo| {
+            CommandError::plain(format!("{err}; taking the checkpoint back failed: {undo}"))
+        })?;
+        return Err(err);
     }
-    repo.commit(Some("HEAD"), &sig, &sig, &message, &tree, &[&head])
-        .map_err(e)?;
-    let mut checkout = git2::build::CheckoutBuilder::new();
-    checkout.force();
-    repo.checkout_head(Some(&mut checkout)).map_err(e)?;
     // Archive files are ignored by Git: the operation lists those it moved (#1839).
     let steps = crate::links::follow::steps_of(target.message().unwrap_or_default());
     crate::links::follow::undo_follow(root, &steps);
     Ok(op)
+}
+
+/// The tree of `head` without the changes of `target`, or the error that they conflict.
+fn revert(
+    repo: &Repository,
+    target: &git2::Commit,
+    head: &git2::Commit,
+    op: &Operation,
+) -> Result<git2::Index, CommandError> {
+    let index = repo.revert_commit(target, head, 0, None).map_err(e)?;
+    if index.has_conflicts() {
+        return Err(CommandError::coded(
+            ErrorCode::Conflict,
+            format!(
+                "cannot undo \"{}\": later changes conflict with it, nothing was changed",
+                op.message
+            ),
+        ));
+    }
+    Ok(index)
+}
+
+/// Commits the open changes and the undo of `target` on them. A note of the operation that is
+/// saved in between stops the checkout before it writes anything: the save is committed with a
+/// new checkpoint and the undo starts over, at most `UNDO_ATTEMPTS` times.
+fn commit_undo(
+    root: &Path,
+    repo: &Repository,
+    target: &git2::Commit,
+    op: &Operation,
+    fallback: Option<&Identity>,
+    reached: &mut git2::Oid,
+) -> Result<(), CommandError> {
+    for _ in 0..UNDO_ATTEMPTS {
+        checkpoint(root, "undo", fallback)?;
+        // The checkpoint wrote the index through another handle.
+        repo.index().and_then(|mut i| i.read(true)).map_err(e)?;
+        let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(e)?;
+        *reached = head.id();
+        let mut index = revert(repo, target, &head, op)?;
+        let tree = repo
+            .find_tree(index.write_tree_to(repo).map_err(e)?)
+            .map_err(e)?;
+        let sig = super::commit::signature(repo, fallback)?;
+        let mut message = format!("undo: {}\n\n{UNDO_TRAILER}: {}\n", op.message, op.id);
+        if let Some(op_id) = trailer(target.message().unwrap_or_default(), OPERATION_ID_TRAILER) {
+            message.push_str(&format!("{OPERATION_ID_TRAILER}: {op_id}\n"));
+        }
+        // No branch points at it until the working tree holds it.
+        let undo = repo
+            .commit(None, &sig, &sig, &message, &tree, &[&head])
+            .map_err(e)?;
+        #[cfg(test)]
+        probe::before_checkout();
+        match crate::gitsync::checkout::move_branch(repo, undo, "undo") {
+            Err(err) if err.code() == git2::ErrorCode::Conflict => {}
+            other => return other.map_err(e),
+        }
+    }
+    Err(CommandError::coded(
+        ErrorCode::Conflict,
+        format!(
+            "cannot undo \"{}\": its notes kept changing, nothing was changed, try again",
+            op.message
+        ),
+    ))
+}
+
+/// Takes the checkpoints of a failed undo back: HEAD returns from `reached` to `original` and
+/// the index to `staged`. The working tree stays, so what was saved is an open change again. A
+/// commit that someone else made meanwhile stays, and then so does the index.
+fn rewind(
+    repo: &Repository,
+    original: git2::Oid,
+    reached: git2::Oid,
+    staged: &[git2::IndexEntry],
+) -> Result<(), git2::Error> {
+    let head = repo.head()?;
+    if head.peel_to_commit()?.id() != reached {
+        return Ok(());
+    }
+    if reached != original {
+        repo.reference_matching(head.name()?, original, true, reached, "undo: failed")?;
+    }
+    let mut index = repo.index()?;
+    index.read(true)?;
+    index.clear()?;
+    for entry in staged {
+        index.add(entry)?;
+    }
+    index.write()
+}
+
+/// Lets a test save a note while an undo runs.
+#[cfg(test)]
+mod probe {
+    use std::cell::RefCell;
+
+    type Hook = Box<dyn FnMut()>;
+
+    thread_local! {
+        static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) };
+    }
+
+    /// Runs `f` with `hook` called before every checkout of an undo on this thread.
+    pub(super) fn with<T>(hook: impl FnMut() + 'static, f: impl FnOnce() -> T) -> T {
+        HOOK.with(|h| *h.borrow_mut() = Some(Box::new(hook)));
+        let out = f();
+        HOOK.with(|h| *h.borrow_mut() = None);
+        out
+    }
+
+    pub(super) fn before_checkout() {
+        HOOK.with(|h| {
+            if let Some(hook) = h.borrow_mut().as_mut() {
+                hook();
+            }
+        });
+    }
 }
 
 /// Commits only `rel` (its file as it is now, or its removal) and nothing else of the open
