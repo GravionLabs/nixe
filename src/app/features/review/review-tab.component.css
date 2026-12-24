@@ -126,6 +126,13 @@ ul {
 .section pre.add {
   background: color-mix(in srgb, var(--nixe-added-color) 15%, transparent);
 }
+/* A sign, so that removed and added are told apart without the colour. */
+.section pre.del::before {
+  content: "− ";
+}
+.section pre.add::before {
+  content: "+ ";
+}
 .edit-actions {
   display: flex;
   justify-content: flex-end;
