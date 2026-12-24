@@ -5,6 +5,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod update;
+#[cfg(desktop)]
+pub(crate) use update::update_text_file;
+use update::Expected;
+
 /// Largest note the editor writes.
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
 
@@ -108,64 +113,6 @@ pub fn replace_text_file(
     write_checked(root, path, content, Expected::Text(expected))
 }
 
-/// How often [`update_text_file`] reads the note again because it changed before the write.
-#[cfg(desktop)]
-const UPDATE_TRIES: usize = 5;
-
-/// Changes a note that others may save at the same time: `next` computes the new text from the
-/// text of the file (empty when there is none), and it is written only while the file is still as
-/// it was read. Else the note is read again, at most [`UPDATE_TRIES`] times in all; then nothing
-/// is written and the error says that the note changed.
-#[cfg(desktop)]
-pub(crate) fn update_text_file(
-    root: &Path,
-    path: &Path,
-    mut next: impl FnMut(String) -> String,
-) -> Result<(), String> {
-    let mut tries = 0;
-    loop {
-        tries += 1;
-        let current = match fs::read_to_string(path) {
-            Ok(text) => Some(text),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(format!("{}: {e}", path.display())),
-        };
-        let content = next(current.clone().unwrap_or_default());
-        let expected = match &current {
-            Some(text) => Expected::Text(text),
-            None => Expected::Absent,
-        };
-        match write_checked(root, path, &content, expected) {
-            Err(e) if tries < UPDATE_TRIES && changed_since(path, current.as_deref()) => {
-                log::debug!("{e}; reading the note again");
-            }
-            result => return result,
-        }
-    }
-}
-
-/// Whether the file at `path` no longer is what was read (`None`: there was no file).
-#[cfg(desktop)]
-fn changed_since(path: &Path, read: Option<&str>) -> bool {
-    match fs::read(path) {
-        Ok(now) => read.map(str::as_bytes) != Some(now.as_slice()),
-        Err(e) => e.kind() == std::io::ErrorKind::NotFound && read.is_some(),
-    }
-}
-
-/// What the file has to hold for a write to replace it.
-enum Expected<'a> {
-    /// Whatever is there.
-    Any,
-    /// No file.
-    #[cfg(desktop)]
-    Absent,
-    /// This text.
-    Text(&'a str),
-}
-
-const CHANGED: &str = "the note changed on disk; nothing was written";
-
 fn write_checked(
     root: &Path,
     path: &Path,
@@ -180,27 +127,7 @@ fn write_checked(
         write_temp(&target, content.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
     let result = (|| {
         // As late as possible: right before the new text replaces the file.
-        match expected {
-            Expected::Any => {}
-            #[cfg(desktop)]
-            Expected::Absent => {
-                if fs::symlink_metadata(&target).is_ok() {
-                    return Err(std::io::Error::other(CHANGED));
-                }
-            }
-            Expected::Text(expected) => {
-                let current = fs::read(&target)?;
-                if current != expected.as_bytes() {
-                    return Err(std::io::Error::other(
-                        if std::str::from_utf8(&current).is_ok() {
-                            CHANGED
-                        } else {
-                            "the note is not valid UTF-8; writing it would damage it"
-                        },
-                    ));
-                }
-            }
-        }
+        expected.check(&target)?;
         fs::rename(&tmp, &target)
     })();
     result.map_err(|e| {
@@ -436,27 +363,6 @@ mod tests {
         assert!(error.contains("changed on disk"), "{error}");
         assert_eq!(fs::read_to_string(&note).unwrap(), "new");
         assert!(leftovers(&root).is_empty());
-    }
-
-    #[cfg(desktop)]
-    #[test]
-    fn an_update_creates_a_missing_note_and_keeps_one_created_in_between() {
-        let root = tmp("update-missing");
-        let note = root.join("a.md");
-        let mut reads = 0;
-        update_text_file(&root, &note, |old| {
-            reads += 1;
-            if reads == 1 {
-                fs::write(&note, "theirs ").unwrap();
-            }
-            old + "mine"
-        })
-        .unwrap();
-        assert_eq!(fs::read_to_string(&note).unwrap(), "theirs mine");
-        fs::remove_file(&note).unwrap();
-        update_text_file(&root, &note, |old| old + "new").unwrap();
-        assert_eq!(fs::read_to_string(&note).unwrap(), "new");
-        assert_eq!(leftovers(&root), Vec::<String>::new());
     }
 
     #[test]

@@ -49,7 +49,7 @@
   "src-tauri/src/vault/relink.rs": 587,
   "src-tauri/src/vault/replace.rs": 553,
   "src-tauri/src/workspace.rs": 1507,
-  "src-tauri/src/write.rs": 523,
+  "src-tauri/src/write.rs": 517,
   "src-tauri/tests/cli.rs": 1193,
   "src-tauri/tests/mcp.rs": 1079,
   "src/app/core/editor/format-core.ts": 734,
