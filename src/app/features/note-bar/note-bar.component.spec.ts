@@ -284,8 +284,12 @@ describe("NoteBarComponent", () => {
       expect(source).toContain("var(--nixe-note-bar-space, 0px)");
     const css = readFileSync(`${dir}/note-bar.component.css`, "utf8");
     expect(css).toContain("flex-wrap: wrap");
-    // No gap between the buttons: all eight fit into one row of a 390 px phone (#1667).
+    // No gap between the buttons, view modes of 44px and no side padding when it is tight: all eight fit
+    // into one row of a 360 px phone (#1667, #1858; measured in e2e/note-bar-phone.e2e.ts).
     expect(css).toContain("gap: var(--h-space-1) 0;");
+    expect(css).toContain("inset-inline: 2px;");
+    expect(css).toContain("clamp(0px, (100vw - 366px) / 2, var(--h-space-1))");
+    expect(css).toMatch(/::ng-deep \.hx-select-button-option \{\s*padding-inline: 0;/);
     expect(css).toContain("env(safe-area-inset-bottom, 0px)");
   });
 
