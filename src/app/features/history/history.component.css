@@ -48,6 +48,11 @@ header .folder {
   color: var(--h-text-muted-color);
 }
 
+.day-label {
+  margin: 0;
+  font: inherit;
+}
+
 .status {
   margin: var(--h-space-2) var(--h-space-3);
   color: var(--h-text-muted-color);

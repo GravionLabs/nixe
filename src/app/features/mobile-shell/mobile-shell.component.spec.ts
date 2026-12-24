@@ -210,7 +210,7 @@ describe("MobileShellComponent", () => {
     expect(el.querySelector(".title")!.textContent!.trim()).toBe("Settings");
     expect(el.querySelector("app-note-bar")).toBeNull();
     expect(el.querySelector("app-sync-indicator")).toBeNull();
-    expect(el.querySelector(".content main")!.classList).not.toContain("note-bar-room");
+    expect(el.querySelector(".content .main")!.classList).not.toContain("note-bar-room");
     const back = el.querySelector<HTMLElement>('header button.settings-back[slot="start"]')!;
     expect(back.getAttribute("aria-label")).toBe("Back");
     back.click();
@@ -315,7 +315,7 @@ describe("MobileShellComponent", () => {
 
   it("puts the note into the content, the note bar into the bottom slot and the sheets beside", () => {
     const { el } = render();
-    expect(el.querySelector(".hx-mobile-shell-content .content main app-workspace")).not.toBeNull();
+    expect(el.querySelector(".hx-mobile-shell-content .content .main app-workspace")).not.toBeNull();
     expect(
       el.querySelector(".hx-mobile-shell-bottom .note-bar-anchor app-note-bar"),
     ).not.toBeNull();
@@ -329,7 +329,7 @@ describe("MobileShellComponent", () => {
 
   it("keeps the room of the note bar free under views that do not pad their own end", () => {
     const { el, fixture, view, docPath } = render();
-    const main = el.querySelector(".content main")!;
+    const main = el.querySelector(".content .main")!;
     expect(main.classList).not.toContain("note-bar-room");
     view.set("pdf");
     fixture.detectChanges();
@@ -338,7 +338,13 @@ describe("MobileShellComponent", () => {
     docPath.set(null);
     fixture.detectChanges();
     expect(main.classList).toContain("note-bar-room");
-    expect(rule("main.note-bar-room")).toContain("padding-bottom: var(--nixe-note-bar-space, 0px)");
+    expect(rule(".main.note-bar-room")).toContain("padding-bottom: var(--nixe-note-bar-space, 0px)");
+  });
+
+  it("has one main landmark, the one of the Helix shell", () => {
+    const { el } = render();
+    const mains = el.querySelectorAll('main, [role="main"]');
+    expect([...mains].map((main) => main.className)).toEqual(["hx-mobile-shell-content"]);
   });
 
   it("has no status bar, activity bar, sidebar, right panel or rail", () => {

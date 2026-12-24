@@ -109,6 +109,13 @@ describe("DesktopShellComponent palette button", () => {
     expect(button?.getAttribute("aria-keyshortcuts")).toBe("Control+P");
   });
 
+  it("has one main landmark, the one of the Helix shell", () => {
+    const { fixture } = render();
+    const mains = (fixture.nativeElement as HTMLElement).querySelectorAll('main, [role="main"]');
+
+    expect([...mains].map((main) => main.className)).toEqual(["hx-app-shell-content"]);
+  });
+
   it("opens the palette on a click", () => {
     const { button, visible, open } = render();
 

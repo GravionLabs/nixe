@@ -154,8 +154,15 @@ describe("HistoryComponent", () => {
 
   it("groups the entries by day and gives the exact time as tooltip", () => {
     const { el } = render(null);
-    expect([...el.querySelectorAll(".day")].map((d) => d.textContent)).toEqual(["Now", "Today"]);
+    expect([...el.querySelectorAll(".day h3")].map((d) => d.textContent)).toEqual(["Now", "Today"]);
     expect(el.querySelector(".when")?.getAttribute("title")).toMatch(/^1970-01-02 \d\d:\d\d$/);
+  });
+
+  it("keeps the day headings as items of the timeline list", () => {
+    const { el } = render(null);
+    const items = [...el.querySelector(".timeline")!.children];
+    expect(items.every((item) => item.tagName === "LI" && !item.hasAttribute("role"))).toBe(true);
+    expect(el.querySelectorAll(".timeline > li.day > h3").length).toBe(2);
   });
 
   it("shows an automatic backup as Automatic save", () => {

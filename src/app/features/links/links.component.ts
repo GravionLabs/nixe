@@ -79,6 +79,7 @@ import base from "./links-base.json";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
+import { SelectedRowDirective } from "./selected-row.directive";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { noAddress } from "./link-action-texts";
 import { linksTexts } from "./links-texts";
@@ -134,6 +135,7 @@ interface Marked {
     LinksNavigationComponent,
     NgTemplateOutlet,
     PanelResizerComponent,
+    SelectedRowDirective,
   ],
   templateUrl: "./links.component.html",
   styleUrl: "./links.component.css",
