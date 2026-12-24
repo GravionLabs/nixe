@@ -4,7 +4,7 @@ import { Prec, StateField } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap } from "@codemirror/view";
 
-import type { BaseOrigin, Block, BlockKind } from "../../core/editor/live-preview-core";
+import type { BaseOrigin, Block, BlockKind, Mark } from "../../core/editor/live-preview-core";
 import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { TableWidget } from "./table-widget";
 import {
@@ -188,18 +188,34 @@ class BulletWidget extends WidgetType {
   }
 }
 
+/** What a task shows behind its checkbox at `from`: the line without the hidden syntax. */
+function taskText(line: string, marks: readonly Mark[], from: number): string {
+  let text = "";
+  let at = from;
+  for (const mark of marks) {
+    if (mark.kind !== "hide" || mark.from < at) continue;
+    text += line.slice(at, mark.from);
+    at = mark.to;
+  }
+  return (text + line.slice(at)).trim();
+}
+
 class CheckboxWidget extends WidgetType {
-  constructor(private readonly checked: boolean) {
+  constructor(
+    private readonly checked: boolean,
+    private readonly text: string,
+  ) {
     super();
   }
   override eq(other: CheckboxWidget): boolean {
-    return other.checked === this.checked;
+    return other.checked === this.checked && other.text === this.text;
   }
   override toDOM(): HTMLElement {
     const box = document.createElement("input");
     box.type = "checkbox";
     box.checked = this.checked;
     box.className = "cm-live-task";
+    box.setAttribute("aria-label", this.text || $localize`:@@editor.task.label:Task`);
     return box;
   }
   override ignoreEvent(): boolean {
@@ -377,13 +393,19 @@ function inlineDecorations(view: EditorView): DecorationSet {
         continue;
       }
       if (line.length === 0 || active.some((a) => n >= a.start && n <= a.end)) continue;
-      for (const mark of disjoint(inlineMarks(line.text))) {
+      const marks = disjoint(inlineMarks(line.text));
+      for (const mark of marks) {
         const deco =
           mark.kind === "hide"
             ? hidden
             : mark.kind === "bullet"
               ? bullet
-              : Decoration.replace({ widget: new CheckboxWidget(mark.checked === true) });
+              : Decoration.replace({
+                  widget: new CheckboxWidget(
+                    mark.checked === true,
+                    taskText(line.text, marks, mark.to),
+                  ),
+                });
         ranges.push(deco.range(line.from + mark.from, line.from + mark.to));
       }
     }
