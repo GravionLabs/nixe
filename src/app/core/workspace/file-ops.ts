@@ -51,13 +51,28 @@ export function noteFromLinkTarget(
   return { folder: path.slice(0, Math.max(path.lastIndexOf("/"), 0)), name, relative: true };
 }
 
-/** The name typed for a rename: trimmed, without separators; a note keeps its extension when none is typed. */
+/**
+ * Throws, naming them, when `name` holds a character that a link reads as a heading, a block or
+ * its own bracket. Only for a new name: an entry that has one can still be renamed and moved.
+ */
+export function refuseLinkChars(name: string): void {
+  if (/[#^[\]]/u.test(name))
+    throw new Error(
+      $localize`:@@workspace.error.linkCharsInName:A name cannot contain #, ^, [ or ], because links to it would break.`,
+    );
+}
+
+/**
+ * The name typed for a rename: trimmed, without separators; a note keeps its extension when none is
+ * typed. Null when it is not a file name; throws when a new name would break links.
+ */
 export function renamedName(oldName: string, typed: string): string | null {
   const name = typed.trim();
   if (!name || name === "." || name === ".." || /[\\/:*?"<>|]/u.test(name)) return null;
   const ext = /^.+(\.[^./\\]+)$/u.exec(oldName)?.[1] ?? "";
-  if (/\.md$/iu.test(ext) && !/\.[^.]+$/u.test(name)) return name + ext;
-  return name;
+  const full = /\.md$/iu.test(ext) && !/\.[^.]+$/u.test(name) ? name + ext : name;
+  if (full !== oldName) refuseLinkChars(full);
+  return full;
 }
 
 /** `path` after `from` was renamed to `to`; unchanged when it is not `from` or below it. */

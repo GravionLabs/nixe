@@ -330,6 +330,26 @@ describe("VaultOpsService", () => {
     expect(backend.renamePath).not.toHaveBeenCalled();
   });
 
+  it("refuses a new name that breaks links, for a note and a folder, before it calls the backend", async () => {
+    for (const from of ["/v/a.md", "/v/d"])
+      await expect(ops.rename(from, "C# Notes")).rejects.toThrow("cannot contain #, ^, [ or ]");
+    await expect(ops.relocate("/v/a.md", "/v/[a].md", vi.fn())).rejects.toThrow("cannot contain");
+    expect(backend.relinkPreview).not.toHaveBeenCalled();
+    expect(backend.renamePath).not.toHaveBeenCalled();
+  });
+
+  it("renames, moves and deletes an entry that has such a name already", async () => {
+    await expect(ops.rename("/v/C#.md", "CSharp")).resolves.toBe("/v/CSharp.md");
+    await expect(ops.rename("/v/C#.md", "C#")).resolves.toBe("/v/C#.md");
+    await expect(ops.relocate("/v/C#.md", "/v/d/C#.md", vi.fn())).resolves.toBe(true);
+    await expect(ops.move(["/v/C#.md", "/v/[x]"], "/v/d")).resolves.toEqual([
+      "/v/d/C#.md",
+      "/v/d/[x]",
+    ]);
+    await ops.trash("/v/C#.md");
+    expect(backend.trashPath).toHaveBeenCalledWith("/v/C#.md", undo.author());
+  });
+
   it("trashes a note after its tabs wrote their text, then closes its tabs", async () => {
     await ops.trash("/v/a.md");
     expect(tabs.flushFiles).toHaveBeenCalledWith("/v/a.md");
@@ -571,6 +591,15 @@ describe("VaultOpsService", () => {
       roles.reload.mockClear();
       tabs.savedHook?.("/v/a.md");
       expect(roles.reload).not.toHaveBeenCalled();
+    });
+
+    it("refuses a role folder with a name that breaks links, and keeps a name it has", async () => {
+      await expect(ops.renameRoleFolder("areas", "C#/Areas", "Areas")).rejects.toThrow(
+        "cannot contain #, ^, [ or ]",
+      );
+      expect(backend.renameRoleFolder).not.toHaveBeenCalled();
+      await ops.renameRoleFolder("areas", "x/C#", "C#");
+      expect(backend.renameRoleFolder).toHaveBeenCalled();
     });
 
     it("shows and logs a confirmed rename that fails", async () => {
