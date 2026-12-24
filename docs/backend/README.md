@@ -108,6 +108,15 @@ and the removal of comments by the site export (`site::comments`). A fenced bloc
 `~~~` counts as code also inside a quote, a callout or a list item: its links, tags and block ids
 are not read or rewritten, and a `%%` in it (a Mermaid comment) opens no comment.
 
+A rename or move rewrites every form that points to a moved file: `[[wikilinks]]` and
+`![[embeds]]`, Markdown links and images (`(dest)` and `(<dest>)`), link reference definitions
+(`[label]: dest` and `<dest>`) and HTML `img src` and `a href`, also in a tag over several lines.
+Only the path changes; `#heading`, title, alt text, label and other attributes stay. A new name is
+percent-encoded where the form needs it (spaces and parentheses outside `<…>`; `&` as `&amp;` and
+quotes in HTML). Links in the frontmatter, code and `%%comments%%` stay.
+`meta/file_links.rs` returns the spans of the destinations to the index and to the rewrite, so
+both find the same links.
+
 In a table Obsidian writes the alias separator as `\|`
 (`[[Note\|Alias]]`): the `\` is not part of the target, and the rename rewrite keeps it.
 

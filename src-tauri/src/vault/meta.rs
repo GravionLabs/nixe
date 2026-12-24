@@ -15,7 +15,7 @@ pub(crate) use code_lines::{closes_fence, opens_fence, CodeLines};
 use file_links::{file_link, html_links, link_destination, markdown_link, reference_definition};
 
 mod code_lines;
-mod file_links;
+pub(in crate::vault) mod file_links;
 
 /// A `[[wikilink]]` or `![[embed]]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -583,10 +583,10 @@ fn scan_links(line: &str, meta: &mut NoteMeta, whole_links: bool) -> String {
                 if let Some(open) = open_brackets.pop() {
                     if let Some((dest, well_formed, end)) = link_destination(line, i + 2) {
                         let image = open > 0 && bytes[open - 1] == b'!';
-                        match markdown_link(&dest).filter(|_| !image) {
+                        match markdown_link(&line[dest.clone()]).filter(|_| !image) {
                             Some(link) => meta.markdown_links.push(link),
                             // `(my file.png)` is no link: only a title may follow the path.
-                            None if well_formed => meta.file_links.extend(file_link(&dest)),
+                            None if well_formed => meta.file_links.extend(file_link(&line[dest])),
                             None => {}
                         }
                         blank[if whole_links { open } else { i + 1 }..end].fill(true);
