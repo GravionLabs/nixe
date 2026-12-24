@@ -256,13 +256,12 @@
             </button>
           }
         </div>
-        @if (health.linkCheckFailed()) {
-          <p
-            class="status"
-            role="alert"
-            i18n="Shown when the link check failed@@health.dead.failed"
-          >
-            The links could not be checked.
+        @if (health.linkCheckError(); as reason) {
+          <p class="status" role="alert">
+            <ng-container i18n="Shown when the link check failed@@health.dead.failed"
+              >The links could not be checked.</ng-container
+            >
+            {{ reason }}
           </p>
         }
         @if (health.deadLinks()?.length) {

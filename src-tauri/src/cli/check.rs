@@ -5,33 +5,53 @@ use std::path::Path;
 
 use super::{one_root, CliError, Parsed};
 use crate::index::{self, scan};
+use crate::links::dead::{self, DeadLink, LinkNote};
 use crate::moment::DailyPattern;
 
 /// `nixe check`: prints the health report; fails (exit 1) when a link, its heading or its block
-/// is missing, or a web link is dead.
+/// is missing, or a web link is dead or the web links could not be checked.
 pub(super) fn run(
     p: &Parsed,
     cwd: &Path,
     app_data: &Path,
     out: &mut dyn Write,
 ) -> Result<(), CliError> {
+    run_with(p, cwd, app_data, out, |notes, cache, force| {
+        dead::check(
+            notes,
+            cache,
+            force,
+            &dead::Settings::default(),
+            chrono::Local::now().fixed_offset(),
+        )
+    })
+}
+
+/// [`run`] with the dead link check injected.
+fn run_with(
+    p: &Parsed,
+    cwd: &Path,
+    app_data: &Path,
+    out: &mut dyn Write,
+    check_links: impl FnOnce(&[LinkNote], &Path, bool) -> Result<Vec<DeadLink>, String>,
+) -> Result<(), CliError> {
     let root = one_root("check", p, cwd, app_data)?;
     let mut conn = index::open(&index::index_path(app_data, &root))?;
     scan(&mut conn, &root, |_| {})?;
     let report = index::health::report(&conn, &p.exclude, &DailyPattern::of_vault(&root))?;
     // Opt-in: the only part of `check` that uses the network.
+    let mut offline = false;
     let dead = if p.links {
         let notes = index::health::link_notes(&conn, &p.exclude)?;
-        Some(
-            crate::links::dead::check(
-                &notes,
-                &crate::links::dead::cache_path(app_data, &root),
-                p.force,
-                &crate::links::dead::Settings::default(),
-                chrono::Local::now().fixed_offset(),
-            )
-            .map_err(CliError::Failed)?,
-        )
+        match check_links(&notes, &dead::cache_path(app_data, &root), p.force) {
+            Ok(dead) => Some(dead),
+            // The report of the vault is still worth printing.
+            Err(e) if e == dead::OFFLINE => {
+                offline = true;
+                None
+            }
+            Err(e) => return Err(CliError::Failed(e)),
+        }
     } else {
         None
     };
@@ -64,7 +84,7 @@ pub(super) fn run(
     };
     out.write_all(text.as_bytes())
         .map_err(|e| CliError::Failed(e.to_string()))?;
-    let found: Vec<String> = [
+    let mut found: Vec<String> = [
         (report.broken_links.len(), "broken link(s)"),
         (
             report.missing_anchors.len(),
@@ -76,6 +96,9 @@ pub(super) fn run(
     .filter(|(count, _)| *count > 0)
     .map(|(count, what)| format!("{count} {what}"))
     .collect();
+    if offline {
+        found.push(dead::OFFLINE.to_string());
+    }
     if found.is_empty() {
         Ok(())
     } else {
@@ -123,3 +146,6 @@ fn health_text(r: &index::health::HealthReport) -> String {
     }
     s
 }
+
+#[cfg(test)]
+mod tests;
