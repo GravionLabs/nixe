@@ -235,8 +235,28 @@ in the middle of its rebase, with HEAD detached. The next sync repairs that firs
 - The result of the sync tells what was repaired (`SyncReport.repaired`: `interrupted-rebase`,
   `detached-head`), e.g. "Synced (received, sent); repaired first: the interrupted last sync was
   cleaned up".
-- Other unfinished states (a merge, a cherry-pick) are not repaired. A rebase libgit2 cannot open
+- Other unfinished states (a merge, a cherry-pick, a revert) are not repaired, see
+  [An unfinished merge](#an-unfinished-merge-cherry-pick-or-revert). A rebase libgit2 cannot open
   (one of the Git CLI) fails the sync with `repair-failed`.
+
+## An unfinished merge, cherry-pick or revert
+
+A `git pull`, `merge`, `cherry-pick` or `revert` in a terminal can stop with a conflict. Nixe does
+not resolve it, and it does not commit or sync until it is finished or aborted there (`git merge
+--continue` or `--abort`, and the same for the other two): a commit of Nixe would end it as an
+ordinary commit, with the conflict markers in the notes (#1849).
+
+- Every writer that commits on the branch asks first (`git::ensure_finished`): the sync, **Save**,
+  the checkpoint before a rename, move, delete or replacement (so the operation itself is refused
+  too), Undo, discard, restore and the finish of a review. It changes nothing and fails with the
+  error code `unfinished-merge`; the app says to finish or abort it in the terminal.
+- It also counts as unfinished when all conflicts are resolved and only the commit is missing, and
+  between two steps of a cherry-pick or revert of several commits (`.git/sequencer/todo`).
+- The automatic sync shows the message once and does not repeat it at the next interval.
+- The Git view lists the conflicted notes (`git_vault_status`, kind `conflicted`) with a conflict
+  mark and offers no **Discard changes** for them.
+- A conflict without such an operation (after `git stash pop`) is listed the same way, but does not
+  stop a commit or sync.
 
 ## The vault lock
 

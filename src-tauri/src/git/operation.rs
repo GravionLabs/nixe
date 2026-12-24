@@ -212,6 +212,7 @@ fn undo_locked(
 ) -> Result<Operation, CommandError> {
     let backend = Git2Backend::open_vault(root)?;
     let repo = &backend.repo;
+    super::ensure_finished(repo)?;
     let last = last_operation(root)?;
     if let Some(id) = named {
         if !last.as_ref().is_some_and(|op| is_operation(repo, op, id)) {

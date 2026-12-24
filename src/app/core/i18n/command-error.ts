@@ -16,6 +16,7 @@ export const COMMAND_ERROR_CODES = [
   "push-rejected",
   "network",
   "conflict",
+  "unfinished-merge",
   "not-last-operation",
   "nothing-to-save",
   "no-author",
@@ -67,6 +68,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   network: () => $localize`:@@error.network:The server could not be reached`,
   conflict: () =>
     $localize`:@@error.conflict:Notes were changed in two places and could not be joined`,
+  "unfinished-merge": () =>
+    $localize`:@@error.unfinishedMerge:A merge, cherry-pick or revert is not finished. Finish or abort it in the terminal, then try again.`,
   "not-last-operation": () =>
     $localize`:@@error.notLastOperation:This is no longer the last operation, nothing was undone`,
   "nothing-to-save": () => $localize`:@@error.nothingToSave:Nothing to save`,

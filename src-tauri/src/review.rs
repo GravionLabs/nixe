@@ -305,6 +305,7 @@ fn finish_locked(
     store: &dyn TokenStore,
 ) -> Result<ReviewOutcome, String> {
     let repo = Repository::open(root).map_err(|_| "the vault is not a Git repository")?;
+    crate::git::ensure_finished(&repo)?;
     let Resolved {
         base,
         tip: tip_id,

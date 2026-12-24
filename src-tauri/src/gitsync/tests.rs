@@ -13,6 +13,7 @@ mod saved_during_rebase;
 #[cfg(not(windows))]
 mod stalled;
 mod undo_rebase;
+mod unfinished_merge;
 mod vault_lock;
 
 fn tmp(name: &str) -> TestDir {

@@ -443,13 +443,13 @@ describe("GitService", () => {
     });
 
     it("shows an error once and not again on the next interval", async () => {
-      vi.spyOn(backend, "gitVaultSync").mockRejectedValue(cmdError("network"));
+      vi.spyOn(backend, "gitVaultSync").mockRejectedValue(cmdError("unfinished-merge"));
       await git.sync({ auto: true });
       expect(git.syncState()).toEqual({
         phase: "error",
         message:
-          "Sync failed: The server could not be reached. Check your connection and try again.",
-        detail: "network",
+          "Sync failed: A merge, cherry-pick or revert is not finished. Finish or abort it in the terminal, then try again.",
+        detail: "unfinished-merge",
       });
       git.syncState.set({ phase: "idle", message: "" });
       await git.sync({ auto: true });

@@ -5,7 +5,8 @@ import { loggedInvoke as invoke } from "../log/logged-invoke";
 export interface GitChange {
   /** Vault-relative path. */
   path: string;
-  kind: "added" | "modified" | "deleted";
+  /** `conflicted`: an unfinished merge, cherry-pick or revert left it; only the status sets it. */
+  kind: "added" | "modified" | "deleted" | "conflicted";
   /** A new note Git does not track yet; only the working-tree status sets it. */
   untracked?: boolean;
   /** The other half of a rename or move: the new path on the deleted note, the old on the added. */

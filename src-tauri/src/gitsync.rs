@@ -318,7 +318,8 @@ pub struct SyncReport {
 
 /// Commits open changes, fetches, rebases local commits onto the remote branch and pushes.
 /// Every step that fails leaves the repository clean (the pull changes nothing then). A rebase or a
-/// detached HEAD that an interrupted sync left behind is repaired first (`repair`). Runs under
+/// detached HEAD that an interrupted sync left behind is repaired first (`repair`); during an
+/// unfinished merge, cherry-pick or revert nothing is done (`unfinished-merge`). Runs under
 /// the lock of the vault (#1588), checkout of a fast-forward included.
 pub fn sync_vault(
     dir: &Path,
@@ -334,9 +335,11 @@ fn sync_locked(
     store: &dyn TokenStore,
 ) -> Result<SyncReport, CommandError> {
     use crate::git::{Git2Backend, GitBackend};
-    if Repository::open(dir).is_err() {
+    let Ok(repo) = Repository::open(dir) else {
         return Err(crate::git::not_a_repository());
-    }
+    };
+    // Before anything is repaired, committed or fetched.
+    crate::git::ensure_finished(&repo)?;
     let stamp = Stamp::now();
     let mut report = SyncReport::default();
     if let Some(repaired) = repair::interrupted_rebase(dir, fallback, &stamp)? {

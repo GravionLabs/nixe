@@ -341,6 +341,14 @@ describe("GitComponent", () => {
     expect(errors).toEqual(["no changes to discard"]);
   });
 
+  it("marks a conflicted note as a conflict and offers no discard for it (#1849)", () => {
+    const { el } = render({ ...status, changes: [{ path: "a.md", kind: "conflicted" }] });
+    const mark = el.querySelector("app-status-icon [role=img]");
+    expect(mark?.getAttribute("aria-label")).toBe("Conflict");
+    expect(el.querySelector("button.discard")).toBeNull();
+    expect(el.querySelector("button.open")).not.toBeNull();
+  });
+
   it("compares the saved version with now on a click and opens the note with Open", async () => {
     const version = vi
       .spyOn(backend, "gitNoteVersion")

@@ -151,22 +151,24 @@
                 <span aria-hidden="true">↗</span>
               </button>
             }
-            <button
-              rowActions
-              hx-button
-              type="button"
-              class="discard"
-              variant="text"
-              severity="danger"
-              size="small"
-              iconOnly
-              [attr.aria-label]="discardLabel(change.path)"
-              i18n-hx-tooltip="@@git.row.discard"
-              hx-tooltip="Discard changes"
-              (click)="discard(change)"
-            >
-              <span aria-hidden="true">↺</span>
-            </button>
+            @if (change.kind !== "conflicted") {
+              <button
+                rowActions
+                hx-button
+                type="button"
+                class="discard"
+                variant="text"
+                severity="danger"
+                size="small"
+                iconOnly
+                [attr.aria-label]="discardLabel(change.path)"
+                i18n-hx-tooltip="@@git.row.discard"
+                hx-tooltip="Discard changes"
+                (click)="discard(change)"
+              >
+                <span aria-hidden="true">↺</span>
+              </button>
+            }
           </app-note-row>
         }
       </hx-list>
