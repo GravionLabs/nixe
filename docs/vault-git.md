@@ -140,8 +140,28 @@ moves the branch only afterwards:
   sync again". Nothing is lost, and the next sync tries again.
 - A checkout that fails while writing (a locked file, no permission) is undone: the files it
   already wrote get their old version back, HEAD stays where it was, and the sync fails with the
-  error. The next sync starts from the same state, so it never commits the half-old tree as a
-  revert of the remote's edits.
+  error. The same happens when the branch then cannot move (a locked ref). The next sync starts
+  from the same state, so it never commits the half-old tree as a revert of the remote's edits.
+
+## Undo of a structural operation
+
+Undo (`git::undo_operation`) takes the last rename, move, delete or other operation back as a new
+commit. It first commits the open changes (`checkpoint before undo`), and it refuses an undo that
+conflicts with later changes before it commits anything. A note saved while Undo runs (autosave,
+an MCP write, a script, the CLI) is never reset (#1838). Like the pull above, Undo writes the
+undo commit without moving the branch, brings it to the working tree with one safe checkout and
+moves the branch only afterwards:
+
+- A saved note that the operation did not change keeps its text and stays uncommitted.
+- When the checkout would change a saved note, it writes nothing. Undo commits the save with a new
+  checkpoint and starts over, so a change that can be joined with the undo is kept in the result. A
+  change that cannot be joined refuses the Undo ("later changes conflict with it"). After 5
+  attempts it fails with "its notes kept changing, nothing was changed, try again".
+- A failed Undo, also one whose checkout fails while writing or whose branch cannot move, leaves
+  `HEAD` and the index as before. Its checkpoints are taken back, so what they held is open again,
+  and the files the checkout wrote get their old version back.
+- A commit made outside the app meanwhile (Git CLI, a script) stays: Undo starts over on top of
+  it. When such an Undo fails, `HEAD` and the index stay as they are, checkpoints included.
 
 ## A server that does not answer
 
