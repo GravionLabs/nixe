@@ -1,5 +1,18 @@
 // A script of a fake `scripts_list`, for the specs of the scripts.
 import type { ScriptInfo } from "../file/backend";
+import type { ScriptReason } from "./script-reason";
+
+/** A reason of the core; without a code of its own its text shows as it is. */
+export function reason(
+  code = "other",
+  params: Record<string, string> = {},
+  detail = "",
+): ScriptReason {
+  return { code, params, detail };
+}
+
+/** A reason whose text is shown as it is. */
+export const otherReason = (detail: string): ScriptReason => reason("other", {}, detail);
 
 export function script(over: Partial<ScriptInfo> = {}): ScriptInfo {
   return {

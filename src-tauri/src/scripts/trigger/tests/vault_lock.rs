@@ -38,7 +38,7 @@ fn a_trigger_run_during_a_held_lock_is_refused_with_the_busy_error() {
     assert_eq!(ended.status, "refused");
     assert!(!ended.busy, "the vault, not the script, is busy");
     let reason = ended.reason.unwrap();
-    assert!(reason.starts_with(VAULT_BUSY), "{reason}");
+    assert!(reason.detail.starts_with(VAULT_BUSY), "{reason}");
     assert!(fx.calls().is_empty(), "the script did not run");
     assert!(fx.branches().is_empty());
     assert_eq!(fx.head(), head);

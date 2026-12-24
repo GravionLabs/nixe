@@ -8,11 +8,13 @@ import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { ScriptTemplate } from "./scripts-core";
+import { scriptReasonText } from "./script-reason";
 import {
   SCRIPTS_FOLDER,
   isScriptName,
   nameRule,
   replaceSelection,
+  missesGrants,
   scriptDetail,
   scriptFile,
   scriptTemplate,
@@ -25,15 +27,6 @@ import { mindMapTemplate } from "./templates/mind-map";
 import { commandErrorMessage } from "../i18n/command-error";
 
 export type { ScriptOutcome, ScriptRequest, TrustAnswer } from "./scripts-types";
-
-/** A trusted script without all grants: the trust dialog can give them. */
-function missesGrants(script: ScriptInfo): boolean {
-  return (
-    script.trust === "trusted" &&
-    script.blocked === null &&
-    script.grantTools.some((t) => !script.grants.includes(t))
-  );
-}
 
 /**
  * The agent scripts of the open vault (ADR 0011): their list, their palette commands, the toolbar
@@ -369,7 +362,7 @@ export class ScriptsService {
     } catch (err) {
       result = {
         status: "failed",
-        reason: commandErrorMessage(err),
+        reason: { code: "other", params: {}, detail: commandErrorMessage(err) },
         text: "",
         changedFiles: null,
         outputError: null,
@@ -392,7 +385,7 @@ export class ScriptsService {
         name: script.name,
         file: script.file,
         status: result.status,
-        reason: result.reason ?? result.outputError,
+        reason: result.reason ? scriptReasonText(result.reason) : result.outputError,
         text: result.text,
         note,
         review: result.status === "refused" && missesGrants(script),

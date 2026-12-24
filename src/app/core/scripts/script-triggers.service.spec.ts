@@ -30,10 +30,13 @@ import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { ScriptTriggersService } from "./script-triggers.service";
 import { ScriptsService } from "./scripts.service";
-import { script } from "./scripts.testing";
+import { otherReason, script } from "./scripts.testing";
 
 const TRIAGE = ".agents/scripts/triage.md";
-const offer = (file: string, reason = "it arrived while Nixe was closed"): OfferedFile => ({
+const offer = (
+  file: string,
+  reason = otherReason("it arrived while Nixe was closed"),
+): OfferedFile => ({
   script: TRIAGE,
   file,
   reason,
@@ -251,7 +254,7 @@ describe("ScriptTriggersService", () => {
     it("keeps a failure until the user opens it", async () => {
       const service = await create();
       await emit({ state: "running" });
-      await emit({ state: "failed", reason: "boom" });
+      await emit({ state: "failed", reason: otherReason("boom") });
       expect(service.running()).toEqual([]);
       expect(service.failures()).toEqual([{ script: TRIAGE, name: "triage" }]);
       await emit({ state: "running" });
@@ -268,13 +271,16 @@ describe("ScriptTriggersService", () => {
       vaultRoot.set("/w");
       await flush();
       expect(service.running()).toEqual([]);
-      await emit({ state: "failed", reason: "boom" });
+      await emit({ state: "failed", reason: otherReason("boom") });
       expect(service.failures()).toEqual([]);
       expect(service.lastResult(TRIAGE)).toBeNull();
       vaultRoot.set("/v");
       await flush();
       expect(service.failures()).toHaveLength(1);
-      expect(service.lastResult(TRIAGE)).toMatchObject({ state: "failed", reason: "boom" });
+      expect(service.lastResult(TRIAGE)).toMatchObject({
+        state: "failed",
+        reason: otherReason("boom"),
+      });
     });
 
     it("opens the review of a branch, or says that it is not waiting any more", async () => {

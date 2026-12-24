@@ -98,7 +98,8 @@ Headings, list items and the frontmatter fold in the editor; headings also fold 
 
 - **Editor**: ⌘/Ctrl+F opens the `@codemirror/search` bar at the top (next, previous, match count,
   case, regex, whole word); ⌘/Ctrl+⌥+F opens it with the replace field, *replace* and *replace all*.
-  Escape closes the bar and returns the focus to the text. The bar uses the app's CSS variables.
+  Escape closes the bar and returns the focus to the text. The bar uses the app's CSS variables; its texts
+  and announcements are in the language of the app ([i18n.md](i18n.md)).
 - **Reading view**: ⌘/Ctrl+F (the `find` command) opens a bar in `ViewerComponent` that wraps the
   matches of the rendered note in `<mark class="find-hit">` and scrolls to the current one
   (Enter / Shift+Enter, ↑ / ↓). Diagrams are skipped; a match never crosses a block. The pure

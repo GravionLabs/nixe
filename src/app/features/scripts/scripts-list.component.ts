@@ -7,6 +7,7 @@ import { triggerSummary } from "../../core/scripts/scripts-core";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import type { TriggerResult, TriggerState } from "../../core/scripts/triggers-core";
+import { scriptReasonText } from "../../core/scripts/script-reason";
 import { resultText, triggerState } from "../../core/scripts/triggers-core";
 
 const trustLabel = (trust: ScriptInfo["trust"]): string => {
@@ -48,6 +49,7 @@ export function scriptRow(
   triggersEnabled: boolean,
   last: TriggerResult | null,
 ): ScriptRow {
+  const why = script.validation ?? (script.runnable ? null : script.reason);
   return {
     file: script.file,
     name: script.name,
@@ -68,7 +70,7 @@ export function scriptRow(
     runLabel: $localize`:@@scripts.row.run.label:Run ${script.name}:name:`,
     editLabel: $localize`:@@scripts.row.edit.label:Edit ${script.name}:name:`,
     reviewLabel: $localize`:@@scripts.row.review.label:Review the changes of ${script.name}:name:`,
-    reason: script.validation ?? (script.runnable ? null : script.reason),
+    reason: why === null ? null : scriptReasonText(why),
     blocked: script.blocked !== null,
   };
 }

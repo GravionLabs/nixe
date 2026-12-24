@@ -8,7 +8,8 @@ import {
   searchKeymap,
   searchPanelOpen,
 } from "@codemirror/search";
-import type { EditorState, Extension, Range } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
+import type { Extension, Range } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate, Command } from "@codemirror/view";
 import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@codemirror/view";
 
@@ -302,6 +303,32 @@ const matchCounter = ViewPlugin.fromClass(
   },
 );
 
+/**
+ * The German of the texts `@codemirror/search` shows and announces, keyed by its English phrase; `$`
+ * stands for a number. A function: the translation is loaded after the modules (#1634).
+ */
+export function searchPhrases(): Record<string, string> {
+  return {
+    Find: $localize`:@@editor.search.find:Find`,
+    Replace: $localize`:@@editor.search.replaceField:Replace`,
+    next: $localize`:@@editor.search.next:next`,
+    previous: $localize`:@@editor.search.previous:previous`,
+    all: $localize`:@@editor.search.all:all`,
+    "match case": $localize`:@@editor.search.matchCase:match case`,
+    regexp: $localize`:@@editor.search.regexp:regexp`,
+    "by word": $localize`:@@editor.search.byWord:by word`,
+    replace: $localize`:@@editor.search.replace:replace`,
+    "replace all": $localize`:@@editor.search.replaceAll:replace all`,
+    close: $localize`:@@editor.search.close:close`,
+    "current match": $localize`:@@editor.search.currentMatch:current match`,
+    "on line": $localize`:@@editor.search.onLine:on line`,
+    "replaced match on line $": $localize`:@@editor.search.replacedMatch:replaced match on line $`,
+    "replaced $ matches": $localize`:@@editor.search.replacedMatches:replaced $ matches`,
+    "Go to line": $localize`:@@editor.search.gotoLine:Go to line`,
+    go: $localize`:@@editor.search.go:go`,
+  };
+}
+
 export interface EditorHooks {
   onSave(): void;
   onBlur(): void;
@@ -390,6 +417,7 @@ export function editorBehavior(hooks: EditorHooks): Extension[] {
     markdown(),
     drawSelection(),
     search({ top: true }),
+    EditorState.phrases.of(searchPhrases()),
     matchCounter,
     EditorView.lineWrapping,
     markdownStyling,
