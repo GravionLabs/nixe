@@ -1,6 +1,7 @@
 //! Commits of the vault: all changes or chosen notes, and the author.
 
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use git2::{Index, IndexAddOption, Repository, Signature};
@@ -79,6 +80,84 @@ pub(super) fn add_all_files(index: &mut Index) -> Result<(), git2::Error> {
     index.add_all(["*"], IndexAddOption::DEFAULT, Some(&mut skip_nested))
 }
 
+/// The names in each folder that was looked at.
+type Listings = HashMap<PathBuf, HashSet<String>>;
+
+/// The tracked path `rel` as the working folder spells it, when only upper and lower case differ:
+/// the whole path, and how much of it reaches up to the first part that differs. `None` when
+/// `rel` is spelled like that on disk, or is not there at all.
+fn recased(workdir: &Path, rel: &str, listings: &mut Listings) -> Option<(String, usize)> {
+    let mut folder = workdir.to_path_buf();
+    let mut spelled = String::new();
+    let mut differs = None;
+    for part in rel.split('/') {
+        let names = listings.entry(folder.clone()).or_insert_with(|| {
+            std::fs::read_dir(&folder)
+                .map(|entries| {
+                    entries
+                        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        let name = if names.contains(part) {
+            part.to_owned()
+        } else {
+            let lower = part.to_lowercase();
+            names.iter().find(|n| n.to_lowercase() == lower)?.to_owned()
+        };
+        folder.push(&name);
+        if !spelled.is_empty() {
+            spelled.push('/');
+        }
+        spelled.push_str(&name);
+        if differs.is_none() && name != part {
+            differs = Some(spelled.len());
+        }
+    }
+    differs.map(|end| (spelled, end))
+}
+
+/// Gives the index entries of a case-only rename the spelling of the disk (#1843). With
+/// `core.ignorecase`, the default of Git on macOS and Windows, libgit2 takes both spellings for
+/// one path and sees no change. The entry is moved, not dropped, so a tracked file that `git add`
+/// would refuse (ignored, a submodule) is not committed as deleted. An entry stays when the index
+/// tracks the spelling of the disk too: two paths that differ in case only, as a case-sensitive
+/// device can commit them, are no rename.
+fn follow_recased(repo: &Repository, index: &mut Index) -> Result<(), git2::Error> {
+    let ignore_case = repo.config()?.get_bool("core.ignorecase").unwrap_or(false);
+    let Some(workdir) = repo.workdir().filter(|_| ignore_case) else {
+        return Ok(());
+    };
+    let mut tracked: Vec<Vec<u8>> = index.iter().map(|entry| entry.path).collect();
+    tracked.sort_unstable();
+    let is_tracked = |path: &[u8]| {
+        let folder = [path, b"/"].concat();
+        let first = tracked.partition_point(|p| *p < folder);
+        tracked.binary_search_by(|p| p.as_slice().cmp(path)).is_ok()
+            || tracked.get(first).is_some_and(|p| p.starts_with(&folder))
+    };
+    let mut listings = Listings::new();
+    let moved: Vec<(git2::IndexEntry, String)> = index
+        .iter()
+        .filter_map(|entry| {
+            let rel = std::str::from_utf8(&entry.path).ok()?;
+            let (spelled, end) = recased(workdir, rel, &mut listings)?;
+            (!is_tracked(&spelled.as_bytes()[..end])).then_some((entry, spelled))
+        })
+        .collect();
+    // All old ones first: libgit2 spells a new entry like the folders the index already has.
+    for (entry, _) in &moved {
+        let old = String::from_utf8_lossy(&entry.path);
+        index.remove_path(Path::new(old.as_ref()))?;
+    }
+    for (mut entry, spelled) in moved {
+        entry.path = spelled.into_bytes();
+        index.add(&entry)?;
+    }
+    Ok(())
+}
+
 impl Git2Backend {
     /// Stages all changes and commits; `GitBackend::commit` calls it.
     pub(super) fn commit_all(
@@ -88,6 +167,7 @@ impl Git2Backend {
     ) -> Result<String, CommandError> {
         let repo = &self.repo;
         let mut index = repo.index().map_err(e)?;
+        follow_recased(repo, &mut index).map_err(e)?;
         add_all_files(&mut index).map_err(e)?;
         // `add_all` does not stage deletions.
         index.update_all(["*"], None).map_err(e)?;
