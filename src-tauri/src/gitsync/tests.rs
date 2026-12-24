@@ -19,15 +19,13 @@ fn tmp(name: &str) -> TestDir {
 fn remote(name: &str) -> (TestDir, String) {
     let bare = tmp(&format!("{name}-bare"));
     let mut opts = git2::RepositoryInitOptions::new();
-    opts.bare(true).initial_head("main");
+    opts.bare(true).initial_head("main").unwrap();
     Repository::init_opts(&bare, &opts).unwrap();
     let url = crate::test_url::file_url(&bare);
     let seed = tmp(&format!("{name}-seed"));
-    let repo = Repository::init_opts(
-        &seed,
-        git2::RepositoryInitOptions::new().initial_head("main"),
-    )
-    .unwrap();
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.initial_head("main").unwrap();
+    let repo = Repository::init_opts(&seed, &opts).unwrap();
     repo.remote("origin", &url).unwrap();
     fs::write(seed.join("a.md"), "one").unwrap();
     let mut idx = repo.index().unwrap();

@@ -132,7 +132,9 @@ fn commit_written_changes(
         .ok_or_else(|| fail("the repository has no working directory"))?
         .to_path_buf();
     let mut opts = StatusOptions::new();
-    opts.include_untracked(true).recurse_untracked_dirs(true);
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .update_index(false);
     let written = Status::WT_NEW
         | Status::WT_MODIFIED
         | Status::WT_DELETED

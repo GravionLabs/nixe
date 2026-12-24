@@ -11,6 +11,11 @@ export interface Session {
   tracker: ExternalChangeTracker;
   /** Why the last write failed; null after one that worked. */
   failure: string | null;
+  /**
+   * Decides about a disk text with the current state of the session: `reload` takes it, unsaved
+   * text asks the user instead.
+   */
+  take(disk: string, reload: () => void): void;
 }
 
 /** What a session needs from the editor. */
@@ -35,6 +40,11 @@ export function openSession(path: string, text: string, hooks: SessionHooks): Se
     crlf: text.includes("\r\n"),
     tracker: new ExternalChangeTracker(text),
     failure: null,
+    take: (disk, reload) => {
+      const change = session.tracker.classify(disk, session.saver.dirty);
+      if (change === "reload") reload();
+      else if (change === "conflict") hooks.refused(session, disk);
+    },
     saver: new AutoSaver({
       write: (t, expected) => write(session, hooks, t, expected),
       onError: (e) => hooks.failed(e),

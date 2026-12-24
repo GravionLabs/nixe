@@ -309,6 +309,15 @@ mod tests {
     }
 
     #[test]
+    fn appends_to_the_daily_note_in_the_vault_root_without_a_folder() {
+        let root = tmp("daily-no-folder");
+        let path = save(&root, &config(Target::Daily), "- first", &at()).unwrap();
+        let canonical = dunce::canonicalize(&*root).unwrap();
+        assert_eq!(path, canonical.join("2026-03-02.md"));
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "- first\n");
+    }
+
+    #[test]
     fn the_vault_daily_settings_win_over_the_app_settings() {
         let root = tmp("daily-vault");
         std::fs::create_dir_all(root.join(".nixe")).unwrap();

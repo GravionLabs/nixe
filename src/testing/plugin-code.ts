@@ -77,16 +77,19 @@ function serve(manifest: unknown, mainJs: string): void {
   if (parsed.success) pluginCodeStand().set(parsed.data.id, mainJs);
 }
 
+/** The `PluginList.vault` of the specs; their fake core does not compare it. */
+const VAULT_KEY = "/vault";
+
 /** `PluginHost.enable` with `mainJs` as the code of the plugin; resolves to the host. */
 export async function enablePlugin(manifest: unknown, mainJs: string): Promise<PluginHost> {
   serve(manifest, mainJs);
   const host = TestBed.inject(PluginHost);
-  await host.enable(manifest);
+  await host.enable(manifest, VAULT_KEY);
   return host;
 }
 
 /** `PluginHost.reload` with `mainJs` as the new code of the plugin. */
 export function reloadPlugin(manifest: unknown, mainJs: string): Promise<void> {
   serve(manifest, mainJs);
-  return TestBed.inject(PluginHost).reload(manifest);
+  return TestBed.inject(PluginHost).reload(manifest, VAULT_KEY);
 }

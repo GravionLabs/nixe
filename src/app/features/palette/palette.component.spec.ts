@@ -78,6 +78,11 @@ describe("PaletteComponent", () => {
     rects.mockRestore();
   });
 
+  it("marks its overlay panel, by which the terminal panel knows the palette", () => {
+    const { el } = render();
+    expect(el.querySelector(".palette-panel [role=combobox]")).not.toBeNull();
+  });
+
   it("runs the selected item with Enter, its primary action", () => {
     const { palette, enter } = render();
     enter();

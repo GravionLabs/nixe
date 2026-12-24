@@ -125,6 +125,10 @@ ignored (`ExternalChangeTracker`). An editor that is still opening its note take
 the content it is built from. Activating a tab reads its note again, so a change no event reported
 is shown too, and the editor that is built then and its autosave start from the text on disk.
 
+A reload waits for the core to confirm that the file is UTF-8. After that wait the editor writes
+what the user typed meanwhile (refused, as below) and checks the change a second time against the
+current saver and tracker: typed text raises the conflict bar instead of being replaced.
+
 No save of the editor overwrites a change it has not seen (#1666). Every write of its `AutoSaver`
 passes the disk text it expects (`checked`: the text the editor was built from, last wrote or took
 over, `ExternalChangeTracker.shared`), and the core writes only while the disk holds it

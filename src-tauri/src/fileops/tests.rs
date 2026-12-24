@@ -169,7 +169,6 @@ fn create_refuses_paths_outside_the_root() {
     assert!(create_file(&root, &root.join("..").join("vault-evil").join("x.md")).is_err());
     assert!(create_dir(&root, &other.join("d")).is_err());
     assert!(create_dir(&root, &root.join("..").join("d")).is_err());
-    assert!(create_dir(&root, &root).is_err());
     assert!(!other.join("x.md").exists() && !other.join("d").exists());
 }
 
@@ -212,6 +211,32 @@ fn create_dir_makes_missing_parents() {
     create_dir(&root, &root.join("a").join("b")).unwrap();
     assert!(root.join("a/b").is_dir());
     create_dir(&root, &root.join("a").join("b")).unwrap();
+}
+
+#[test]
+fn create_dir_accepts_the_vault_root() {
+    let base = tmp("cd-root");
+    let root = base.join("vault");
+    fs::create_dir_all(&root).unwrap();
+    create_dir(&root, &root).unwrap();
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    assert!(create_dir(&root, &base).is_err());
+    assert!(create_dir(&root, &root.join("..")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn create_dir_accepts_the_vault_root_given_through_a_symlink() {
+    let base = tmp("cd-root-link");
+    let root = base.join("vault");
+    let link = base.join("link");
+    fs::create_dir_all(&root).unwrap();
+    std::os::unix::fs::symlink(&root, &link).unwrap();
+    for (given, path) in [(&link, &link), (&link, &root), (&root, &link)] {
+        create_dir(given, path).unwrap();
+    }
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    assert!(create_dir(&link, &base).is_err());
 }
 
 #[test]

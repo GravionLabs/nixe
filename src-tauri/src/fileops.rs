@@ -172,9 +172,9 @@ pub fn create_file(root: &Path, path: &Path) -> Result<(), CommandError> {
         .map_err(|e| CommandError::io(path, &e, ErrorCode::WriteFailed))
 }
 
-/// Creates the folder `path` and its missing parents.
+/// Creates the folder `path` and its missing parents. The vault root itself is there already.
 pub fn create_dir(root: &Path, path: &Path) -> Result<(), CommandError> {
-    let target = confined(root, path)?;
+    let target = confined_or_root(root, path)?;
     fs::create_dir_all(&target).map_err(|e| CommandError::io(path, &e, ErrorCode::WriteFailed))
 }
 

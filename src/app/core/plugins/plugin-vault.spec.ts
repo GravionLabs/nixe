@@ -462,7 +462,7 @@ describe("plugin vault and metadata cache", () => {
     });
 
     it("tells when a note it was asked for is read", async () => {
-      await host.reload(DEMO);
+      await host.reload(DEMO, "/vault");
       const seen = record();
       expect(cache().getFileCache(file("Home.md"))).toBeNull();
       await settle();

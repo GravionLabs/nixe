@@ -232,7 +232,7 @@ impl Fx {
         let mut out: Vec<String> = repo
             .branches(Some(BranchType::Local))
             .unwrap()
-            .map(|b| b.unwrap().0.name().unwrap().unwrap().to_owned())
+            .map(|b| b.unwrap().0.name().unwrap().to_owned())
             .filter(|n| n.starts_with(DEFAULT_PREFIX))
             .collect();
         out.sort();
