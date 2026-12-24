@@ -281,7 +281,16 @@ fn wikilink_edit(
         return None;
     }
     let old = ctx.old.resolve_from(from, target)?;
-    let new = ctx.moved.get(old.as_str())?;
+    let source_moved = from != to;
+    let new = match ctx.moved.get(old.as_str()).copied() {
+        Some(new) => new,
+        None if source_moved => old.as_str(),
+        None => return None,
+    };
+    // A link of a moved note that still finds its file from the new place stays as written.
+    if source_moved && ctx.new.resolve_from(to, target).as_deref() == Some(new) {
+        return None;
+    }
     let start = inner_start + (raw.len() - raw.trim_start().len());
     // A note is written without `.md` unless the link had an extension.
     let strip = new.to_lowercase().ends_with(".md") && !is_markdown_path(target);
@@ -456,12 +465,14 @@ pub(super) fn link_text(
 }
 
 /// `text`, written in `from`, as it reads in `to`: Markdown links with a path relative to the
-/// note are recomputed (wikilinks name notes vault-wide and stay). `files` is the vault.
+/// note are recomputed, and so are wikilinks that would name another file or none from there.
+/// `files` is the vault, `files_after` the vault with `to` in it.
 pub(super) fn relocate_links(
     text: &str,
     from: &str,
     to: &str,
     files: &[String],
+    files_after: &[String],
     format: LinkFormat,
 ) -> String {
     let moved = HashMap::new();
@@ -471,7 +482,7 @@ pub(super) fn relocate_links(
         old_files: files.iter().map(String::as_str).collect(),
         old_lower: files.iter().map(|f| (fold(f), f.as_str())).collect(),
         old: Resolver::new(files),
-        new: Resolver::new(files),
+        new: Resolver::new(files_after),
     };
     rewrite_note(text, from, to, &ctx).0
 }

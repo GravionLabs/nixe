@@ -106,6 +106,12 @@ these rules from the note that holds it to the moved file. Otherwise it writes `
 relative path, a root-anchored `/path` in a Markdown link (so `[x](/Note.md)` in `folder/X.md`
 when `folder/Note.md` exists) and the full path in a wikilink.
 
+A move, an extract and a merge keep the file every wikilink of the moved text names. Such a
+link is resolved from the old place; when the same text still finds that file from the new place
+it stays as written, else it is rewritten by the rule above (`[[./Sib]]` after a move to another
+folder, a plain `[[README]]` that a nearer `README.md` would take over). Heading, block and alias
+stay. Links of other notes to a moved file, relative ones too, are redirected.
+
 `Resolver::resolve(target)` (and `resolve_link`) is for callers without a source note: no
 relative path, and an ambiguous name resolves to nothing. `resolveWikilink` of
 `wikilink-resolver.ts` follows `resolve_from` when it gets the source note, `resolve` without one
