@@ -3,6 +3,8 @@
   [menuButton]="!settingsShown()"
   menuLabel="Menu"
   i18n-menuLabel="@@mobile.menu.label"
+  closeLabel="Close"
+  i18n-closeLabel="@@mobile.menu.close"
   [drawerOpen]="drawer.visible()"
   (drawerOpenChange)="$event ? drawer.open() : drawer.close()"
   [heading]="title()"
