@@ -488,7 +488,7 @@ fn rewrites_the_link_below_code_in_a_quote_or_a_list_and_none_inside() {
         let got = shortest(&["a.md", "Old.md"], "Old.md", "New.md", &note);
         assert_eq!(
             got,
-            format!("{block}{}", &note[block.len()..].replace("Old", "New"))
+            format!("{block}{}", note[block.len()..].replace("Old", "New"))
         );
     }
 }
