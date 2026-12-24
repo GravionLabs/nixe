@@ -4,6 +4,8 @@ use crate::git::*;
 use std::fs;
 use std::path::Path;
 
+mod saved_during_undo;
+
 fn changes_of(dir: &Path) -> Vec<(String, ChangeKind)> {
     vault_status(dir)
         .unwrap()

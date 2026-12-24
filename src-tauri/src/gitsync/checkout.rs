@@ -1,4 +1,4 @@
-//! The checkout of a pull (fast-forward or rebased commits): it never discards a change of the working tree that is not
+//! The checkout of a pull (fast-forward or rebased commits) and of an Undo: it never discards a change of the working tree that is not
 //! committed yet (#1589).
 
 use std::collections::HashSet;
@@ -6,33 +6,61 @@ use std::path::Path;
 
 use git2::{build::CheckoutBuilder, Commit, DiffOptions, ErrorCode, Oid, Repository};
 
-/// Moves the branch to `target`: the working tree first, HEAD only after it. The checkout is
+/// Moves the branch from `expected` to `target`: the working tree first, HEAD only after it.
+/// `target` was made on `expected`: when HEAD is another commit by now, e.g. one made outside the
+/// app, nothing is written (`ErrorCode::Conflict`). The checkout is
 /// safe: a file changed since the last commit that HEAD and `target` share stays as it is; one
 /// that differs between them stops the checkout before it writes anything
-/// (`ErrorCode::Conflict`). A checkout that fails while writing is undone, so HEAD and the working
-/// tree stay at the old commit. `reflog` is the message of the branch's reflog.
-pub(super) fn move_branch(repo: &Repository, target: Oid, reflog: &str) -> Result<(), git2::Error> {
+/// (`ErrorCode::Conflict`). A checkout that fails while writing, or a branch that then cannot
+/// move, is undone, so the working tree goes back to the old commit. `reflog` is the message of
+/// the branch's reflog.
+pub(crate) fn move_branch(
+    repo: &Repository,
+    expected: Oid,
+    target: Oid,
+    reflog: &str,
+) -> Result<(), git2::Error> {
     let head = repo.head()?;
     let old = head.peel_to_commit()?;
+    if old.id() != expected {
+        return Err(git2::Error::new(
+            ErrorCode::Conflict,
+            git2::ErrorClass::Reference,
+            "a commit was made meanwhile",
+        ));
+    }
     let new = repo.find_commit(target)?;
     let name = head.name()?;
     let mut checkout = CheckoutBuilder::new();
     checkout.safe();
     if let Err(e) = repo.checkout_tree(new.as_object(), Some(&mut checkout)) {
         if e.code() != ErrorCode::Conflict {
-            undo_partial_checkout(repo, &old, &new).map_err(|undo| {
-                git2::Error::from_str(&format!(
-                    "{}; undoing the checkout failed: {}",
-                    e.message(),
-                    undo.message()
-                ))
-            })?;
+            return Err(undone(repo, &old, &new, e));
         }
         return Err(e);
     }
     // Only from the commit the checkout started at: a commit made meanwhile stays.
-    repo.reference_matching(name, target, true, old.id(), reflog)?;
+    if let Err(e) = repo.reference_matching(name, target, true, old.id(), reflog) {
+        return Err(undone(repo, &old, &new, e));
+    }
     Ok(())
+}
+
+/// Undoes what the checkout wrote and returns `error`, with the failure of the undo if it has one.
+fn undone(
+    repo: &Repository,
+    old: &Commit<'_>,
+    new: &Commit<'_>,
+    error: git2::Error,
+) -> git2::Error {
+    match undo_partial_checkout(repo, old, new) {
+        Ok(()) => error,
+        Err(undo) => git2::Error::from_str(&format!(
+            "{}; undoing the checkout failed: {}",
+            error.message(),
+            undo.message()
+        )),
+    }
 }
 
 /// Puts back what a failed checkout from `old` to `new` already wrote: every path the two

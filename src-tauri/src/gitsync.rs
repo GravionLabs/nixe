@@ -1,7 +1,7 @@
 //! The sync cycle (commit, pull --rebase, push) and the token handling of remote operations
 //! with libgit2, because iOS has no Git CLI. The token lives in the Keychain, never on disk.
 
-mod checkout;
+pub(crate) mod checkout;
 #[cfg(test)]
 mod probe;
 pub mod repair;
@@ -127,18 +127,21 @@ pub fn pull_rebase_keeping_both(
     let upstream = repo.find_annotated_commit(tip)?;
     let mut blocked = String::new();
     for _ in 0..PULL_ATTEMPTS {
+        // What the analysis is about: the branch only moves from here.
+        let seen = repo.head()?.peel_to_commit()?.id();
         let (analysis, _) = repo.merge_analysis(&[&upstream])?;
         if analysis.is_up_to_date() {
             return Ok((Pulled::UpToDate, Vec::new()));
         }
         let moved = if analysis.is_fast_forward() {
-            move_branch(&repo, upstream.id(), "sync: fast-forward")
+            move_branch(&repo, seen, upstream.id(), "sync: fast-forward")
                 .map(|()| (Pulled::FastForward, Vec::new()))
         } else {
             commit_saved(&repo, dir)?;
             let head = repo.reference_to_annotated_commit(&repo.head()?)?;
             let (replayed, conflicts) = replay(&repo, &head, &upstream, &upstream, stamp)?;
-            move_branch(&repo, replayed, "sync: rebase").map(|()| (Pulled::Rebased, conflicts))
+            move_branch(&repo, head.id(), replayed, "sync: rebase")
+                .map(|()| (Pulled::Rebased, conflicts))
         };
         match moved {
             // A file the pull changes was saved since the last commit: commit it and start over.
