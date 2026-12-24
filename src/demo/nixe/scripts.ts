@@ -1,6 +1,7 @@
 // The agent scripts of the demo vault (#792): fixed data, no agent runs in a browser. A run of a
 // trusted script answers with a fixed text.
 import type { OfferedFile, ScriptInfo, ScriptRunResult } from "../../app/core/file/backend";
+import type { ScriptReason, ScriptReasonCode } from "../../app/core/scripts/script-reason";
 
 const SUMMARIZE_FRONT = `name: summarize
 description: Summarize the open note
@@ -57,7 +58,17 @@ const NOT_TRIGGERED = {
 };
 
 const TRIAGE = ".agents/scripts/triage-inbox.md";
-const CLOSED = "it arrived while Nixe was closed";
+/** A reason as the core sends it. */
+const reason = (
+  code: ScriptReasonCode,
+  detail: string,
+  params: Record<string, string> = {},
+): ScriptReason => ({ code, params, detail });
+
+const CLOSED = reason("arrived-closed", "it arrived while Nixe was closed");
+const WEEKLY_INVALID = reason("invalid", `invalid: tools: ${WEEKLY_ERROR}`, {
+  errors: `tools: ${WEEKLY_ERROR}`,
+});
 
 export class DemoScripts {
   private grants: string[] | null = null;
@@ -86,7 +97,11 @@ export class DemoScripts {
         validation: null,
         issues: [],
         runnable: granted,
-        reason: granted ? null : "the tools Bash need a grant in the trust dialog",
+        reason: granted
+          ? null
+          : reason("tools-need-grant", "the tools Bash need a grant in the trust dialog", {
+              tools: "Bash",
+            }),
         blocked: null,
         grantTools: ["Bash(git log:*)"],
         usesSelection: false,
@@ -124,7 +139,7 @@ export class DemoScripts {
         triggerActive: this.triggerTrusted,
         triggerReason: this.triggerTrusted
           ? null
-          : "the script changed since it was trusted: trust it again",
+          : reason("trust-changed", "the script changed since it was trusted: trust it again"),
       },
       {
         file: ".agents/scripts/weekly-review.md",
@@ -141,11 +156,11 @@ export class DemoScripts {
         frontmatter: WEEKLY_FRONT,
         sha256: "2".repeat(64),
         valid: false,
-        validation: `invalid: tools: ${WEEKLY_ERROR}`,
+        validation: WEEKLY_INVALID,
         issues: [{ key: "tools", reason: WEEKLY_ERROR }],
         runnable: false,
-        reason: `invalid: tools: ${WEEKLY_ERROR}`,
-        blocked: `invalid: tools: ${WEEKLY_ERROR}`,
+        reason: WEEKLY_INVALID,
+        blocked: WEEKLY_INVALID,
         grantTools: [],
         usesSelection: false,
         trust: "untrusted",
@@ -192,9 +207,12 @@ export class DemoScripts {
         text: "",
       };
     const result = { changedFiles: [], outputError: null, target: "show" as const };
-    const reason = this.list()[0]!.reason;
-    if (this.grants === null || reason !== null)
-      return { ...result, status: "refused", reason: reason ?? "not trusted", text: "" };
+    const refusal =
+      this.list()[0]!.reason ??
+      (this.grants === null
+        ? reason("file-not-trusted", `${file} is not trusted`, { file })
+        : null);
+    if (refusal !== null) return { ...result, status: "refused", reason: refusal, text: "" };
     return { ...result, status: "ok", reason: null, text: ANSWER };
   }
 }

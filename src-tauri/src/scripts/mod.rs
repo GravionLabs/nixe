@@ -8,6 +8,7 @@
 //! [`trigger`] runs trusted scripts with a folder trigger (#299).
 
 mod program;
+pub mod reason;
 pub mod trigger;
 pub mod trust;
 
@@ -31,6 +32,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::login_path::login_path;
 use crate::AppState;
 use program::find_program;
+use reason::{Reason, ReasonCode};
 
 /// The tools that trusting a script allows; every other tool entry needs a grant (ADR 0011 "Tools").
 const WITHOUT_GRANT: [&str; 5] = ["Read", "Grep", "Glob", "Edit", "Write"];
@@ -92,15 +94,15 @@ pub struct ScriptInfo {
     pub sha256: String,
     pub valid: bool,
     /// Why the script is invalid.
-    pub validation: Option<String>,
+    pub validation: Option<Reason>,
     /// The same, one entry per problem with the key it belongs to; empty for a valid script.
     pub issues: Vec<IssueInfo>,
     pub runnable: bool,
     /// Why the script cannot run.
-    pub reason: Option<String>,
+    pub reason: Option<Reason>,
     /// Why the script cannot run whatever is granted; `None` when only grants (or nothing) are
     /// missing.
-    pub blocked: Option<String>,
+    pub blocked: Option<Reason>,
     /// The tool entries that need a grant, each once, in the order of the script.
     pub grant_tools: Vec<String>,
     /// The prompt or the output path holds `{selection}`.
@@ -111,13 +113,13 @@ pub struct ScriptInfo {
     /// The folders or globs of the `watch` entries of `triggers` (#299).
     pub watch: Vec<String>,
     /// The trigger entries Nixe does not run, each with why (`schedule` entries run in poimen).
-    pub ignored_triggers: Vec<String>,
+    pub ignored_triggers: Vec<Reason>,
     /// The trust of the current hash includes the trigger statement.
     pub trigger_trusted: bool,
     /// The folder trigger runs when files arrive.
     pub trigger_active: bool,
     /// Why a script with a `watch` entry does not trigger; `None` when it does or has none.
-    pub trigger_reason: Option<String>,
+    pub trigger_reason: Option<Reason>,
 }
 
 /// The end of a run.
@@ -126,7 +128,7 @@ pub struct ScriptInfo {
 pub struct RunResult {
     /// `ok`, `error`, `failed`, `timeout`, `cancelled` or `refused`.
     pub status: &'static str,
-    pub reason: Option<String>,
+    pub reason: Option<Reason>,
     /// The answer of the agent. For the target `replace` the frontend replaces the selection with
     /// it (#792).
     pub text: String,
@@ -137,7 +139,7 @@ pub struct RunResult {
     pub target: Option<&'static str>,
 }
 
-fn refused(reason: impl Into<String>, target: Option<&'static str>) -> RunResult {
+fn refused(reason: impl Into<Reason>, target: Option<&'static str>) -> RunResult {
     RunResult {
         status: Status::Refused.as_str(),
         reason: Some(reason.into()),
@@ -267,7 +269,7 @@ pub fn runnable(
     grants: &[String],
     host: &Host,
     path: Option<&OsStr>,
-) -> Result<(), String> {
+) -> Result<(), Reason> {
     let script = match loaded {
         Ok(script) => script,
         Err(invalid) => return Err(validation(invalid)),
@@ -278,7 +280,7 @@ pub fn runnable(
         host.config_file.as_deref(),
     )?;
     if harness.id == "copilot" {
-        return Err(COPILOT_REASON.into());
+        return Err(Reason::new(ReasonCode::HarnessCopilot, COPILOT_REASON));
     }
     harness.argv(Call {
         model: script.model.as_deref(),
@@ -288,7 +290,11 @@ pub fn runnable(
     })?;
     let program = harness.command.first().map(String::as_str).unwrap_or("");
     if find_program(program, path).is_none() {
-        return Err(format!("{program} was not found: install it and sign in"));
+        return Err(Reason::new(
+            ReasonCode::ProgramMissing,
+            format!("{program} was not found: install it and sign in"),
+        )
+        .with("program", program));
     }
     let mut missing: Vec<&str> = Vec::new();
     for entry in &script.tools {
@@ -298,17 +304,20 @@ pub fn runnable(
         }
     }
     if !missing.is_empty() {
-        return Err(format!(
-            "the tools {} need a grant in the trust dialog",
-            missing.join(", ")
-        ));
+        let tools = missing.join(", ");
+        return Err(Reason::new(
+            ReasonCode::ToolsNeedGrant,
+            format!("the tools {tools} need a grant in the trust dialog"),
+        )
+        .with("tools", tools));
     }
     Ok(())
 }
 
-fn validation(invalid: &agent_scripts::format::Invalid) -> String {
+fn validation(invalid: &agent_scripts::format::Invalid) -> Reason {
     let errors: Vec<String> = invalid.errors.iter().map(ToString::to_string).collect();
-    format!("invalid: {}", errors.join("; "))
+    let errors = errors.join("; ");
+    Reason::new(ReasonCode::Invalid, format!("invalid: {errors}")).with("errors", errors)
 }
 
 /// The trust of the script `file` with the current hash `sha` and its grants.
@@ -622,12 +631,16 @@ pub fn run(
         Err(e) => return refused(e, target),
     };
     let grants = match trust_of(&store, &key, file, &sha) {
-        (Trust::Untrusted, _) => return refused(format!("{file} is not trusted"), target),
+        (Trust::Untrusted, _) => {
+            let reason = Reason::new(ReasonCode::FileNotTrusted, format!("{file} is not trusted"));
+            return refused(reason.with("file", file), target);
+        }
         (Trust::Changed, _) => {
-            return refused(
+            let reason = Reason::new(
+                ReasonCode::FileChanged,
                 format!("{file} changed since it was trusted: trust it again"),
-                target,
-            )
+            );
+            return refused(reason.with("file", file), target);
         }
         (Trust::Trusted, grants) => grants,
     };
@@ -650,11 +663,23 @@ pub fn run(
     let outcome = runner::run(&request, host, cancel);
     RunResult {
         status: outcome.record.status.as_str(),
-        reason: outcome.reason,
+        reason: outcome.reason.map(runner_reason),
         text: outcome.record.text,
         changed_files: outcome.record.changed_files,
         output_error: outcome.record.output_error,
         target,
+    }
+}
+
+/// What the runner and the registry answer when the script runs elsewhere.
+const BUSY: &str = "a run of this script is already running";
+
+/// The reason of a run of the runner library.
+fn runner_reason(text: String) -> Reason {
+    if text == BUSY {
+        Reason::new(ReasonCode::AlreadyRunning, text)
+    } else {
+        Reason::other(text)
     }
 }
 
@@ -666,11 +691,11 @@ pub struct Runs(Arc<Mutex<HashMap<RunKey, Arc<AtomicBool>>>>);
 
 impl Runs {
     /// Registers a run of `file` in `vault`; one at a time per script.
-    pub fn start(&self, vault: &str, file: &str) -> Result<RunSlot, String> {
+    pub fn start(&self, vault: &str, file: &str) -> Result<RunSlot, Reason> {
         let key = (vault.to_owned(), file.to_owned());
         let mut runs = self.0.lock().unwrap();
         if runs.contains_key(&key) {
-            return Err("a run of this script is already running".into());
+            return Err(Reason::new(ReasonCode::AlreadyRunning, BUSY));
         }
         let cancel = Arc::new(AtomicBool::new(false));
         runs.insert(key.clone(), cancel.clone());
@@ -720,7 +745,7 @@ impl Drop for RunSlot {
 
 impl Scripts {
     /// Registers a run of `file` in `vault`; one at a time per script.
-    pub fn start(&self, vault: &str, file: &str) -> Result<RunSlot, String> {
+    pub fn start(&self, vault: &str, file: &str) -> Result<RunSlot, Reason> {
         self.runs.start(vault, file)
     }
 

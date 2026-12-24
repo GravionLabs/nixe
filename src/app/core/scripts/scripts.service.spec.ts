@@ -21,7 +21,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { ScriptsService } from "./scripts.service";
 import { scriptTemplate } from "./scripts-core";
 import { mindMapTemplate } from "./templates/mind-map";
-import { script } from "./scripts.testing";
+import { otherReason, script } from "./scripts.testing";
 
 const NOTE = "# Note\n\nold words\n";
 
@@ -157,7 +157,8 @@ describe("ScriptsService", () => {
 
     it("shows the reason of a script that cannot run, which does not start", async () => {
       const reason = "claude was not found: install it and sign in";
-      fake.scripts = [script({ runnable: false, reason, blocked: reason, trust: "trusted" })];
+      const why = otherReason(reason);
+      fake.scripts = [script({ runnable: false, reason: why, blocked: why, trust: "trusted" })];
       const service = await create();
       const command = TestBed.inject(CommandRegistry).get(`script:${file}`)!;
       expect(command.detail).toBe(reason);
@@ -293,7 +294,7 @@ describe("ScriptsService", () => {
           sha256: "abc",
           grantTools,
           runnable: false,
-          reason: "the tools Bash need a grant in the trust dialog",
+          reason: otherReason("the tools Bash need a grant in the trust dialog"),
         }),
       ];
       const service = await create();
@@ -376,7 +377,7 @@ describe("ScriptsService", () => {
 
     it("offers the dialog again for a trusted script that misses a grant", async () => {
       const reason = "the tools Bash need a grant in the trust dialog";
-      fake.scripts = [script({ grantTools, runnable: false, reason })];
+      fake.scripts = [script({ grantTools, runnable: false, reason: otherReason(reason) })];
       const service = await create();
       await service.start(file);
       expect(calls("script_run")).toHaveLength(0);
@@ -479,7 +480,7 @@ describe("ScriptsService", () => {
       const first = service.start(file);
       await flush();
       const reason = "a run of this script is already running";
-      fake.result = ok({ status: "refused", reason, text: "", target: null });
+      fake.result = ok({ status: "refused", reason: otherReason(reason), text: "", target: null });
       await service.start(file);
       expect(service.outcome()?.reason).toBe(reason);
       expect(service.running()).toHaveLength(1);
@@ -553,7 +554,7 @@ describe("ScriptsService", () => {
       "applies nothing after `%s` and shows the reason",
       async (status) => {
         selection = { start: 8, end: 17, text: "old words" };
-        fake.result = ok({ status, reason: `it was ${status}`, target: "replace" });
+        fake.result = ok({ status, reason: otherReason(`it was ${status}`), target: "replace" });
         const service = await create();
         await service.start(file);
         expect(handle.editText).not.toHaveBeenCalled();

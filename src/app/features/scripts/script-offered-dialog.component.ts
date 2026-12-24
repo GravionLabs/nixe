@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from "@angular/core";
 import { HxButton, HxCheckbox, HxDialog, HxField, HxMessage } from "@gravionlabs/helix-ui";
 
 import type { OfferedFile } from "../../core/file/backend";
+import { scriptReasonText } from "../../core/scripts/script-reason";
 import { ScriptTriggersService, offeredKey } from "../../core/scripts/script-triggers.service";
 
 /** The files that wait for a folder trigger: the user runs the chosen ones or dismisses them. */
@@ -21,6 +22,7 @@ export class ScriptOfferedDialogComponent {
       return {
         key,
         offered,
+        why: scriptReasonText(offered.reason),
         script: this.triggers.nameOf(offered.script),
         on: this.chosen().has(key),
       };

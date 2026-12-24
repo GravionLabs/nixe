@@ -8,6 +8,7 @@ import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { ScriptTemplate } from "./scripts-core";
+import { scriptReasonText } from "./script-reason";
 import {
   SCRIPTS_FOLDER,
   isScriptName,
@@ -369,7 +370,8 @@ export class ScriptsService {
     } catch (err) {
       result = {
         status: "failed",
-        reason: commandErrorMessage(err),
+        // Already in the language of the app: a code of its own would translate it twice.
+        reason: { code: "other", params: {}, detail: commandErrorMessage(err) },
         text: "",
         changedFiles: null,
         outputError: null,
@@ -392,7 +394,7 @@ export class ScriptsService {
         name: script.name,
         file: script.file,
         status: result.status,
-        reason: result.reason ?? result.outputError,
+        reason: result.reason ? scriptReasonText(result.reason) : result.outputError,
         text: result.text,
         note,
         review: result.status === "refused" && missesGrants(script),

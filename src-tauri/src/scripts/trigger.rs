@@ -28,9 +28,10 @@ use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use super::reason::{Reason, ReasonCode};
 use super::{
     grant_tools, nixe_host, read_script, runnable, script_path, sha256_hex, tool_name,
-    uses_selection, vault_key, Runs, Scripts, Trust,
+    uses_selection, vault_key, Runs, Scripts, Trust, BUSY,
 };
 use crate::vault::resolve::is_markdown_path;
 use crate::AppState;
@@ -90,8 +91,6 @@ const RUNS_DIR: &str = "script-runs";
 const WORKTREE_PREFIX: &str = "nixe-script-";
 /// How far back the commit that accepted a review of the script is looked for.
 const ACCEPT_WALK: usize = 500;
-/// What the runner and the registry answer when the script runs elsewhere.
-const BUSY: &str = "a run of this script is already running";
 /// A handled store larger than this is not read: it is not one the app wrote.
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -160,7 +159,7 @@ pub struct WatchEntries {
     /// The folders or globs, as written.
     pub watch: Vec<String>,
     /// The entries Nixe does not run, each with why.
-    pub ignored: Vec<String>,
+    pub ignored: Vec<Reason>,
 }
 
 /// Reads the `watch` entries of `triggers` (a JSON array); `schedule` entries are poimen's.
@@ -169,15 +168,27 @@ pub fn watch_entries(triggers: &serde_json::Value) -> WatchEntries {
     for entry in triggers.as_array().into_iter().flatten() {
         match (entry.get("watch"), entry.get("schedule")) {
             (Some(serde_json::Value::String(watch)), _) => out.watch.push(watch.clone()),
-            (Some(other), _) => out
-                .ignored
-                .push(format!("watch {other}: must be a folder or a glob")),
-            (None, Some(schedule)) => out.ignored.push(format!(
-                "schedule {schedule}: schedules run in poimen, not in Nixe"
-            )),
-            (None, None) => out
-                .ignored
-                .push(format!("{entry}: Nixe knows only watch entries")),
+            (Some(other), _) => out.ignored.push(
+                Reason::new(
+                    ReasonCode::WatchNotText,
+                    format!("watch {other}: must be a folder or a glob"),
+                )
+                .with("value", other.to_string()),
+            ),
+            (None, Some(schedule)) => out.ignored.push(
+                Reason::new(
+                    ReasonCode::ScheduleIgnored,
+                    format!("schedule {schedule}: schedules run in poimen, not in Nixe"),
+                )
+                .with("value", schedule.to_string()),
+            ),
+            (None, None) => out.ignored.push(
+                Reason::new(
+                    ReasonCode::TriggerIgnored,
+                    format!("{entry}: Nixe knows only watch entries"),
+                )
+                .with("value", entry.to_string()),
+            ),
         }
     }
     out
@@ -185,21 +196,29 @@ pub fn watch_entries(triggers: &serde_json::Value) -> WatchEntries {
 
 /// The matcher of the `watch` entries: each is a folder or a glob relative to the vault root, and
 /// its subfolders are included.
-pub fn matcher(watch: &[String]) -> Result<GlobSet, String> {
+pub fn matcher(watch: &[String]) -> Result<GlobSet, Reason> {
     let mut set = GlobSetBuilder::new();
     for entry in watch {
         let trimmed = entry.trim();
         let trimmed = trimmed.strip_prefix("./").unwrap_or(trimmed);
         let trimmed = trimmed.trim_end_matches('/');
-        let bad = |why: &str| Err(format!("watch {entry:?}: {why}"));
+        let bad = |code, why: &str| {
+            Err(Reason::new(code, format!("watch {entry:?}: {why}")).with("entry", entry))
+        };
         if trimmed.is_empty() || trimmed == "." {
-            return bad("name a folder of the vault, not the vault root");
+            return bad(
+                ReasonCode::WatchRoot,
+                "name a folder of the vault, not the vault root",
+            );
         }
         if trimmed.starts_with('/') || trimmed.contains('\\') || trimmed.contains(':') {
-            return bad("must be relative to the vault root");
+            return bad(
+                ReasonCode::WatchNotRelative,
+                "must be relative to the vault root",
+            );
         }
         if trimmed.split('/').any(|c| c == ".." || c == ".") {
-            return bad("must stay inside the vault");
+            return bad(ReasonCode::WatchOutside, "must stay inside the vault");
         }
         let pattern = if trimmed.contains(['*', '?', '[', '{']) {
             trimmed.to_owned()
@@ -210,11 +229,15 @@ pub fn matcher(watch: &[String]) -> Result<GlobSet, String> {
             let built = GlobBuilder::new(&glob)
                 .literal_separator(true)
                 .build()
-                .map_err(|e| format!("watch {entry:?}: {e}"))?;
+                .map_err(|e| {
+                    Reason::new(ReasonCode::WatchPattern, format!("watch {entry:?}: {e}"))
+                        .with("entry", entry)
+                        .with("error", e.to_string())
+                })?;
             set.add(built);
         }
     }
-    set.build().map_err(|e| e.to_string())
+    set.build().map_err(|e| Reason::other(e.to_string()))
 }
 
 /// Whether a vault-relative path can be the input of a trigger: no hidden part (`.git`,
@@ -236,9 +259,9 @@ pub struct VaultFacts<'a> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Check {
     pub watch: Vec<String>,
-    pub ignored: Vec<String>,
+    pub ignored: Vec<Reason>,
     /// Why it does not trigger; `None` when it does, or when it has no `watch` entry.
-    pub reason: Option<String>,
+    pub reason: Option<Reason>,
 }
 
 /// Whether the script triggers, else why not. Grants do not apply to a triggered run, so only what
@@ -271,30 +294,57 @@ pub fn check(
         .inputs
         .iter()
         .find(|(_, input)| input.required && input.default.is_none());
+    let why = |code, text: &str| Some(Reason::new(code, text));
     let reason = if let Err(e) = matcher(&watch) {
         Some(e)
     } else if script.output.target == Target::Replace {
-        Some("the output replace needs a selection, which a triggered run does not have".into())
+        why(
+            ReasonCode::OutputReplace,
+            "the output replace needs a selection, which a triggered run does not have",
+        )
     } else if uses_selection(script) {
-        Some("it uses {selection}, which a triggered run does not have".into())
+        why(
+            ReasonCode::UsesSelection,
+            "it uses {selection}, which a triggered run does not have",
+        )
     } else if let Some((name, _)) = required {
-        Some(format!(
-            "the input {name} is required and has no default, and nobody can give it to a triggered run"
-        ))
+        why(
+            ReasonCode::InputRequired,
+            &format!(
+                "the input {name} is required and has no default, and nobody can give it to a triggered run"
+            ),
+        )
+        .map(|r| r.with("input", name.clone()))
     } else if script.output.target == Target::Show && !has_writer {
-        Some("the output show without Edit or Write: the result of a triggered run would reach nobody".into())
+        why(
+            ReasonCode::OutputShow,
+            "the output show without Edit or Write: the result of a triggered run would reach nobody",
+        )
     } else if !vault.git {
-        Some("the vault is no Git repository, so there is no review branch to run on".into())
+        why(
+            ReasonCode::NoGit,
+            "the vault is no Git repository, so there is no review branch to run on",
+        )
     } else if vault.config.prefix.is_empty() {
-        Some("the review branch prefix is empty in the settings".into())
+        why(
+            ReasonCode::NoPrefix,
+            "the review branch prefix is empty in the settings",
+        )
     } else if !vault.config.enabled {
-        Some("folder triggers are switched off in the settings".into())
+        why(
+            ReasonCode::TriggersOff,
+            "folder triggers are switched off in the settings",
+        )
     } else {
         match trust {
-            Trust::Untrusted => Some("the script is not trusted".into()),
-            Trust::Changed => Some("the script changed since it was trusted: trust it again".into()),
-            Trust::Trusted if !trigger_trusted => Some(
-                "trusted without the trigger: trust it again with the statement that it runs when files arrive".into(),
+            Trust::Untrusted => why(ReasonCode::NotTrusted, "the script is not trusted"),
+            Trust::Changed => why(
+                ReasonCode::TrustChanged,
+                "the script changed since it was trusted: trust it again",
+            ),
+            Trust::Trusted if !trigger_trusted => why(
+                ReasonCode::TriggerNotTrusted,
+                "trusted without the trigger: trust it again with the statement that it runs when files arrive",
             ),
             Trust::Trusted => runnable(loaded, &grant_tools(&script.tools), host, path).err(),
         }
@@ -528,7 +578,7 @@ pub struct TriggerEvent {
     /// The vault-relative path of the file.
     pub file: String,
     pub state: FileState,
-    pub reason: Option<String>,
+    pub reason: Option<Reason>,
     /// The review branch of a run that changed notes.
     pub branch: Option<String>,
 }
@@ -539,7 +589,7 @@ pub struct TriggerEvent {
 pub struct Offered {
     pub script: String,
     pub file: String,
-    pub reason: String,
+    pub reason: Reason,
 }
 
 /// Milliseconds since the Unix epoch.
@@ -616,7 +666,7 @@ pub struct Engine {
 pub struct Ended {
     /// `ok`, `error`, `failed`, `timeout`, `cancelled` or `refused`.
     pub status: &'static str,
-    pub reason: Option<String>,
+    pub reason: Option<Reason>,
     /// The review branch; `None` when the run did not end `ok` or changed no note.
     pub branch: Option<String>,
     /// Files the run changed that are no notes: not committed.
@@ -628,11 +678,11 @@ pub struct Ended {
 }
 
 impl Ended {
-    fn refused(reason: impl Into<String>) -> Ended {
+    fn refused(reason: impl Into<Reason>) -> Ended {
         let reason = reason.into();
         Ended {
             status: Status::Refused.as_str(),
-            busy: reason == BUSY,
+            busy: reason.code == ReasonCode::AlreadyRunning,
             reason: Some(reason),
             branch: None,
             dropped_files: Vec::new(),
@@ -657,7 +707,11 @@ impl Engine {
         st.enabled = config.enabled;
         if config.enabled {
             st.triggers = engine.load_triggers(&config);
-            engine.offer_new(&mut st, "it arrived while Nixe was closed");
+            let reason = Reason::new(
+                ReasonCode::ArrivedClosed,
+                "it arrived while Nixe was closed",
+            );
+            engine.offer_new(&mut st, &reason);
         }
         drop(st);
         Ok(engine)
@@ -680,7 +734,7 @@ impl Engine {
         script: &str,
         file: &str,
         state: FileState,
-        reason: Option<String>,
+        reason: Option<Reason>,
         branch: Option<String>,
     ) {
         (self.ctx.emit)(&TriggerEvent {
@@ -738,7 +792,7 @@ impl Engine {
     }
 
     /// Puts `file` on the offered list of `script`, once.
-    fn offer(&self, st: &mut EngineState, script: &str, file: &str, reason: &str) {
+    fn offer(&self, st: &mut EngineState, script: &str, file: &str, reason: &Reason) {
         if st
             .offered
             .iter()
@@ -749,19 +803,13 @@ impl Engine {
         st.offered.push(Offered {
             script: script.to_owned(),
             file: file.to_owned(),
-            reason: reason.to_owned(),
+            reason: reason.clone(),
         });
-        self.emit(
-            script,
-            file,
-            FileState::Offered,
-            Some(reason.to_owned()),
-            None,
-        );
+        self.emit(script, file, FileState::Offered, Some(reason.clone()), None);
     }
 
     /// Offers every matching file that is new for its trigger.
-    fn offer_new(&self, st: &mut EngineState, reason: &str) {
+    fn offer_new(&self, st: &mut EngineState, reason: &Reason) {
         let Some(store) = self.handled_store() else {
             return;
         };
@@ -854,10 +902,11 @@ impl Engine {
         if switched_on {
             st.enabled = true;
             st.pending.clear();
-            self.offer_new(
-                &mut st,
+            let reason = Reason::new(
+                ReasonCode::SwitchedOn,
                 "it was found when folder triggers were switched on",
             );
+            self.offer_new(&mut st, &reason);
             return;
         }
         for path in &ripe {
@@ -893,7 +942,11 @@ impl Engine {
                 let new = file_sha(&self.ctx.vault, &file)
                     .is_some_and(|sha| !store.handled(&self.key, &script, &file, &sha));
                 if new {
-                    self.offer(st, &script, &file, "it changed while the script ran");
+                    let reason = Reason::new(
+                        ReasonCode::ChangedDuringRun,
+                        "it changed while the script ran",
+                    );
+                    self.offer(st, &script, &file, &reason);
                 }
             }
         }
@@ -963,10 +1016,14 @@ impl Engine {
         }
         if store.starts(&self.key, &t.file, now) >= config.runs_per_day as usize {
             let waiting: Vec<String> = slot.queue.drain(..).collect();
-            let reason = format!(
-                "the script reached its limit of {} triggered runs in 24 hours",
-                config.runs_per_day
-            );
+            let reason = Reason::new(
+                ReasonCode::DailyLimit,
+                format!(
+                    "the script reached its limit of {} triggered runs in 24 hours",
+                    config.runs_per_day
+                ),
+            )
+            .with("limit", config.runs_per_day.to_string());
             for file in waiting {
                 self.offer(st, &t.file, &file, &reason);
             }
@@ -997,7 +1054,7 @@ impl Engine {
                     slot.cancel(),
                 )
             }
-            Err(_) => Ended::refused(BUSY),
+            Err(busy) => Ended::refused(busy.clone()),
         };
         if !ended.busy {
             let now = self.now();
@@ -1023,19 +1080,26 @@ impl Engine {
             slot.queue.push_front(file.to_owned());
         } else if ended.status == Status::Ok.as_str() {
             let reason = (!ended.dropped_files.is_empty()).then(|| {
-                format!(
-                    "files that are no notes were not committed: {}",
-                    ended.dropped_files.join(", ")
+                let files = ended.dropped_files.join(", ");
+                Reason::new(
+                    ReasonCode::NotCommitted,
+                    format!("files that are no notes were not committed: {files}"),
                 )
+                .with("files", files)
             });
             self.emit(&t.file, file, FileState::Done, reason, ended.branch.clone());
         } else {
-            let reason = ended
-                .reason
-                .clone()
-                .unwrap_or_else(|| format!("the run ended {}", ended.status));
+            let reason = ended.reason.clone().unwrap_or_else(|| {
+                Reason::new(
+                    ReasonCode::RunEnded,
+                    format!("the run ended {}", ended.status),
+                )
+                .with("status", ended.status)
+            });
             self.emit(&t.file, file, FileState::Failed, Some(reason.clone()), None);
-            self.offer(&mut st, &t.file, file, &format!("the run failed: {reason}"));
+            let failed = Reason::new(ReasonCode::RunFailed, format!("the run failed: {reason}"))
+                .caused_by(reason);
+            self.offer(&mut st, &t.file, file, &failed);
         }
         drop(st);
         drop(registered);

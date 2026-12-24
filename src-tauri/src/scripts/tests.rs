@@ -177,9 +177,11 @@ fn lists_valid_invalid_and_copilot_scripts_of_the_folder_only() {
 
     let b = &listed[0];
     assert!(!b.valid && !b.runnable);
-    let why = b.validation.as_deref().unwrap();
-    assert!(why.contains("timeout"), "{why}");
-    assert_eq!(b.reason.as_deref(), Some(why));
+    let why = b.validation.as_ref().unwrap();
+    assert_eq!(why.code, ReasonCode::Invalid);
+    assert!(why.params["errors"].contains("timeout"), "{why}");
+    assert_eq!(why.detail, format!("invalid: {}", why.params["errors"]));
+    assert_eq!(b.reason.as_ref(), Some(why));
     // The same one by one, with the key each belongs to.
     assert!(
         b.issues.iter().any(|i| i.key == "timeout"),
@@ -190,7 +192,10 @@ fn lists_valid_invalid_and_copilot_scripts_of_the_folder_only() {
 
     let c = &listed[1];
     assert!(c.valid && !c.runnable);
-    assert_eq!(c.reason.as_deref(), Some(COPILOT_REASON));
+    assert_eq!(
+        c.reason,
+        Some(Reason::new(ReasonCode::HarnessCopilot, COPILOT_REASON))
+    );
 }
 
 #[test]
@@ -237,8 +242,14 @@ fn a_missing_program_names_it() {
     let s = fx.get(&host, &file);
     assert!(!s.runnable);
     assert_eq!(
-        s.reason.as_deref(),
-        Some("nixe-no-such-agent was not found: install it and sign in")
+        s.reason,
+        Some(
+            Reason::new(
+                ReasonCode::ProgramMissing,
+                "nixe-no-such-agent was not found: install it and sign in"
+            )
+            .with("program", "nixe-no-such-agent")
+        )
     );
 }
 
@@ -254,7 +265,9 @@ fn a_tool_that_needs_a_grant_is_runnable_only_with_it() {
     let s = fx.get(&host, &file);
     assert!(!s.runnable);
     let why = s.reason.unwrap();
-    assert!(why.contains("Bash, WebFetch"), "{why}");
+    assert_eq!(why.code, ReasonCode::ToolsNeedGrant);
+    assert_eq!(why.params["tools"], "Bash, WebFetch");
+    let why = why.detail;
     assert!(!why.contains("Read") && !why.contains("Edit"), "{why}");
 
     trust_current(
@@ -272,7 +285,7 @@ fn a_tool_that_needs_a_grant_is_runnable_only_with_it() {
     trust_current(&fx, &host, &file, &["Bash(git status)", "WebFetch"]);
     let s = fx.get(&host, &file);
     assert!(!s.runnable);
-    assert!(s.reason.unwrap().contains("Bash"));
+    assert!(s.reason.unwrap().detail.contains("Bash"));
 }
 
 #[test]
@@ -308,8 +321,8 @@ fn the_list_says_what_the_trust_dialog_and_a_start_need() {
     // What no grant changes blocks the script.
     let host = fx.host("no-such-agent");
     let info = fx.get(&host, &granted);
-    assert_eq!(info.blocked.as_deref(), info.reason.as_deref());
-    assert!(info.blocked.unwrap().contains("no-such-agent"));
+    assert_eq!(info.blocked, info.reason);
+    assert!(info.blocked.unwrap().detail.contains("no-such-agent"));
 }
 
 #[test]
@@ -379,14 +392,14 @@ fn an_untrusted_or_changed_script_starts_nothing() {
 
     let r = fx.run(&host, &file, &cancel);
     assert_eq!(r.status, "refused");
-    assert!(r.reason.unwrap().contains("not trusted"));
+    assert_eq!(r.reason.unwrap().code, ReasonCode::FileNotTrusted);
     assert!(!fx.calls().exists());
 
     trust_current(&fx, &host, &file, &[]);
     fs::write(fx.vault().join(&file), "---\nname: a\n---\nDo it twice.\n").unwrap();
     let r = fx.run(&host, &file, &cancel);
     assert_eq!(r.status, "refused");
-    assert!(r.reason.unwrap().contains("changed"));
+    assert_eq!(r.reason.unwrap().code, ReasonCode::FileChanged);
     assert!(!fx.calls().exists());
 }
 
@@ -399,7 +412,7 @@ fn a_trusted_script_that_cannot_run_starts_nothing() {
     trust_current(&fx, &host, &file, &[]);
     let r = fx.run(&host, &file, &AtomicBool::new(false));
     assert_eq!(r.status, "refused");
-    assert!(r.reason.unwrap().contains("Bash"));
+    assert_eq!(r.reason.unwrap().params["tools"], "Bash");
     assert!(!fx.calls().exists());
 }
 
@@ -497,4 +510,37 @@ fn the_runner_accepts_the_mind_map_template() {
     assert_eq!(script.output.target, Target::Show);
     // Trusting the script is enough: no tool needs a grant.
     assert!(grant_tools(&script.tools).is_empty());
+}
+
+#[test]
+fn a_reason_serializes_with_its_code_parameters_text_and_cause() {
+    let cause = Reason::new(ReasonCode::FileGone, "a.md is gone").with("file", "a.md");
+    let failed =
+        Reason::new(ReasonCode::RunFailed, "the run failed: a.md is gone").caused_by(cause.clone());
+    assert_eq!(
+        serde_json::to_value(&failed).unwrap(),
+        serde_json::json!({
+            "code": "run-failed",
+            "params": {},
+            "detail": "the run failed: a.md is gone",
+            "cause": { "code": "file-gone", "params": { "file": "a.md" }, "detail": "a.md is gone" },
+        })
+    );
+    assert!(serde_json::to_value(&cause).unwrap().get("cause").is_none());
+}
+
+#[test]
+fn a_busy_script_and_a_held_vault_have_their_own_codes() {
+    let runs = Runs::default();
+    let _slot = runs.start("v", "s").unwrap();
+    let busy = runs.start("v", "s").err().unwrap();
+    assert_eq!(busy.code, ReasonCode::AlreadyRunning);
+    assert_eq!(runner_reason(busy.detail).code, ReasonCode::AlreadyRunning);
+    assert_eq!(runner_reason("boom".into()).code, ReasonCode::Other);
+    let held = CommandError::coded(crate::command_error::ErrorCode::VaultBusy, "vault-busy: x");
+    assert_eq!(Reason::from(held).code, ReasonCode::VaultBusy);
+    assert_eq!(
+        Reason::from(CommandError::plain("x")).code,
+        ReasonCode::Other
+    );
 }

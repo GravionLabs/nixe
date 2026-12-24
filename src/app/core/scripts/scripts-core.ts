@@ -1,6 +1,7 @@
 import { stringify } from "yaml";
 
 import type { ScriptInfo } from "../file/backend";
+import { scriptReasonText } from "./script-reason";
 
 /** The folder of the scripts, relative to the vault root (ADR 0011 "Storage"). */
 export const SCRIPTS_FOLDER = ".agents/scripts";
@@ -72,9 +73,9 @@ export function touchesScripts(path: string): boolean {
 
 /** Why a script cannot start as it is; null when it can, or when trusting it would let it. */
 export function startRefusal(script: ScriptInfo): string | null {
-  if (script.blocked !== null) return script.blocked;
-  if (script.trust === "trusted" && !script.runnable) return script.reason;
-  return null;
+  if (script.blocked !== null) return scriptReasonText(script.blocked);
+  if (script.trust !== "trusted" || script.runnable || script.reason === null) return null;
+  return scriptReasonText(script.reason);
 }
 
 /** The second text of the palette row and the tooltip: why it cannot run, else the description. */
