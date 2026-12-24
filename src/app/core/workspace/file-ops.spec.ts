@@ -92,6 +92,16 @@ describe("renamedName", () => {
     expect(renamedName("a.md", "x/y")).toBeNull();
     expect(renamedName("a.md", "..")).toBeNull();
   });
+
+  it.each(["#", "^", "[", "]"])("refuses a new name with %s", (c) => {
+    for (const old of ["a.md", "image.png", "folder"])
+      expect(() => renamedName(old, `x ${c} y`)).toThrow("cannot contain #, ^, [ or ]");
+  });
+
+  it("keeps an existing name with such a character and renames it to a valid one", () => {
+    expect(renamedName("C#.md", "C#")).toBe("C#.md");
+    expect(renamedName("C# [x]^.md", "CSharp")).toBe("CSharp.md");
+  });
 });
 
 describe("remapPath", () => {

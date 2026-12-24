@@ -1,6 +1,7 @@
 /** Pure helpers of the file operations (#69). */
 
 import { isRelative, join, parseWikilinkTarget } from "../markdown/wikilink-resolver";
+import { refuseLinkChars } from "./link-chars";
 
 const INVALID_NAME_CHARS = /[\\:*?"<>|#^[\]]/gu;
 
@@ -51,13 +52,17 @@ export function noteFromLinkTarget(
   return { folder: path.slice(0, Math.max(path.lastIndexOf("/"), 0)), name, relative: true };
 }
 
-/** The name typed for a rename: trimmed, without separators; a note keeps its extension when none is typed. */
+/**
+ * The name typed for a rename: trimmed, without separators; a note keeps its extension when none is
+ * typed. Null when it is not a file name; throws when a new name would break links.
+ */
 export function renamedName(oldName: string, typed: string): string | null {
   const name = typed.trim();
   if (!name || name === "." || name === ".." || /[\\/:*?"<>|]/u.test(name)) return null;
   const ext = /^.+(\.[^./\\]+)$/u.exec(oldName)?.[1] ?? "";
-  if (/\.md$/iu.test(ext) && !/\.[^.]+$/u.test(name)) return name + ext;
-  return name;
+  const full = /\.md$/iu.test(ext) && !/\.[^.]+$/u.test(name) ? name + ext : name;
+  refuseLinkChars(oldName, full);
+  return full;
 }
 
 /** `path` after `from` was renamed to `to`; unchanged when it is not `from` or below it. */

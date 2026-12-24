@@ -763,6 +763,7 @@
     "workspace.import.warning": "Warning: import of .obsidian/ incomplete ({$warnings}).",
     "workspace.import.warningHint": "Nixe does not read .obsidian/; what was not imported has its default until you set it in .nixe/config.json.",
     "vaultConfig.error.fault": "Not saved. Line {$line}: {$message}",
+    "workspace.error.linkCharsInName": "A name cannot contain #, ^, [ or ], because links to it would break.",
     "newVault.gitFailed": "The vault was created, but not put under Git: {$reason}",
     "workspace.recent.missingOne": "The vault {$path} no longer exists and was removed from the recent vaults.",
     "workspace.recent.missingMany": "{$count} vaults no longer exist and were removed from the recent vaults: {$paths}",

@@ -117,6 +117,12 @@ quotes in HTML). Links in the frontmatter, code and `%%comments%%` stay.
 `meta/file_links.rs` returns the spans of the destinations to the index and to the rewrite, so
 both find the same links.
 
+A rename in the app refuses a new name with `#`, `^`, `[` or `]`, for notes, files and folders
+(`src/app/core/workspace/link-chars.ts`): a link reads them as a heading, a block
+or its own bracket. An entry that has one already keeps working: it can be renamed to a valid name,
+moved and deleted, and a Markdown link to it writes `#` as `%23`. The backend commands and renames
+outside the app are not checked.
+
 In a table Obsidian writes the alias separator as `\|`
 (`[[Note\|Alias]]`): the `\` is not part of the target, and the rename rewrite keeps it.
 
