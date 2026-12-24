@@ -85,3 +85,8 @@ export function unsavedCopyPath(path: string): string {
     ` (unsaved copy ${new Date().toISOString().replace(/[:.]/g, "-")}).md`,
   );
 }
+
+/** The notice of a link whose file does not exist. */
+export function fileNotFound(path: string): string {
+  return $localize`:@@editor.link.fileNotFound:File not found: ${path}:path:`;
+}

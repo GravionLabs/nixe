@@ -35,7 +35,7 @@ import {
   discardedByReload,
   toCrlf,
 } from "../../core/editor/editor-core";
-import { openSession, unsavedCopyPath, type Session } from "./editor-session";
+import { fileNotFound, openSession, unsavedCopyPath, type Session } from "./editor-session";
 import { blocksOf, headingsOf } from "../../core/editor/completion-core";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { targetOf } from "../../core/preview/preview-core";
@@ -975,9 +975,4 @@ export class EditorComponent implements OnDestroy {
     if (!isMarkdownPath(path)) return;
     await this.openAt(path, heading, newTab);
   }
-}
-
-/** The notice of a link whose file does not exist. */
-function fileNotFound(path: string): string {
-  return $localize`:@@editor.link.fileNotFound:File not found: ${path}:path:`;
 }
