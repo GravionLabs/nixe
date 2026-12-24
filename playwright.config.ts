@@ -13,7 +13,10 @@ export default defineConfig({
   globalTimeout: process.env["CI"] ? 8 * 60_000 : undefined,
   forbidOnly: !!process.env["CI"],
   retries: process.env["CI"] ? 1 : 0,
-  reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
+  // The JSON report names the tests that passed only on the retry (scripts/report-flaky-e2e.mts).
+  reporter: process.env["CI"]
+    ? [["list"], ["html", { open: "never" }], ["json", { outputFile: "test-results/report.json" }]]
+    : "list",
   outputDir: "test-results",
   use: {
     baseURL: URL,

@@ -94,6 +94,27 @@ The jobs are a required check for frontend changes: they are part of the `needs`
 for a pull request that changes no frontend path. A failed one uploads its report and traces.
 In CI only the retry of a failed test records a trace.
 
+### A test that needs the retry
+
+In CI a failed test runs once more. One that passes then leaves the job green, so
+`scripts/report-flaky-e2e.mts` reads the JSON report of the run (`test-results/report.json`) and lists
+these tests, with project and file, in the summary of each `e2e` job. A test that is not in the list
+of known ones also gets a warning annotation. The job does not fail: a slow runner does not block a
+merge.
+
+For a new one:
+
+1. Run it repeatedly, under load as on the runner:
+   `CI=1 pnpm e2e <file> --project=<project> --repeat-each=20`. With `CI` the retry records a trace.
+2. Fix the cause in the test or in the app, usually a missing wait on a condition.
+3. If it cannot be fixed now, open an issue. To list the test as known, add a line to
+   `scripts/ratchets/baselines/e2e-flaky.txt`:
+   `#<issue> › <project> › <file> › <title>`, the title with its `describe` blocks, joined by ` › `.
+   The list can only shrink ([ratchets.md](../ratchets.md)): a new entry fails the `ratchets` check, and
+   the owner merges it by hand.
+
+Remove the line when the test is fixed.
+
 ### Accessibility scan
 
 `e2e/a11y.e2e.ts` runs axe (`@axe-core/playwright`, tags `wcag2a`, `wcag2aa`, `wcag21aa`) on these

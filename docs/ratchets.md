@@ -17,6 +17,7 @@ The runner and `baseline.mts` come from the installed `ratchet` skill; the check
 | `lint-suppressions` | `oxlint-disable`, `eslint-disable`, `stylelint-disable`, Rust `#[allow(` and `#[expect(`, also inside `cfg_attr`; the lint probes are left out |
 | `test-waits` | real-time waits (`setTimeout`, `setInterval`) in `*.spec.ts` under `src/` and `extension/` |
 | `i18n-unmarked` | user-visible texts under `src/app/` without `i18n` or `$localize` (below) |
+| `e2e-flaky` | nothing per file: its baseline is the list of the e2e tests known to need the retry, one `#<issue> › <project> › <file> › <title>` per line ([demo.md](frontend/demo.md#a-test-that-needs-the-retry)) |
 
 ## Unmarked texts
 
