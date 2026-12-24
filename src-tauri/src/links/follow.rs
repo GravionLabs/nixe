@@ -3,14 +3,12 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::super::cards::archive_path;
-use super::super::clip_impl::archive_dir;
-use super::super::ARCHIVE_DIR;
-use super::{folder_of, join, stem_of, suffix_of};
+use super::cards::archive_path;
+use super::ARCHIVE_DIR;
 use crate::vault::{frontmatter, meta::split_frontmatter};
 
 /// Trailer of an operation commit that names an archive file that followed a note (#1839).
@@ -28,6 +26,54 @@ pub struct ArchiveStep {
     /// The file moved with its folder: Undo removes the folders it leaves empty.
     #[serde(default)]
     pub folder: bool,
+}
+
+pub(super) fn folder_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+pub(super) fn stem_of(path: &str) -> &str {
+    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+    name.strip_suffix(".md").unwrap_or(name)
+}
+
+pub(super) fn join(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        name.to_string()
+    } else {
+        format!("{folder}/{name}")
+    }
+}
+
+/// What follows the note stem in an archive file name as the note lists it: `png`, or
+/// `file.png` for a file that is the page itself (a clipped image).
+pub(super) fn suffix_of(file: &str) -> Option<String> {
+    let path = Path::new(file);
+    let extension = path.extension().and_then(|e| e.to_str())?;
+    let is_file = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.ends_with(".file"));
+    Some(if is_file {
+        format!("file.{extension}")
+    } else {
+        extension.to_string()
+    })
+}
+
+/// The archive folder next to the note, created, and ignored by Git before the first file.
+pub(super) fn archive_dir(root: &Path, note_path: &Path) -> Result<PathBuf, String> {
+    let dir = note_path.parent().ok_or("the note has no folder")?;
+    let archive_dir = dir.join(ARCHIVE_DIR);
+    let rel = archive_dir
+        .strip_prefix(root)
+        .map_err(|_| "the archive folder is outside the vault".to_string())?;
+    let rel = rel.to_string_lossy().replace('\\', "/");
+    crate::git::gitignore_ensure(root, &rel)?;
+    // A committed link must not lead the copies out of the vault.
+    crate::write::create_parents_in_root(root, &archive_dir.join("copy"))
+        .map_err(|e| format!("{rel}: {e}"))?;
+    Ok(archive_dir)
 }
 
 /// The `archive` list of the note `path` when it is a link note, else nothing.
@@ -259,8 +305,12 @@ pub fn undo_follow(root: &Path, steps: &[ArchiveStep]) {
             continue;
         }
         let same = || matches!((fs::read(&old), fs::read(&new)), (Ok(a), Ok(b)) if a == b);
+        // After a case-only rename on a case-insensitive file system both paths name the one
+        // file: it gets its name back and is never removed.
+        let one_file = dunce::canonicalize(&old)
+            .is_ok_and(|p| dunce::canonicalize(&new).is_ok_and(|q| p == q));
         // A copy, or a file that Git tracks and the revert has put back.
-        let result = if step.copy || fs::symlink_metadata(&old).is_ok() {
+        let result = if !one_file && (step.copy || fs::symlink_metadata(&old).is_ok()) {
             if same() {
                 crate::write::create_parents_in_root(root, &new)
                     .and_then(|_| fs::remove_file(&new))

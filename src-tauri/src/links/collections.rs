@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::State;
 
-use super::clip_impl::archive_dir;
+use super::follow::archive_dir;
 use super::{ARCHIVE_DIR, DEFAULT_FOLDER};
 use crate::vault::config::{self, Config};
 use crate::vault::relink;

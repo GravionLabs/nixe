@@ -7,7 +7,7 @@ use std::path::Path;
 
 use super::{config, relink};
 use crate::git::{self, Identity};
-use crate::links::{self, manage::follow};
+use crate::links::{self, follow};
 
 /// `path` relative to the vault root with forward slashes, as it appears in a commit message.
 pub fn display(root: &Path, path: &Path) -> String {

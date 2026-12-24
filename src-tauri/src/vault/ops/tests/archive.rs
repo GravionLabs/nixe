@@ -1,7 +1,7 @@
 //! The archive files of link notes in a tree rename or move (#1839).
 
 use super::*;
-use crate::links::manage::follow;
+use crate::links::follow;
 
 const HTML: &str = ".archive/A.html";
 
@@ -51,7 +51,9 @@ fn a_moved_link_note_takes_its_archive_and_undo_brings_both_back() {
 
     git::undo_operation(&root, None).unwrap();
     assert_eq!(read(&root, "Links/.archive/A.html"), "copy of A");
-    assert_eq!(read(&root, "Links/A.md"), link_note(&[HTML]));
+    // Git checks the note out with CRLF with `core.autocrlf` (Git for Windows).
+    let note = read(&root, "Links/A.md").replace("\r\n", "\n");
+    assert_eq!(note, link_note(&[HTML]));
     assert!(!root.join("Other/.archive").exists());
 }
 
@@ -64,6 +66,20 @@ fn a_renamed_link_note_keeps_its_archive_working() {
     git::undo_operation(&root, None).unwrap();
     assert_eq!(read(&root, "Links/.archive/A.html"), "copy of A");
     assert!(!root.join("Links/.archive/B.html").exists());
+}
+
+#[test]
+fn undo_of_a_case_only_rename_keeps_the_archive_file() {
+    let root = link_vault("archive-case");
+    tree_move(&root, "Links/A.md", "Links/a.md");
+    assert_eq!(read(&root, "Links/.archive/a.html"), "copy of A");
+    git::undo_operation(&root, None).unwrap();
+    let names: Vec<_> = fs::read_dir(root.join("Links/.archive"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names, ["A.html"]);
+    assert_eq!(read(&root, "Links/.archive/A.html"), "copy of A");
 }
 
 #[test]

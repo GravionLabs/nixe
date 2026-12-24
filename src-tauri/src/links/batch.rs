@@ -9,7 +9,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::manage::follow::write_archive;
+use super::follow::write_archive;
 use super::manage::{
     folder_of, move_archive, restore_archive, target_path, trash_archive, ArchiveTrash,
     TrashedFile, TRASH_ARCHIVE_DIR,
