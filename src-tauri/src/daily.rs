@@ -102,15 +102,24 @@ pub fn run(
     now: DateTime<FixedOffset>,
     out: &mut dyn Write,
 ) -> Result<(), CliError> {
+    run_with(root, append, now, out, appended)
+}
+
+/// `run`, with the step that adds the text to the note given.
+fn run_with(
+    root: &Path,
+    append: Option<&str>,
+    now: DateTime<FixedOffset>,
+    out: &mut dyn Write,
+    mut compose: impl FnMut(String, &str) -> String,
+) -> Result<(), CliError> {
     let target = ensure(root, &now)?;
     if let Some(text) = append {
         if text.is_empty() {
             return Err(CliError::Usage("nothing to append".into()));
         }
-        let existing = std::fs::read_to_string(&target)
-            .map_err(|e| CliError::Failed(format!("{}: {e}", target.display())))?;
         let write_root = write::write_root(Some(root), None, &target).map_err(failed)?;
-        write::write_text_file(&write_root, &target, &appended(existing, text)).map_err(failed)?;
+        write::update_text_file(&write_root, &target, |old| compose(old, text)).map_err(failed)?;
     }
     writeln!(out, "{}", target.display()).map_err(failed)?;
     if append.is_none() {
@@ -299,6 +308,53 @@ mod tests {
         let printed = String::from_utf8(out).unwrap();
         assert_eq!(printed.lines().count(), 2);
         assert!(printed.contains("2026-03-02.md"));
+    }
+
+    #[test]
+    fn append_adds_to_a_version_saved_in_between() {
+        let root = tmp("in-between");
+        let note = root.join("2026-03-02.md");
+        std::fs::write(&note, "start\n").unwrap();
+        let mut reads = 0;
+        run_with(
+            &root,
+            Some("mine"),
+            at(2026, 3, 2, 14, 7),
+            &mut Vec::new(),
+            |existing, text| {
+                reads += 1;
+                if reads == 1 {
+                    std::fs::write(&note, "saved\n").unwrap();
+                }
+                appended(existing, text)
+            },
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(note).unwrap(), "saved\nmine\n");
+    }
+
+    #[test]
+    fn append_fails_and_writes_nothing_when_the_note_keeps_changing() {
+        let root = tmp("keeps-changing");
+        let note = root.join("2026-03-02.md");
+        std::fs::write(&note, "start\n").unwrap();
+        let mut reads = 0;
+        let mut out = Vec::new();
+        let err = run_with(
+            &root,
+            Some("mine"),
+            at(2026, 3, 2, 14, 7),
+            &mut out,
+            |existing, text| {
+                reads += 1;
+                std::fs::write(&note, format!("saved {reads}\n")).unwrap();
+                appended(existing, text)
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, CliError::Failed(m) if m.contains("changed on disk")));
+        assert_eq!(std::fs::read_to_string(note).unwrap(), "saved 5\n");
+        assert!(out.is_empty());
     }
 
     #[test]
