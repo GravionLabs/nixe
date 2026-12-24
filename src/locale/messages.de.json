@@ -2122,7 +2122,6 @@
     "terminal.hide": "Terminal ausblenden",
     "terminal.agentButton": "+ {$agent}",
     "terminal.closeTab": "{$title} schließen",
-    "terminal.region": "Terminal",
     "code.copy": "Kopieren",
     "code.copy.source": "Quelltext kopieren",
     "code.copied": "Kopiert",
