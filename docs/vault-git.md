@@ -123,15 +123,21 @@ without a manual `git push -u`:
 ## Changes saved during a sync
 
 The sync commits the open changes first, then fetches. A note saved after that commit (autosave, an
-MCP write, a script, the CLI) is never reset by the pull (#1589). When the remote is only ahead,
-`gitsync::pull_rebase_keeping_both` fast-forwards like `git merge --ff-only`:
+MCP write, a script, the CLI) is never reset by the pull (#1589, #1830). The pull
+(`gitsync::pull_rebase_keeping_both`) touches the working tree only with one safe checkout, and
+moves the branch only afterwards:
 
-- It checks out the remote's tree safely first and moves the branch only afterwards. A file changed
-  since the commit that the remote did not change stays as it is and uncommitted; the next sync
-  commits it.
-- When the remote changed such a file too, the checkout writes nothing. The sync commits the open
-  changes (`vault backup: <timestamp>`) and rebases instead, so a note both sides changed keeps
-  both versions as a conflict copy.
+- When the remote is only ahead, it checks out the remote's tree, like `git merge --ff-only`.
+- When both sides have commits, it first commits what was saved since (`vault backup:
+  <timestamp>`), then replays the local commits on the remote's **in memory**: the working tree
+  and the branch stay as they are, a conflict keeps both versions in the replayed commit, and no
+  rebase is left to abort. Then it checks out the result.
+- A file changed since the last commit that the checkout does not change stays as it is and
+  uncommitted; the next sync commits it.
+- When the checkout would change such a file, it writes nothing. The sync commits the open changes
+  and starts the pull over, so a note both sides changed keeps both versions as a conflict copy.
+  After 5 attempts it fails with "notes kept changing while the sync pulled; they are all kept,
+  sync again". Nothing is lost, and the next sync tries again.
 - A checkout that fails while writing (a locked file, no permission) is undone: the files it
   already wrote get their old version back, HEAD stays where it was, and the sync fails with the
   error. The next sync starts from the same state, so it never commits the half-old tree as a
@@ -182,7 +188,8 @@ in the middle of its rebase, with HEAD detached. The next sync repairs that firs
   the detached HEAD (by a sync of an older version) are committed (`vault backup: <timestamp>`) and
   replayed onto the branch; a note the branch changed too keeps both versions as a conflict copy. A
   rebase step that was applied but not committed is no change of the user and is dropped with the
-  rebase; its commit is still on the branch.
+  rebase; its commit is still on the branch. Only an older version or the Git CLI leaves such a
+  rebase: the pull replays in memory.
 - **Detached HEAD.** The open changes are committed on the detached HEAD, then the local branch it
   continues (whose tip it is or descends from) is moved to it and checked out. Several such
   branches: the nearest one, else the one with an upstream. A HEAD that continues no branch, or

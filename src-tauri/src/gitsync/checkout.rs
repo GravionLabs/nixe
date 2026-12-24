@@ -1,4 +1,4 @@
-//! The fast-forward of a sync: it never discards a change of the working tree that is not
+//! The checkout of a pull (fast-forward or rebased commits): it never discards a change of the working tree that is not
 //! committed yet (#1589).
 
 use std::collections::HashSet;
@@ -6,14 +6,16 @@ use std::path::Path;
 
 use git2::{build::CheckoutBuilder, Commit, DiffOptions, ErrorCode, Oid, Repository};
 
-/// Moves the branch to `target`, a descendant of HEAD, as `git merge --ff-only` does: the
-/// working tree first, HEAD only after it. The checkout is safe: a file changed since the last
-/// commit and not changed by the remote stays as it is; one the remote changed too stops the
-/// checkout before it writes anything (`ErrorCode::Conflict`). A checkout that fails while
-/// writing is undone, so HEAD and the working tree stay at the old commit.
-pub(super) fn fast_forward(repo: &Repository, target: Oid) -> Result<(), git2::Error> {
-    let old = repo.head()?.peel_to_commit()?;
+/// Moves the branch to `target`: the working tree first, HEAD only after it. The checkout is
+/// safe: a file changed since the last commit that HEAD and `target` share stays as it is; one
+/// that differs between them stops the checkout before it writes anything
+/// (`ErrorCode::Conflict`). A checkout that fails while writing is undone, so HEAD and the working
+/// tree stay at the old commit. `reflog` is the message of the branch's reflog.
+pub(super) fn move_branch(repo: &Repository, target: Oid, reflog: &str) -> Result<(), git2::Error> {
+    let head = repo.head()?;
+    let old = head.peel_to_commit()?;
     let new = repo.find_commit(target)?;
+    let name = head.name()?;
     let mut checkout = CheckoutBuilder::new();
     checkout.safe();
     if let Err(e) = repo.checkout_tree(new.as_object(), Some(&mut checkout)) {
@@ -28,7 +30,8 @@ pub(super) fn fast_forward(repo: &Repository, target: Oid) -> Result<(), git2::E
         }
         return Err(e);
     }
-    repo.head()?.set_target(target, "sync: fast-forward")?;
+    // Only from the commit the checkout started at: a commit made meanwhile stays.
+    repo.reference_matching(name, target, true, old.id(), reflog)?;
     Ok(())
 }
 
@@ -92,9 +95,11 @@ fn undo_partial_checkout(
     repo.checkout_tree(old.as_object(), Some(&mut checkout))
 }
 
-/// Commits every change of the working tree, like the commit at the start of a sync. The
-/// author is the one of the Git config, else Nixe, as for the commits of a rebase.
+/// Commits every change of the working tree, like the commit at the start of a sync; no change
+/// is no commit. The author is the one of the Git config, else Nixe, as for the commits of a
+/// rebase.
 pub(super) fn commit_open_changes(dir: &Path) -> Result<(), git2::Error> {
+    use crate::command_error::ErrorCode as Code;
     use crate::git::{Git2Backend, GitBackend, Identity};
     let backend = Git2Backend::open(dir)
         .ok_or_else(|| git2::Error::from_str("the vault is not a Git repository"))?;
@@ -102,8 +107,8 @@ pub(super) fn commit_open_changes(dir: &Path) -> Result<(), git2::Error> {
         name: "Nixe".into(),
         email: "nixe@localhost".into(),
     };
-    backend
-        .commit(None, Some(&nixe))
-        .map(drop)
-        .map_err(|e| git2::Error::from_str(&e.detail))
+    match backend.commit(None, Some(&nixe)) {
+        Err(e) if e.code != Code::NothingToSave => Err(git2::Error::from_str(&e.detail)),
+        _ => Ok(()),
+    }
 }

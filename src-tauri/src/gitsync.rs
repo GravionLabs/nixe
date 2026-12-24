@@ -2,6 +2,8 @@
 //! with libgit2, because iOS has no Git CLI. The token lives in the Keychain, never on disk.
 
 mod checkout;
+#[cfg(test)]
+mod probe;
 pub mod repair;
 
 use std::cell::{Cell, RefCell};
@@ -9,9 +11,10 @@ use std::path::Path;
 
 use crate::command_error::{CommandError, ErrorCode};
 use crate::credentials::{self, TokenStore};
-use checkout::{commit_open_changes, fast_forward};
+use checkout::{commit_open_changes, move_branch};
 use git2::{
-    Cred, FetchOptions, PushOptions, RebaseOptions, RemoteCallbacks, Repository, Signature,
+    AnnotatedCommit, Cred, FetchOptions, Index, IndexEntry, PushOptions, RebaseOptions,
+    RemoteCallbacks, Repository, Signature,
 };
 
 /// True for plain `https://<allowed host>/...` URLs (github.com or a configured GitHub
@@ -94,17 +97,22 @@ impl Stamp {
     }
 }
 
+/// How often a pull starts over because a note was saved while it ran.
+const PULL_ATTEMPTS: u32 = 5;
+
 /// `git pull --rebase`: fetch the branch and replay local commits on top of it. Also returns the
 /// paths (vault-relative) of the notes that conflicted. A remote without the branch (an empty
 /// one) is not an error: nothing is pulled and the result is `Pulled::NoRemoteBranch`.
 ///
-/// Commit first. A change saved after that commit survives a fast-forward: one the remote did
-/// not touch stays uncommitted, one it did is committed and rebased (`fast_forward`). A
-/// conflict never stops the sync: the remote
-/// version stays in the file and the local version is written next to it as
-/// `Name (conflict <date> <device>).ext`; both are part of the rebased commit. A local commit
-/// whose change the remote already has is skipped, so no empty commit is made. A rebase that
-/// fails for another reason is aborted, so the branch and the working tree are left as they were.
+/// Notes may be saved while this runs; none of them is reset (#1589, #1830). The replay happens
+/// in memory (`replay`), and only a safe checkout brings its result to the working tree
+/// (`checkout::move_branch`): a change of a file the pull does not touch stays. One of a file it
+/// does touch stops the checkout before it writes, so the change is committed and the pull starts
+/// over, at most `PULL_ATTEMPTS` times. A rebase commits the open changes first. A conflict never
+/// stops the sync: the remote version stays in the file and the local version is written next to
+/// it as `Name (conflict <date> <device>).ext`; both are part of the rebased commit. A local
+/// commit whose change the remote already has is skipped, so no empty commit is made. A pull that
+/// fails leaves the branch where it was.
 pub fn pull_rebase_keeping_both(
     dir: &Path,
     auth: Option<&Auth>,
@@ -115,53 +123,79 @@ pub fn pull_rebase_keeping_both(
     let Some(tip) = fetch_branch(&repo, &branch, auth)? else {
         return Ok((Pulled::NoRemoteBranch, Vec::new()));
     };
+    #[cfg(test)]
+    probe::reached(probe::Point::Fetched);
     let upstream = repo.find_annotated_commit(tip)?;
-    let (analysis, _) = repo.merge_analysis(&[&upstream])?;
-    if analysis.is_up_to_date() {
-        return Ok((Pulled::UpToDate, Vec::new()));
-    }
-    if analysis.is_fast_forward() {
-        match fast_forward(&repo, upstream.id()) {
-            Ok(()) => return Ok((Pulled::FastForward, Vec::new())),
-            // A note changed since the sync's commit that the remote changed too: commit it
-            // and rebase, so both versions stay.
+    let mut blocked = String::new();
+    for _ in 0..PULL_ATTEMPTS {
+        let (analysis, _) = repo.merge_analysis(&[&upstream])?;
+        if analysis.is_up_to_date() {
+            return Ok((Pulled::UpToDate, Vec::new()));
+        }
+        let moved = if analysis.is_fast_forward() {
+            move_branch(&repo, upstream.id(), "sync: fast-forward")
+                .map(|()| (Pulled::FastForward, Vec::new()))
+        } else {
+            commit_saved(&repo, dir)?;
+            let head = repo.reference_to_annotated_commit(&repo.head()?)?;
+            let (replayed, conflicts) = replay(&repo, &head, &upstream, &upstream, stamp)?;
+            move_branch(&repo, replayed, "sync: rebase").map(|()| (Pulled::Rebased, conflicts))
+        };
+        match moved {
+            // A file the pull changes was saved since the last commit: commit it and start over.
             Err(e) if e.code() == git2::ErrorCode::Conflict => {
-                commit_open_changes(dir)?;
-                // The commit wrote the index through another handle.
-                repo.index()?.read(true)?;
+                e.message().clone_into(&mut blocked);
+                commit_saved(&repo, dir)?;
             }
-            Err(e) => return Err(e),
+            other => return other,
         }
     }
-    let head = repo.reference_to_annotated_commit(&repo.head()?)?;
+    Err(git2::Error::from_str(&format!(
+        "notes kept changing while the sync pulled; they are all kept, sync again ({blocked})"
+    )))
+}
+
+/// Commits the changes saved since the last commit.
+fn commit_saved(repo: &Repository, dir: &Path) -> Result<(), git2::Error> {
+    commit_open_changes(dir)?;
+    // The commit wrote the index through another handle.
+    repo.index()?.read(true)
+}
+
+/// Replays the commits `upstream..branch` onto `onto` in memory and returns the last new commit
+/// (`onto` when there is none) and the paths that conflicted and kept both versions
+/// (`keep_both`). A commit whose change is already there is skipped, as `git rebase` does. No
+/// branch, index or file of the working tree changes.
+fn replay(
+    repo: &Repository,
+    branch: &AnnotatedCommit<'_>,
+    upstream: &AnnotatedCommit<'_>,
+    onto: &AnnotatedCommit<'_>,
+    stamp: &Stamp,
+) -> Result<(git2::Oid, Vec<String>), git2::Error> {
     let mut opts = RebaseOptions::new();
-    let mut rebase = repo.rebase(Some(&head), Some(&upstream), None, Some(&mut opts))?;
+    opts.inmemory(true);
+    let mut rebase = repo.rebase(Some(branch), Some(upstream), Some(onto), Some(&mut opts))?;
     let sig = repo
         .signature()
         .or_else(|_| Signature::now("Nixe", "nixe@localhost"))?;
+    let mut tip = onto.id();
     let mut conflicts = Vec::new();
-    let replay = (|| -> Result<(), git2::Error> {
-        while let Some(op) = rebase.next() {
-            op?;
-            if repo.index()?.has_conflicts() {
-                keep_both(&repo, stamp, &mut conflicts)?;
-            }
-            // A commit whose change the remote already has (the same edit made on two devices)
-            // leaves the tree as it was: skip it, as `git rebase` does, and commit nothing.
-            match rebase.commit(None, &sig, None) {
-                Err(e) if e.code() == git2::ErrorCode::Applied => {}
-                other => {
-                    other?;
-                }
-            }
+    while let Some(op) = rebase.next() {
+        op?;
+        let mut index = rebase.inmemory_index()?;
+        if index.has_conflicts() {
+            keep_both(repo, &mut index, stamp, &mut conflicts)?;
         }
-        rebase.finish(None)
-    })();
-    if let Err(e) = replay {
-        rebase.abort()?;
-        return Err(e);
+        match rebase.commit(None, &sig, None) {
+            Ok(id) => tip = id,
+            Err(e) if e.code() == git2::ErrorCode::Applied => {}
+            Err(e) => return Err(e),
+        }
+        #[cfg(test)]
+        probe::reached(probe::Point::Replayed);
     }
-    Ok((Pulled::Rebased, conflicts))
+    Ok((tip, conflicts))
 }
 
 /// Fetches `branch` from `origin` and returns its commit there, `None` when the remote has no
@@ -193,11 +227,12 @@ fn tracking_ref(branch: &str) -> String {
     format!("refs/remotes/origin/{branch}")
 }
 
-/// Resolves every conflict of the index of a running rebase: the remote side ("ours" while
+/// Resolves every conflict of the index of a replayed step: the remote side ("ours" while
 /// rebasing) stays at the path, the local side ("theirs") becomes the copy. A side that
 /// deleted the file is restored from the common ancestor as the copy, so the edit stays.
 fn keep_both(
     repo: &Repository,
+    index: &mut Index,
     stamp: &Stamp,
     conflicts: &mut Vec<String>,
 ) -> Result<(), git2::Error> {
@@ -205,7 +240,6 @@ fn keep_both(
         .workdir()
         .ok_or_else(|| git2::Error::from_str("the repository has no working directory"))?
         .to_path_buf();
-    let mut index = repo.index()?;
     let entries: Vec<_> = index.conflicts()?.collect::<Result<_, _>>()?;
     for c in entries {
         let path_bytes = [&c.our, &c.their, &c.ancestor]
@@ -216,11 +250,11 @@ fn keep_both(
             .ok_or_else(|| git2::Error::from_str("a conflict without a path"))?;
         let rel = String::from_utf8(path_bytes)
             .map_err(|_| git2::Error::from_str("a conflicting path is not UTF-8"))?;
-        // (text at the path, text of the copy)
-        let (kept, copy) = match (&c.our, &c.their) {
-            (Some(our), Some(their)) => (our.id, their.id),
-            (Some(our), None) => (our.id, ancestor_or(&c, our.id)),
-            (None, Some(their)) => (their.id, ancestor_or(&c, their.id)),
+        // (the entry that stays at the path, the blob of the copy)
+        let (kept, copy) = match (c.our.as_ref(), c.their.as_ref()) {
+            (Some(our), Some(their)) => (our, their.id),
+            (Some(our), None) => (our, ancestor_or(&c, our.id)),
+            (None, Some(their)) => (their, ancestor_or(&c, their.id)),
             (None, None) => {
                 index.conflict_remove(Path::new(&rel))?;
                 continue;
@@ -246,16 +280,38 @@ fn keep_both(
             ));
         }
         index.conflict_remove(Path::new(&rel))?;
-        for (rel_path, id) in [(Path::new(&rel), kept), (copy_rel.as_path(), copy)] {
-            let blob = repo.find_blob(id)?;
-            let file = workdir.join(rel_path);
-            crate::write::write_in_root(&workdir, &file, blob.content())
-                .map_err(|e| git2::Error::from_str(&e.to_string()))?;
-            index.add_path(rel_path)?;
+        for (rel_path, id) in [(Path::new(&rel), kept.id), (copy_rel.as_path(), copy)] {
+            let path = rel_path.to_string_lossy().replace('\\', "/").into_bytes();
+            // Without the flags: they hold the conflict stage.
+            index.add(&IndexEntry {
+                id,
+                path,
+                flags: 0,
+                flags_extended: 0,
+                ..copied(kept)
+            })?;
         }
         conflicts.push(rel);
     }
-    index.write()
+    Ok(())
+}
+
+/// `IndexEntry` is not `Clone`.
+fn copied(e: &IndexEntry) -> IndexEntry {
+    IndexEntry {
+        ctime: e.ctime,
+        mtime: e.mtime,
+        dev: e.dev,
+        ino: e.ino,
+        mode: e.mode,
+        uid: e.uid,
+        gid: e.gid,
+        file_size: e.file_size,
+        id: e.id,
+        flags: e.flags,
+        flags_extended: e.flags_extended,
+        path: e.path.clone(),
+    }
 }
 
 fn ancestor_or(c: &git2::IndexConflict, fallback: git2::Oid) -> git2::Oid {
@@ -386,7 +442,7 @@ pub struct SyncReport {
 }
 
 /// Commits open changes, fetches, rebases local commits onto the remote branch and pushes.
-/// Every step that fails leaves the repository clean (a rebase is aborted). A rebase or a
+/// Every step that fails leaves the repository clean (the pull changes nothing then). A rebase or a
 /// detached HEAD that an interrupted sync left behind is repaired first (`repair`). Runs under
 /// the lock of the vault (#1588), checkout of a fast-forward included.
 pub fn sync_vault(
