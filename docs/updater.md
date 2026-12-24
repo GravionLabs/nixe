@@ -5,7 +5,7 @@ release; the other sections are desktop only.
 
 | Part | What it does |
 | --- | --- |
-| `HxUpdateService` (`@gravionlabs/helix-app`), `HxStatusUpdate` (its `/frame` entry) | The state machine and the item in the status bar. |
+| `HxUpdateService` (`@gravionlabs/helix-app`), `HxStatusUpdate` (its `/workbench` entry) | The state machine and the item in the status bar. |
 | `updateBackend` (`core/updater/android-update.ts`), in `src/app/app.config.ts` | Connects the service to the Rust commands (`tauriUpdateBackend()` of `@gravionlabs/helix-tauri`, on Android the [release check](#android)). **Without it no update is ever found and no error is shown**; `app.config.spec.ts` guards it. In a browser (the demo build) it does nothing. |
 | `tauri-plugin-helix` (Rust crate), registered in `src-tauri/src/lib.rs` | The commands `update_check` and `update_install` (download, verify, install, restart). It sets [`tauri-plugin-updater`](https://v2.tauri.app/plugin/updater/) up itself, so Nixe must not register that plugin too. |
 | `core/updater/save-before-install.ts` (`HX_UPDATE_BEFORE_INSTALL`) | Saves the open note before the install. |

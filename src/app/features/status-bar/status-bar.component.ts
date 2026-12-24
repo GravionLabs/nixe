@@ -16,7 +16,7 @@ import {
   HxStatusItem,
   HxStatusUpdate,
   HxStatusZoom,
-} from "@gravionlabs/helix-app/frame";
+} from "@gravionlabs/helix-app/workbench";
 import { HxTooltip } from "@gravionlabs/helix-ui";
 
 import { DocumentService } from "../../core/file/document.service";

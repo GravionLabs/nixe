@@ -5,7 +5,7 @@ import { CUSTOM_ELEMENTS_SCHEMA, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxSettingsRegistry } from "@gravionlabs/helix-app";
-import { HxMobileShell } from "@gravionlabs/helix-app/frame";
+import { HxMobileShell } from "@gravionlabs/helix-app/workbench";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
