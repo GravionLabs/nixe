@@ -203,7 +203,9 @@ fn the_folder_of_the_reading_positions() {
 fn the_folder_of_the_plugin_settings() {
     let (_base, vault, victim) = setup("plugin-dir");
     link_folder(&vault, ".nixe/plugins/p", &victim);
-    assert!(crate::plugins::data_save_with(&vault, "p", "{}").is_err());
+    let key = dunce::canonicalize(&vault).unwrap();
+    let key = key.to_string_lossy();
+    assert!(crate::plugins::data_save_with(&vault, &key, "p", "{}").is_err());
     assert_untouched(&victim);
 }
 

@@ -17,6 +17,7 @@ import { provideHxTheme } from "@gravionlabs/helix-ui";
 import { AppearanceService } from "./core/appearance/appearance.service";
 import { detectAppOs } from "./core/appearance/app-os";
 import { LogService } from "./core/log/log.service";
+import { PluginRuntime } from "./core/plugins/plugin-runtime";
 import { HX_SETTINGS_OPTIONS, SettingsService } from "./core/settings/settings.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./core/tabs/tabs.service";
 import { updateBackend } from "./core/updater/android-update";
@@ -33,6 +34,10 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => inject(SettingsService).load()),
     // Themes and snippets are applied from the first screen on and read again when their files change.
     provideAppInitializer(() => inject(AppearanceService).start()),
+    // The enabled plugins of the open vault run in the main window only, not in the capture window.
+    provideAppInitializer(() => {
+      if (location.hash !== "#capture") inject(PluginRuntime);
+    }),
     // The theme choice lives in the settings file, so HxTheme remembers nothing itself.
     provideHxTheme({ storageKey: null }),
     // The helix Appearance page (mode, density, UI font) keeps its values in the settings file too (#728).

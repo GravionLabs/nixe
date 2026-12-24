@@ -63,41 +63,59 @@ fn enabled(vault: &Path, store: &Path) -> Vec<String> {
 #[test]
 fn data_is_none_without_a_file_and_comes_back_after_saving() {
     let (vault, _) = setup();
-    assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
-    data_save_with(&vault, "demo", r#"{"color":"red"}"#).unwrap();
-    let text = data_load_with(&vault, "demo").unwrap().unwrap();
+    let key = vault_key(&vault).unwrap();
+    assert_eq!(data_load_with(&vault, &key, "demo").unwrap(), None);
+    data_save_with(&vault, &key, "demo", r#"{"color":"red"}"#).unwrap();
+    let text = data_load_with(&vault, &key, "demo").unwrap().unwrap();
     let value: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(value, serde_json::json!({ "color": "red" }));
     assert!(vault.join(".nixe/plugins/demo/data.json").is_file());
-    assert_eq!(data_load_with(&vault, "other").unwrap(), None);
+    assert_eq!(data_load_with(&vault, &key, "other").unwrap(), None);
 }
 
 #[test]
 fn data_refuses_bad_ids_bad_json_and_a_missing_folder() {
     let (vault, _) = setup();
-    assert!(data_save_with(&vault, "../demo", "{}").is_err());
-    assert!(data_load_with(&vault, "").is_err());
-    assert!(data_save_with(&vault, "demo", "{nope").is_err());
+    let key = vault_key(&vault).unwrap();
+    assert!(data_save_with(&vault, &key, "../demo", "{}").is_err());
+    assert!(data_load_with(&vault, &key, "").is_err());
+    assert!(data_save_with(&vault, &key, "demo", "{nope").is_err());
     // Under the limit compact, over it pretty-printed.
     let compact = format!("[{}0]", "1,".repeat(MAX_BYTES as usize / 4));
     assert!((compact.len() as u64) < MAX_BYTES);
-    assert!(data_save_with(&vault, "demo", &compact).is_err());
-    assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
-    assert!(data_save_with(&vault, "ghost", "{}").is_err());
+    assert!(data_save_with(&vault, &key, "demo", &compact).is_err());
+    assert_eq!(data_load_with(&vault, &key, "demo").unwrap(), None);
+    assert!(data_save_with(&vault, &key, "ghost", "{}").is_err());
     assert!(!vault.join(".nixe/plugins/ghost").exists());
-    assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
+    assert_eq!(data_load_with(&vault, &key, "demo").unwrap(), None);
 }
 
 #[cfg(unix)]
 #[test]
 fn data_does_not_follow_a_linked_plugin_folder() {
     let (vault, _) = setup();
+    let key = vault_key(&vault).unwrap();
     let outside = TestDir::new("nixe-plugins-outside-");
     fs::remove_dir_all(vault.join(".nixe/plugins/other")).unwrap();
     std::os::unix::fs::symlink(&*outside, vault.join(".nixe/plugins/other")).unwrap();
-    assert!(data_save_with(&vault, "other", "{}").is_err());
-    assert!(data_load_with(&vault, "other").is_err());
+    assert!(data_save_with(&vault, &key, "other", "{}").is_err());
+    assert!(data_load_with(&vault, &key, "other").is_err());
     assert!(!outside.join("data.json").exists());
+}
+
+#[test]
+fn data_is_neither_read_nor_written_for_another_vault_than_the_open_one() {
+    let (vault, _) = setup();
+    let (other, _) = setup();
+    let key = vault_key(&vault).unwrap();
+    let other_key = vault_key(&other).unwrap();
+    data_save_with(&other, &other_key, "demo", r#"{"of":"other"}"#).unwrap();
+    let before = data_load_with(&other, &other_key, "demo").unwrap();
+
+    // The plugin was enabled for `vault`; meanwhile `other` is the open one.
+    assert!(data_save_with(&other, &key, "demo", r#"{"of":"vault"}"#).is_err());
+    assert!(data_load_with(&other, &key, "demo").is_err());
+    assert_eq!(data_load_with(&other, &other_key, "demo").unwrap(), before);
 }
 
 #[test]

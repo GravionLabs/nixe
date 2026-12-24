@@ -71,7 +71,8 @@ pub struct PluginFolder {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PluginList {
-    /// The vault that was read; `plugin_set_enabled` wants it back.
+    /// The vault that was read; `plugin_set_enabled`, `plugin_data_load` and `plugin_data_save`
+    /// want it back.
     pub vault: String,
     pub plugins: Vec<PluginFolder>,
 }
@@ -119,6 +120,16 @@ fn vault_key(vault: &Path) -> Result<String, String> {
     dunce::canonicalize(vault)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| format!("{}: {e}", vault.display()))
+}
+
+/// The key of the open vault `vault`, which must be `expected`: the `PluginList.vault` the caller
+/// works for. Another vault that opened meanwhile is neither read nor changed.
+fn open_vault_key(vault: &Path, expected: &str) -> Result<String, String> {
+    let key = vault_key(vault)?;
+    if key != expected {
+        return Err("another vault is open".into());
+    }
+    Ok(key)
 }
 
 /// Also keeps an id from naming another folder: no dot, no separator.
@@ -339,10 +350,7 @@ pub fn set_with(
     id: &str,
     change: Change<'_>,
 ) -> Result<(), String> {
-    let key = vault_key(vault)?;
-    if key != expected {
-        return Err("another vault is open".into());
-    }
+    let key = open_vault_key(vault, expected)?;
     if !valid_id(id) {
         return Err(format!("invalid plugin id: {id}"));
     }
@@ -396,13 +404,17 @@ fn plugin_dir(vault: &Path, id: &str) -> Result<PathBuf, String> {
     own_dir(vault, &format!("{PLUGINS_DIR}/{id}"), false)
 }
 
-/// The text of `data.json` of a plugin; `None` when it has none.
-pub fn data_load_with(vault: &Path, id: &str) -> Result<Option<String>, String> {
+/// The text of `data.json` of a plugin of `vault`, which must be `expected`; `None` when it has
+/// none.
+pub fn data_load_with(vault: &Path, expected: &str, id: &str) -> Result<Option<String>, String> {
+    open_vault_key(vault, expected)?;
     read_text(&plugin_dir(vault, id)?.join(DATA_FILE))
 }
 
-/// Replaces `data.json` of a plugin with `text`, which must be JSON.
-pub fn data_save_with(vault: &Path, id: &str, text: &str) -> Result<(), String> {
+/// Replaces `data.json` of a plugin of `vault`, which must be `expected`, with `text`, which must
+/// be JSON.
+pub fn data_save_with(vault: &Path, expected: &str, id: &str, text: &str) -> Result<(), String> {
+    open_vault_key(vault, expected)?;
     if text.len() as u64 > MAX_BYTES {
         return Err("the data of the plugin is too large".to_string());
     }
@@ -416,25 +428,28 @@ pub fn data_save_with(vault: &Path, id: &str, text: &str) -> Result<(), String> 
     write_json(&plugin_dir(vault, id)?, DATA_FILE, &value)
 }
 
-/// Reads `.nixe/plugins/<id>/data.json` of the open vault; `None` when there is none.
+/// Reads `.nixe/plugins/<id>/data.json` of the open vault, which must be `vault`; `None` when
+/// there is none.
 #[tauri::command]
 pub async fn plugin_data_load(
     state: State<'_, AppState>,
+    vault: String,
     id: String,
 ) -> Result<Option<String>, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
-    blocking(move || data_load_with(&root, &id)).await
+    blocking(move || data_load_with(&root, &vault, &id)).await
 }
 
-/// Writes `.nixe/plugins/<id>/data.json` of the open vault.
+/// Writes `.nixe/plugins/<id>/data.json` of the open vault, which must be `vault`.
 #[tauri::command]
 pub async fn plugin_data_save(
     state: State<'_, AppState>,
+    vault: String,
     id: String,
     text: String,
 ) -> Result<(), CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
-    blocking(move || data_save_with(&root, &id, &text)).await
+    blocking(move || data_save_with(&root, &vault, &id, &text)).await
 }
 
 /// The plugins of the open vault.
