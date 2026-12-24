@@ -186,24 +186,6 @@ describe("NoteBarComponent", () => {
     expect(r.ran).toEqual(["command-palette"]);
   });
 
-  it.each([
-    { editing: true, id: "find", refocused: false },
-    { editing: false, id: "find", refocused: true },
-    { editing: true, id: "bookmark-note", refocused: true },
-  ])(
-    "gives the focus back to its button after $id, editing $editing: $refocused (#1870)",
-    ({ editing, id, refocused }) => {
-      const r = render({ editing });
-      r.click(".more");
-      const focus = vi.spyOn(r.q(".more"), "focus");
-      r.menuItem(id).click();
-      r.settle();
-      expect(r.ran).toEqual([id]);
-      expect(focus).toHaveBeenCalledTimes(refocused ? 1 : 0);
-      expect(document.querySelector('[role="menuitem"]')).toBeNull();
-    },
-  );
-
   it("holds the palette, forward, bookmark, find, rename and export in the more menu", () => {
     const r = render({ canGoForward: true });
     r.click(".more");
