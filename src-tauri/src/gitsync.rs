@@ -5,6 +5,7 @@ mod checkout;
 #[cfg(test)]
 mod probe;
 pub mod repair;
+mod replay;
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -12,10 +13,8 @@ use std::path::Path;
 use crate::command_error::{CommandError, ErrorCode};
 use crate::credentials::{self, TokenStore};
 use checkout::{commit_open_changes, move_branch};
-use git2::{
-    AnnotatedCommit, Cred, FetchOptions, Index, IndexEntry, PushOptions, RebaseOptions,
-    RemoteCallbacks, Repository, Signature,
-};
+use git2::{Cred, FetchOptions, PushOptions, RemoteCallbacks, Repository};
+use replay::replay;
 
 /// True for plain `https://<allowed host>/...` URLs (github.com or a configured GitHub
 /// Enterprise host) without user info, whitespace or control characters. Only such URLs may
@@ -162,42 +161,6 @@ fn commit_saved(repo: &Repository, dir: &Path) -> Result<(), git2::Error> {
     repo.index()?.read(true)
 }
 
-/// Replays the commits `upstream..branch` onto `onto` in memory and returns the last new commit
-/// (`onto` when there is none) and the paths that conflicted and kept both versions
-/// (`keep_both`). A commit whose change is already there is skipped, as `git rebase` does. No
-/// branch, index or file of the working tree changes.
-fn replay(
-    repo: &Repository,
-    branch: &AnnotatedCommit<'_>,
-    upstream: &AnnotatedCommit<'_>,
-    onto: &AnnotatedCommit<'_>,
-    stamp: &Stamp,
-) -> Result<(git2::Oid, Vec<String>), git2::Error> {
-    let mut opts = RebaseOptions::new();
-    opts.inmemory(true);
-    let mut rebase = repo.rebase(Some(branch), Some(upstream), Some(onto), Some(&mut opts))?;
-    let sig = repo
-        .signature()
-        .or_else(|_| Signature::now("Nixe", "nixe@localhost"))?;
-    let mut tip = onto.id();
-    let mut conflicts = Vec::new();
-    while let Some(op) = rebase.next() {
-        op?;
-        let mut index = rebase.inmemory_index()?;
-        if index.has_conflicts() {
-            keep_both(repo, &mut index, stamp, &mut conflicts)?;
-        }
-        match rebase.commit(None, &sig, None) {
-            Ok(id) => tip = id,
-            Err(e) if e.code() == git2::ErrorCode::Applied => {}
-            Err(e) => return Err(e),
-        }
-        #[cfg(test)]
-        probe::reached(probe::Point::Replayed);
-    }
-    Ok((tip, conflicts))
-}
-
 /// Fetches `branch` from `origin` and returns its commit there, `None` when the remote has no
 /// such branch. Also points the remote-tracking ref `refs/remotes/origin/<branch>` at it.
 /// (On a remote without the branch libgit2 leaves an empty FETCH_HEAD, so the tip is taken
@@ -225,97 +188,6 @@ fn fetch_branch(
 
 fn tracking_ref(branch: &str) -> String {
     format!("refs/remotes/origin/{branch}")
-}
-
-/// Resolves every conflict of the index of a replayed step: the remote side ("ours" while
-/// rebasing) stays at the path, the local side ("theirs") becomes the copy. A side that
-/// deleted the file is restored from the common ancestor as the copy, so the edit stays.
-fn keep_both(
-    repo: &Repository,
-    index: &mut Index,
-    stamp: &Stamp,
-    conflicts: &mut Vec<String>,
-) -> Result<(), git2::Error> {
-    let workdir = repo
-        .workdir()
-        .ok_or_else(|| git2::Error::from_str("the repository has no working directory"))?
-        .to_path_buf();
-    let entries: Vec<_> = index.conflicts()?.collect::<Result<_, _>>()?;
-    for c in entries {
-        let path_bytes = [&c.our, &c.their, &c.ancestor]
-            .into_iter()
-            .flatten()
-            .map(|e| e.path.clone())
-            .next()
-            .ok_or_else(|| git2::Error::from_str("a conflict without a path"))?;
-        let rel = String::from_utf8(path_bytes)
-            .map_err(|_| git2::Error::from_str("a conflicting path is not UTF-8"))?;
-        // (the entry that stays at the path, the blob of the copy)
-        let (kept, copy) = match (c.our.as_ref(), c.their.as_ref()) {
-            (Some(our), Some(their)) => (our, their.id),
-            (Some(our), None) => (our, ancestor_or(&c, our.id)),
-            (None, Some(their)) => (their, ancestor_or(&c, their.id)),
-            (None, None) => {
-                index.conflict_remove(Path::new(&rel))?;
-                continue;
-            }
-        };
-        let file_name = Path::new(&rel)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(&rel);
-        let parent = Path::new(&rel).parent().unwrap_or_else(|| Path::new(""));
-        let mut copy_rel = parent.join(crate::conflict::copy_name(
-            file_name,
-            &stamp.date,
-            &stamp.device,
-        ));
-        let mut n = 1;
-        while workdir.join(&copy_rel).exists() || index.get_path(&copy_rel, 0).is_some() {
-            n += 1;
-            copy_rel = parent.join(crate::conflict::copy_name(
-                file_name,
-                &stamp.date,
-                &format!("{} {n}", stamp.device),
-            ));
-        }
-        index.conflict_remove(Path::new(&rel))?;
-        for (rel_path, id) in [(Path::new(&rel), kept.id), (copy_rel.as_path(), copy)] {
-            let path = rel_path.to_string_lossy().replace('\\', "/").into_bytes();
-            // Without the flags: they hold the conflict stage.
-            index.add(&IndexEntry {
-                id,
-                path,
-                flags: 0,
-                flags_extended: 0,
-                ..copied(kept)
-            })?;
-        }
-        conflicts.push(rel);
-    }
-    Ok(())
-}
-
-/// `IndexEntry` is not `Clone`.
-fn copied(e: &IndexEntry) -> IndexEntry {
-    IndexEntry {
-        ctime: e.ctime,
-        mtime: e.mtime,
-        dev: e.dev,
-        ino: e.ino,
-        mode: e.mode,
-        uid: e.uid,
-        gid: e.gid,
-        file_size: e.file_size,
-        id: e.id,
-        flags: e.flags,
-        flags_extended: e.flags_extended,
-        path: e.path.clone(),
-    }
-}
-
-fn ancestor_or(c: &git2::IndexConflict, fallback: git2::Oid) -> git2::Oid {
-    c.ancestor.as_ref().map_or(fallback, |a| a.id)
 }
 
 pub fn push(dir: &Path, auth: Option<&Auth>) -> Result<(), git2::Error> {
@@ -520,6 +392,8 @@ fn set_missing_upstream(dir: &Path) -> Result<(), git2::Error> {
     branch.set_upstream(Some(&format!("origin/{name}")))
 }
 
+#[cfg(test)]
+use git2::Signature;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
