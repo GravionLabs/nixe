@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from "@angular/core";
 
 import type { DeadLink, HealthReport } from "../file/backend";
 import { backend } from "../file/backend";
+import { commandErrorMessage } from "../i18n/command-error";
 import { SettingsService } from "../settings/settings.service";
 import { IndexService } from "./index.service";
 
@@ -17,7 +18,8 @@ export class HealthService {
   /** Dead links of the last "Check links" run; null before one ran. */
   readonly deadLinks = signal<DeadLink[] | null>(null);
   readonly checkingLinks = signal(false);
-  readonly linkCheckFailed = signal(false);
+  /** Why the last "Check links" run failed; null when it did not. */
+  readonly linkCheckError = signal<string | null>(null);
   private readonly failed = signal(false);
   private request = 0;
 
@@ -67,11 +69,12 @@ export class HealthService {
   async checkLinks(root: string, force = false): Promise<void> {
     if (this.checkingLinks()) return;
     this.checkingLinks.set(true);
-    this.linkCheckFailed.set(false);
+    this.linkCheckError.set(null);
     try {
       this.deadLinks.set(await backend.checkDeadLinks(root, this.settings.healthExclude(), force));
-    } catch {
-      this.linkCheckFailed.set(true);
+    } catch (err) {
+      // The results of the run before stay.
+      this.linkCheckError.set(commandErrorMessage(err));
     } finally {
       this.checkingLinks.set(false);
     }

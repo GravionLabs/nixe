@@ -50,6 +50,7 @@ function render(
   state: HealthState,
   value: HealthReport | null,
   deadLinks: DeadLink[] | null = null,
+  linkCheckError: string | null = null,
 ) {
   const open = vi.fn().mockResolvedValue(undefined);
   const setExcluded = vi.fn();
@@ -68,7 +69,7 @@ function render(
           setExcluded,
           deadLinks: signal(deadLinks),
           checkingLinks: signal(false),
-          linkCheckFailed: signal(false),
+          linkCheckError: signal(linkCheckError),
           checkLinks,
         },
       },
@@ -161,5 +162,11 @@ describe("HealthComponent", () => {
     expect(open).toHaveBeenCalledWith("/vault/Links/Gone.md", { line: null });
     section.querySelector<HTMLButtonElement>(".recheck-links")!.click();
     expect(checkLinks).toHaveBeenCalledWith("/vault", true);
+  });
+
+  it("says why the links could not be checked", () => {
+    const { el } = render("ready", report, null, "The server could not be reached");
+    const alert = el.querySelector('[role="alert"]')!.textContent!.replace(/\s+/g, " ").trim();
+    expect(alert).toBe("The links could not be checked. The server could not be reached");
   });
 });
