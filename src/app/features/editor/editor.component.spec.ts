@@ -65,7 +65,9 @@ describe("external change bar (template)", () => {
 ViewChild("host", { isSignal: true } as ViewChild)(EditorComponent.prototype, "host");
 
 /** An editor of `/v/x.md` whose UTF-8 check answers when the test says so. */
-function mount() {
+function mount(
+  given: { path?: string; workspace?: object; workspaces?: object; ops?: object } = {},
+) {
   let answer: (utf8: boolean) => void = () => undefined;
   const asked = vi.fn();
   let check: Promise<boolean> | undefined;
@@ -83,7 +85,7 @@ function mount() {
       {
         provide: DocumentService,
         useValue: {
-          path: signal("/v/x.md"),
+          path: signal(given.path ?? "/v/x.md"),
           content: signal("text"),
           missing: signal(false),
           pendingLine: signal(null),
@@ -120,9 +122,9 @@ function mount() {
       { provide: FoldStateService, useValue: { linesOf: async () => [] } },
       { provide: HxMessageService, useValue: {} },
       { provide: TabsService, useValue: {} },
-      { provide: WorkspaceService, useValue: {} },
-      { provide: WorkspacesService, useValue: {} },
-      { provide: VaultOpsService, useValue: {} },
+      { provide: WorkspaceService, useValue: given.workspace ?? {} },
+      { provide: WorkspacesService, useValue: given.workspaces ?? {} },
+      { provide: VaultOpsService, useValue: given.ops ?? {} },
     ],
   });
   TestBed.overrideComponent(EditorComponent, {
@@ -166,5 +168,37 @@ describe("EditorComponent destroy", () => {
     const { fixture, preview } = mount();
     fixture.destroy();
     expect(preview.close).toHaveBeenCalled();
+  });
+});
+
+describe("EditorComponent relative wikilinks", () => {
+  function inFolder(files: string[]) {
+    const createNoteForLink = vi.fn(async () => null);
+    const { fixture } = mount({
+      path: "/v/a/b/x.md",
+      workspace: { vaultRoot: signal("/v"), vaultFiles: signal(files) },
+      workspaces: { resolveLink: async () => undefined },
+      ops: { createNoteForLink },
+    });
+    return { editor: fixture.componentInstance, createNoteForLink };
+  }
+
+  it("passes the open note on when it creates the missing note", async () => {
+    const { editor, createNoteForLink } = inFolder([]);
+    // The editor of the note is not built here: stand in for its session.
+    editor["session"] = { path: "/v/a/b/x.md" } as never;
+    vi.spyOn(editor as unknown as { settle(): Promise<void> }, "settle").mockResolvedValue();
+    await editor["openWikilink"]("../New", false);
+    editor["session"] = null;
+    expect(createNoteForLink).toHaveBeenCalledWith("../New", "/v/a/b/x.md");
+  });
+
+  it("offers the headings of the note that a relative link leads to", async () => {
+    const { editor } = inFolder(["a/Note.md", "Note.md"]);
+    vi.mocked(invoke).mockImplementation((_, args) =>
+      Promise.resolve((args as { path: string }).path === "/v/a/Note.md" ? "# Here" : "# Else"),
+    );
+    const found = await editor["completionData"].headings("../Note", "");
+    expect(found.map((h) => h.text)).toEqual(["Here"]);
   });
 });

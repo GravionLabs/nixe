@@ -110,7 +110,8 @@ CodeMirror completion for links and tags; nothing is offered in code.
 
 - `[[` lists the notes of the vault, fuzzy over file names and aliases. Choosing an alias inserts
   `[[Note|Alias]]`. `[[Note#` lists the headings of the note (`[[#` those of the open note) and
-  `[[Note#^` its block ids (`^id` at the end of a line); both are read from the note's text, so
+  `[[Note#^` its block ids (`^id` at the end of a line); both are read from the text of the note the
+  link leads to from the open one (`[[../Note#` included), so
   unsaved edits of the open note count. The link is closed with `]]`.
 - The note part follows `newNotes.linkFormat` of `.nixe/config.json` (`shortest`, `relative`,
   `absolute`; the `link_format` command reads it, the same reader the rename relinking uses).
@@ -125,9 +126,12 @@ CodeMirror completion for links and tags; nothing is offered in code.
 - **⌘/Ctrl+N** creates `Untitled.md` (`Untitled 1.md` … when taken) in the folder of
   `.nixe/config.json` (`newNotes.location` `current` for the folder of the open note, else
   `newNotes.folder`, else the role `inbox`), otherwise the vault root, and opens it in the editor.
-- A click on an **unresolved wikilink** creates its target by the same rule (a `folder/Name`
-  target is created at that path); the quick switcher creates a note from the query when
-  nothing matches.
+- A click on an **unresolved wikilink** (in the editor or the reading view) creates the missing
+  note where the link points, and the link then resolves. A target without a folder goes where
+  ⌘/Ctrl+N puts a note; a `folder/Name` target is created at that path from the vault root; a
+  target starting with `./` or `../` leads from the folder of the note with the link (`[[../New]]`
+  in `a/b/Note.md` creates `a/New.md`). A relative target that leaves the vault creates nothing and
+  shows a message. The quick switcher creates a note from the query when nothing matches.
 - The **sidebar context menu** (right click, F2 renames inline) offers New note, New folder,
   Rename, Delete and Reveal in Finder/Explorer. Delete moves to `.trash/` of the vault.
 - The **file tree** follows the WAI-ARIA tree pattern (`role="tree"`, `aria-multiselectable`,

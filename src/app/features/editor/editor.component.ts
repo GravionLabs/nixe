@@ -536,7 +536,8 @@ export class EditorComponent implements OnDestroy {
     if (!note) return openText;
     const root = this.workspace.vaultRoot();
     const files = this.workspace.vaultFiles();
-    const rel = root && files ? resolveWikilink(note, files) : null;
+    const source = this.relativePath(this.doc.path());
+    const rel = root && files ? resolveWikilink(note, files, source) : null;
     if (!root || !rel || !isMarkdownPath(rel)) return "";
     return backend.readTextFile(joinPath(root, rel)).catch(() => "");
   }
@@ -962,7 +963,7 @@ export class EditorComponent implements OnDestroy {
     if (!resolved) {
       await this.settle();
       await this.ops
-        .createNoteForLink(value)
+        .createNoteForLink(value, this.session?.path)
         .catch((err) => this.failed.emit(commandErrorMessage(err)));
       return;
     }

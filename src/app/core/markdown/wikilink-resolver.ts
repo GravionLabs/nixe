@@ -196,12 +196,12 @@ function pick(hits: readonly string[], files: FileLookup, source: string | null)
 }
 
 /** True for `.`, `..` and paths starting with `./` or `../`. */
-function isRelative(path: string): boolean {
+export function isRelative(path: string): boolean {
   return path === "." || path === ".." || path.startsWith("./") || path.startsWith("../");
 }
 
-/** `path` relative to the folder of the note `source`, folded; null when it leaves the vault. */
-function join(source: string, path: string): string | null {
+/** `path` relative to the folder of the note `source`; null when it leaves the vault. */
+export function join(source: string, path: string): string | null {
   const slash = source.lastIndexOf("/");
   const parts: string[] = [];
   for (const part of `${slash >= 0 ? source.slice(0, slash) : ""}/${path}`.split("/")) {

@@ -174,7 +174,7 @@ export class LinkClickService {
     const resolved = other === undefined ? resolveWikilink(target, files, source) : null;
     if (!resolved) {
       if (isReaderPath(note) || !context.readingView) this.notFound(note, context);
-      else await this.ops.createNoteForLink(target);
+      else await this.ops.createNoteForLink(target, context.from);
       return;
     }
     const path = joinPath(root, resolved);

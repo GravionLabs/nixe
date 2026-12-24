@@ -16,6 +16,7 @@ import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { basename, dirname, joinPath } from "../markdown/paths";
 import { folderBase, noteFromLinkTarget, planMove, renamedName, uniqueName } from "./file-ops";
 import { TabsService } from "../tabs/tabs.service";
+import { vaultRelative } from "../terminal/note-reference";
 import { LocalNoteService } from "../graph/local-note.service";
 import { type FolderRole, FolderRolesService, roleMoves } from "./folder-roles.service";
 import { VaultUndoService } from "./vault-undo.service";
@@ -206,12 +207,21 @@ export class VaultOpsService {
     return path;
   }
 
-  /** The note a wikilink points to, created by the same rule as a new note; null for an empty target. */
-  async createNoteForLink(target: string): Promise<string | null> {
+  /**
+   * Creates the note a wikilink points to and opens it; null for an empty target. `from` is the
+   * absolute path of the note with the link: a `./` or `../` target leads from its folder, and one
+   * that leaves the vault throws. A target that names no folder goes where a new note goes.
+   */
+  async createNoteForLink(target: string, from?: string | null): Promise<string | null> {
     const vault = this.workspace.vaultRoot();
-    const note = noteFromLinkTarget(target);
-    if (!vault || !note) return null;
-    const folder = note.folder ? joinPath(vault, note.folder) : await this.newNoteFolder();
+    if (!vault) return null;
+    const note = noteFromLinkTarget(target, from ? vaultRelative(vault, from) : undefined);
+    if (note === "outside")
+      throw new Error($localize`:@@error.outsideVault:The path is outside the vault`);
+    if (!note) return null;
+    let folder: string;
+    if (note.folder) folder = joinPath(vault, note.folder);
+    else folder = note.relative ? vault : await this.newNoteFolder();
     await this.ensureFolder(folder);
     const path = joinPath(folder, note.name);
     await backend.createFile(path);
