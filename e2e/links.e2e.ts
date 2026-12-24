@@ -78,16 +78,17 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
   await expect(heading).toHaveText("Links");
 
   // Unread is the default: the read article is not in it.
-  const cards = page.getByRole("region", { name: "Links" });
-  await expect(cards.getByRole("article")).toHaveCount(1);
+  const cards = page.getByRole("grid", { name: "Links" });
+  await expect(cards.getByRole("row")).toHaveCount(1);
+  await expect(cards).toHaveAttribute("aria-multiselectable", "true");
   await expect(cards).toContainText("Unread Page");
   await expect(cards).toContainText("later");
 
   await page.getByRole("group", { name: "Status" }).getByText("All").click();
-  await expect(cards.getByRole("article")).toHaveCount(2);
+  await expect(cards.getByRole("row")).toHaveCount(2);
   await navigation.locator("button.tag", { hasText: "reading" }).click();
   await expect(heading).toHaveText("Tag: reading");
-  await expect(cards.getByRole("article")).toHaveCount(1);
+  await expect(cards.getByRole("row")).toHaveCount(1);
   await expect(cards).toContainText("example.com");
 
   const recipes = navigation.locator('button.collection[title="Recipes"]');
@@ -100,10 +101,10 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
 
   await entry("Links").click();
   await navigation.getByRole("searchbox", { name: "Search for Links" }).fill("vault-first");
-  await expect(cards.getByRole("article")).toHaveCount(1);
+  await expect(cards.getByRole("row")).toHaveCount(1);
   await expect(cards).toContainText("Example Article");
   await navigation.getByRole("searchbox", { name: "Search for Links" }).fill("");
-  await expect(cards.getByRole("article")).toHaveCount(2);
+  await expect(cards.getByRole("row")).toHaveCount(2);
 
   await page.getByRole("group", { name: "Layout" }).getByText("Table").click();
   const table = page.getByRole("table", { name: "Links" });
@@ -183,9 +184,9 @@ test("the Dashboard of the demo vault: tiles, rows and View All", async ({ page 
     /5\s*Tags/,
     /0\s*Pinned/,
   ]);
-  const recent = dashboard.getByRole("group", { name: "Recent Links" });
-  await expect(recent.getByRole("article")).toHaveCount(5);
-  await expect(recent.getByRole("article").first()).toContainText("Plain text lasts");
+  const recent = dashboard.getByRole("grid", { name: "Recent Links" });
+  await expect(recent.getByRole("row")).toHaveCount(5);
+  await expect(recent.getByRole("row").first()).toContainText("Plain text lasts");
   await expect(dashboard.getByRole("heading", { level: 2 })).toHaveText([
     "Recent Links",
     "Reading",
@@ -206,7 +207,7 @@ test("the Dashboard of the demo vault: tiles, rows and View All", async ({ page 
   await expect(page.locator("app-links").getByRole("heading", { level: 1 })).toHaveText(
     "Collection: Recipes",
   );
-  await expect(page.getByRole("region", { name: "Links" }).getByRole("article")).toHaveCount(2);
+  await expect(page.getByRole("grid", { name: "Links" }).getByRole("row")).toHaveCount(2);
 });
 
 test("a collection of the demo: new, color from the keyboard menu and a drag target", async ({
@@ -251,7 +252,7 @@ test("a collection of the demo: new, color from the keyboard menu and a drag tar
 
   // A card on its way to a collection marks it; Escape drops nothing.
   await navigation.getByRole("button", { name: "Dashboard" }).click();
-  const card = page.getByRole("group", { name: "Recent Links" }).getByRole("article").first();
+  const card = page.getByRole("grid", { name: "Recent Links" }).getByRole("row").first();
   const from = (await card.locator(".cover").boundingBox())!;
   const to = (await collection("Travel").boundingBox())!;
   await page.mouse.move(from.x + 10, from.y + 10);
@@ -312,8 +313,8 @@ test("New Link saves a URL in the demo, shows its card and finds it again", asyn
   await dialog.getByLabel("Tags", { exact: true }).press("Enter");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
-  const cards = page.getByRole("region", { name: "Links" });
-  const saved = cards.getByRole("article").filter({ hasText: "example.com-soup" });
+  const cards = page.getByRole("grid", { name: "Links" });
+  const saved = cards.getByRole("row").filter({ hasText: "example.com-soup" });
   await expect(saved).toContainText("food");
 
   // The same URL again opens the saved note.

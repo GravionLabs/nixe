@@ -215,6 +215,9 @@ fn undo_locked(root: &Path, fallback: Option<&Identity>) -> Result<Operation, Co
     let mut checkout = git2::build::CheckoutBuilder::new();
     checkout.force();
     repo.checkout_head(Some(&mut checkout)).map_err(e)?;
+    // Archive files are ignored by Git: the operation lists those it moved (#1839).
+    let steps = crate::links::follow::steps_of(target.message().unwrap_or_default());
+    crate::links::follow::undo_follow(root, &steps);
     Ok(op)
 }
 

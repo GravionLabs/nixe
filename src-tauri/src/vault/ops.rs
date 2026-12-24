@@ -7,7 +7,7 @@ use std::path::Path;
 
 use super::{config, relink};
 use crate::git::{self, Identity};
-use crate::links;
+use crate::links::{self, follow};
 
 /// `path` relative to the vault root with forward slashes, as it appears in a commit message.
 pub fn display(root: &Path, path: &Path) -> String {
@@ -62,7 +62,8 @@ pub fn commit_around<T>(
 
 /// Renames or moves a file or folder and rewrites the links to it, as one operation (#241).
 /// The roles of `.nixe/config.json` follow in the same operation, so the commit (and its undo)
-/// holds both.
+/// holds both. So do the archive files of a link note (#1839): they are ignored by Git, so the
+/// commit lists them.
 pub fn rename(
     root: &Path,
     from: &Path,
@@ -74,18 +75,34 @@ pub fn rename(
     let kind = rename_kind(&rel_from, &rel_to);
     // Not for paths outside the vault or into itself, which the rename refuses.
     let inside = from.starts_with(root) && to.starts_with(root);
+    // A restore from the trash is not a move: the deleted files have their own way back.
+    let in_trash = |p: &str| p == ".trash" || p.starts_with(".trash/");
+    let follows = inside && from != root && !in_trash(&rel_from) && !in_trash(&rel_to);
     if inside && from != root && !to.starts_with(from) {
         links::ignore_moved_archives(root, &rel_from, &rel_to)?;
     }
     let mut unlinked = None;
+    let folder = from.is_dir();
+    if follows && !folder && follow::has_archive(root, &rel_from) {
+        let parent = rel_to.rsplit_once('/').map_or("", |(dir, _)| dir);
+        let archive = format!("{parent}/{}", links::ARCHIVE_DIR);
+        git::gitignore_ensure(root, &archive)?;
+    }
     let done = commit_around(
         root,
         kind,
         fallback,
         || {
+            let mut steps = match follows && folder {
+                true => follow::folder_steps(root, &rel_from, &rel_to),
+                false => Vec::new(),
+            };
             let renamed = relink::rename_relinking(root, from, to, referrers)?;
             // The rename happened: everything else follows before the skipped notes are reported.
             unlinked = renamed.unlinked;
+            if follows && !folder {
+                steps = follow::follow_note(root, &rel_from, &rel_to);
+            }
             if let Err(e) = config::rename_roles(root, &rel_from, &rel_to) {
                 return Err(format!(
                     "renamed, but the folder roles could not follow: {e}"
@@ -98,19 +115,23 @@ pub fn rename(
                     ));
                 }
             }
-            Ok(renamed.changes)
+            Ok((renamed.changes, steps))
         },
-        |changes| {
+        |(changes, steps)| {
             (
                 kind,
                 format!(
-                    "{kind}: {rel_from} -> {rel_to}{}",
-                    links_suffix(changes.len())
+                    "{kind}: {rel_from} -> {rel_to}{}{}",
+                    links_suffix(changes.len()),
+                    match follow::step_trailers(steps) {
+                        lines if lines.is_empty() => lines,
+                        lines => format!("\n{lines}"),
+                    }
                 ),
             )
         },
     );
-    match (done, unlinked) {
+    match (done.map(|(changes, _)| changes), unlinked) {
         (done, None) => done,
         (Ok(_), Some(unlinked)) => Err(unlinked),
         (Err(e), Some(unlinked)) => Err(format!("{unlinked}; {e}")),

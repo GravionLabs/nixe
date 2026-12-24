@@ -441,6 +441,8 @@ fn a_nested_repository_does_not_block_a_rename() {
     );
 }
 
+mod archive;
+
 #[test]
 fn a_rename_with_a_link_that_stays_commits_and_then_names_the_note() {
     use crate::vault::config;

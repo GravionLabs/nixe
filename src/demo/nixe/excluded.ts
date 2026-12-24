@@ -11,7 +11,6 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   rename_role_folder: REWRITE,
   trash_path: REWRITE,
   link_target: REWRITE,
-  move_link_archive: REWRITE,
   trash_link_archive: REWRITE,
   restore_link_archive: REWRITE,
   move_links_batch: REWRITE,

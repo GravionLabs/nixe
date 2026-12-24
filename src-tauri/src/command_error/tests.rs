@@ -434,3 +434,23 @@ fn the_source_texts_of_the_core_still_classify() {
         "the clone cancel text is the code name"
     );
 }
+
+#[test]
+fn a_failed_transfer_libgit2_files_under_the_os_is_network() {
+    use git2::{ErrorClass as Class, ErrorCode as Git};
+    for message in [
+        "SSL error: syscall failure: Resource temporarily unavailable",
+        "failed to send request: The operation timed out",
+        "failed to receive response: The operation timed out",
+        "failed to read data: The operation timed out",
+    ] {
+        let error = CommandError::git(&git_error(Class::Os, Git::GenericError, message));
+        assert_eq!(error.code, ErrorCode::Network, "{message}");
+    }
+    let file = CommandError::git(&git_error(
+        Class::Os,
+        Git::GenericError,
+        "failed to read file 'failed to read data.md'",
+    ));
+    assert_eq!(file.code, ErrorCode::Unknown);
+}
