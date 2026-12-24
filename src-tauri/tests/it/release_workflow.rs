@@ -408,7 +408,10 @@ fn every_job_that_runs_gradle_validates_the_wrapper_first() {
         let check = step_index(&workflow, job, |s| {
             uses(s, "gradle/actions/wrapper-validation")
         });
-        let build = step_index(&workflow, job, |s| runs(s, "tauri android build"));
+        // Both jobs build through the script that repeats after a refusal of a Maven repository (#1933).
+        let build = step_index(&workflow, job, |s| {
+            runs(s, "build-with-retry.mts pnpm tauri android build")
+        });
         assert!(check < build);
     }
 }

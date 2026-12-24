@@ -18,6 +18,7 @@ on:
       - rust-toolchain.toml
       - .github/workflows/android.yml
       - .github/actions/pnpm-cache/**
+      - scripts/android/build-with-retry.mts
   pull_request:
     branches: [main, "release/**"]
     paths:
@@ -30,6 +31,7 @@ on:
       - rust-toolchain.toml
       - .github/workflows/android.yml
       - .github/actions/pnpm-cache/**
+      - scripts/android/build-with-retry.mts
 
 concurrency:
   group: android-${{ github.ref }}
@@ -88,7 +90,8 @@ jobs:
           targets: aarch64-linux-android
           cache-save: ${{ github.ref == 'refs/heads/release/next' }}
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri android build --debug --target aarch64 --ci
+      # Repeated when a Maven repository answers with 429 or 5xx (#1933, docs/android.md).
+      - run: node scripts/android/build-with-retry.mts pnpm tauri android build --debug --target aarch64 --ci
       - name: Check the APK
         run: |
           if ! find src-tauri/gen/android/app/build/outputs/apk -name '*-debug.apk' | grep .; then

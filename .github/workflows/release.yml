@@ -404,7 +404,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Gradle never signs: the build, with every install script, cargo build script and Gradle plugin, gets
       # no signing secret.
-      - run: pnpm tauri android build --apk --target aarch64 --ci
+      # Repeated when a Maven repository answers with 429 or 5xx (#1933, docs/android.md).
+      - run: node scripts/android/build-with-retry.mts pnpm tauri android build --apk --target aarch64 --ci
       - name: Take the unsigned APK
         shell: bash
         run: |

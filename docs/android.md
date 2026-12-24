@@ -310,7 +310,7 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
 
 - Only `release/next` (`android.yml`) saves the cache; pull requests only restore it. `release.yml` saves none
   (#1872, [releasing.md](releasing.md#caches)): a release run on `main` finds no cache of `release/next` and downloads
-  the dependencies; on a `429`, rerun the job. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
+  the dependencies. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
   (#1608), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
   has evicted the cache (unused for 7 days, or over the limit of the repository), start it by hand:
   `gh workflow run android.yml --ref release/next`.
@@ -319,6 +319,12 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
   does not change the key: it is downloaded on every run until a Gradle file changes.
 - The job summary and the log of *Post Run gradle/actions/setup-gradle* show whether an entry was
   restored.
+- Both jobs build through `scripts/android/build-with-retry.mts` (#1933). When the build fails and its
+  output shows that a repository answered a download with `429` or a `5xx` status, the whole Tauri command
+  runs again: at most 3 attempts, after 60 s and then 180 s, each repeat with a `::warning::`. `cargo`
+  finds the finished build in `target/` and Gradle keeps what it has downloaded. Any other failure (a
+  compile error, a `404`, a wrong checksum) ends the step after the first attempt. Rerun the job by hand
+  only when all attempts failed.
 
 ## Gradle wrapper
 
