@@ -288,7 +288,15 @@
       </p>
     }
     @case ("ready") {
-      @if (search.hits().length === 0) {
+      @if (onlyExcluded()) {
+        <p
+          class="status"
+          role="status"
+          i18n="Shown for a query of excluded terms only@@search.excludedOnly"
+        >
+          Add a term to look for. A search cannot only exclude.
+        </p>
+      } @else if (search.hits().length === 0) {
         <p class="status" i18n="Shown when the search finds nothing@@search.noResults">
           No results
         </p>

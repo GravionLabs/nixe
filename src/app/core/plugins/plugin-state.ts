@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from "@angular/core";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
+import { open } from "@tauri-apps/plugin-dialog";
 
 import { backend } from "../file/backend";
 import { commandErrorMessage } from "../i18n/command-error";
@@ -23,6 +24,11 @@ export class PluginState {
   readonly vault = signal<string | null>(null);
 
   private listing = 0;
+  /** The plugins that are being removed. */
+  private readonly removing = new Set<string>();
+
+  /** Set by `PluginRuntime`: resolves once a plugin that is no longer enabled has been stopped. */
+  follow: () => Promise<void> = () => Promise.resolve();
 
   constructor() {
     effect(() => {
@@ -58,6 +64,27 @@ export class PluginState {
   }
 
   /**
+   * Asks for a folder that holds a plugin and lets the core copy it into the vault (desktop). The
+   * new plugin is off. A refusal is `error`; a cancelled dialog changes nothing.
+   */
+  async add(): Promise<void> {
+    // The vault the action was used for: the core refuses when another one is open by then.
+    const vault = this.vault();
+    if (vault === null) return;
+    let failure: string | null = null;
+    try {
+      const folder = await open({ directory: true, multiple: false });
+      if (typeof folder !== "string") return;
+      await backend.pluginAdd(vault, folder);
+    } catch (err) {
+      console.warn("the plugin cannot be added", err);
+      failure = commandErrorMessage(err);
+    }
+    await this.refresh();
+    if (failure !== null) this.error.set(failure);
+  }
+
+  /**
    * Enables or disables a plugin on this machine. Enabling asks first, with a warning, also a
    * plugin whose files changed since it was enabled; an invalid or unknown plugin stays disabled.
    */
@@ -77,6 +104,56 @@ export class PluginState {
     }
     await this.refresh();
     if (failure !== null) this.error.set(failure);
+  }
+
+  /**
+   * Moves a plugin to the trash of the vault after a question, also one with an error (desktop). One
+   * that runs is disabled and stopped first. A refusal or a failure is `error`.
+   */
+  async remove(id: string): Promise<void> {
+    const plugin = this.plugins().find((p) => p.id === id);
+    // The vault the user answers for: the core refuses when another one is open by then.
+    const vault = this.vault();
+    if (!plugin || vault === null || this.removing.has(id)) return;
+    this.removing.add(id);
+    try {
+      if (!(await this.confirmRemove(plugin))) return;
+      let failure: string | null = null;
+      try {
+        // Read again: the list can have changed while the question was open.
+        const now = this.vault() === vault ? this.plugins().find((p) => p.id === id) : plugin;
+        if (now?.enabled) await this.stop(vault, id);
+        await backend.pluginRemove(vault, id);
+      } catch (err) {
+        console.warn("the plugin cannot be removed", err);
+        failure = commandErrorMessage(err);
+      }
+      await this.refresh();
+      if (failure !== null) this.error.set(failure);
+    } finally {
+      this.removing.delete(id);
+    }
+  }
+
+  /** Disables a plugin and waits until what it registered is gone. */
+  private async stop(vault: string, id: string): Promise<void> {
+    await backend.pluginSetEnabled(vault, id, false, null);
+    if (this.vault() === vault) {
+      // A list that was asked for before would start the plugin again.
+      this.listing++;
+      this.plugins.update((list) => list.map((p) => (p.id === id ? { ...p, enabled: false } : p)));
+    }
+    await this.follow();
+  }
+
+  private confirmRemove(plugin: PluginEntry): Promise<boolean> {
+    return this.confirmation.confirmAsync({
+      header: $localize`:@@plugins.remove.header:Remove plugin`,
+      message: $localize`:@@plugins.remove.message:Remove "${plugin.name}:name:" (${plugin.id}:id:)? Its folder, with its settings, is moved to the .trash folder of the vault.`,
+      acceptLabel: $localize`:@@plugins.remove.accept:Remove`,
+      acceptSeverity: "danger",
+      rejectLabel: $localize`:@@common.cancel:Cancel`,
+    });
   }
 
   private confirm(plugin: PluginEntry): Promise<boolean> {

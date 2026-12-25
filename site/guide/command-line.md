@@ -38,6 +38,7 @@ On Windows the output only shows when you pipe or redirect it, for example `nixe
 nixe search sourdough                 # words match as the start of a word
 nixe search '"weekly review"'         # an exact phrase
 nixe search 'tag:#recipe path:Resources/'
+nixe search 'tea OR coffee -decaf'     # either one, without the other
 nixe backlinks Ideas                  # a note name, or a path like Projects/Nixe.md
 nixe links "Projects/Nixe.md"
 nixe tags

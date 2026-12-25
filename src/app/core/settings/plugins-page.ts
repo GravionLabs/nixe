@@ -10,9 +10,18 @@ export interface PluginsSource {
   failure: (id: string) => string | null;
   /** Enabling asks the user first; resolves once the answer is saved or declined. */
   setEnabled: (id: string, on: boolean) => Promise<void>;
+  /** Removes a plugin after a question; left out on phones. */
+  remove?: (id: string) => Promise<void>;
+  /** Adds a plugin from a folder; left out on phones, which run no plugins. */
+  add?: {
+    /** False while no vault is listed to copy into. */
+    available: () => boolean;
+    run: () => Promise<void>;
+  };
 }
 
-/** Settings → Vault → Plugins: one switch per plugin folder. */
+/** Settings → Vault → Plugins: one switch per plugin folder, on the desktop with **Remove**
+ * below it, and **Add plugin…**. */
 export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
   /** Why a plugin that was enabled does not run as before: its files changed (#1617) or it failed. */
   const note = (p: PluginEntry): string | null => {
@@ -23,17 +32,53 @@ export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
       ? null
       : $localize`:@@settings.plugins.failed:The plugin failed: ${error}:error:`;
   };
+  const removeItems = (p: PluginEntry): HxSettingItem[] => {
+    const remove = plugins.remove;
+    if (!remove) return [];
+    return [
+      {
+        kind: "action",
+        // Not `plugin-…`: that is the switch of a plugin with such an id.
+        id: `remove-plugin-${p.id}`,
+        label: $localize`:@@settings.plugins.remove.label:Remove ${p.name}:name:`,
+        keywords: ["plugin", "obsidian", "extension", "uninstall", "delete", p.id],
+        buttonLabel: $localize`:@@settings.plugins.remove.button:Remove`,
+        severity: "danger",
+        run: () => remove(p.id),
+      },
+    ];
+  };
   const items = (list: readonly PluginEntry[]): HxSettingItem[] =>
-    list.map((p) => ({
-      kind: "toggle",
-      id: `plugin-${p.id}`,
-      label: p.name,
-      description: p.error ?? note(p) ?? `${p.id} ${p.version}`,
-      keywords: ["plugin", "obsidian", "extension", p.id],
-      disabled: () => p.error !== null,
-      get: () => p.enabled,
-      set: (on) => plugins.setEnabled(p.id, on),
-    }));
+    list.flatMap((p) => [
+      {
+        kind: "toggle",
+        id: `plugin-${p.id}`,
+        label: p.name,
+        description: p.error ?? note(p) ?? `${p.id} ${p.version}`,
+        keywords: ["plugin", "obsidian", "extension", p.id],
+        disabled: () => p.error !== null,
+        get: () => p.enabled,
+        set: (on) => plugins.setEnabled(p.id, on),
+      },
+      ...removeItems(p),
+    ]);
+  const addItems = (): HxSettingItem[] => {
+    const add = plugins.add;
+    if (!add) return [];
+    return [
+      {
+        kind: "action",
+        id: "plugins-add",
+        label: $localize`:@@settings.plugins.add.label:Add a plugin`,
+        description: $localize`:@@settings.plugins.add.description:Copies the plugin of a folder with \`manifest.json\` and \`main.js\` into this vault. It is off until you turn it on.`,
+        keywords: ["plugin", "obsidian", "extension", "install", "folder"],
+        buttonLabel: $localize`:@@settings.plugins.add.button:Add plugin…`,
+        severity: "secondary",
+        disabled: () => !add.available(),
+        run: () => add.run(),
+      },
+    ];
+  };
   return {
     id: "plugins",
     group: "vault",
@@ -47,18 +92,20 @@ export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
           description:
             plugins.error() ??
             $localize`:@@settings.plugins.description:The plugins in \`.nixe/plugins/\` of this vault. A plugin is disabled until you enable it on this device; enabled plugins run in the desktop app.`,
-          items:
-            list.length > 0
+          items: [
+            ...(list.length > 0
               ? items(list)
               : [
                   {
-                    kind: "readonly",
+                    kind: "readonly" as const,
                     id: "plugins-none",
                     label: $localize`:@@settings.plugins.page:Plugins`,
                     keywords: ["plugin", "obsidian", "extension"],
                     value: () => $localize`:@@settings.plugins.none:No plugins`,
                   },
-                ],
+                ]),
+            ...addItems(),
+          ],
         },
       ];
     },

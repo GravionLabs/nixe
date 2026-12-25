@@ -8,7 +8,6 @@ import type {
   MindMapStart,
   NewHighlight,
   OwnLocations,
-  PluginList,
   Workspace,
 } from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
@@ -18,6 +17,7 @@ import { DemoGit } from "./git";
 import { DEMO_PROFILES, previewProfiles } from "./profiles";
 import { DemoHighlights } from "./highlights";
 import { DEMO_PDF } from "./pdf";
+import { demoPlugins } from "./plugins";
 import { EMPTY_HEALTH } from "./health";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
 import { DEMO_EXAMPLES, DEMO_SKILLS, DEMO_SKILL_AGENTS } from "./skills";
@@ -144,24 +144,6 @@ export function createNixeDemo(): NixeDemo {
       null,
       2,
     )}\n`;
-  // The plugins of the demo vault (#910): one valid, one with an invalid manifest; enabled in memory.
-  const enabledPlugins = new Set<string>();
-  const pluginData = new Map<string, string>();
-  const plugin = (id: string, manifest: object) => ({
-    id,
-    manifest: JSON.stringify({ id, ...manifest }),
-    fault: null,
-    sha256: "0".repeat(64),
-    enabled: enabledPlugins.has(id),
-    changed: false,
-  });
-  const pluginList = (): PluginList => ({
-    vault: VAULT,
-    plugins: [
-      plugin("broken-plugin", { name: "Broken plugin" }),
-      plugin("number-headings-obsidian", { name: "Number Headings", version: "1.16.0" }),
-    ],
-  });
   // `links.colors` of `.nixe/config.json`, in memory (#681).
   const linkColors = new Map<string, string>([
     ["Reading", "blue"],
@@ -171,15 +153,9 @@ export function createNixeDemo(): NixeDemo {
   backend.fixed(FIXED);
 
   backend.answer({
+    ...demoPlugins(),
     scripts_list: () => scripts.list(),
     skills_list: () => DEMO_SKILLS,
-    plugins_list: () => pluginList(),
-    plugin_set_enabled: (a) => {
-      if (a?.["enabled"] === true) enabledPlugins.add(str(a, "id"));
-      else enabledPlugins.delete(str(a, "id"));
-    },
-    plugin_data_load: (a) => pluginData.get(str(a, "id")) ?? null,
-    plugin_data_save: (a) => void pluginData.set(str(a, "id"), str(a, "text")),
     skill_agents: () => DEMO_SKILL_AGENTS,
     script_trust: (a) => {
       const file = str(a, "file");
@@ -507,8 +483,7 @@ export function createNixeDemo(): NixeDemo {
     workspace_index: () => null,
     workspace_notes: () =>
       vault.notes().map((note) => ({ ...note, root: "Notes", rootPath: VAULT })),
-    search_workspace: (a) =>
-      vault.search(str(a, "query")).map((hit) => ({ ...hit, root: "Notes", rootPath: VAULT })),
+    search_workspace: (a) => vault.searchWorkspace(str(a, "query")),
 
     vault_graph: () => ({ roots: [{ name: "Notes", path: VAULT }], ...vault.graph() }),
     graph_matches: (a) => vault.matching(str(a, "query")).map((path) => ({ root: 0, path })),

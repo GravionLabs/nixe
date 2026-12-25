@@ -21,12 +21,21 @@ Above the results you see how many there are. Sort them by **Relevance**, **Name
 | `"sourdough bread"` | The exact phrase |
 | `tag:#recipe` | Notes with the tag, also `#recipe/bread` |
 | `path:Projects/` | Notes in the folder and below |
+| `file:meeting` | Notes whose file name contains *meeting*, upper or lower case |
+| `tea OR coffee` | Notes with either one. `OR` is written in capitals |
+| `bread -rye` | Notes with *bread*, without those that have a word starting with *rye* |
+| `-"sour dough"` `-tag:#old` `-path:Archive/` | Without the phrase, the tag or the folder |
 
 Combine them:
 
 ```text
 tag:#recipe path:Kitchen/ "no knead"
+bread OR focaccia tag:#recipe -path:Archive/
 ```
+
+`OR` joins the two words or phrases next to it: `flour water OR milk` finds notes with *flour* and with *water* or *milk*. Next to `tag:`, `path:`, `file:` or `root:` it is a normal word, and so are a lower-case `or`, `AND`, `NOT` and parentheses.
+
+A search needs something to look for: one that only excludes, such as `-draft`, finds nothing.
 
 The **?** button lists these operators; click one to add it to the field. Clicking a `#tag` in a note also searches for it.
 
@@ -115,5 +124,6 @@ nixe search 'tag:#recipe path:Kitchen/'  # with operators
 |---|---|
 | **Indexing the vault…** | Nixe reads your notes. Wait a moment |
 | **The vault index is not available.** | Reopen the vault. If it stays, look in the log (**Show log**) |
+| **Add a term to look for** | The search only excludes. Add a word or a filter |
 | **No results** for a word you know is there | Words match from their start: `ake` does not find *bake*. Check `tag:` and `path:` too |
 | The save button is greyed out | The search field is empty |

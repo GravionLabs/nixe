@@ -162,6 +162,8 @@ export class PaletteService {
 
   /** The second step of a command: its entries replace the modes until the palette closes. */
   private readonly choices = signal<readonly PaletteChoice[] | null>(null);
+  /** What the choices are for, shown in the empty input; null for the general text. */
+  readonly title = signal<string | null>(null);
 
   readonly mode = computed<PaletteMode>(() =>
     this.choices() ? "choices" : parseQuery(this.query()).mode,
@@ -258,6 +260,7 @@ export class PaletteService {
   /** Opens the overlay with `query` in the input: "" for notes, ">" for commands. */
   open(query = ""): void {
     this.choices.set(null);
+    this.title.set(null);
     this.selected.set(0);
     this.opened.update((n) => n + 1);
     this.setQuery(query);
@@ -272,10 +275,12 @@ export class PaletteService {
 
   /**
    * Opens the overlay as the second step of a command: it lists `choices`, the input filters
-   * them and Enter runs one. The choice that is `current` is not offered.
+   * them and Enter runs one. The choice that is `current` is not offered. `title` says what is
+   * chosen.
    */
-  choose(choices: readonly PaletteChoice[]): void {
+  choose(choices: readonly PaletteChoice[], title: string | null = null): void {
     this.open();
+    this.title.set(title);
     this.choices.set(choices.filter((c) => !c.current));
   }
 

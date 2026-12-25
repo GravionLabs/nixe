@@ -379,10 +379,12 @@ describe("PaletteService", () => {
     });
 
     it("leaves the step when the palette closes or opens again", () => {
-      palette.choose([{ label: "Alpha", run: vi.fn() }]);
+      palette.choose([{ label: "Alpha", run: vi.fn() }], "Move a.md to…");
+      expect(palette.title()).toBe("Move a.md to…");
       palette.close();
       palette.open(">");
       expect(palette.mode()).toBe("commands");
+      expect(palette.title()).toBeNull();
     });
   });
 });

@@ -6,7 +6,7 @@ import { CUSTOM_ELEMENTS_SCHEMA, signal } from "@angular/core";
 import { clearTranslations, loadTranslations } from "@angular/localize";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxAppShell } from "@gravionlabs/helix-app/frame";
+import { HxAppShell } from "@gravionlabs/helix-app/workbench";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));

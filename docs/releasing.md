@@ -46,7 +46,9 @@ rows are marked with `~`:
 - A push to `main` saves only the downloaded crates (`~/.cargo` registry and git, `cache-targets: "false"`): the next
   release compiles every dependency again, which makes it slower. It saves no pnpm store and no Gradle cache, so its
   jobs download those from the npm registry, Maven Central and the Gradle Plugin Portal; the latter two can refuse
-  with `429` ([android.md](android.md#gradle-cache-in-ci)), then rerun the job.
+  with `429` or a `5xx` status. The Android build therefore asks Google's mirror of Maven Central first, and when a
+  repository still refuses it waits and runs again, at most 3 attempts in all
+  ([android.md](android.md#gradle-cache-in-ci)); rerun the job by hand only when all attempts failed.
 - `cache: pnpm` of `actions/setup-node` saves on every event, so no workflow uses it. `.github/actions/pnpm-cache`
   restores the store everywhere and saves it only on a push or manual run on `release/next`.
 - `src/testing/workflow-caches.spec.ts` lists which workflow and event may save a cache. A new cache goes there and into

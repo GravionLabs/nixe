@@ -1,6 +1,10 @@
 import { Component, computed, inject, viewChildren } from "@angular/core";
 import { HxPaletteButton } from "@gravionlabs/helix-app";
-import { HxActivityBar, HxAppShell, type HxActivityBarItem } from "@gravionlabs/helix-app/frame";
+import {
+  HxActivityBar,
+  HxAppShell,
+  type HxActivityBarItem,
+} from "@gravionlabs/helix-app/workbench";
 
 import { ariaShortcut, shortcutKeys } from "../../core/commands/command-registry";
 import { PaletteService } from "../../core/commands/palette.service";

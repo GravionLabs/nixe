@@ -135,7 +135,13 @@ CodeMirror completion for links and tags; nothing is offered in code.
   in `a/b/Note.md` creates `a/New.md`). A relative target that leaves the vault creates nothing and
   shows a message. The quick switcher creates a note from the query when nothing matches.
 - The **sidebar context menu** (right click, F2 renames inline) offers New note, New folder,
-  Rename, Delete and Reveal in Finder/Explorer. Delete moves to `.trash/` of the vault.
+  Rename, Move to…, Delete and Reveal in Finder/Explorer. Delete moves to `.trash/` of the vault.
+- **Move to…** (the menu of a file or folder, and the command *Move file to…* for the note of the
+  active tab, no default shortcut) opens the palette in its choices mode as a folder chooser
+  (`MoveToService`, `core/workspace/move-to.service.ts`): the root and every folder of it except
+  hidden ones, filtered as you type. The folder the entry is in is not offered, nor a folder itself
+  or one below it. The root is the vault, or the further root of the workspace that holds the entry;
+  a root itself cannot be moved. The choice goes through `VaultOpsService.move`, as a drop does.
 - The **file tree** follows the WAI-ARIA tree pattern (`role="tree"`, `aria-multiselectable`,
   `aria-selected`, one tab stop that moves with the focus). Up/Down, Home/End move the focus, Right
   expands a folder or enters it, Left collapses it or goes to the parent folder, letters jump to the

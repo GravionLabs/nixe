@@ -35,6 +35,7 @@ describe("updates of Renovate that can be installed", () => {
   const config = parse(
     readFileSync(".github/renovate.json5", "utf8").replace(/^\s*\/\/.*$/gm, ""),
   ) as {
+    postUpdateOptions?: string[];
     vulnerabilityAlerts: Record<string, unknown>;
     packageRules: { matchManagers?: string[]; matchPackageNames?: string[]; enabled?: boolean }[];
   };
@@ -57,6 +58,11 @@ describe("updates of Renovate that can be installed", () => {
         enabled: false,
       },
     ]);
+  });
+
+  // #1938: without it an update leaves two versions of a shared dependency in the lockfile.
+  it("the lockfile is deduped after an update", () => {
+    expect(config.postUpdateOptions).toEqual(["pnpmDedupe"]);
   });
 
   // Renovate forces `vulnerabilityAlerts` on a security fix: `enabled: true` there beats the rule.

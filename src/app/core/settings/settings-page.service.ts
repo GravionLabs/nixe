@@ -1,5 +1,10 @@
 import { Injectable, inject, signal } from "@angular/core";
-import { HX_SETTINGS_PAGE_APPEARANCE, HxSettingsRegistry } from "@gravionlabs/helix-app";
+import {
+  HX_SETTINGS_PAGE_APPEARANCE,
+  HxSettingsRegistry,
+  getHxPlatform,
+  getHxPlatformKind,
+} from "@gravionlabs/helix-app";
 
 import { detectPlatform } from "../appearance/appearance-core";
 import { AppearanceService } from "../appearance/appearance.service";
@@ -61,6 +66,13 @@ export class SettingsPageService {
     this.locations = locations;
     const licenses = inject(LicensesService);
     const settings = inject(SettingsService);
+    const addPlugin = {
+      available: () => this.plugins.vault() !== null,
+      run: () => this.plugins.add(),
+    };
+    const removePlugin = (id: string) => this.plugins.remove(id);
+    // The phones run no plugins, so they neither add nor remove one.
+    const onPhone = () => getHxPlatformKind(getHxPlatform()) === "mobile";
     const builtin = builtinSettings(
       {
         appearance: {
@@ -95,6 +107,13 @@ export class SettingsPageService {
           error: () => this.plugins.error(),
           failure: (id) => this.pluginFailures.of(id),
           setEnabled: (id, on) => this.plugins.setEnabled(id, on),
+          // Read with the page, not once.
+          get add() {
+            return onPhone() ? undefined : addPlugin;
+          },
+          get remove() {
+            return onPhone() ? undefined : removePlugin;
+          },
         },
         terminal: terminal.supported
           ? {

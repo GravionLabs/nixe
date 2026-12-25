@@ -50,7 +50,7 @@ Android has no folder picker here, so **Open folder** is not offered. A private 
 
 ## Find your way around
 
-The menu at the top left opens the drawer with the files, the search, the bookmarks, the tasks, the bases and, under Git, *Git* and the history of the note. The bar below the note switches the view mode and opens the note sheet (outline, links, properties) and the tab overview. A long press on a file or folder opens its menu.
+The menu at the top left opens the drawer with the files, the search, the bookmarks, the tasks, the bases and, under Git, *Git* and the history of the note. The bar below the note switches the view mode and opens the note sheet (outline, links, properties) and the tab overview. A long press on a file or folder opens its menu; **Move to…** there moves it into another folder, which you pick from a list that narrows as you type.
 
 <Screenshot src="phone-drawer-dark.png" light="phone-drawer-light.png" alt="The open drawer: the vault name, the row of views, the file tree and at the foot the Sync row and Settings" caption="The drawer (demo vault, follows the site theme)." />
 
@@ -87,7 +87,7 @@ What you share is saved when a vault is open. Without one it waits.
 | **Open folder**, more folders in one workspace | Not there. Clone a vault instead |
 | PDF tab, status bar, tab bar | Not there. The tab overview lists the open tabs |
 | Manage vault profiles | They can only be listed |
-| Move files by dragging | Needs a mouse or trackpad |
+| Move files by dragging | Needs a mouse or trackpad. With a finger, long press and choose **Move to…** |
 | Saved pages with a screenshot, PDF and HTML copy | The text of the page only |
 | The `nixe` command line | Not there |
 | Check for updates | **Settings** → **About** → **Check for updates**, then install the newer APK |

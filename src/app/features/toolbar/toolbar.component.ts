@@ -12,7 +12,7 @@ import {
   untracked,
   viewChild,
 } from "@angular/core";
-import { HxAppToolbar } from "@gravionlabs/helix-app/frame";
+import { HxAppToolbar } from "@gravionlabs/helix-app/workbench";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { HxButton, HxDivider, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
 

@@ -73,4 +73,63 @@ describe("pluginsPage", () => {
     void pulled.set(true);
     expect(setEnabled).toHaveBeenCalledWith("pulled", true);
   });
+
+  it("offers Add plugin…, also with an empty list, where plugins can be added (#1947)", () => {
+    const list = signal<PluginEntry[]>([]);
+    const available = signal(true);
+    const run = vi.fn(async () => undefined);
+    const page = pluginsPage({
+      list,
+      error: () => null,
+      failure: () => null,
+      setEnabled: async () => undefined,
+      add: { available, run },
+    });
+    const ids = () => page.sections()[0].items.map((i) => i.id);
+    const action = () => {
+      const item = page.sections()[0].items.at(-1)!;
+      if (item.kind !== "action") throw new Error("action expected");
+      return item;
+    };
+    expect(ids()).toEqual(["plugins-none", "plugins-add"]);
+    list.set([entry({ id: "demo" })]);
+    expect(ids()).toEqual(["plugin-demo", "plugins-add"]);
+    expect([action().buttonLabel, action().disabled?.()]).toEqual(["Add plugin…", false]);
+    void action().run();
+    expect(run).toHaveBeenCalledOnce();
+    available.set(false);
+    expect(action().disabled?.()).toBe(true);
+  });
+
+  it("offers Remove for every plugin, also one with an error, where they can be removed (#1948)", () => {
+    const list = signal<PluginEntry[]>([]);
+    const remove = vi.fn(async (_id: string) => undefined);
+    const source = { list, error: () => null, failure: () => null, setEnabled: vi.fn() };
+    const page = pluginsPage({ ...source, remove });
+    const items = () => page.sections()[0].items;
+    expect(items().map((i) => i.id)).toEqual(["plugins-none"]);
+
+    list.set([entry({ id: "broken", error: "No manifest" }), entry({ id: "demo", name: "Demo" })]);
+    expect(items().map((i) => i.id)).toEqual([
+      "plugin-broken",
+      "remove-plugin-broken",
+      "plugin-demo",
+      "remove-plugin-demo",
+    ]);
+    const [, broken, , demo] = items();
+    if (broken.kind !== "action" || demo.kind !== "action") throw new Error("action expected");
+    expect([demo.label, demo.buttonLabel, broken.disabled?.()]).toEqual([
+      "Remove Demo",
+      "Remove",
+      undefined,
+    ]);
+    void broken.run();
+    expect(remove).toHaveBeenCalledExactlyOnceWith("broken");
+
+    expect(
+      pluginsPage(source)
+        .sections()[0]
+        .items.map((i) => i.id),
+    ).toEqual(["plugin-broken", "plugin-demo"]);
+  });
 });

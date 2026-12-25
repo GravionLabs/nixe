@@ -8,6 +8,7 @@ pub mod graph;
 pub mod health;
 pub mod health_commands;
 pub mod mind_map;
+mod query;
 pub mod read;
 mod reader;
 mod scan;
@@ -242,6 +243,8 @@ fn remove_files(path: &Path) {
 
 #[cfg(test)]
 mod file_uses_tests;
+#[cfg(test)]
+mod query_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]

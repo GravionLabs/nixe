@@ -1,6 +1,7 @@
 # Plugins
 
-The settings list the plugins of the vault and enable them ([The plugin list](#the-plugin-list)). The enabled
+The settings list the plugins of the vault, add one from a folder, enable them and remove them
+([The plugin list](#the-plugin-list)). The enabled
 ones run while their vault is open, in the desktop app ([When plugins run](#when-plugins-run)).
 
 ## The plugin list
@@ -34,6 +35,49 @@ enable the plugin. An entry of the format before #1617 (a list of ids, without h
 The core reads and writes the state (`src-tauri/src/plugins.rs`); `plugin-discovery.ts` validates the manifest and
 `PluginState` (`plugin-state.ts`) asks and keeps the list, both in `src/app/core/plugins/`.
 
+## Adding a plugin
+
+**Add plugin…** below the list (desktop only, also with an empty list; #1947) opens the folder dialog of the system
+and copies the plugin of the chosen folder into the vault. A cancelled dialog does nothing. The core
+(`plugin_add`, `src-tauri/src/plugins/add.rs`) copies `manifest.json`, `main.js` and, when present, `styles.css`
+into `.nixe/plugins/<id>/`, where `<id>` is the `id` of the manifest; no other file, so no `data.json`.
+
+The new plugin is off and is enabled like every other one. A confirmation this machine still had for the id is taken
+back, so that also the same files under an id that `.nixe/local/plugins.json` still names are not enabled.
+
+The core refuses, names the reason in the plugin list and writes nothing when
+
+- the folder was not chosen in a dialog ([File access](backend/access.md)), or another vault is open by then,
+- the folder is a link,
+- `manifest.json` is missing or no valid manifest: `id` (letters, digits, `-`, `_`, at most 255), `name` and
+  `version`,
+- `main.js` is missing,
+- one of the three files is a link, no regular file or too large (`manifest.json` over 1 MiB, the others over 32 MiB),
+- `.nixe` or `.nixe/plugins` of the vault is a link,
+- `.nixe/plugins/` already has an entry with the id: nothing is overwritten.
+
+The files are written into a hidden folder of `.nixe/plugins/`, which the list skips, and that folder is renamed to
+`<id>` at the end: a failure leaves no half plugin. There is no store and no update.
+
+## Removing a plugin
+
+**Remove** below the switch of a plugin (desktop only; #1948) is there for every listed folder, also one with an error.
+It asks first; a declined question changes nothing. A plugin that runs is disabled and stopped before its folder
+moves, so its commands, views and notices are gone by then. The core (`plugin_remove`,
+`src-tauri/src/plugins/remove.rs`) then, under the lock of the state files and in this order,
+
+1. takes the id out of `.nixe/local/plugins.json`,
+2. takes it out of the confirmations of this vault in `plugins-confirmed.json`,
+3. moves `.nixe/plugins/<id>/` with everything in it, also `data.json`, to `.trash/` of the vault; a taken name gets a
+   number, as for a deleted note. An entry that is a link is moved itself, its target stays.
+
+The entries of other plugins and other vaults stay. A failure in between leaves the plugin off and listed, and the
+list shows the error. A plugin that is added again is off and asks before it runs. The move makes no commit and no
+undo entry of its own. Data a plugin wrote into notes stays.
+
+The core refuses, and changes nothing, when another vault is open by then, the name is no entry of the plugin list (a
+path, `..`, a hidden folder) or `.nixe` or `.nixe/plugins` of the vault is a link.
+
 ## The plugin host
 
 `PluginHost` (`src/app/core/plugins/plugin-host.ts`) loads plugins written for Obsidian, unchanged.
@@ -43,7 +87,7 @@ The core reads and writes the state (`src-tauri/src/plugins.rs`); `plugin-discov
 `PluginRuntime` (`plugin-runtime.ts`, started in `app.config.ts`) keeps the host in step with the plugin list:
 
 - Opening a vault enables its confirmed and enabled plugins; closing it or opening another one disables them all.
-- Switching a plugin in the list enables or disables it at once. A plugin whose files changed is disabled when
+- Switching a plugin in the list enables or disables it at once; removing one stops it before its folder moves. A plugin whose files changed is disabled when
   the list is read again (on opening the vault or the settings), until it is confirmed again.
 - A plugin that fails shows its error in the list and is not tried again until it is switched off and on, its
   files change or the vault is opened again.

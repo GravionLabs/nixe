@@ -3,6 +3,7 @@ import { isMobileOs } from "../appearance/appearance-core";
 import { newLinkCommand } from "../../features/links/new-link.command";
 import { PaletteService } from "./palette.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
+import { MoveToService } from "../workspace/move-to.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
@@ -28,6 +29,7 @@ import type { Command } from "./command-registry";
 export function fileCommands(): Command[] {
   const palette = inject(PaletteService);
   const ops = inject(VaultOpsService);
+  const moveTo = inject(MoveToService);
   const workspace = inject(WorkspaceService);
   const doc = inject(DocumentService);
   const tabs = inject(TabsService);
@@ -83,6 +85,13 @@ export function fileCommands(): Command[] {
       title: $localize`:@@command.newFolder:New folder`,
       when: inVault,
       run: () => run(async () => void (await ops.createFolder(workspace.root() as string))),
+    },
+    {
+      id: "move-file-to",
+      group: "File",
+      title: $localize`:@@command.moveFileTo:Move file to…`,
+      when: () => moveTo.rootOf(doc.path() ?? "") !== null,
+      run: () => run(() => moveTo.choose(doc.path() as string)),
     },
     {
       id: "new-base",

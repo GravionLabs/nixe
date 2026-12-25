@@ -96,7 +96,17 @@ export class PaletteComponent {
     });
   }
 
+  /** The title of the chooser names the input too, else what can be typed. */
+  protected inputLabel(): string {
+    return (
+      this.palette.title() ??
+      $localize`:@@palette.input.label:Find a note, or type a prefix: > commands, @ headings, # tags, / templates`
+    );
+  }
+
   protected placeholder(): string {
+    const title = this.palette.title();
+    if (title !== null) return title;
     return this.palette.query() || this.palette.mode() === "choices"
       ? placeholders()[this.palette.mode()]
       : $localize`:@@palette.placeholder.empty:Open note… (> commands, @ headings, # tags, / templates)`;

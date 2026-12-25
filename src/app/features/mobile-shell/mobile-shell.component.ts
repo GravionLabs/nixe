@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, inject } from "@angular/core";
 import { HxSettingsRegistry } from "@gravionlabs/helix-app";
-import { HxMobileShell } from "@gravionlabs/helix-app/frame";
+import { HxMobileShell } from "@gravionlabs/helix-app/workbench";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { exit } from "@tauri-apps/plugin-process";

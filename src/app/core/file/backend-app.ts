@@ -273,6 +273,16 @@ export const appBackend = {
   skillsList: () => invoke<SkillInfo[]>("skills_list"),
   pluginsList: () => invoke<PluginList>("plugins_list"),
   /**
+   * Copies the plugin of `folder`, chosen in a dialog, into `vault` (desktop); it is off. Rejects,
+   * with the reason, when the core refuses the folder or the plugin.
+   */
+  pluginAdd: (vault: string, folder: string) => invoke<void>("plugin_add", { vault, folder }),
+  /**
+   * Moves the plugin `id` of `vault` to the trash of the vault and takes the consent to run it back
+   * (desktop). Rejects when `vault` is not the open one, `id` is not listed or the move fails.
+   */
+  pluginRemove: (vault: string, id: string) => invoke<void>("plugin_remove", { vault, id }),
+  /**
    * Enables a plugin on this machine for the files with `sha256` (the hash of the list the user
    * answered for); rejects when `vault` is no longer the open one or the files changed meanwhile.
    */

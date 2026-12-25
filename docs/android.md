@@ -35,7 +35,7 @@ width of an Android phone, with buttons of at least 44 px; below that it wraps. 
 The Git token is kept as [ADR 0022](adr/0022-the-git-token-on-android.md) decides, one per remote
 host:
 
-- `TokenStorePlugin.kt` (`gen/android/app/src/main/java/dev/nixe/app/`) encrypts it with a
+- `TokenStorePlugin.kt` and `TokenStore.kt` (`gen/android/app/src/main/java/dev/nixe/app/`) encrypt it with a
   non-exportable AES-256-GCM key of the Android Keystore (alias `dev.nixe.app.git`), with service and
   host as associated data. The ciphertext is one file per host in `noBackupFilesDir`: private to the
   app, left out of backups and device transfers, written atomically (`AtomicFile`).
@@ -83,7 +83,7 @@ A text shared along with images is not kept.
 
 - The filter for `SEND` and `SEND_MULTIPLE` is on `MainActivity`, outside the
   `tauri-file-associations` block that `tauri android init` regenerates.
-- `ShareTarget.kt` writes the queue, `share-queue/` in the app's private storage (`Context.dataDir`,
+- `ShareTarget.kt` and its writer `ShareQueue.kt` write the queue, `share-queue/` in the app's private storage (`Context.dataDir`,
   which is Tauri's `app_data_dir`). An image is copied there first, then its entry is written as
   `.partial` and renamed, so the core never reads half of one.
 - It runs in `onCreate` (not for a recreated activity) and `onNewIntent`, and replaces the intent,
@@ -238,8 +238,8 @@ release and links to its APK; Nixe never checks on its own and installs nothing
 A long press (half a second) on an entry of the file tree opens its menu, the one a right click opens
 on the desktop: rename, delete, folder role and the rest (`features/sidebar/long-press.ts`). The Android WebView sends
 `contextmenu` for a long press itself; the menu opens once, whichever of the two comes first.
-A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
-dragging it with a mouse or trackpad.
+A finger does not drag rows: **Move to…** in the menu moves a file or folder, with a folder chooser
+([editor.md](frontend/editor.md#creating-renaming-and-deleting-notes)).
 
 ## Desktop-only views and actions
 
@@ -252,8 +252,6 @@ The phone does not have these; [Views](#views) says where the other views are.
   panel only; *Toggle related notes panel* in the command palette shows nothing.
 - **Views of plugins** ([plugins.md](plugins.md#views)).
 - **Splits**: *Split tab to the right*, *Merge the split panes* and *Focus the other pane*.
-- **Move by finger**: a file or folder is moved only by dragging it with a mouse or trackpad
-  ([File tree](#file-tree)).
 
 ## Limits against the desktop app
 
@@ -310,7 +308,7 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
 
 - Only `release/next` (`android.yml`) saves the cache; pull requests only restore it. `release.yml` saves none
   (#1872, [releasing.md](releasing.md#caches)): a release run on `main` finds no cache of `release/next` and downloads
-  the dependencies; on a `429`, rerun the job. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
+  the dependencies. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
   (#1608), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
   has evicted the cache (unused for 7 days, or over the limit of the repository), start it by hand:
   `gh workflow run android.yml --ref release/next`.
@@ -319,6 +317,25 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
   does not change the key: it is downloaded on every run until a Gradle file changes.
 - The job summary and the log of *Post Run gradle/actions/setup-gradle* show whether an entry was
   restored.
+- In CI, Gradle takes the artifacts of Maven Central from Google's mirror,
+  `https://maven-central.storage-download.googleapis.com/maven2/`, first (#1933). Maven Central refused the
+  GitHub runners with `429` for hours, and Gradle asks the next repository only when an artifact is missing
+  (`404`), not when a repository refuses. Maven Central and the Plugin Portal stay behind the mirror as the
+  fallback. Both jobs copy `scripts/android/maven-mirror.init.gradle.kts` into `~/.gradle/init.d` before the
+  build; it covers `buildSrc`, the `buildscript` classpaths and all projects, the Tauri plugins included. A
+  local build does not install it and uses the same repositories as before. The step *Show where Gradle took
+  Kotlin 2.0.21 from* of `android (debug build)` prints the URLs of those downloads.
+- The artifacts are not checked against checksums of our own (no `gradle/verification-metadata.xml`). The
+  dependencies of the Tauri plugins change with `Cargo.lock` and `aapt2` differs per operating system, so
+  every such update would break the Android build, and with it the release, until somebody has regenerated
+  the file on a machine with the Android SDK. The mirror is run by Google, which the build already trusts
+  for the Android Gradle plugin and the AndroidX libraries, and is read over HTTPS.
+- Both jobs build through `scripts/android/build-with-retry.mts` (#1933). When the build fails and its
+  output shows that a repository answered a download with `429` or a `5xx` status, the whole Tauri command
+  runs again: at most 3 attempts, after 60 s and then 180 s, each repeat with a `::warning::`. `cargo`
+  finds the finished build in `target/` and Gradle keeps what it has downloaded. Any other failure (a
+  compile error, a `404`, a wrong checksum) ends the step after the first attempt. Rerun the job by hand
+  only when all attempts failed.
 
 ## Gradle wrapper
 
@@ -335,6 +352,33 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
 - One or two ABIs, APK only: `pnpm tauri android build --debug --apk --target aarch64 x86_64`
 - The results are below `src-tauri/gen/android/app/build/outputs/`. A debug build has the frontend
   embedded and runs without the dev server: `adb install -r <apk>`.
+
+## Kotlin unit tests
+
+JVM unit tests in `src-tauri/gen/android/app/src/test/java/dev/nixe/app/` run the Kotlin code of the
+[token store](#sign-in-and-token) and of the [share target](#share-to-nixe) without a device or an emulator
+(#1952). What needs Android is outside the code under test:
+
+| Tested | Android part, behind it |
+|---|---|
+| `TokenStore.kt`: the file format and the commands | `TokenStorePlugin.kt`: the Keystore keys, the files (`AtomicFile`), the log, the plugin calls |
+| `ShareQueue.kt`: the queue entries and the size limits | `ShareTarget.kt`: the `Intent`, the content resolver, the log, the writer thread |
+
+The Gradle project needs files that a build writes and Git does not hold, so build once first, then run the
+tests of the arm64 debug variant (with `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME` of [Setup](#setup)):
+
+```sh
+pnpm tauri android build --debug --target aarch64
+cd src-tauri/gen/android && ./gradlew :app:testArm64DebugUnitTest
+```
+
+The report is `app/build/reports/tests/testArm64DebugUnitTest/index.html`. CI runs the same task in
+`android (debug build)` after the build, on every run of that job, through `build-with-retry.mts` like the build
+([Gradle cache in CI](#gradle-cache-in-ci)).
+
+They do not cover the real Keystore (the non-exportable key, a lost key), `AtomicFile` and
+`noBackupFilesDir`, nor the reading of the `Intent`: the content resolver, the check of each shared URI, the
+image names and the read grant. Check those on a device or an emulator.
 
 ## Release build
 

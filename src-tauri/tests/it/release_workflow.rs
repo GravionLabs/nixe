@@ -394,6 +394,32 @@ fn only_the_signing_step_gets_the_android_signing_secrets() {
     }
 }
 
+/// The JVM unit tests of the Kotlin code (#1952) run on every run that builds the debug APK, and
+/// after the build, which writes the generated Kotlin and Gradle files.
+#[test]
+fn the_android_job_runs_the_kotlin_unit_tests_after_the_build() {
+    let android: serde_json::Value = serde_yaml_ng::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../.github/workflows/android.yml"
+        ))
+        .expect("android.yml is readable"),
+    )
+    .expect("android.yml is valid YAML");
+    let build = step_index(&android, "debug", |s| {
+        runs(s, "tauri android build --debug")
+    });
+    let test = step_index(&android, "debug", |s| {
+        runs(s, "./gradlew :app:testArm64DebugUnitTest")
+    });
+    assert!(build < test);
+    let step = &steps(&android, "debug")[test];
+    assert_eq!(step["working-directory"], "src-tauri/gen/android");
+    // A failing test fails the job, and no condition skips the step.
+    assert!(step.get("if").is_none());
+    assert!(step.get("continue-on-error").is_none());
+}
+
 #[test]
 fn every_job_that_runs_gradle_validates_the_wrapper_first() {
     let android: serde_json::Value = serde_yaml_ng::from_str(
@@ -408,7 +434,10 @@ fn every_job_that_runs_gradle_validates_the_wrapper_first() {
         let check = step_index(&workflow, job, |s| {
             uses(s, "gradle/actions/wrapper-validation")
         });
-        let build = step_index(&workflow, job, |s| runs(s, "tauri android build"));
+        // Both jobs build through the script that repeats after a refusal of a Maven repository (#1933).
+        let build = step_index(&workflow, job, |s| {
+            runs(s, "build-with-retry.mts pnpm tauri android build")
+        });
         assert!(check < build);
     }
 }
