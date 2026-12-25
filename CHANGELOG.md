@@ -5,6 +5,24 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.61.0] — 2026-12-25
+
+### Bug Fixes
+- **ci**: Take Maven Central from Google's mirror in the Android builds and repeat after a refusal (#1934)
+- **deps**: Dedupe the lockfile after a Renovate update (#1955)
+
+
+### Features
+- **tree**: Move a file or folder from its menu and from the palette (#1956)
+- **search**: OR, negation and file: in the vault search (#1957)
+- **plugins**: Add a plugin from a chosen folder in the settings (#1958)
+- **plugins**: Remove a plugin from the plugin list (#1960)
+
+
+### Refactoring
+- **ui**: The frame comes from helix-app/workbench (#1954)
+
+
 ## [1.60.0] — 2026-12-24
 
 ### Bug Fixes
