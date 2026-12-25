@@ -4,6 +4,7 @@ use std::path::Path;
 use super::*;
 use crate::plugins::tests::{set, setup, write, MAIN};
 use crate::plugins::{list_with, vault_key, PluginFolder, CONFIRMED_FILE};
+#[cfg(unix)]
 use crate::test_dir::TestDir;
 
 fn remove(vault: &Path, store: &Path, id: &str) -> Result<(), String> {
