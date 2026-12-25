@@ -26,6 +26,9 @@
   lockFileMaintenance: { enabled: true, schedule: ["* 0-5 1-7 * 1"] },
   // Raise the range in package.json to the new version instead of leaving it as it was.
   rangeStrategy: "bump",
+  // Dedupe pnpm-lock.yaml after an update (#1938): without it the packages that were not raised keep the old
+  // version of a shared dependency, and two copies of @codemirror/view break the type check.
+  postUpdateOptions: ["pnpmDedupe"],
   automerge: false,
   labels: ["dependencies"],
   enabledManagers: ["npm", "cargo", "github-actions", "gradle", "gradle-wrapper"],
