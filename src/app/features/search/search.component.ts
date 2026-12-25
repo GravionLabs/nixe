@@ -33,6 +33,7 @@ import type { SearchHit, SearchSnippet } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { ReplaceService } from "../../core/index/replace.service";
+import { onlyExcludes } from "../../core/index/search-query";
 import type { SavedSearch } from "../../core/index/saved-searches.service";
 import { SavedSearchesService } from "../../core/index/saved-searches.service";
 import type { SearchSort } from "../../core/index/search.service";
@@ -51,33 +52,11 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { pluralForm } from "../../core/i18n/ui-locale";
+import { rootOperator, searchOperators } from "./search-operators";
 
 const SORT_KEY = "nixe.search.sort";
 /** How long the toast of a deleted search offers Undo. */
 const UNDO_DELETE_MS = 10_000;
-
-/** The operators the help lists: what is inserted, and what it does. */
-export function searchOperators(): readonly { insert: string; text: string }[] {
-  return [
-    {
-      insert: "tag:#",
-      text: $localize`:@@search.operator.tag:notes with a tag, nested tags included`,
-    },
-    {
-      insert: "path:",
-      text: $localize`:@@search.operator.path:notes in a folder, for example path:work/`,
-    },
-    { insert: '""', text: $localize`:@@search.operator.phrase:an exact phrase` },
-  ];
-}
-
-/** Offered while the workspace has several folders. */
-export function rootOperator(): { insert: string; text: string } {
-  return {
-    insert: "root:",
-    text: $localize`:@@search.operator.root:notes of one folder of the workspace, for example root:Wiki`,
-  };
-}
 
 function storedSort(): SearchSort {
   try {
@@ -168,6 +147,10 @@ export class SearchComponent {
   ];
   protected readonly operators = computed(() =>
     this.workspaces.searchRoots() ? [...searchOperators(), rootOperator()] : searchOperators(),
+  );
+  /** The query names only what to leave out. */
+  protected readonly onlyExcluded = computed(() =>
+    onlyExcludes(this.search.query(), !!this.workspaces.searchRoots()),
   );
   protected readonly hitKey = hitKey;
   protected readonly sortOptions = SEARCH_SORTS.map((value) => ({

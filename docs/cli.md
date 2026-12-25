@@ -9,13 +9,34 @@ named `search`.
 
 | Command | Prints |
 |---|---|
-| `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`. Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
+| `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`, `file:name` (part of the file name, any case), an upper-case `OR` between two words or phrases, and a leading `-` that excludes (`-word`, `-"a phrase"`, `-tag:#x`, `-path:dir/`; a query of exclusions alone finds nothing; see [Query syntax](#query-syntax)). Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
 | `nixe backlinks <note>` | Links that point to the note (a note linking to itself excluded). |
 | `nixe links <note>` | Links, embeds, Markdown links and images and HTML `img`/`a` inside the note, with their resolved target. |
 | `nixe tags` | Every tag with the number of notes using it, most used first. Tags that differ only in case are one; filtering by a tag (`--tag`, `tag:`) ignores case too. |
 | `nixe notes [--tag <tag>]… [--path <prefix>]` | Notes carrying every given tag (nested tags match) below the vault-relative path prefix, sorted by path. |
 | `nixe tasks [text] [--path <prefix>] [--tag <tag>]… [--done]` | The open tasks as `path:line  [ ] text`, sorted by path and line; see [Tasks](#tasks). |
 | `nixe props <note>` | The typed frontmatter properties of the note. |
+
+## Query syntax
+
+The app's Search view, the graph filter, `nixe search` and the MCP `search` share one parser
+(`src-tauri/src/index/query.rs`).
+
+| Written | Finds |
+| --- | --- |
+| `word` | Notes with a word that starts with it |
+| `"a phrase"` | The exact phrase |
+| `a OR b` | Either of the two words or phrases next to an upper-case `OR`: `a b OR c` is `a` and (`b` or `c`) |
+| `-word`, `-"a phrase"` | Leaves out the notes with it |
+| `tag:#name`, `-tag:#name` | Notes with (without) the tag or a tag nested below it |
+| `path:dir/`, `-path:dir/` | Notes (not) below the vault-relative prefix |
+| `file:name`, `-file:name` | Notes whose file name, without its folder, (does not) contain `name`, any case |
+| `root:name`, `-root:name` | Notes of (not of) a folder of the workspace; ignored by a search in one vault |
+
+A query with excluded terms only finds nothing. Everything else is text: a lower-case `or`, an `OR`
+inside a phrase or next to `tag:`, `path:`, `root:`, `file:` or an excluded term, `AND`, `NOT`,
+`NEAR(…)`, `col:x`, parentheses and `*` never reach FTS5 as syntax. There are no regular
+expressions, property operators or grouping.
 
 ## Tasks
 

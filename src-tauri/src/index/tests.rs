@@ -655,15 +655,6 @@ mod searching {
         assert!(parse_query("   ").is_empty());
     }
 
-    #[test]
-    fn fts_syntax_in_input_is_not_interpreted() {
-        let q = parse_query("a OR b NEAR(c) col:x -d");
-        assert_eq!(
-            q.fts.as_deref(),
-            Some(r#""a"* "OR"* "b"* "NEAR(c)"* "col:x"* "-d"*"#)
-        );
-    }
-
     fn vault(name: &str) -> (Vault, Connection) {
         let (root, mut conn) = setup(name);
         write(

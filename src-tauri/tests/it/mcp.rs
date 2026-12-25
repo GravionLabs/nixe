@@ -16,11 +16,11 @@ fn vault() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/vault")
 }
 
-type Client = RunningService<RoleClient, ()>;
+pub type Client = RunningService<RoleClient, ()>;
 
 /// `nixe mcp` with its app data and Git config below `data`. It inherits no variable of Nixe or of
 /// the tool that runs the tests, so a run from inside one of them reaches no live instance.
-fn mcp_command(data: &Path) -> std::process::Command {
+pub fn mcp_command(data: &Path) -> std::process::Command {
     let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_nixe"));
     for (name, _) in std::env::vars_os() {
         let text = name.to_string_lossy();
@@ -49,7 +49,7 @@ async fn start(name: &str) -> (TestDir, Client) {
     (data, ().serve(transport).await.unwrap())
 }
 
-async fn call(client: &Client, tool: &'static str, args: Value) -> Result<Value, String> {
+pub async fn call(client: &Client, tool: &'static str, args: Value) -> Result<Value, String> {
     let args = args.as_object().cloned().unwrap_or_default();
     let result: CallToolResult = client
         .call_tool(CallToolRequestParams::new(tool).with_arguments(args))

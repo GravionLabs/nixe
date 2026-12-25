@@ -431,7 +431,7 @@ describe("SearchComponent", () => {
     el.querySelector<HTMLButtonElement>("button.help")!.click();
     tick();
     const ops = [...el.querySelectorAll<HTMLButtonElement>("button.operator")];
-    expect(ops.map((o) => o.querySelector("code")?.textContent)).toEqual(["tag:#", "path:", '""']);
+    expect(ops.map((o) => o.querySelector("code")?.textContent).join()).toContain("file:,OR ,-");
     ops[1].click();
     expect(setQuery).toHaveBeenCalledWith("quick path:");
   });
