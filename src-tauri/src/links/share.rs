@@ -1,7 +1,7 @@
 //! The share queue (#945, #1535, #1536, `docs/links.md`, "Share from iOS"): the share extension
 //! of the iOS app ("Share → Nixe") writes each shared URL with its title as one file into the
 //! folder [`DIR`] of the app group [`APP_GROUP`]; the share target of the Android app
-//! (`ShareTarget.kt`) writes links, texts and images into [`DIR`] of its private storage. The app
+//! (`ShareTarget.kt`, `ShareQueue.kt`) writes links, texts and images into [`DIR`] of its private storage. The app
 //! reads the folder when a vault opens and when it returns to the foreground. A link becomes a
 //! link note, a text a new note in the capture inbox, an image a file in the inbox. The page of a
 //! link is fetched like on the desktop (#946): its title, description and reader text fill the
@@ -119,7 +119,7 @@ pub type Report = Vec<(String, Outcome)>;
 static RUN: Mutex<()> = Mutex::new(());
 
 /// The queue folder of this device. Android: [`DIR`] in the private storage of the app, where
-/// `ShareTarget.kt` writes. Else: [`container_queue_dir`].
+/// `ShareQueue.kt` writes. Else: [`container_queue_dir`].
 pub fn queue_dir(app: &AppHandle) -> Option<PathBuf> {
     if cfg!(target_os = "android") {
         // Tauri's `app_data_dir` is `Context.dataDir` there.

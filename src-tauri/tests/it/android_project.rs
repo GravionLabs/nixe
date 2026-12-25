@@ -123,14 +123,27 @@ fn the_webview_keeps_clear_of_the_system_bars_and_the_keyboard() {
     assert!(manifest.contains(r#"android:windowSoftInputMode="adjustResize""#));
 }
 
+/// A Kotlin file of the app's package.
+fn kotlin(name: &str) -> String {
+    read(&format!(
+        "gen/android/app/src/main/java/dev/nixe/app/{name}.kt"
+    ))
+}
+
 /// The token store (#1489, ADR 0022) is own code in the generated project: a regeneration must
-/// keep it, with its Keystore key and its place outside the backups.
+/// keep it, with its Keystore key and its place outside the backups. The plugin holds what needs
+/// Android; `TokenStore` has none of it, so that the JVM unit tests run it (#1952).
 #[test]
 fn the_token_store_plugin_is_kept() {
-    let plugin = read("gen/android/app/src/main/java/dev/nixe/app/TokenStorePlugin.kt");
+    let plugin = kotlin("TokenStorePlugin");
     assert!(plugin.contains("\"AndroidKeyStore\""));
     assert!(plugin.contains("noBackupFilesDir"));
-    assert!(!plugin.contains("getExternalFilesDir"));
+    assert!(plugin.contains("TokenStore(KeystoreKeys(), NoBackupFiles(activity))"));
+    let store = kotlin("TokenStore");
+    assert!(!store.contains("import android"));
+    for source in [plugin, store] {
+        assert!(!source.contains("getExternalFilesDir"));
+    }
 }
 
 /// "Share → Nixe" (#1536): the filter stands outside the block that `tauri android init`
@@ -172,11 +185,22 @@ fn share_const(name: &str) -> String {
 /// writer keeps its guards against what another app sends.
 #[test]
 fn the_share_target_writes_the_queue_of_the_core() {
-    let target = read("gen/android/app/src/main/java/dev/nixe/app/ShareTarget.kt");
+    let target = kotlin("ShareTarget");
     for needed in [
         format!(r#"const val QUEUE_DIR = "{}""#, share_const("DIR")),
-        format!("const val VERSION = {}\n", share_const("KINDS_VERSION")),
         "File(context.dataDir, QUEUE_DIR)".into(),
+        // Only images of other apps, never a file path.
+        r#"uri.scheme != "content""#.into(),
+        "authority.startsWith(context.packageName)".into(),
+        r#"startsWith("image/")"#.into(),
+        // No more images than the cap of one share.
+        "ShareQueue.accepted(uris)".into(),
+    ] {
+        assert!(target.contains(&needed), "{needed}");
+    }
+    let queue = kotlin("ShareQueue");
+    for needed in [
+        format!("const val VERSION = {}\n", share_const("KINDS_VERSION")),
         r#".put("kind", "image")"#.into(),
         r#".put("file", payload.name)"#.into(),
         r#".put("name", "#.into(),
@@ -186,14 +210,11 @@ fn the_share_target_writes_the_queue_of_the_core() {
         r#"entry.put("subject", subject)"#.into(),
         r#".put("version", VERSION)"#.into(),
         r#""shared","#.into(),
-        // Only images of other apps, never a file path, and no more than the caps.
-        r#"uri.scheme != "content""#.into(),
-        "authority.startsWith(context.packageName)".into(),
-        r#"startsWith("image/")"#.into(),
+        // No more than the caps.
         "MAX_IMAGE_BYTES = 50L * 1024 * 1024".into(),
         "MAX_QUEUE_BYTES = 500L * 1024 * 1024".into(),
     ] {
-        assert!(target.contains(&needed), "{needed}");
+        assert!(queue.contains(&needed), "{needed}");
     }
     assert!(read("src/links/share.rs").contains("app_data_dir().ok().map(|data| data.join(DIR))"));
     let activity = read("gen/android/app/src/main/java/dev/nixe/app/MainActivity.kt");
@@ -235,13 +256,21 @@ fn the_share_target_copies_off_the_main_thread() {
         "{handle}"
     );
     // Nothing that reads a stream or writes a file runs on the caller's thread.
-    for copying in ["queueImages(", "queueText(", "copy(", "queue(", "File("] {
+    for copying in [
+        "queueImages(",
+        "queueText(",
+        "copy(",
+        "queue(",
+        "File(",
+        "ShareQueue(",
+    ] {
         assert!(!handle.contains(copying), "handle calls {copying}");
     }
     let write = kotlin_fun(&target, "write");
-    for needed in ["queueImages(dir, share)", "shareQueued()"] {
+    for needed in [".write(share)", "shareQueued()"] {
         assert!(write.contains(needed), "{needed}");
     }
+    assert!(kotlin_fun(&kotlin("ShareQueue"), "write").contains("queueImages(dir, share)"));
 
     assert!(target.starts_with("package dev.nixe.app\n"));
     assert!(target.contains("@JvmStatic private external fun shareQueued()"));
@@ -272,17 +301,23 @@ fn the_share_target_opens_the_images_while_the_grant_holds() {
     );
     // The name is read under the grant as well; the writer gets no URI to resolve.
     assert!(open.contains("imageName(context, uri, mime)"), "{open}");
-    assert!(target.contains("private class Images(val images: List<Opened>"));
+    let queue = kotlin("ShareQueue");
+    assert!(queue.contains("class Images(val images: List<Opened>"));
+    // The writer has nothing of Android, so it cannot resolve a URI.
+    assert!(!queue.contains("import android"));
 
     for on_writer in ["queueImages", "copy"] {
-        let body = kotlin_fun(&target, on_writer);
+        let body = kotlin_fun(&queue, on_writer);
         for resolving in ["contentResolver", "openInputStream", "Uri"] {
             assert!(!body.contains(resolving), "{on_writer} uses {resolving}");
         }
     }
-    assert!(kotlin_fun(&target, "copy").contains("file.createInputStream()"));
+    assert!(kotlin_fun(&queue, "copy").contains("file.createInputStream()"));
+    assert!(
+        target.contains("override fun createInputStream(): InputStream = file.createInputStream()")
+    );
     // Every opened image is closed once the share is written, also when it failed.
-    let write = kotlin_fun(&target, "write");
+    let write = kotlin_fun(&queue, "write");
     assert!(write.contains("} finally {\n      close(share)"), "{write}");
 }
 
