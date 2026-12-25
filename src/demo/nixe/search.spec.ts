@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+
+import { searchNotes } from "./search";
+
+const notes = [
+  { path: "Apple.md", title: "Apple", text: "---\ntags: [fruit/sweet]\n---\napple pie" },
+  { path: "Banana.md", title: "Banana", text: "banana bread #fruit" },
+  { path: "dir/Cherry.md", title: "Cherry", text: "cherry pie with apple juice" },
+  { path: "apple-dir/Date.md", title: "Date", text: "a date, or two Öfen" },
+];
+
+const paths = (query: string, root: string | null = null): string[] =>
+  searchNotes(notes, query, root).map((hit) => hit.path);
+
+describe("the search of the demo backend", () => {
+  it("matches word prefixes, phrases and either side of an OR", () => {
+    expect(paths("ban")).toEqual(["Banana.md"]);
+    expect(paths("anana")).toEqual([]);
+    expect(paths('"apple juice"')).toEqual(["dir/Cherry.md"]);
+    expect(paths('"apple jui"')).toEqual([]);
+    expect(paths("banana OR date")).toEqual(["Banana.md", "apple-dir/Date.md"]);
+    expect(paths("ofen")).toEqual(["apple-dir/Date.md"]);
+  });
+
+  it("applies the operands and the minus", () => {
+    expect(paths("tag:#fruit")).toEqual(["Apple.md", "Banana.md"]);
+    expect(paths("tag:fruit -tag:fruit/sweet")).toEqual(["Banana.md"]);
+    expect(paths("pie -cherry")).toEqual(["Apple.md"]);
+    expect(paths("pie -path:dir/")).toEqual(["Apple.md"]);
+    expect(paths("file:APPLE")).toEqual(["Apple.md"]);
+    expect(paths("pie -file:apple")).toEqual(["dir/Cherry.md"]);
+    expect(paths("-apple")).toEqual([]);
+    expect(paths("root:Notes")).toEqual([]);
+    expect(paths("apple root:other", "Notes")).toEqual([]);
+    expect(paths("apple -root:notes", "Notes")).toEqual([]);
+    expect(paths("apple root:notes", "Notes")).toHaveLength(2);
+  });
+
+  it("marks the terms looked for and no excluded one", () => {
+    const [hit] = searchNotes(notes, "pie -cherry", null);
+    expect(hit!.snippets).toEqual([{ line: 4, text: "apple \u0001pie\u0002" }]);
+  });
+});

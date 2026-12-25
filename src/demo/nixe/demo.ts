@@ -507,8 +507,7 @@ export function createNixeDemo(): NixeDemo {
     workspace_index: () => null,
     workspace_notes: () =>
       vault.notes().map((note) => ({ ...note, root: "Notes", rootPath: VAULT })),
-    search_workspace: (a) =>
-      vault.search(str(a, "query")).map((hit) => ({ ...hit, root: "Notes", rootPath: VAULT })),
+    search_workspace: (a) => vault.searchWorkspace(str(a, "query")),
 
     vault_graph: () => ({ roots: [{ name: "Notes", path: VAULT }], ...vault.graph() }),
     graph_matches: (a) => vault.matching(str(a, "query")).map((path) => ({ root: 0, path })),

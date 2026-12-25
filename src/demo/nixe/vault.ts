@@ -29,6 +29,8 @@ import type {
   VaultGraph,
 } from "../../app/core/file/backend";
 
+import { MAX_HITS, searchNotes } from "./search";
+
 const WIKILINK = /(!?)\[\[([^\]|#^]+)(?:#([^\]|^]*))?(?:\^([^\]|]*))?(?:\|([^\]]*))?\]\]/g;
 const TAG = /(?:^|\s)#([A-Za-z][\w/-]*)/g;
 
@@ -407,18 +409,9 @@ export class DemoVault {
     return { root, truncated: false };
   }
 
-  /** The notes a query names: `tag:#name` or a text to search. */
+  /** The notes a query names, as `graph_matches` answers. */
   matching(query: string): string[] {
-    const tag = /^tag:#?(.+)$/.exec(query)?.[1]?.toLowerCase();
-    if (!tag) return this.search(query).map((hit) => hit.path);
-    return this.notePaths().filter((path) =>
-      this.noteTags(path).some((t) => t.toLowerCase() === tag),
-    );
-  }
-
-  private noteTags(rel: string): string[] {
-    const text = this.read(`${this.root}/${rel}`);
-    return [...new Set([...text.matchAll(TAG)].map((m) => m[1]!))];
+    return this.search(query, null, Infinity).map((hit) => hit.path);
   }
 
   /** The notes and their wikilinks, as `vault_graph` answers for one root. */
@@ -598,30 +591,30 @@ export class DemoVault {
     return result;
   }
 
-  search(query: string): SearchHit[] {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return [];
-    const hits: SearchHit[] = [];
-    for (const rel of this.notePaths()) {
-      const snippets = this.read(`${this.root}/${rel}`)
-        .split("\n")
-        .flatMap((line, i) => {
-          const at = line.toLowerCase().indexOf(needle);
-          if (at < 0) return [];
-          const text = `${line.slice(0, at)}\u0001${line.slice(at, at + needle.length)}\u0002${line.slice(at + needle.length)}`;
-          return [{ line: i + 1, text }];
-        });
-      if (snippets.length) {
-        hits.push({
-          path: rel,
-          title: this.title(rel),
-          modified: this.modified,
-          matches: snippets.length,
-          snippets: snippets.slice(0, 3),
-        });
-      }
-    }
-    return hits;
+  searchWorkspace(query: string): SearchHit[] {
+    return this.search(query, "Notes").map((hit) => ({
+      ...hit,
+      root: "Notes",
+      rootPath: this.root,
+    }));
+  }
+
+  /** `root` is the name of the root in a workspace search, null in a search of one vault. */
+  search(query: string, root: string | null = null, limit = MAX_HITS): SearchHit[] {
+    const notes = this.notePaths().map((path) => ({
+      path,
+      title: this.title(path),
+      text: this.read(`${this.root}/${path}`),
+    }));
+    return searchNotes(notes, query, root)
+      .slice(0, limit)
+      .map(({ path, title, snippets }) => ({
+        path,
+        title,
+        modified: this.modified,
+        matches: snippets.length,
+        snippets: snippets.slice(0, 3),
+      }));
   }
 }
 

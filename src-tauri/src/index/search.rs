@@ -6,6 +6,8 @@ use serde::Serialize;
 
 use crate::diacritics::fold_match;
 
+pub use super::query::{parse_query, Query};
+
 /// Notes returned per search.
 pub const MAX_HITS: usize = 50;
 /// Snippets shown per note.
@@ -15,33 +17,6 @@ const CONTEXT_CHARS: usize = 60;
 /// Order of the text hits, lower is better: BM25 with the weights of `title`, `aliases` and `body`.
 /// The weights are large so that a title or alias hit beats a term the body merely repeats.
 const RANK: &str = "bm25(notes_fts, 100.0, 50.0, 1.0)";
-
-/// A user query split into its parts.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Query {
-    /// FTS5 `MATCH` expression; `None` when the query has no text terms.
-    pub fts: Option<String>,
-    /// Lower-cased words and phrases to highlight.
-    pub terms: Vec<String>,
-    /// `tag:` operands without `#`, case-folded.
-    pub tags: Vec<String>,
-    /// `path:` operands: a vault-relative prefix.
-    pub paths: Vec<String>,
-    /// `root:` operands (#117): names of workspace roots, lower-cased. A search in one vault
-    /// ignores them; a workspace search keeps only the notes of the named roots.
-    pub roots: Vec<String>,
-}
-
-impl Query {
-    pub fn is_empty(&self) -> bool {
-        self.fts.is_none() && self.tags.is_empty() && self.paths.is_empty() && self.roots.is_empty()
-    }
-
-    /// Whether the `root:` operands keep the root `name`; without any, every root stays.
-    fn names_root(&self, name: &str) -> bool {
-        self.roots.is_empty() || self.roots.iter().any(|n| name.eq_ignore_ascii_case(n))
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SearchSnippet {
@@ -82,90 +57,6 @@ pub struct HighlightRef {
     pub path: String,
 }
 
-/// Translates `input`: bare words match as prefixes (so results appear while typing), `"quoted
-/// text"` matches exactly as a phrase, `tag:#name`, `path:folder/` and `root:name` (a workspace
-/// root; `root:"two words"`) narrow the result.
-pub fn parse_query(input: &str) -> Query {
-    let mut q = Query::default();
-    let mut fts: Vec<String> = Vec::new();
-    for (token, quoted) in tokenize(input) {
-        if quoted {
-            let words = token.split_whitespace().collect::<Vec<_>>().join(" ");
-            if !words.is_empty() {
-                fts.push(format!("\"{}\"", words.replace('"', "\"\"")));
-                q.terms.push(words.to_lowercase());
-            }
-        } else if let Some(tag) = token.strip_prefix("tag:") {
-            let tag = tag.trim_start_matches('#').trim_end_matches('/');
-            if !tag.is_empty() {
-                q.tags.push(super::tags::fold_case(tag));
-            }
-        } else if let Some(root) = token.strip_prefix("root:") {
-            let root = root.trim();
-            if !root.is_empty() {
-                q.roots.push(root.to_lowercase());
-            }
-        } else if let Some(path) = token.strip_prefix("path:") {
-            let path = path.trim_start_matches("./").trim_start_matches('/');
-            if !path.is_empty() {
-                q.paths.push(path.to_string());
-            }
-        } else {
-            let word = token.replace('"', "");
-            if word.chars().any(char::is_alphanumeric) {
-                fts.push(format!("\"{word}\"*"));
-                q.terms.push(word.to_lowercase());
-            }
-        }
-    }
-    if !fts.is_empty() {
-        q.fts = Some(fts.join(" "));
-    }
-    q
-}
-
-/// Splits on whitespace; a `"…"` group (also directly after an operator) is one token.
-fn tokenize(input: &str) -> Vec<(String, bool)> {
-    let mut out = Vec::new();
-    let mut chars = input.chars().peekable();
-    while let Some(&c) = chars.peek() {
-        if c.is_whitespace() {
-            chars.next();
-        } else if c == '"' {
-            chars.next();
-            let mut s = String::new();
-            for c in chars.by_ref() {
-                if c == '"' {
-                    break;
-                }
-                s.push(c);
-            }
-            out.push((s, true));
-        } else {
-            let mut s = String::new();
-            while let Some(&c) = chars.peek() {
-                if c.is_whitespace() {
-                    break;
-                }
-                chars.next();
-                if c == '"' && s.ends_with(':') {
-                    // `root:"two words"`: the quoted text belongs to the operator.
-                    for c in chars.by_ref() {
-                        if c == '"' {
-                            break;
-                        }
-                        s.push(c);
-                    }
-                    break;
-                }
-                s.push(c);
-            }
-            out.push((s, false));
-        }
-    }
-    out
-}
-
 /// A note that matches, before its snippets are cut.
 struct Candidate {
     id: i64,
@@ -180,7 +71,7 @@ struct Candidate {
 pub fn search(conn: &Connection, input: &str) -> rusqlite::Result<Vec<SearchHit>> {
     let q = parse_query(input);
     // A single vault has no roots: a query of `root:` operands alone selects nothing.
-    if q.is_empty() || (q.fts.is_none() && q.tags.is_empty() && q.paths.is_empty()) {
+    if !q.has_note_terms() {
         return Ok(Vec::new());
     }
     candidates(conn, &q, Some(MAX_HITS))?
@@ -282,18 +173,25 @@ fn candidates(
         wheres.push("notes_fts MATCH ?".into());
         args.push(fts.clone().into());
     }
-    for tag in &q.tags {
-        wheres.push(
-            "EXISTS (SELECT 1 FROM tags t WHERE t.note_id = n.id \
-             AND (t.folded = ? OR t.folded LIKE ? ESCAPE '\\'))"
-                .into(),
-        );
-        args.push(tag.clone().into());
-        args.push(format!("{}/%", escape_like(tag)).into());
+    const TAGGED: &str = "EXISTS (SELECT 1 FROM tags t WHERE t.note_id = n.id \
+        AND (t.folded = ? OR t.folded LIKE ? ESCAPE '\\'))";
+    const IN_PATH: &str = "n.path LIKE ? ESCAPE '\\'";
+    for (tags, not) in [(&q.tags, ""), (&q.not.tags, "NOT ")] {
+        for tag in tags {
+            wheres.push(format!("{not}{TAGGED}"));
+            args.push(tag.clone().into());
+            args.push(format!("{}/%", escape_like(tag)).into());
+        }
     }
-    for path in &q.paths {
-        wheres.push("n.path LIKE ? ESCAPE '\\'".into());
-        args.push(format!("{}%", escape_like(path)).into());
+    for (paths, not) in [(&q.paths, ""), (&q.not.paths, "NOT ")] {
+        for path in paths {
+            wheres.push(format!("{not}{IN_PATH}"));
+            args.push(format!("{}%", escape_like(path)).into());
+        }
+    }
+    if let Some(fts) = &q.not.fts {
+        wheres.push("n.id NOT IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)".into());
+        args.push(fts.clone().into());
     }
     if wheres.is_empty() {
         wheres.push("1".into());
@@ -302,19 +200,20 @@ fn candidates(
     sql.push_str(&wheres.join(" AND "));
     // Without text terms the rank is the same for every note.
     sql.push_str(&format!(" ORDER BY {rank}, n.path"));
-    if let Some(limit) = limit {
-        sql.push_str(&format!(" LIMIT {limit}"));
-    }
-    conn.prepare_cached(&sql)?
-        .query_map(params_from_iter(args), |r| {
-            Ok(Candidate {
-                id: r.get(0)?,
-                path: r.get(1)?,
-                title: r.get(2)?,
-                modified: r.get(3)?,
-                rank: r.get(4)?,
-            })
-        })?
+    // The file name is compared here: SQLite folds the case of ASCII letters only. So the limit
+    // applies after the filter.
+    let mut statement = conn.prepare_cached(&sql)?;
+    let rows = statement.query_map(params_from_iter(args), |r| {
+        Ok(Candidate {
+            id: r.get(0)?,
+            path: r.get(1)?,
+            title: r.get(2)?,
+            modified: r.get(3)?,
+            rank: r.get(4)?,
+        })
+    })?;
+    rows.filter(|c| c.as_ref().map_or(true, |c| q.keeps_file(&c.path)))
+        .take(limit.unwrap_or(usize::MAX))
         .collect()
 }
 
