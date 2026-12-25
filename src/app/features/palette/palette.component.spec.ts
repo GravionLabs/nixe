@@ -30,6 +30,7 @@ function render(items: PaletteItem[] = [vault], text = "") {
     items: signal(items),
     selected: signal(0),
     notice: signal<string | null>(null),
+    title: signal<string | null>(null),
     truncated: signal(false),
     current: () => items[0] ?? null,
     setQuery: vi.fn(),
@@ -66,6 +67,15 @@ function render(items: PaletteItem[] = [vault], text = "") {
 
 describe("PaletteComponent", () => {
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
+
+  it("names the input after the title of a chooser (#1944)", () => {
+    const { palette, field, fixture } = render();
+    expect(field().getAttribute("aria-label")).toContain("Find a note");
+    palette.title.set("Move a.md to…");
+    fixture.detectChanges();
+    expect(field().getAttribute("aria-label")).toBe("Move a.md to…");
+    expect(field().placeholder).toBe("Move a.md to…");
+  });
 
   it("has the focused search field as a Helix input", async () => {
     // jsdom has no layout, so the focus trap would take every element for invisible.

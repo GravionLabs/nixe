@@ -238,8 +238,8 @@ release and links to its APK; Nixe never checks on its own and installs nothing
 A long press (half a second) on an entry of the file tree opens its menu, the one a right click opens
 on the desktop: rename, delete, folder role and the rest (`features/sidebar/long-press.ts`). The Android WebView sends
 `contextmenu` for a long press itself; the menu opens once, whichever of the two comes first.
-A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
-dragging it with a mouse or trackpad.
+A finger does not drag rows: **Move to…** in the menu moves a file or folder, with a folder chooser
+([editor.md](frontend/editor.md#creating-renaming-and-deleting-notes)).
 
 ## Desktop-only views and actions
 
@@ -252,8 +252,6 @@ The phone does not have these; [Views](#views) says where the other views are.
   panel only; *Toggle related notes panel* in the command palette shows nothing.
 - **Views of plugins** ([plugins.md](plugins.md#views)).
 - **Splits**: *Split tab to the right*, *Merge the split panes* and *Focus the other pane*.
-- **Move by finger**: a file or folder is moved only by dragging it with a mouse or trackpad
-  ([File tree](#file-tree)).
 
 ## Limits against the desktop app
 

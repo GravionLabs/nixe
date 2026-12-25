@@ -35,6 +35,8 @@ Or paste a [personal access token](https://github.com/settings/tokens) and tap *
 
 The menu at the top left opens the drawer. It switches between the files, the search, the bookmarks, the tasks and the bases of the vault, and in a vault under Git also *Git* and the history of the note. At its foot are the **Sync** row with the result of the last sync and **Settings**. Every other command is in the command palette, in the **…** menu of the bar below the note.
 
+A long press on a file or folder opens its menu. **Move to…** there moves it into another folder, which you pick from a list that narrows as you type.
+
 <Screenshot src="phone-drawer-dark.png" light="phone-drawer-light.png" alt="The open drawer: the vault name, the row of views, the file tree and at the foot the Sync row and Settings" caption="The drawer (demo vault, follows the site theme)." />
 
 The bar below the note switches the view mode. It also opens the note sheet, with the outline, the links and the properties of the note, and the number of open tabs opens the tab overview.
