@@ -35,7 +35,7 @@ width of an Android phone, with buttons of at least 44 px; below that it wraps. 
 The Git token is kept as [ADR 0022](adr/0022-the-git-token-on-android.md) decides, one per remote
 host:
 
-- `TokenStorePlugin.kt` (`gen/android/app/src/main/java/dev/nixe/app/`) encrypts it with a
+- `TokenStorePlugin.kt` and `TokenStore.kt` (`gen/android/app/src/main/java/dev/nixe/app/`) encrypt it with a
   non-exportable AES-256-GCM key of the Android Keystore (alias `dev.nixe.app.git`), with service and
   host as associated data. The ciphertext is one file per host in `noBackupFilesDir`: private to the
   app, left out of backups and device transfers, written atomically (`AtomicFile`).
@@ -83,7 +83,7 @@ A text shared along with images is not kept.
 
 - The filter for `SEND` and `SEND_MULTIPLE` is on `MainActivity`, outside the
   `tauri-file-associations` block that `tauri android init` regenerates.
-- `ShareTarget.kt` writes the queue, `share-queue/` in the app's private storage (`Context.dataDir`,
+- `ShareTarget.kt` and its writer `ShareQueue.kt` write the queue, `share-queue/` in the app's private storage (`Context.dataDir`,
   which is Tauri's `app_data_dir`). An image is copied there first, then its entry is written as
   `.partial` and renamed, so the core never reads half of one.
 - It runs in `onCreate` (not for a recreated activity) and `onNewIntent`, and replaces the intent,
@@ -352,6 +352,33 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
 - One or two ABIs, APK only: `pnpm tauri android build --debug --apk --target aarch64 x86_64`
 - The results are below `src-tauri/gen/android/app/build/outputs/`. A debug build has the frontend
   embedded and runs without the dev server: `adb install -r <apk>`.
+
+## Kotlin unit tests
+
+JVM unit tests in `src-tauri/gen/android/app/src/test/java/dev/nixe/app/` run the Kotlin code of the
+[token store](#sign-in-and-token) and of the [share target](#share-to-nixe) without a device or an emulator
+(#1952). What needs Android is outside the code under test:
+
+| Tested | Android part, behind it |
+|---|---|
+| `TokenStore.kt`: the file format and the commands | `TokenStorePlugin.kt`: the Keystore keys, the files (`AtomicFile`), the log, the plugin calls |
+| `ShareQueue.kt`: the queue entries and the size limits | `ShareTarget.kt`: the `Intent`, the content resolver, the log, the writer thread |
+
+The Gradle project needs files that a build writes and Git does not hold, so build once first, then run the
+tests of the arm64 debug variant (with `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME` of [Setup](#setup)):
+
+```sh
+pnpm tauri android build --debug --target aarch64
+cd src-tauri/gen/android && ./gradlew :app:testArm64DebugUnitTest
+```
+
+The report is `app/build/reports/tests/testArm64DebugUnitTest/index.html`. CI runs the same task in
+`android (debug build)` after the build, on every run of that job, through `build-with-retry.mts` like the build
+([Gradle cache in CI](#gradle-cache-in-ci)).
+
+They do not cover the real Keystore (the non-exportable key, a lost key), `AtomicFile` and
+`noBackupFilesDir`, nor the reading of the `Intent`: the content resolver, the check of each shared URI, the
+image names and the read grant. Check those on a device or an emulator.
 
 ## Release build
 

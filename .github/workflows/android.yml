@@ -108,3 +108,8 @@ jobs:
             echo "::error::no debug APK below src-tauri/gen/android/app/build/outputs/apk"
             exit 1
           fi
+      # The JVM unit tests of the token store and the share target (#1952, docs/android.md). After the build:
+      # it writes the generated Kotlin and the Gradle settings, which are not in Git.
+      - name: Test the Kotlin code
+        working-directory: src-tauri/gen/android
+        run: node ../../../scripts/android/build-with-retry.mts ./gradlew :app:testArm64DebugUnitTest
