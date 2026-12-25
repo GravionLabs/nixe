@@ -20,14 +20,25 @@ import { ShortcutService } from "../../core/commands/shortcut.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ChangesService } from "../../core/git/changes.service";
 import { TabsService } from "../../core/tabs/tabs.service";
-import { TREE_SORTS } from "../../core/workspace/tree-model";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import type { TreeNode } from "../../core/workspace/workspace.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { SidebarComponent } from "./sidebar.component";
-import { KEYS, key, node } from "./sidebar.component.testing";
+import { backend } from "../../core/file/backend";
+import { AppActionsService } from "../../core/shell/app-actions.service";
+import { PaletteService } from "../../core/commands/palette.service";
+import {
+  key,
+  node,
+  opsMock,
+  rolesMock,
+  shortcutsMock,
+  tabsMock,
+  terminalMock,
+  workspaceMock,
+} from "./sidebar.component.testing";
 
 describe("SidebarComponent tree", () => {
   const rows = [
@@ -36,46 +47,14 @@ describe("SidebarComponent tree", () => {
     node("beta.md", "file", 0),
     node("box", "dir", 0),
   ];
-  const workspace = {
-    visible: signal(rows),
-    filteredRows: signal<TreeNode[]>([]),
-    treeFilter: signal(""),
-    setTreeFilter: vi.fn(async (text: string) => workspace.treeFilter.set(text)),
-    root: signal("/v"),
-    vaultRoot: signal<string | null>("/v"),
-    rootName: signal<string | null>("v"),
-    extraRoots: signal<TreeNode[]>([]),
-    toggle: vi.fn(),
-    revealRequest: signal(0),
-    sort: signal(TREE_SORTS[0]),
-    setSort: vi.fn(),
-    toggleShowAll: vi.fn(async () => {}),
-    reloadTree: vi.fn(async () => {}),
-  };
+  const workspace = workspaceMock(rows);
   const gitStatus = signal<{
     changes: { path: string; kind: string; untracked?: boolean }[];
   } | null>(null);
   const treeGitStatus = signal(true);
   const treeShowAll = signal(false);
-  const ops = {
-    trash: vi.fn(),
-    move: vi.fn(),
-    createFolder: vi.fn(),
-    createBase: vi.fn(),
-    createFolderBase: vi.fn(),
-  };
-  const roles = {
-    roleOf: vi.fn((path: string) =>
-      path === "/v/alpha"
-        ? { role: "inbox", path: "alpha", description: null, missing: false }
-        : null,
-    ),
-    tooltip: (r: { role: string }) => `Folder role: ${r.role}`,
-    roles: signal<{ role: string; path: string }[]>([]),
-    relative: (path: string) => path.slice(3),
-    openDialog: vi.fn(),
-    remove: vi.fn(),
-  };
+  const ops = opsMock();
+  const roles = rolesMock();
   const workspaces = {
     current: signal<object | null>(null),
     rootName: vi.fn((path: string) => (path === "/v" ? "Own" : path.split("/").pop())),
@@ -83,16 +62,10 @@ describe("SidebarComponent tree", () => {
     addFolderWithDialog: vi.fn(async () => {}),
     removeFolder: vi.fn(async () => {}),
   };
-  const tabs = {
-    openInNewTab: vi.fn(),
-    openPreview: vi.fn(),
-    openPinned: vi.fn(),
-    openEpub: vi.fn(),
-    openPdf: vi.fn(),
-    openBase: vi.fn(),
-    openNewBase: vi.fn(),
-  };
+  const tabs = tabsMock();
   const doc = { path: signal<string | null>(null), open: vi.fn() };
+  const palette = { choose: vi.fn<PaletteService["choose"]>() };
+  const actions = { run: vi.fn((action: () => Promise<unknown>) => action()) };
   let sidebar: SidebarComponent & Record<string, any>;
   let host: HTMLElement;
 
@@ -128,29 +101,19 @@ describe("SidebarComponent tree", () => {
         { provide: DocumentService, useValue: doc },
         { provide: ChangesService, useValue: { unseenPaths: signal(new Set()) } },
         { provide: VaultOpsService, useValue: ops },
+        { provide: PaletteService, useValue: palette },
+        { provide: AppActionsService, useValue: actions },
         { provide: FolderRolesService, useValue: roles },
         { provide: TabsService, useValue: tabs },
         {
           provide: MindMapService,
           useValue: { startOfNote: () => ({ query: "" }), openNote: vi.fn() },
         },
-        {
-          provide: TerminalService,
-          useValue: {
-            canReference: (path: string | null) => path?.startsWith("/v/") === true,
-            insertReference: vi.fn(async () => true),
-          },
-        },
+        { provide: TerminalService, useValue: terminalMock },
         { provide: BookmarksService, useValue: { relative: () => null, items: () => [] } },
         { provide: GitService, useValue: { status: gitStatus } },
         { provide: SettingsService, useValue: { treeGitStatus, treeShowAll } },
-        {
-          provide: ShortcutService,
-          useValue: {
-            keys: (id: string) => KEYS[id] ?? [],
-            display: (id: string) => (KEYS[id] ?? []).join("+"),
-          },
-        },
+        { provide: ShortcutService, useValue: shortcutsMock },
         { provide: ElementRef, useValue: new ElementRef(host) },
       ],
     });
@@ -379,6 +342,39 @@ describe("SidebarComponent tree", () => {
     expect(ops.move).toHaveBeenCalledWith(["/v/a.md", "/v/beta.md"], "/v/box");
   });
 
+  const moveEntry = (n: TreeNode | null) => {
+    sidebar.menu.set({ node: n });
+    return sidebar.menuItems().find((i: { label?: string }) => i.label === "Move to…");
+  };
+
+  it("offers Move to… for a file and a folder and moves it to the chosen folder (#1944)", async () => {
+    vi.spyOn(backend, "listFolders").mockResolvedValue(["alpha", "box"]);
+    ops.move.mockResolvedValue(["/v/box/beta.md"]);
+    expect(moveEntry(null)).toBeUndefined();
+    expect(moveEntry(rows[0])).toBeDefined();
+    moveEntry(rows[2]).command();
+    await vi.waitFor(() => expect(palette.choose).toHaveBeenCalled());
+    const [choices, title] = palette.choose.mock.calls[0];
+    expect(title).toBe("Move beta.md to…");
+    expect(choices.map((c) => c.label)).toEqual(["/ (vault root)", "alpha", "box"]);
+    await choices[2].run();
+    expect(ops.move).toHaveBeenCalledWith(["/v/beta.md"], "/v/box");
+    expect(sidebar.selection()).toEqual(new Set(["/v/box/beta.md"]));
+  });
+
+  it("moves through the app actions, and offers no move for a root (#1944)", async () => {
+    vi.spyOn(backend, "listFolders").mockResolvedValue(["box"]);
+    actions.run.mockResolvedValueOnce(undefined);
+    moveEntry(rows[2]).command();
+    await vi.waitFor(() => expect(palette.choose).toHaveBeenCalled());
+    await palette.choose.mock.calls[0][0][1].run();
+    // Reported by the app, not by the sidebar, which the drawer of the phone may have dropped.
+    expect(actions.run).toHaveBeenCalledOnce();
+    const extra = node("other", "dir");
+    workspace.extraRoots.set([extra]);
+    expect(moveEntry(extra)).toBeUndefined();
+  });
+
   it("forgets a cancelled drag", () => {
     sidebar.dragStart({ dataTransfer: { setData: vi.fn() } } as unknown as DragEvent, rows[1]);
     sidebar.dragEnd();
@@ -594,6 +590,7 @@ describe("SidebarComponent tree", () => {
         "Create mind map",
         "Reference in terminal",
         "Rename",
+        "Move to…",
         "Delete",
         sidebar.revealLabel,
         "Show all files",
@@ -607,6 +604,7 @@ describe("SidebarComponent tree", () => {
         "Set folder role…",
         "Remove folder role",
         "Rename",
+        "Move to…",
         "Delete",
         sidebar.revealLabel,
         "Show all files",

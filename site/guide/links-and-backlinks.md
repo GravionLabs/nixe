@@ -70,7 +70,7 @@ The buttons **H1**, **H2**, **H3** and **All** show the headings down to that le
 
 ## Rename without breaking links
 
-Rename a note in the file tree (right-click, or `F2`) or drag it into another folder. Nixe rewrites every link to it in all notes, including links to its headings and blocks. When you rename or move a folder, Nixe lists the notes that will change and asks first.
+Rename a note in the file tree (right-click, or `F2`) or move it into another folder: drag it, or choose **Move to…** in its menu. Nixe rewrites every link to it in all notes, including links to its headings and blocks. When you rename or move a folder, Nixe lists the notes that will change and asks first.
 
 ## Split and merge notes
 

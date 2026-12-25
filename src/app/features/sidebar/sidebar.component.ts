@@ -18,7 +18,6 @@ import { DocumentService } from "../../core/file/document.service";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { MindMapService } from "../../core/mind-map/mind-map.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
-import { INSERT_NOTE_REFERENCE } from "../../core/commands/terminal.commands";
 import { scriptsSupported } from "../../core/scripts/scripts-platform";
 import { ChangesService } from "../../core/git/changes.service";
 import { NewLinkService } from "../../core/links/new-link.service";
@@ -42,6 +41,7 @@ import {
 } from "../../core/workspace/tree-nav";
 import { topLevelPaths } from "../../core/workspace/file-ops";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
+import { MoveToService } from "../../core/workspace/move-to.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import type { TreeSort } from "../../core/workspace/tree-model";
 import { TREE_SORTS, TREE_SORT_LABELS, conflictPaths } from "../../core/workspace/tree-model";
@@ -51,8 +51,10 @@ import { ShortcutService } from "../../core/commands/shortcut.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { entryItems } from "./entry-items";
 import { folderRoleItems } from "./folder-role-items";
 import { LongPress } from "./long-press";
+import { terminalItems } from "./terminal-items";
 
 /** How long the row of a revealed note flashes. */
 export const FLASH_MS = 2000;
@@ -76,6 +78,7 @@ export class SidebarComponent {
   private readonly git = inject(GitService);
   private readonly settings = inject(SettingsService);
   private readonly ops = inject(VaultOpsService);
+  private readonly moveTo = inject(MoveToService);
   private readonly workspaces = inject(WorkspacesService);
   private readonly tabs = inject(TabsService);
   private readonly bookmarks = inject(BookmarksService);
@@ -163,7 +166,7 @@ export class SidebarComponent {
         ? [{ label: this.bookmarkLabel(node), command: () => this.bookmark(node) }]
         : []),
       ...(node?.filePath ? this.mindMapItems(node.filePath) : []),
-      ...(node?.filePath ? this.terminalItems(node.filePath) : []),
+      ...(node?.filePath ? terminalItems(this.terminal, this.shortcuts, node.filePath) : []),
       ...(node?.dirPath
         ? folderRoleItems(this.folderRoles, node.dirPath, (action) => void this.attempt(action))
         : []),
@@ -189,16 +192,11 @@ export class SidebarComponent {
           ]
         : []),
       ...(node
-        ? [
-            {
-              label: $localize`:@@sidebar.menu.rename:Rename`,
-              command: () => this.beginRename(node),
-            },
-            {
-              label: $localize`:@@sidebar.menu.delete:Delete`,
-              command: () => void this.trashSelection(node),
-            },
-          ]
+        ? entryItems({
+            rename: () => this.beginRename(node),
+            move: this.moveTo.rootOf(this.path(node)) === null ? null : () => this.moveEntry(node),
+            trash: () => void this.trashSelection(node),
+          })
         : []),
       { label: this.revealLabel, command: () => void this.reveal(node) },
       {
@@ -498,6 +496,12 @@ export class SidebarComponent {
       : [path];
   }
 
+  private moveEntry(node: TreeNode): void {
+    void this.attempt(() =>
+      this.moveTo.choose(this.path(node), (moved) => this.selection.set(new Set(moved))),
+    );
+  }
+
   private trashSelection(node: TreeNode): Promise<void> {
     return this.attempt(async () => {
       for (const path of topLevelPaths(this.actionPaths(node))) {
@@ -695,18 +699,6 @@ export class SidebarComponent {
       {
         label: $localize`:@@sidebar.menu.mindMap:Create mind map`,
         command: () => void this.attempt(async () => this.mindMaps.openNote(file)),
-      },
-    ];
-  }
-
-  /** The entry that writes the reference of the vault file `file` into the terminal (#1362). */
-  private terminalItems(file: string): HxMenuItem[] {
-    if (!this.terminal.canReference(file)) return [];
-    return [
-      {
-        label: $localize`:@@sidebar.menu.referenceInTerminal:Reference in terminal`,
-        badge: this.shortcuts.display(INSERT_NOTE_REFERENCE),
-        command: () => void this.terminal.insertReference(file),
       },
     ];
   }
