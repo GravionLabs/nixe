@@ -3,8 +3,10 @@ import type { PluginList } from "../../app/core/file/backend";
 import type { Answers } from "../kit/backend";
 import { VAULT } from "./data";
 
-const str = (args: Record<string, unknown> | undefined, key: string): string =>
-  String(args?.[key] ?? "");
+const str = (args: Record<string, unknown> | undefined, key: string): string => {
+  const value = args?.[key];
+  return typeof value === "string" ? value : "";
+};
 
 export function demoPlugins(): Answers {
   const enabled = new Set<string>();

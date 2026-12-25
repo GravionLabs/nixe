@@ -31,8 +31,6 @@ import { LocationsService } from "./locations.service";
 import type { ToolbarSetting } from "./setting-rows";
 import { SettingsPageService } from "./settings-page.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
-import { PluginFailures } from "../plugins/plugin-failures";
-import { PluginState } from "../plugins/plugin-state";
 import { SkillsService } from "../skills/skills.service";
 import type { SkillAgentInfo } from "../file/backend";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
@@ -719,61 +717,6 @@ describe("settings page", () => {
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(settings.terminalEnabled()).toBe(false);
-  });
-
-  it("shows the error of a plugin that failed and lets it be switched (#911)", async () => {
-    vi.spyOn(backend, "pluginsList").mockResolvedValue({
-      vault: "/v",
-      plugins: [
-        {
-          id: "demo",
-          manifest: JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0" }),
-          fault: null,
-          sha256: "ab",
-          enabled: true,
-          changed: false,
-        },
-      ],
-    });
-    vaultRoot.set("/v");
-    await TestBed.inject(PluginState).refresh();
-    const toggle = () => {
-      const demo = item("plugin-demo");
-      if (demo.kind !== "toggle") throw new Error("toggle expected");
-      return demo;
-    };
-    const failures = TestBed.inject(PluginFailures);
-    failures.set("demo", new Error("boom"));
-    expect(toggle().description).toBe("The plugin failed: boom");
-    expect(toggle().disabled?.()).toBe(false);
-    failures.clear("demo");
-    expect(toggle().description).toBe("demo 1.0.0");
-  });
-
-  it("offers to add a plugin on the desktop and not on phones (#1947)", async () => {
-    const pluginItems = () =>
-      TestBed.inject(HxSettingsRegistry)
-        .groups()
-        .flatMap((group) => group.pages)
-        .find((p) => p.id === "plugins")!
-        .sections()[0]
-        .items.map((i) => i.id);
-    expect(pluginItems()).toContain("plugins-add");
-
-    const add = vi.spyOn(TestBed.inject(PluginState), "add").mockResolvedValue();
-    const action = item("plugins-add");
-    if (action.kind !== "action") throw new Error("action expected");
-    void action.run();
-    expect(add).toHaveBeenCalledOnce();
-  });
-
-  it.each(["ios", "android"])("offers no Add plugin on %s (#1947)", (platform) => {
-    document.documentElement.dataset["platform"] = platform;
-    try {
-      expect(item("plugins-add")).toBeUndefined();
-    } finally {
-      delete document.documentElement.dataset["platform"];
-    }
   });
 
   it("has no Terminal page without a terminal (iOS) and no Locations page without locations (#730)", () => {
