@@ -111,7 +111,7 @@ Beside each command:
 | **Remove** | The command keeps no shortcut. The button then says **Not set** |
 | **Reset** | Brings back the key Nixe started with. Shows only for a key you changed |
 
-A command without a shortcut, for example **Toggle related notes panel**, gets one the same way.
+A command without a shortcut, for example **Move file to…** or **Toggle related notes panel**, gets one the same way.
 
 ### Which keys work
 

@@ -17,8 +17,7 @@
         fluid
         type="text"
         [placeholder]="placeholder()"
-        aria-label="Find a note, or type a prefix: > commands, @ headings, # tags, / templates"
-        i18n-aria-label="@@palette.input.label"
+        [attr.aria-label]="inputLabel()"
         role="combobox"
         aria-expanded="true"
         aria-controls="palette-list"
