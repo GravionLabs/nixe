@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from "@angular/core";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
+import { open } from "@tauri-apps/plugin-dialog";
 
 import { backend } from "../file/backend";
 import { commandErrorMessage } from "../i18n/command-error";
@@ -55,6 +56,27 @@ export class PluginState {
       this.clear();
       this.error.set(commandErrorMessage(err));
     }
+  }
+
+  /**
+   * Asks for a folder that holds a plugin and lets the core copy it into the vault (desktop). The
+   * new plugin is off. A refusal is `error`; a cancelled dialog changes nothing.
+   */
+  async add(): Promise<void> {
+    // The vault the action was used for: the core refuses when another one is open by then.
+    const vault = this.vault();
+    if (vault === null) return;
+    let failure: string | null = null;
+    try {
+      const folder = await open({ directory: true, multiple: false });
+      if (typeof folder !== "string") return;
+      await backend.pluginAdd(vault, folder);
+    } catch (err) {
+      console.warn("the plugin cannot be added", err);
+      failure = commandErrorMessage(err);
+    }
+    await this.refresh();
+    if (failure !== null) this.error.set(failure);
   }
 
   /**

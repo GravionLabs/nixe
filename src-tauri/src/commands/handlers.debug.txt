@@ -218,6 +218,7 @@ write_vault_searches
 write_vault_workspace
 plugins::plugin_data_load
 plugins::plugin_data_save
+desktop plugins::add::plugin_add
 plugins::plugin_set_enabled
 plugins::plugins_list
 relocate_vault

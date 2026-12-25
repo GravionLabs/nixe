@@ -73,4 +73,31 @@ describe("pluginsPage", () => {
     void pulled.set(true);
     expect(setEnabled).toHaveBeenCalledWith("pulled", true);
   });
+
+  it("offers Add plugin…, also with an empty list, where plugins can be added (#1947)", () => {
+    const list = signal<PluginEntry[]>([]);
+    const available = signal(true);
+    const run = vi.fn(async () => undefined);
+    const page = pluginsPage({
+      list,
+      error: () => null,
+      failure: () => null,
+      setEnabled: async () => undefined,
+      add: { available, run },
+    });
+    const ids = () => page.sections()[0].items.map((i) => i.id);
+    const action = () => {
+      const item = page.sections()[0].items.at(-1)!;
+      if (item.kind !== "action") throw new Error("action expected");
+      return item;
+    };
+    expect(ids()).toEqual(["plugins-none", "plugins-add"]);
+    list.set([entry({ id: "demo" })]);
+    expect(ids()).toEqual(["plugin-demo", "plugins-add"]);
+    expect([action().buttonLabel, action().disabled?.()]).toEqual(["Add plugin…", false]);
+    void action().run();
+    expect(run).toHaveBeenCalledOnce();
+    available.set(false);
+    expect(action().disabled?.()).toBe(true);
+  });
 });

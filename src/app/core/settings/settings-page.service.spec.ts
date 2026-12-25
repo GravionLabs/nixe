@@ -750,6 +750,32 @@ describe("settings page", () => {
     expect(toggle().description).toBe("demo 1.0.0");
   });
 
+  it("offers to add a plugin on the desktop and not on phones (#1947)", async () => {
+    const pluginItems = () =>
+      TestBed.inject(HxSettingsRegistry)
+        .groups()
+        .flatMap((group) => group.pages)
+        .find((p) => p.id === "plugins")!
+        .sections()[0]
+        .items.map((i) => i.id);
+    expect(pluginItems()).toContain("plugins-add");
+
+    const add = vi.spyOn(TestBed.inject(PluginState), "add").mockResolvedValue();
+    const action = item("plugins-add");
+    if (action.kind !== "action") throw new Error("action expected");
+    void action.run();
+    expect(add).toHaveBeenCalledOnce();
+  });
+
+  it.each(["ios", "android"])("offers no Add plugin on %s (#1947)", (platform) => {
+    document.documentElement.dataset["platform"] = platform;
+    try {
+      expect(item("plugins-add")).toBeUndefined();
+    } finally {
+      delete document.documentElement.dataset["platform"];
+    }
+  });
+
   it("has no Terminal page without a terminal (iOS) and no Locations page without locations (#730)", () => {
     const base: SectionSources = {
       settings,

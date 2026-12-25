@@ -8,6 +8,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const open = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open }));
 
 import type { PluginFolder } from "../file/backend";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -49,9 +51,14 @@ describe("PluginState", () => {
     vaultRoot.set("/v");
     folders = [folder("broken", "{ no"), folder("demo")];
     confirmAsync.mockReset().mockResolvedValue(true);
+    open.mockReset().mockResolvedValue("/home/me/new-plugin");
     invoke.mockReset().mockImplementation(async (command: string, args?: unknown) => {
       if (command === "plugins_list")
         return { vault: `core:${vaultRoot()}`, plugins: folders.map((f) => ({ ...f })) };
+      if (command === "plugin_add") {
+        folders = [...folders, folder("new-plugin")];
+        return;
+      }
       const { id, enabled: on } = args as { id: string; enabled: boolean };
       folders = folders.map((f) => (f.id === id ? { ...f, enabled: on, changed: false } : f));
     });
@@ -177,5 +184,72 @@ describe("PluginState", () => {
     late({ vault: "core:/v", plugins: [{ ...folder("demo"), enabled: true }] });
     await first;
     expect(state.plugins().map((p) => p.id)).toEqual(["fresh"]);
+  });
+
+  it("adds the plugin of the chosen folder, switched off (#1947)", async () => {
+    const state = await create();
+    await state.add();
+    expect(open).toHaveBeenCalledWith({ directory: true, multiple: false });
+    expect(invoke).toHaveBeenCalledWith("plugin_add", {
+      vault: "core:/v",
+      folder: "/home/me/new-plugin",
+    });
+    expect(state.plugins().map((p) => p.id)).toEqual(["broken", "demo", "new-plugin"]);
+    expect(enabled(state)).toEqual([]);
+    expect(changes()).toEqual([]);
+    expect(state.error()).toBeNull();
+  });
+
+  it("does nothing when the folder dialog is cancelled (#1947)", async () => {
+    const state = await create();
+    state.error.set("an earlier error");
+    open.mockResolvedValue(null);
+    invoke.mockClear();
+    await state.add();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(state.error()).toBe("an earlier error");
+  });
+
+  it("shows a refusal and keeps the list as it was (#1947)", async () => {
+    const state = await create();
+    const before = state.plugins();
+    const core = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "plugin_add")
+        throw { code: "unknown", params: {}, detail: "the folder has no main.js" };
+      return core(command, args);
+    });
+    await state.add();
+    expect(state.error()).toBe("the folder has no main.js");
+    expect(state.plugins()).toEqual(before);
+  });
+
+  it("shows a dialog that fails", async () => {
+    const state = await create();
+    open.mockRejectedValue(new Error("no dialog"));
+    await state.add();
+    expect(state.error()).toContain("no dialog");
+  });
+
+  it("sends the vault the action was used for, also when another one opened meanwhile", async () => {
+    const state = await create();
+    open.mockImplementation(async () => {
+      vaultRoot.set("/other");
+      TestBed.tick();
+      return "/home/me/new-plugin";
+    });
+    await state.add();
+    expect(invoke).toHaveBeenCalledWith(
+      "plugin_add",
+      expect.objectContaining({ vault: "core:/v" }),
+    );
+  });
+
+  it("asks for no folder while no vault is listed", async () => {
+    const state = await create();
+    vaultRoot.set(null);
+    TestBed.tick();
+    await state.add();
+    expect(open).not.toHaveBeenCalled();
   });
 });
