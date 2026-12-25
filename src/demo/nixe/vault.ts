@@ -414,6 +414,11 @@ export class DemoVault {
     return this.search(query, null, Infinity).map((hit) => hit.path);
   }
 
+  private noteTags(rel: string): string[] {
+    const text = this.read(`${this.root}/${rel}`);
+    return [...new Set([...text.matchAll(TAG)].map((m) => m[1]!))];
+  }
+
   /** The notes and their wikilinks, as `vault_graph` answers for one root. */
   graph(): Pick<VaultGraph, "nodes" | "edges"> {
     const nodes: GraphNode[] = [];
