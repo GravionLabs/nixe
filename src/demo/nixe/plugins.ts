@@ -11,31 +11,34 @@ const str = (args: Record<string, unknown> | undefined, key: string): string => 
 export function demoPlugins(): Answers {
   const enabled = new Set<string>();
   const data = new Map<string, string>();
-  const plugin = (id: string, manifest: object) => ({
-    id,
-    manifest: JSON.stringify({ id, ...manifest }),
-    fault: null,
-    sha256: "0".repeat(64),
-    enabled: enabled.has(id),
-    changed: false,
-  });
-  // The folders added with **Add plugin…** (#1947), by their name.
-  const added = new Set<string>();
+  // The folders by their name; **Add plugin…** (#1947) and **Remove** (#1948) change them.
+  const folders = new Map<string, object>([
+    ["broken-plugin", { name: "Broken plugin" }],
+    ["number-headings-obsidian", { name: "Number Headings", version: "1.16.0" }],
+  ]);
   const list = (): PluginList => ({
     vault: VAULT,
-    plugins: [
-      plugin("broken-plugin", { name: "Broken plugin" }),
-      plugin("number-headings-obsidian", { name: "Number Headings", version: "1.16.0" }),
-      ...[...added].map((id) => plugin(id, { name: id, version: "1.0.0" })),
-    ].sort((a, b) => a.id.localeCompare(b.id)),
+    plugins: [...folders]
+      .map(([id, manifest]) => ({
+        id,
+        manifest: JSON.stringify({ id, ...manifest }),
+        fault: null,
+        sha256: "0".repeat(64),
+        enabled: enabled.has(id),
+        changed: false,
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
   });
   return {
     plugins_list: () => list(),
     plugin_add: (a) => {
       const id = str(a, "folder").split("/").pop() ?? "";
-      if (list().plugins.some((p) => p.id === id))
-        throw new Error(`the vault already has a plugin with the id ${id}`);
-      added.add(id);
+      if (folders.has(id)) throw new Error(`the vault already has a plugin with the id ${id}`);
+      folders.set(id, { name: id, version: "1.0.0" });
+    },
+    plugin_remove: (a) => {
+      folders.delete(str(a, "id"));
+      enabled.delete(str(a, "id"));
     },
     plugin_set_enabled: (a) => {
       if (a?.["enabled"] === true) enabled.add(str(a, "id"));

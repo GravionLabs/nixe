@@ -95,4 +95,42 @@ describe("settings page: plugins", () => {
       delete document.documentElement.dataset["platform"];
     }
   });
+
+  const listDemo = async () => {
+    vi.spyOn(backend, "pluginsList").mockResolvedValue({
+      vault: "/v",
+      plugins: [
+        {
+          id: "demo",
+          manifest: null,
+          fault: "missing",
+          sha256: null,
+          enabled: false,
+          changed: false,
+        },
+      ],
+    });
+    vaultRoot.set("/v");
+    await TestBed.inject(PluginState).refresh();
+  };
+
+  it("removes a plugin with its action on the desktop (#1948)", async () => {
+    await listDemo();
+    const remove = vi.spyOn(TestBed.inject(PluginState), "remove").mockResolvedValue();
+    const action = item("remove-plugin-demo")!;
+    if (action.kind !== "action") throw new Error("action expected");
+    void action.run();
+    expect(remove).toHaveBeenCalledExactlyOnceWith("demo");
+  });
+
+  it.each(["ios", "android"])("offers no Remove on %s (#1948)", async (platform) => {
+    await listDemo();
+    document.documentElement.dataset["platform"] = platform;
+    try {
+      expect(item("plugin-demo")).toBeDefined();
+      expect(item("remove-plugin-demo")).toBeUndefined();
+    } finally {
+      delete document.documentElement.dataset["platform"];
+    }
+  });
 });

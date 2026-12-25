@@ -491,6 +491,8 @@ pub async fn plugin_set_enabled(
 pub(crate) mod add;
 #[cfg(desktop)]
 pub(crate) mod code;
+#[cfg(desktop)]
+pub(crate) mod remove;
 
 #[cfg(test)]
 mod tests;

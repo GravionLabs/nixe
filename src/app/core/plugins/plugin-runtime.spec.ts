@@ -187,6 +187,19 @@ describe("PluginRuntime", () => {
     await until(() => expect(commands()).toHaveLength(4));
   });
 
+  it("has stopped a plugin before the core is asked to remove it (#1948)", async () => {
+    const { state } = start();
+    await until(() => expect(commands()).toHaveLength(4));
+    let left: string[] | null = null;
+    const core = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "plugin_remove") left = commands();
+      return core(command, args);
+    });
+    await state.remove(ID);
+    expect(left).toEqual([]);
+  });
+
   it("unloads the plugin when the vault changes and when it closes", async () => {
     start();
     await until(() => expect(commands()).toHaveLength(4));

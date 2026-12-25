@@ -33,6 +33,11 @@ export class PluginRuntime {
 
   constructor() {
     if (getHxPlatformKind(getHxPlatform()) === "mobile") return;
+    this.state.follow = async () => {
+      // A host that did not load runs nothing; the effect reports it.
+      const host = await this.host?.catch(() => null);
+      if (host) this.apply(host, this.wanted());
+    };
     effect(() => {
       const wanted = this.wanted();
       untracked(() => this.follow(wanted));

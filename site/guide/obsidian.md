@@ -63,6 +63,7 @@ This happens once. After that Nixe reads these settings only from `.nixe/config.
 The desktop app runs plugins written for Obsidian. It offers only a part of Obsidian's plugin API, so a plugin can work in part or not at all. The iPhone, iPad and Android apps run no plugins.
 
 - Nixe does not read `.obsidian/plugins/`. In the desktop app, choose **Add plugin…** under **Settings → Vault → Plugins** and pick a folder that holds the plugin’s `manifest.json` and `main.js`. Nixe copies them, and `styles.css` if there is one, into `.nixe/plugins/<id>/` of the vault. Its settings (`data.json`) are not copied. A plugin whose id is already in the vault is not overwritten.
+- **Remove**, under the plugin in the same list, asks first and then moves its folder, with its settings, to `.trash/` of the vault. Added again, the plugin is off.
 - Every plugin is off until you turn it on under **Settings → Vault → Plugins**, on each computer. Nixe asks first, because a plugin can do anything the app can.
 - A plugin whose files changed, for example after a sync, is off until you turn it on again.
 - The plugins that are on run while their vault is open. Their commands are in the command palette (`Ctrl/Cmd+P`).
