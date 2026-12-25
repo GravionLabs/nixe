@@ -229,6 +229,8 @@ macro_rules! command_handler {
             plugins::plugin_data_save,
             #[cfg(desktop)]
             plugins::add::plugin_add,
+            #[cfg(desktop)]
+            plugins::remove::plugin_remove,
             logging::log_command_error,
             logging::log_write,
             logging::log_path,

@@ -1,6 +1,7 @@
 # Plugins
 
-The settings list the plugins of the vault, add one from a folder and enable them ([The plugin list](#the-plugin-list)). The enabled
+The settings list the plugins of the vault, add one from a folder, enable them and remove them
+([The plugin list](#the-plugin-list)). The enabled
 ones run while their vault is open, in the desktop app ([When plugins run](#when-plugins-run)).
 
 ## The plugin list
@@ -56,7 +57,26 @@ The core refuses, names the reason in the plugin list and writes nothing when
 - `.nixe/plugins/` already has an entry with the id: nothing is overwritten.
 
 The files are written into a hidden folder of `.nixe/plugins/`, which the list skips, and that folder is renamed to
-`<id>` at the end: a failure leaves no half plugin. There is no store, no update and no removal.
+`<id>` at the end: a failure leaves no half plugin. There is no store and no update.
+
+## Removing a plugin
+
+**Remove** below the switch of a plugin (desktop only; #1948) is there for every listed folder, also one with an error.
+It asks first; a declined question changes nothing. A plugin that runs is disabled and stopped before its folder
+moves, so its commands, views and notices are gone by then. The core (`plugin_remove`,
+`src-tauri/src/plugins/remove.rs`) then, under the lock of the state files and in this order,
+
+1. takes the id out of `.nixe/local/plugins.json`,
+2. takes it out of the confirmations of this vault in `plugins-confirmed.json`,
+3. moves `.nixe/plugins/<id>/` with everything in it, also `data.json`, to `.trash/` of the vault; a taken name gets a
+   number, as for a deleted note. An entry that is a link is moved itself, its target stays.
+
+The entries of other plugins and other vaults stay. A failure in between leaves the plugin off and listed, and the
+list shows the error. A plugin that is added again is off and asks before it runs. The move makes no commit and no
+undo entry of its own. Data a plugin wrote into notes stays.
+
+The core refuses, and changes nothing, when another vault is open by then, the name is no entry of the plugin list (a
+path, `..`, a hidden folder) or `.nixe` or `.nixe/plugins` of the vault is a link.
 
 ## The plugin host
 
@@ -67,7 +87,7 @@ The files are written into a hidden folder of `.nixe/plugins/`, which the list s
 `PluginRuntime` (`plugin-runtime.ts`, started in `app.config.ts`) keeps the host in step with the plugin list:
 
 - Opening a vault enables its confirmed and enabled plugins; closing it or opening another one disables them all.
-- Switching a plugin in the list enables or disables it at once. A plugin whose files changed is disabled when
+- Switching a plugin in the list enables or disables it at once; removing one stops it before its folder moves. A plugin whose files changed is disabled when
   the list is read again (on opening the vault or the settings), until it is confirmed again.
 - A plugin that fails shows its error in the list and is not tried again until it is switched off and on, its
   files change or the vault is opened again.

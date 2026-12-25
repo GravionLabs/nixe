@@ -70,6 +70,9 @@ export class SettingsPageService {
       available: () => this.plugins.vault() !== null,
       run: () => this.plugins.add(),
     };
+    const removePlugin = (id: string) => this.plugins.remove(id);
+    // The phones run no plugins, so they neither add nor remove one.
+    const onPhone = () => getHxPlatformKind(getHxPlatform()) === "mobile";
     const builtin = builtinSettings(
       {
         appearance: {
@@ -104,9 +107,12 @@ export class SettingsPageService {
           error: () => this.plugins.error(),
           failure: (id) => this.pluginFailures.of(id),
           setEnabled: (id, on) => this.plugins.setEnabled(id, on),
-          // The phones run no plugins, so they add none. Read with the page, not once.
+          // Read with the page, not once.
           get add() {
-            return getHxPlatformKind(getHxPlatform()) === "mobile" ? undefined : addPlugin;
+            return onPhone() ? undefined : addPlugin;
+          },
+          get remove() {
+            return onPhone() ? undefined : removePlugin;
           },
         },
         terminal: terminal.supported

@@ -71,7 +71,7 @@ fn read_source(dir: &Path) -> Result<Source, String> {
 
 /// Takes the confirmation of `id` for the vault `key` back, so that a copy that is new to the vault
 /// is off, whatever `.nixe/local/plugins.json` still names.
-fn forget(store: &Path, key: &str, id: &str) -> Result<(), String> {
+pub(super) fn forget(store: &Path, key: &str, id: &str) -> Result<(), String> {
     let mut confirmed = read_confirmed(store)?;
     if confirmed
         .vaults

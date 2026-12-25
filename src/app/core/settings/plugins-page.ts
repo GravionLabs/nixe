@@ -10,6 +10,8 @@ export interface PluginsSource {
   failure: (id: string) => string | null;
   /** Enabling asks the user first; resolves once the answer is saved or declined. */
   setEnabled: (id: string, on: boolean) => Promise<void>;
+  /** Removes a plugin after a question; left out on phones. */
+  remove?: (id: string) => Promise<void>;
   /** Adds a plugin from a folder; left out on phones, which run no plugins. */
   add?: {
     /** False while no vault is listed to copy into. */
@@ -18,7 +20,8 @@ export interface PluginsSource {
   };
 }
 
-/** Settings → Vault → Plugins: one switch per plugin folder, and on the desktop **Add plugin…**. */
+/** Settings → Vault → Plugins: one switch per plugin folder, on the desktop with **Remove**
+ * below it, and **Add plugin…**. */
 export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
   /** Why a plugin that was enabled does not run as before: its files changed (#1617) or it failed. */
   const note = (p: PluginEntry): string | null => {
@@ -29,17 +32,36 @@ export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
       ? null
       : $localize`:@@settings.plugins.failed:The plugin failed: ${error}:error:`;
   };
+  const removeItems = (p: PluginEntry): HxSettingItem[] => {
+    const remove = plugins.remove;
+    if (!remove) return [];
+    return [
+      {
+        kind: "action",
+        // Not `plugin-…`: that is the switch of a plugin with such an id.
+        id: `remove-plugin-${p.id}`,
+        label: $localize`:@@settings.plugins.remove.label:Remove ${p.name}:name:`,
+        keywords: ["plugin", "obsidian", "extension", "uninstall", "delete", p.id],
+        buttonLabel: $localize`:@@settings.plugins.remove.button:Remove`,
+        severity: "danger",
+        run: () => remove(p.id),
+      },
+    ];
+  };
   const items = (list: readonly PluginEntry[]): HxSettingItem[] =>
-    list.map((p) => ({
-      kind: "toggle",
-      id: `plugin-${p.id}`,
-      label: p.name,
-      description: p.error ?? note(p) ?? `${p.id} ${p.version}`,
-      keywords: ["plugin", "obsidian", "extension", p.id],
-      disabled: () => p.error !== null,
-      get: () => p.enabled,
-      set: (on) => plugins.setEnabled(p.id, on),
-    }));
+    list.flatMap((p) => [
+      {
+        kind: "toggle",
+        id: `plugin-${p.id}`,
+        label: p.name,
+        description: p.error ?? note(p) ?? `${p.id} ${p.version}`,
+        keywords: ["plugin", "obsidian", "extension", p.id],
+        disabled: () => p.error !== null,
+        get: () => p.enabled,
+        set: (on) => plugins.setEnabled(p.id, on),
+      },
+      ...removeItems(p),
+    ]);
   const addItems = (): HxSettingItem[] => {
     const add = plugins.add;
     if (!add) return [];
