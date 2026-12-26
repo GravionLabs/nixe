@@ -151,8 +151,14 @@ To scan a new screen, add it to `SCREENS` of the spec and to the table above.
 
 | Entry | Reason |
 | --- | --- |
-| `nested-interactive` (all screens that list it) | `hx-tab-bar` of Helix puts the close button inside `role="tab"` ([helix#1752](https://github.com/GravionLabs/helix/issues/1752)). |
-| `color-contrast` of `script-trust` | The text of a warning `hx-message` of Helix has 2.8:1 in the light theme ([helix#1751](https://github.com/GravionLabs/helix/issues/1751)). |
+| `nested-interactive` of `command-palette` | The palette of Nixe (`palette.component.html`) puts a button (`tabindex="-1"`) inside each `role="option"` of its list. |
+
+A dependency update can remove a violation, mostly one of Helix. Its entry is then stale and the
+scan fails, although the update is good. Finish the update in its own pull request: run
+`pnpm e2e e2e/a11y.e2e.ts` on its branch, remove the entries it reports as stale from the baseline
+and from the table above, and commit that to the same pull request. The baseline cannot be pruned
+before: on the base branch the violations still occur. For the Renovate pull request this is a commit
+on its branch. The helix crate moves with the npm packages ([updater.md](../updater.md)).
 
 ## Screenshots
 
