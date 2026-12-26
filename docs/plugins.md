@@ -175,12 +175,27 @@ a note before it renders it again and when it closes. While a processor is regis
 `await`) goes with that render.
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
-added to `PluginHost.unmapped(id)`. `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
+added to `PluginHost.unmapped(id)` ([what the list shows](#what-a-plugin-misses)). `MarkdownView.editor` is the
+`Editor` while an editor shows the note, else `undefined`.
 
 The settings tab is built by `plugin-settings.ts`: the tab runs `display()` once, when its page is first shown, and
 the items live on until the plugin is disabled. Helix has no tooltip for the name of a row: the settings tab puts it
 on the label of the page of the plugin (`plugin-tooltips.ts`), not in search results. `Setting` controls beyond the
 list above, `SuggestModal` and `FuzzySuggestModal` are not mapped.
+
+## What a plugin misses
+
+Below the switch of an enabled plugin that used an unmapped member, the plugin list says how many it used and names
+them (#1985), for example `app.workspace.trigger` or `obsidian.setIcon`; more than five names are folded away.
+**Copy names** puts them on the clipboard, one per line, for a bug report. A plugin that used none, and a disabled
+one, has no note. A plugin whose `onload` failed keeps it: it is still enabled.
+
+`PluginUnmapped` (`plugin-unmapped.ts`) keeps the names of the current run as a signal, apart from the host like
+`PluginFailures`, so the list follows the plugin: a name it touches later, for example in a command, appears without
+a restart. The readers learn of it in a microtask, because a plugin can touch the API while Angular computes or
+renders. Disabling the plugin or reloading it forgets the names. They are not stored.
+
+The names are what the plugin *read*, not what broke: a plugin that only checks whether a member exists lists it too.
 
 ## Views
 

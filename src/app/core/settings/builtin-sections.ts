@@ -30,6 +30,7 @@ import { HX_SETTINGS_GROUP_APPEARANCE, HX_SETTINGS_GROUP_GENERAL } from "@gravio
 import type {
   GitTokenSetting,
   LocationsSetting,
+  SettingRowTemplates,
   ShortcutSetting,
   ToolbarSetting,
 } from "./setting-rows";
@@ -124,14 +125,6 @@ export function parseGlobList(value: string): string[] {
 /** The shown form of an Obsidian setting that the file does not set; read at the call, after the translation is loaded. */
 export const notSet = (): string => $localize`:@@settings.common.notSet:Not set`;
 
-/** The templates of the rows with a component of their own, declared by the host of the settings view. */
-export interface SettingRowTemplates {
-  shortcut: TemplateRef<unknown>;
-  token: TemplateRef<unknown>;
-  locations: TemplateRef<unknown>;
-  toolbar: TemplateRef<unknown>;
-}
-
 /** A `custom` item with the data its row component takes as `item`. */
 export interface CustomSettingRow<T> extends HxCustomSettingItem {
   readonly row: T;
@@ -157,7 +150,7 @@ export interface BuiltinSettings {
 
 /**
  * The built-in groups, pages and items. `rows` gives the templates of the custom rows (shortcuts, token,
- * locations, toolbar); while it is null, those rows are left out.
+ * locations, toolbar, the unmapped API of a plugin); while it is null, those rows are left out.
  */
 export function builtinSettings(
   src: SectionSources,
@@ -903,7 +896,7 @@ export function builtinSettings(
       ]
     : [];
 
-  const plugins = src.plugins ? [pluginsPage(src.plugins)] : [];
+  const plugins = src.plugins ? [pluginsPage(src.plugins, () => rows()?.unmapped ?? null)] : [];
 
   const git = src.git;
   const sync: HxSettingsPage = {
