@@ -218,3 +218,6 @@ fn size(rows: u16, cols: u16) -> PtySize {
 pub(super) fn not_open(id: u64) -> String {
     format!("terminal {id} is not open")
 }
+
+#[cfg(all(test, windows))]
+mod windows_tests;
