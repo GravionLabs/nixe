@@ -50,6 +50,13 @@ pub struct VaultFile {
     pub ctime_ns: i64,
 }
 
+/// A time of the file system in nanoseconds since the Unix epoch, as the index stores it.
+pub(crate) fn nanos(time: std::io::Result<std::time::SystemTime>) -> Option<i64> {
+    time.ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos() as i64)
+}
+
 /// Every file below `root`, sorted by path.
 /// `.obsidian/`, `.git/`, `.trash/` and `.gitignore`d paths are skipped.
 pub fn walk_vault(root: &Path) -> Vec<VaultFile> {
@@ -74,11 +81,6 @@ pub fn walk_vault(root: &Path) -> Vec<VaultFile> {
         .filter_map(|entry| {
             let rel = entry.path().strip_prefix(root).ok()?;
             let meta = entry.metadata().ok()?;
-            let nanos = |time: std::io::Result<std::time::SystemTime>| {
-                time.ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos() as i64)
-            };
             let mtime_ns = nanos(meta.modified()).unwrap_or(0);
             let ctime_ns = nanos(meta.created()).unwrap_or(mtime_ns);
             Some(VaultFile {

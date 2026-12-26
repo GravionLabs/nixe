@@ -484,11 +484,11 @@ fn a_busy_database_is_not_deleted() {
 
 mod watching {
     use super::*;
-    use crate::index::watch::{apply_changes, known_files, map_events, ChangeKind, VaultChange};
+    use crate::index::watch::{apply_changes, map_events, ChangeKind, VaultChange};
 
     fn events(root: &Path, conn: &Connection, rels: &[&str]) -> Vec<VaultChange> {
         let raw: Vec<PathBuf> = rels.iter().map(|r| root.join(r)).collect();
-        map_events(root, &raw, &known_files(conn).unwrap())
+        map_events(conn, root, &raw).unwrap()
     }
 
     fn kinds(changes: &[VaultChange]) -> Vec<(&str, ChangeKind)> {
@@ -527,7 +527,7 @@ mod watching {
             root.join(".obsidian/y.json"),
             outside,
         ];
-        assert!(map_events(&root, &raw, &known_files(&conn).unwrap()).is_empty());
+        assert!(map_events(&conn, &root, &raw).unwrap().is_empty());
     }
 
     #[test]
@@ -546,6 +546,125 @@ mod watching {
                 from: Some("old.md".into())
             }]
         );
+    }
+
+    /// Sets the modification time of `rel` to `secs` after the epoch.
+    fn set_mtime(root: &Path, rel: &str, secs: u64) {
+        fs::File::options()
+            .write(true)
+            .open(root.join(rel))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+            .unwrap();
+    }
+
+    fn renames(changes: &[VaultChange]) -> Vec<(&str, &str)> {
+        changes
+            .iter()
+            .filter_map(|c| Some((c.from.as_deref()?, c.path.as_str())))
+            .collect()
+    }
+
+    /// Indexes `old` with `before`, replaces it by `new` with `after` (modified at
+    /// `after_secs`) and maps both paths.
+    fn replaced(
+        name: &str,
+        (old, before): (&str, &str),
+        (new, after): (&str, &str),
+        after_secs: u64,
+    ) -> Vec<VaultChange> {
+        let (root, mut conn) = setup(name);
+        write(&root, old, before);
+        set_mtime(&root, old, 1_000);
+        run(&mut conn, &root);
+        fs::remove_file(root.join(old)).unwrap();
+        write(&root, new, after);
+        set_mtime(&root, new, after_secs);
+        events(&root, &conn, &[old, new])
+    }
+
+    const REMOVE_AND_CREATE: [(&str, ChangeKind); 2] =
+        [("A.md", ChangeKind::Remove), ("B.md", ChangeKind::Create)];
+
+    #[test]
+    fn two_empty_notes_are_no_rename() {
+        let changes = replaced("empty-pair", ("A.md", ""), ("B.md", ""), 2_000);
+        assert_eq!(kinds(&changes), REMOVE_AND_CREATE);
+    }
+
+    #[test]
+    fn two_notes_of_the_same_size_and_other_content_are_no_rename() {
+        // Also when the time was preserved: the content decides for a note.
+        for secs in [1_000, 2_000] {
+            let changes = replaced("other-text", ("A.md", "one"), ("B.md", "two"), secs);
+            assert_eq!(kinds(&changes), REMOVE_AND_CREATE, "{secs}");
+        }
+    }
+
+    #[test]
+    fn two_other_files_of_the_same_size_are_no_rename() {
+        let changes = replaced("other-bytes", ("a.png", "one"), ("b.png", "two"), 2_000);
+        assert_eq!(
+            kinds(&changes),
+            [("a.png", ChangeKind::Remove), ("b.png", ChangeKind::Create)]
+        );
+    }
+
+    #[test]
+    fn a_note_written_again_under_another_name_is_a_rename() {
+        // What a `git pull` of a renamed note does: the same text, a new time.
+        let changes = replaced("rewritten", ("A.md", "text"), ("B.md", "text"), 2_000);
+        assert_eq!(renames(&changes), [("A.md", "B.md")]);
+    }
+
+    #[test]
+    fn a_moved_empty_note_and_a_moved_attachment_are_renames() {
+        for (name, text) in [("empty.md", ""), ("pic.png", "bytes")] {
+            let (root, mut conn) = setup("moved");
+            write(&root, name, text);
+            run(&mut conn, &root);
+            let new = format!("dir/{name}");
+            fs::create_dir_all(root.join("dir")).unwrap();
+            fs::rename(root.join(name), root.join(&new)).unwrap();
+            let changes = events(&root, &conn, &[name, &new]);
+            assert_eq!(renames(&changes), [(name, new.as_str())]);
+            assert_eq!(changes.len(), 1);
+        }
+    }
+
+    #[test]
+    fn files_of_one_size_moved_together_are_each_a_rename() {
+        let (root, mut conn) = setup("moved-together");
+        write(&root, "a.md", "one");
+        write(&root, "b.md", "two");
+        run(&mut conn, &root);
+        fs::rename(root.join("a.md"), root.join("x.md")).unwrap();
+        fs::rename(root.join("b.md"), root.join("y.md")).unwrap();
+        let changes = events(&root, &conn, &["a.md", "b.md", "x.md", "y.md"]);
+        assert_eq!(renames(&changes), [("a.md", "x.md"), ("b.md", "y.md")]);
+    }
+
+    #[test]
+    fn a_move_that_could_be_of_either_of_two_equal_notes_is_no_rename() {
+        for (name, before, after) in [
+            ("two-old", vec!["a.md", "b.md"], vec!["x.md"]),
+            ("two-new", vec!["a.md"], vec!["x.md", "y.md"]),
+        ] {
+            let (root, mut conn) = setup(name);
+            for rel in &before {
+                write(&root, rel, "same");
+            }
+            run(&mut conn, &root);
+            for rel in &before {
+                fs::remove_file(root.join(rel)).unwrap();
+            }
+            for rel in &after {
+                write(&root, rel, "same");
+            }
+            let changes = events(&root, &conn, &[before.clone(), after.clone()].concat());
+            assert!(renames(&changes).is_empty(), "{name}");
+            assert_eq!(changes.len(), before.len() + after.len(), "{name}");
+        }
     }
 
     #[test]
@@ -1034,7 +1153,7 @@ fn link_notes_lists_the_urls_of_link_notes_only() {
 mod highlight_files {
     use super::*;
     use crate::highlights::{self, Kind, NewHighlight};
-    use crate::index::watch::{apply_changes, known_files, map_events};
+    use crate::index::watch::{apply_changes, map_events};
 
     fn add(root: &Path, quote: &str, comment: &str) -> highlights::Highlight {
         highlights::add(
@@ -1191,7 +1310,7 @@ mod highlight_files {
         run(&mut conn, &root);
         let apply = |conn: &mut Connection, rels: &[&str]| {
             let raw: Vec<PathBuf> = rels.iter().map(|r| root.join(r)).collect();
-            let changes = map_events(&root, &raw, &known_files(conn).unwrap());
+            let changes = map_events(conn, &root, &raw).unwrap();
             apply_changes(conn, &root, &changes).unwrap();
         };
 

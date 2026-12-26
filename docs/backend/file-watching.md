@@ -82,14 +82,30 @@ other editors and `git pull`. One batch goes through three steps:
 
 1. `watch::map_events` turns the raw paths into `VaultChange { path, kind, from? }`. The disk
    decides the kind: a missing path is `remove`, an unknown one `create`, an indexed one
-   `modify`. A removed and a created file of the same size, with no other candidate, form one
-   `rename` (`from` is the old path). A removed folder removes every indexed file below it.
+   `modify`. A removed folder removes every indexed file below it.
    `.git/`, `.obsidian/`, `.trash/` and paths outside the vault are dropped.
 2. `watch::apply_changes` updates the index in one transaction: changed notes are
    re-extracted, removed ones deleted, a rename moves the row; links are re-resolved when the
    set of files changed. It waits for a running scan (`scan_lock`).
 3. The app emits `vault-changed` with the `VaultChange[]`, so the frontend reads fresh data
    (backlinks, search, tree) after the event.
+
+### Which removed and created file are a rename
+
+A removed and a created file of one batch form one `rename` (`from` is the old path) only when they
+are the same file. The removed one cannot be read any more, so the index says what it was:
+
+- Both have the same size.
+- A note that is not empty: the new file holds the text the index has of the old one. The times do
+  not matter, so a note that a `git pull` writes under a new name is followed too.
+- An empty file, or one that is no note (an attachment): the new file has the modification time of
+  the old one, which a move keeps.
+- Neither of the two matches another file of the batch: of two equal notes it cannot be told which
+  one moved.
+
+Everything else is a `remove` and a `create`: two unrelated files of one size, a note that was
+edited and moved within one batch, and an attachment that was written again under a new name (a
+`git pull`, a copy that does not keep the time).
 
 ### Lost events and batches that fail
 
