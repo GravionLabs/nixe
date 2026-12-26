@@ -602,8 +602,8 @@ test("a passage is highlighted with the shortcut, drawn again after reopening an
   frame = await bookFrame(page, "This is chapter 1");
   await expect.poll(() => highlightPixels(page)).toBeGreaterThan(0);
 
-  // Removed through the palette with the passage selected.
-  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  // Removed through the palette; an instant second click would hit the highlight's opening menu.
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 }, delay: 100 });
   await openPalette(page);
   await page.getByRole("combobox").fill(">Remove highlight");
   await page.keyboard.press("Enter");
@@ -615,7 +615,7 @@ test("a passage is highlighted with the shortcut, drawn again after reopening an
 test("a right click on a selection and on a highlight shows the highlight menu", async ({
   page,
 }, testInfo) => {
-  // WebKit delivers no events from the sandboxed frame: the header menu is its way (below).
+  // WebKit of Playwright 1.65.1: no events from the sandboxed frame (1.66.1 sends a click).
   test.skip(testInfo.project.name === "webkit", "no frame events in WebKit");
   await openSample(page);
   const frame = await bookFrame(page, "This is chapter 1");
