@@ -482,6 +482,7 @@ fn push_delete(
         .to_owned();
     gitsync::with_auth(&url, store, |auth| {
         gitsync::push_refspecs(
+            repo,
             &mut repo.find_remote(remote)?,
             &[format!(":refs/heads/{name}")],
             auth,

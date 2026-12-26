@@ -44,6 +44,7 @@ export function explainSyncError(error: unknown): string {
       return $localize`:@@sync.explain.conflict:Some notes were changed in two places and could not be joined. Nothing is lost; try again.`;
     case "unfinished-merge":
     case "lfs-blocked":
+    case "proxy-failed":
       return commandErrorMessage(error);
     case "no-author":
       return $localize`:@@sync.explain.noAuthor:Your name and email are missing. Add them under Author in the sync settings.`;

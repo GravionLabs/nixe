@@ -456,6 +456,16 @@ describe("GitService", () => {
       expect(git.syncState()).toEqual({ phase: "idle", message: "" });
     });
 
+    it("names the proxy that did not let the sync through", async () => {
+      vi.spyOn(backend, "gitVaultSync").mockRejectedValue(
+        cmdError("proxy-failed", { proxy: "http://proxy:8080" }),
+      );
+      await git.sync({ auto: true });
+      expect(git.syncState().message).toBe(
+        "Sync failed: The proxy http://proxy:8080 did not let the connection through",
+      );
+    });
+
     it("shows a different error and an error again after a success", async () => {
       const sync = vi.spyOn(backend, "gitVaultSync").mockRejectedValue("a");
       await git.sync({ auto: true });

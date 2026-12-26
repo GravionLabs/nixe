@@ -29,6 +29,8 @@ pub enum ErrorCode {
     AuthFailed,
     PushRejected,
     Network,
+    /// The proxy of Git refused or did not answer (param `proxy`), see `gitproxy`.
+    ProxyFailed,
     Conflict,
     /// A merge, cherry-pick or revert is unfinished: nothing is committed or synced.
     UnfinishedMerge,
@@ -69,7 +71,7 @@ pub enum ErrorCode {
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 34] = [
+    pub const ALL: [ErrorCode; 35] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -77,6 +79,7 @@ impl ErrorCode {
         ErrorCode::AuthFailed,
         ErrorCode::PushRejected,
         ErrorCode::Network,
+        ErrorCode::ProxyFailed,
         ErrorCode::Conflict,
         ErrorCode::UnfinishedMerge,
         ErrorCode::NothingToSave,
@@ -116,6 +119,7 @@ impl ErrorCode {
             ErrorCode::AuthFailed => "auth-failed",
             ErrorCode::PushRejected => "push-rejected",
             ErrorCode::Network => "network",
+            ErrorCode::ProxyFailed => "proxy-failed",
             ErrorCode::Conflict => "conflict",
             ErrorCode::UnfinishedMerge => "unfinished-merge",
             ErrorCode::NotLastOperation => "not-last-operation",
@@ -228,6 +232,9 @@ impl CommandError {
     /// text the user has to see.
     pub fn git(error: &git2::Error) -> Self {
         use git2::{ErrorClass as Class, ErrorCode as Git};
+        if let Some(rest) = error.message().strip_prefix(crate::gitproxy::PROXY_FAILED) {
+            return Self::proxy_failed(error.message(), rest);
+        }
         let code = match (error.class(), error.code()) {
             (Class::Net, _) | (_, Git::Timeout) => ErrorCode::Network,
             (Class::Os, _)
@@ -346,6 +353,10 @@ impl CommandError {
         if let Some(rest) = text.strip_prefix(crate::gitsync::PUSH_REJECTED) {
             return Self::push_rejected(raw, rest);
         }
+        // `proxy-failed:<proxy>: <message>` (`gitproxy`); the message is a library's.
+        if let Some(rest) = text.strip_prefix(crate::gitproxy::PROXY_FAILED) {
+            return Self::proxy_failed(raw, rest);
+        }
         // `vault-busy: …` (`git::lock`): another Git writer held the vault past the timeout.
         if text.starts_with(crate::git::lock::VAULT_BUSY) {
             return Self::new(ErrorCode::VaultBusy, raw);
@@ -422,6 +433,12 @@ impl CommandError {
             ErrorCode::Unknown
         };
         Self::new(code, raw)
+    }
+
+    /// `proxy-failed:<proxy>: <message>`; `rest` is the text after the prefix.
+    fn proxy_failed(raw: &str, rest: &str) -> Self {
+        let proxy = rest.split_once(": ").map_or(rest, |(proxy, _)| proxy);
+        Self::new(ErrorCode::ProxyFailed, raw).with("proxy", proxy.trim())
     }
 
     /// `push-rejected:<ref>: <server message>`; `rest` is the text after the prefix.

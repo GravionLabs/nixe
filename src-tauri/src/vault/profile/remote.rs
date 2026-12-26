@@ -20,6 +20,7 @@ use serde_json::Value;
 
 use super::{core_block, parse, validator, Fault, Fetched, Profile, Texts, OWN_HEADING, SKILLS};
 use crate::credentials::{host_of, TokenStore};
+use crate::gitproxy;
 use crate::gitsync::{callbacks, is_github_https, with_auth};
 
 /// The folder of the clones below the app data folder, and the file there that lists them.
@@ -699,17 +700,21 @@ fn open_or_init(folder: &Path) -> Result<Repository, String> {
 /// Refuses a URL whose server answers with a redirect or shows no repository. libgit2 follows a
 /// redirect on the same host whatever it is told, for example to the new owner of a renamed
 /// repository. The token goes to the host of `url` only, as for the fetch.
-fn refuse_redirect(url: &str, store: &dyn TokenStore) -> Result<(), String> {
+fn refuse_redirect(url: &str, store: &dyn TokenStore, proxy: Option<&str>) -> Result<(), String> {
     if !url.starts_with("http") {
         return Ok(());
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let mut config = ureq::Agent::config_builder()
         .max_redirects(0)
         .max_redirects_will_error(false)
         .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(30)))
-        .build()
-        .into();
+        .timeout_global(Some(Duration::from_secs(30)));
+    // Else `ureq` keeps the one it reads from the environment itself.
+    let named = proxy.and_then(|p| ureq::Proxy::new(p).ok());
+    if named.is_some() {
+        config = config.proxy(named);
+    }
+    let agent: ureq::Agent = config.build().into();
     let mut request = agent.get(format!(
         "{}/info/refs?service=git-upload-pack",
         url.trim_end_matches('/')
@@ -720,7 +725,10 @@ fn refuse_redirect(url: &str, store: &dyn TokenStore) -> Result<(), String> {
             request = request.header("Authorization", format!("Basic {basic}"));
         }
     }
-    let answer = request.call().map_err(|e| format!("network: {e}"))?;
+    let answer = request.call().map_err(|e| match proxy {
+        Some(proxy) if is_proxy_failure(&e) => gitproxy::failed(proxy, &e.to_string()),
+        _ => format!("network: {e}"),
+    })?;
     let status = answer.status();
     if status.is_redirection() {
         return Err(
@@ -733,6 +741,16 @@ fn refuse_redirect(url: &str, store: &dyn TokenStore) -> Result<(), String> {
         200..=299 | 401 => Ok(()),
         403 | 404 | 410 | 451 => Err(REPOSITORY_MISSING.into()),
         code => Err(format!("network: the server answered with status {code}")),
+    }
+}
+
+/// Whether a request through a proxy ended at the proxy: every connection goes to it.
+fn is_proxy_failure(error: &ureq::Error) -> bool {
+    use ureq::Error;
+    match error {
+        Error::ConnectProxyFailed(_) | Error::ConnectionFailed | Error::HostNotFound => true,
+        Error::Io(e) => e.kind() == std::io::ErrorKind::ConnectionRefused,
+        _ => false,
     }
 }
 
@@ -759,7 +777,8 @@ fn fetch(
     }
     let too_large = Cell::new(false);
     let fetched = with_auth(url, store, |auth| {
-        refuse_redirect(url, store).map_err(|e| git2::Error::from_str(&e))?;
+        let proxy = gitproxy::detect(Some(repo), None, url);
+        refuse_redirect(url, store, proxy.as_deref()).map_err(|e| git2::Error::from_str(&e))?;
         // Not a named one: nothing about it is written to the configuration of the clone.
         let mut remote = repo.remote_anonymous(url)?;
         if remote.url().unwrap_or_default() != url {
@@ -778,11 +797,12 @@ fn fetch(
             .remote_callbacks(cb)
             .follow_redirects(RemoteRedirect::None)
             .download_tags(git2::AutotagOption::None)
-            .update_fetchhead(false);
+            .update_fetchhead(false)
+            .proxy_options(gitproxy::options());
         let spec = format!("+HEAD:{CANDIDATE}");
         remote
             .fetch(&[spec], Some(&mut options), None)
-            .map_err(worded)
+            .map_err(|e| worded(gitproxy::explain(e, Some(repo), None, url)))
     });
     if too_large.get() {
         return Err(format!(

@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::command_error::{CommandError, ErrorCode};
 use crate::credentials::{TokenStore, PLATFORM_STORE};
+use crate::gitproxy;
 use crate::gitsync::{callbacks, is_github_https, with_auth};
 
 /// Event with the progress of the running clone (payload: `CloneProgress`).
@@ -94,10 +95,12 @@ pub fn clone_vault(
         });
         let mut fo = FetchOptions::new();
         fo.remote_callbacks(cb);
+        fo.proxy_options(gitproxy::options());
         RepoBuilder::new()
             .fetch_options(fo)
             .clone(url, &dest)
             .map(|_| ())
+            .map_err(|e| gitproxy::explain(e, None, None, url))
     });
     match result {
         Ok(()) if !cancel.load(Ordering::SeqCst) => Ok(dest),
