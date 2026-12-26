@@ -61,8 +61,16 @@ describe("AppEventsService", () => {
         stub(WorkspacesService, { refreshSaved: async () => undefined }),
         stub(CommandRegistry),
         stub(FocusService),
-        stub(TabsService, { ...changed(), ...rescanned() }),
-        stub(WorkspaceService, { ...changed(), ...rescanned(), vaultRoot: () => vaultRoot }),
+        stub(TabsService, {
+          ...changed(),
+          panes: () => [{ tabs: [{ doc: { path: () => "/v/a.md" } }] }],
+          onExternalChange: vi.fn(async () => undefined),
+        }),
+        stub(WorkspaceService, {
+          ...changed(),
+          queueTreeReload: vi.fn(async () => undefined),
+          vaultRoot: () => vaultRoot,
+        }),
         stub(ScriptsService, { ...changed(), refresh: vi.fn(async () => undefined) }),
         stub(SkillsService, { ...changed(), ...rescanned() }),
         stub(EditorService),
@@ -130,8 +138,8 @@ describe("AppEventsService", () => {
 
     call[1]({ event: VAULT_RESCANNED_EVENT, id: 1, payload: [] });
 
-    expect(TestBed.inject(TabsService).onVaultRescanned).toHaveBeenCalledWith("/v");
-    expect(TestBed.inject(WorkspaceService).onVaultRescanned).toHaveBeenCalled();
+    expect(TestBed.inject(TabsService).onExternalChange).toHaveBeenCalledWith("/v/a.md");
+    expect(TestBed.inject(WorkspaceService).queueTreeReload).toHaveBeenCalled();
     expect(TestBed.inject(ScriptsService).refresh).toHaveBeenCalled();
     expect(TestBed.inject(SkillsService).onVaultRescanned).toHaveBeenCalled();
   });

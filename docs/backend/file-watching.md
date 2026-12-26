@@ -77,7 +77,7 @@ next debounced event picks up the final content.
 ## Vault-wide watcher
 
 Next to the single-file watcher, `index_start` starts a second watch (300 ms) that watches
-the **vault root recursively** (`index/commands.rs`, `watch_vault`). It catches changes of
+the **vault root recursively** (`index/vault_watch.rs`, `watch_vault`). It catches changes of
 other editors and `git pull`. One batch goes through three steps:
 
 1. `watch::map_events` turns the raw paths into `VaultChange { path, kind, from? }`. The disk
@@ -105,7 +105,7 @@ does for `vault-changed`. The `index-status` follows the scan (`ready`, or `erro
 
 When the watcher cannot start (on Linux for example when the vault has more folders than the inotify
 limit allows), the log names the reason, `IndexStatus.unwatched` holds it and the status bar shows
-*Vault not watched*. A click reads the vault again (`WorkspaceService.refresh`), which scans it and
+*Vault not watched*. A click runs *Reload*, which reads the note and the vault again (`WorkspaceService.refresh`), which scans it and
 tries to start the watcher once more; *Reload file tree* keeps working too. iOS and Android have no
 status bar and show nothing.
 

@@ -4,89 +4,39 @@ use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use std::time::Duration;
-
-use notify::RecursiveMode;
 use tauri::{AppHandle, Emitter, Manager, State};
-
-use super::watch::{follow_batch, rescan, VaultChange};
-use crate::watcher::{self, Batch, Watch};
 
 use super::graph::{self, VaultGraph};
 use super::health;
 use super::mind_map::{self, MindMap, Start};
-use super::read::{self, IndexStatus, UnlinkedMention};
+use super::read::{self, UnlinkedMention};
 use super::reader::Reader;
 use super::search;
+use super::status::{finished, IndexStatus, Tracked};
 use super::tasks::{self, TaskFilter, TaskRow};
+use super::vault_watch::watch_vault;
 use super::{
     index_path, open, scan, Backlink, NoteRecord, NoteSummary, RelatedNote, SearchHit, TagCount,
 };
 use crate::access::Access;
 use crate::links::dead::{self, DeadLink};
+use crate::watcher::Watch;
 use crate::AppState;
 
 /// Event carrying the `IndexStatus` whenever it changes.
 pub const INDEX_EVENT: &str = "index-status";
-/// Event carrying the `VaultChange`s of one debounced batch, after the index applied them.
-pub const VAULT_CHANGED_EVENT: &str = "vault-changed";
-/// Event carrying the `VaultChange`s a scan found after events were lost or could not be applied.
-/// The list may be incomplete, so the frontend also reloads the tree and the open tabs.
-pub const VAULT_RESCANNED_EVENT: &str = "vault-rescanned";
 
 #[derive(Default)]
 pub struct IndexState {
     pub(super) db: Mutex<Option<PathBuf>>,
     /// The status of the current scan generation; older scans cannot write it.
-    status: Arc<Mutex<Tracked>>,
+    pub(super) status: Arc<Mutex<Tracked>>,
     /// Only one scan runs at a time; a later one waits and then finds little to do.
     scan_lock: Arc<Mutex<()>>,
     /// Watches the whole vault; replacing it stops the previous watch.
     watcher: Mutex<Option<Watch>>,
     /// The read connection the read commands share (#1659).
     pub(super) reader: Reader,
-}
-
-#[derive(Default)]
-struct Tracked {
-    generation: u64,
-    status: Option<IndexStatus>,
-    /// Why the vault of the latest `index_start` is not watched.
-    unwatched: Option<String>,
-}
-
-impl Tracked {
-    /// Keeps `status`, with the state of the watcher, as the current one.
-    fn publish(&mut self, mut status: IndexStatus) -> IndexStatus {
-        status.unwatched.clone_from(&self.unwatched);
-        self.status = Some(status.clone());
-        status
-    }
-
-    /// The status after a rescan of the watcher; `None` while the scan of `index_start` runs,
-    /// which reports for itself.
-    fn rescanned(&mut self, outcome: Result<usize, String>) -> Option<IndexStatus> {
-        if self.status.as_ref().is_some_and(|s| s.state == "scanning") {
-            return None;
-        }
-        Some(self.publish(finished(outcome)))
-    }
-}
-
-/// The status of a finished scan: the number of notes, or why it failed.
-fn finished(outcome: Result<usize, String>) -> IndexStatus {
-    match outcome {
-        Ok(notes) => IndexStatus {
-            state: "ready".into(),
-            notes,
-            ..IndexStatus::idle()
-        },
-        Err(e) => IndexStatus {
-            state: "error".into(),
-            error: Some(e),
-            ..IndexStatus::idle()
-        },
-    }
 }
 
 impl IndexState {
@@ -177,61 +127,6 @@ pub fn index_start(
         run_scan(&app, &shared, generation, &db, &root)
     });
     Ok(())
-}
-
-/// Watches `root` recursively. Each debounced batch is mapped to changes, applied to the index
-/// (after a running scan) and then announced as `vault-changed`. A batch with lost events, or one
-/// that cannot be applied, is followed by a scan instead and announced as `vault-rescanned`.
-fn watch_vault(
-    app: &AppHandle,
-    db: &Path,
-    root: &Path,
-    scan_lock: Arc<Mutex<()>>,
-) -> Result<Watch, String> {
-    let (app, db, vault) = (app.clone(), db.to_path_buf(), root.to_path_buf());
-    watcher::watch(
-        &[root.to_path_buf()],
-        RecursiveMode::Recursive,
-        Duration::from_millis(300),
-        move |batch: Batch| {
-            #[cfg(desktop)]
-            crate::scripts::trigger::notice(&app, &batch.paths);
-            let _one_at_a_time = scan_lock.lock().unwrap_or_else(|e| e.into_inner());
-            follow_batch(
-                &db,
-                &vault,
-                &batch,
-                |changes| {
-                    let _ = app.emit(VAULT_CHANGED_EVENT, changes);
-                },
-                || rescan_vault(&app, &db, &vault),
-            );
-        },
-    )
-    .map_err(|e| e.to_string())
-}
-
-/// Scans the vault again for the watcher and tells the frontend, also when the scan fails: the
-/// tree and the open tabs follow the disk without the index.
-fn rescan_vault(app: &AppHandle, db: &Path, root: &Path) {
-    let outcome = rescan(db, root);
-    if let Err(e) = &outcome {
-        log::warn!("vault not scanned again: {e}");
-    }
-    let state = app.state::<IndexState>();
-    // Another vault may have been opened while this batch ran.
-    if state.db.lock().unwrap().as_deref() != Some(db) {
-        return;
-    }
-    let (changes, notes): (Vec<VaultChange>, _) = match outcome {
-        Ok(scanned) => (scanned.changes, Ok(scanned.notes)),
-        Err(e) => (Vec::new(), Err(e.to_string())),
-    };
-    let status = state.status.lock().unwrap().rescanned(notes);
-    if let Some(status) = status {
-        let _ = app.emit(INDEX_EVENT, status);
-    }
-    let _ = app.emit(VAULT_RESCANNED_EVENT, &changes);
 }
 
 fn run_scan(app: &AppHandle, shared: &Mutex<Tracked>, generation: u64, db: &Path, root: &Path) {
@@ -587,44 +482,4 @@ pub fn index_status(state: State<'_, IndexState>) -> IndexStatus {
         .status
         .clone()
         .unwrap_or_else(IndexStatus::idle)
-}
-
-#[cfg(test)]
-mod status_tests {
-    use super::*;
-
-    fn scanning() -> IndexStatus {
-        IndexStatus {
-            state: "scanning".into(),
-            ..IndexStatus::idle()
-        }
-    }
-
-    #[test]
-    fn every_status_says_that_the_vault_is_not_watched() {
-        let mut tracked = Tracked {
-            unwatched: Some("limit reached".into()),
-            ..Tracked::default()
-        };
-        assert_eq!(
-            tracked.publish(scanning()).unwatched.as_deref(),
-            Some("limit reached")
-        );
-        let ready = tracked.publish(finished(Ok(3)));
-        assert_eq!(ready.unwatched.as_deref(), Some("limit reached"));
-        tracked.unwatched = None;
-        assert_eq!(tracked.publish(finished(Ok(3))).unwatched, None);
-    }
-
-    #[test]
-    fn a_rescan_leaves_the_status_of_a_running_scan() {
-        let mut tracked = Tracked::default();
-        tracked.publish(scanning());
-        assert_eq!(tracked.rescanned(Ok(1)), None);
-        tracked.publish(finished(Ok(1)));
-        assert_eq!(tracked.rescanned(Ok(2)).unwrap().notes, 2);
-        let failed = tracked.rescanned(Err("broken".into())).unwrap();
-        assert_eq!(failed.state, "error");
-        assert_eq!(failed.error.as_deref(), Some("broken"));
-    }
 }

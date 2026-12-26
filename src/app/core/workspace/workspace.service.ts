@@ -300,13 +300,8 @@ export class WorkspaceService {
     return this.queueTreeReload();
   }
 
-  /** The vault was scanned again after lost events: anything may have appeared, gone or moved. */
-  async onVaultRescanned(): Promise<void> {
-    return this.queueTreeReload();
-  }
-
   /** Re-reads the tree; a request during a running reload makes it run once more. */
-  private queueTreeReload(): Promise<void> {
+  queueTreeReload(): Promise<void> {
     if (this.treeReload) {
       this.treeReloadAgain = true;
       return this.treeReload;

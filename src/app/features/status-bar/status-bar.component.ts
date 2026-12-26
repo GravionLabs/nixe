@@ -37,7 +37,6 @@ import { ShellService } from "../../core/shell/shell.service";
 import { PDF_ZOOM_MAX } from "../../core/pdf/pdf-zoom";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
-import { WorkspaceService } from "../../core/workspace/workspace.service";
 
 /**
  * Bottom bar, always visible on desktop: Git at the start (only in a repository), the button of a hidden
@@ -99,7 +98,6 @@ export class StatusBarComponent {
   protected readonly links = inject(BacklinksService);
   protected readonly terminal = inject(TerminalService);
   protected readonly index = inject(IndexService);
-  protected readonly workspace = inject(WorkspaceService);
   protected readonly scripts = inject(ScriptsService);
   protected readonly triggers = inject(ScriptTriggersService);
   protected readonly readingTime = readingTime;
@@ -162,11 +160,6 @@ export class StatusBarComponent {
     if (value === 0) pdf.fitWidth();
     else if (value > pdf.scale()) pdf.zoomIn();
     else pdf.zoomOut();
-  }
-
-  /** Reads the vault again, which also tries once more to watch it. */
-  protected refreshVault(): void {
-    void this.workspace.refresh();
   }
 
   /** Opens the list of the notes the last pull changed. */

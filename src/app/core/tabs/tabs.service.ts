@@ -900,17 +900,6 @@ export class TabsService {
     await Promise.all(modified.map((c) => this.onExternalChange(joinPath(root, c.path))));
   }
 
-  /** The vault was scanned again after lost events: every tab of a file below `root` reads it. */
-  async onVaultRescanned(root: string): Promise<void> {
-    const prefix = `${joinPath(root)}/`;
-    const paths = new Set(this.allTabs().map((t) => t.doc.path()));
-    await Promise.all(
-      [...paths].map((path) =>
-        path?.startsWith(prefix) ? this.onExternalChange(path) : undefined,
-      ),
-    );
-  }
-
   /** The tabs and the split, as stored per vault. */
   snapshot(): LayoutState {
     const panes = this.panes();

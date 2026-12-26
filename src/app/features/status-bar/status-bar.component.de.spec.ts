@@ -22,14 +22,12 @@ import { GitService } from "../../core/git/git.service";
 import { ReviewService } from "../../core/git/review.service";
 import { parseTranslations } from "../../core/i18n/language";
 import { BacklinksService } from "../../core/index/backlinks.service";
-import { IndexService } from "../../core/index/index.service";
 import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
-import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { StatusBarComponent } from "./status-bar.component";
 
 const backend = {
@@ -85,8 +83,6 @@ describe("StatusBarComponent in German", () => {
           },
         },
         { provide: CommandRegistry, useValue: { execute: vi.fn() } },
-        { provide: IndexService, useValue: { status: signal({ unwatched: null }) } },
-        { provide: WorkspaceService, useValue: {} },
         { provide: TerminalService, useValue: { offered: signal(false), open: signal(false) } },
         provideHxAppInfo({ version: "1.2.0" }),
         { provide: HX_UPDATE_BACKEND, useValue: backend },

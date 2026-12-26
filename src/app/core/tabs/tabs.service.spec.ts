@@ -448,26 +448,6 @@ describe("TabsService", () => {
     });
   });
 
-  describe("a rescan of the vault (#1972)", () => {
-    it("reads every tab of a file in the vault again", async () => {
-      await tabs.activeTab().doc.open("/v/a.md");
-      await tabs.openInNewTab("/v/b.md");
-      const [first, second] = tabs.panes()[0].tabs;
-      FILES["/v/a.md"] = "# A on disk";
-      FILES["/v/b.md"] = "# B on disk";
-      await tabs.onVaultRescanned("/v");
-      expect(first.doc.content()).toBe("# A on disk");
-      expect(second.doc.content()).toBe("# B on disk");
-    });
-
-    it("leaves a file outside the vault alone", async () => {
-      await tabs.activeTab().doc.open("/v/a.md");
-      FILES["/v/a.md"] = "# A on disk";
-      await tabs.onVaultRescanned("/other");
-      expect(tabs.activeTab().doc.content()).not.toBe("# A on disk");
-    });
-  });
-
   describe("a note that changed on disk while its tab was hidden (#1594)", () => {
     it.each([true, false])("shows the new text when activated (event: %s)", async (event) => {
       const first = tabs.activeTab();

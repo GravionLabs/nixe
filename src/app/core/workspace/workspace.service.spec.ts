@@ -314,7 +314,7 @@ describe("vault changes made outside the app", () => {
 
   it("reloads the tree after a rescan of the vault (#1972)", async () => {
     reload.mockClear();
-    await workspace.onVaultRescanned();
+    await workspace.queueTreeReload();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

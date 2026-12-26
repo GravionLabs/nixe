@@ -327,6 +327,11 @@ export interface GraphMatch {
 
 /** Emitted with an `IndexStatus` while the vault index is built. */
 export const INDEX_EVENT = "index-status";
+/**
+ * Emitted with the `VaultChange[]` a scan found after events of the watcher were lost or could not be
+ * applied. The list may be incomplete: the tree and the open tabs are read again.
+ */
+export const VAULT_RESCANNED_EVENT = "vault-rescanned";
 
 export const indexBackend = {
   /** Every tag of the vault with the number of notes using it, most used first. */

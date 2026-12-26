@@ -74,31 +74,6 @@ pub struct TagCount {
     pub count: usize,
 }
 
-/// `state` is `idle` (no vault), `scanning`, `ready` or `error`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct IndexStatus {
-    pub state: String,
-    pub done: usize,
-    pub total: usize,
-    pub notes: usize,
-    pub error: Option<String>,
-    /// Why the vault is not watched: changes made outside the app are not picked up.
-    pub unwatched: Option<String>,
-}
-
-impl IndexStatus {
-    pub fn idle() -> Self {
-        IndexStatus {
-            state: "idle".into(),
-            done: 0,
-            total: 0,
-            notes: 0,
-            error: None,
-            unwatched: None,
-        }
-    }
-}
-
 pub fn notes(conn: &Connection) -> rusqlite::Result<Vec<NoteSummary>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT n.path, n.title, n.aliases FROM notes n WHERE {NOT_HIGHLIGHT} ORDER BY n.path"

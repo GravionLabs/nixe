@@ -22,6 +22,7 @@ import { missingMessage, RecentPickerService } from "../workspace/recent-picker.
 import { ScriptsService } from "../scripts/scripts.service";
 import { SkillsService } from "../skills/skills.service";
 import { SettingsService } from "../settings/settings.service";
+import { reloadVaultTabs } from "../tabs/rescan-tabs";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
@@ -89,8 +90,8 @@ export class AppEventsService {
       });
       await listen(VAULT_RESCANNED_EVENT, () => {
         const root = this.workspace.vaultRoot();
-        if (root) void this.tabs.onVaultRescanned(root);
-        void this.workspace.onVaultRescanned();
+        if (root) void reloadVaultTabs(this.tabs, root);
+        void this.workspace.queueTreeReload();
         void this.scripts.refresh();
         void this.skills.onVaultRescanned();
       });
