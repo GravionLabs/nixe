@@ -11,6 +11,8 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # Own design system: a new helix release installs at once (ADR 0005).
   - "@gravionlabs/helix-*"
+  # Renovate security update: pnpm@12.10.0
+  - pnpm@12.10.0
 patchedDependencies:
   foliate-js@1.0.1: patches/foliate-js@1.0.1.patch
 overrides:
