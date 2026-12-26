@@ -40,7 +40,7 @@ describe("updates of Renovate that can be installed", () => {
     packageRules: { matchManagers?: string[]; matchPackageNames?: string[]; enabled?: boolean }[];
   };
 
-  it("the crates that follow Tauri are not updated", () => {
+  it("only the crates that follow Tauri and the lint and format tools are not updated", () => {
     expect(config.packageRules.filter((rule) => rule.enabled === false)).toEqual([
       {
         matchManagers: ["cargo"],
@@ -55,6 +55,12 @@ describe("updates of Renovate that can be installed", () => {
           "webview2-com",
           "windows-core",
         ],
+        enabled: false,
+      },
+      // #1939: a new version formats or lints differently and holds back every other update of the group.
+      {
+        matchManagers: ["npm"],
+        matchPackageNames: ["oxfmt", "oxlint", "oxlint-tsgolint"],
         enabled: false,
       },
     ]);
