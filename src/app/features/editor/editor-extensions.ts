@@ -11,7 +11,14 @@ import {
 import { EditorState } from "@codemirror/state";
 import type { Extension, Range } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate, Command } from "@codemirror/view";
-import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@codemirror/view";
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  drawSelection,
+  keymap,
+  rectangularSelection,
+} from "@codemirror/view";
 
 import type { CompletionData } from "./completion";
 import { completionExtension } from "./completion";
@@ -376,6 +383,8 @@ function clickableLink(
   hooks: EditorHooks,
   event: MouseEvent,
 ): EditorLink | null {
+  // Alt places a cursor: it opens no link.
+  if (event.altKey) return null;
   const modifier = event.metaKey || event.ctrlKey;
   if (!modifier && !hooks.opensOnPlainClick?.(state, pos)) return null;
   if (inCode(state, pos)) return null;
@@ -448,6 +457,13 @@ export function editorBehavior(hooks: EditorHooks): Extension[] {
     escapeArmsTab,
     markdown(),
     drawSelection(),
+    // Several cursors: Alt+click adds one, Alt+Shift+drag selects a column, `Mod-d` of the search keymap
+    // adds the next occurrence, Escape (`defaultKeymap`) goes back to one.
+    EditorState.allowMultipleSelections.of(true),
+    EditorView.clickAddsSelectionRange.of((event) => event.altKey && !event.shiftKey),
+    rectangularSelection({
+      eventFilter: (event) => event.altKey && event.shiftKey && event.button === 0,
+    }),
     search({ top: true }),
     EditorState.phrases.of(searchPhrases()),
     matchCounter,

@@ -117,7 +117,8 @@ export function enterSkippedBlock(
 ): boolean {
   const { doc, selection } = view.state;
   const { main } = selection;
-  if (!main.empty) return false;
+  // With several cursors the arrow keys move them all.
+  if (!main.empty || selection.ranges.length > 1) return false;
   const here = doc.lineAt(main.head);
   const there = doc.lineAt(view.moveVertically(main, forward).head).number;
   const passed = blocks.filter((b) =>

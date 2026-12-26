@@ -113,11 +113,23 @@ function closesFence({ mark, depth }: Fence, line: string): boolean {
   return !!found?.startsWith(mark) && body.trim() === found;
 }
 
-/** The lines the selection touches, without frontmatter. A selection ending at a line start leaves that line out. */
-function selectedLines(text: string, from: number, to: number): Line[] {
+/** A selection as offsets; a cursor has `from === to`. */
+export interface TextRange {
+  from: number;
+  to: number;
+}
+
+/**
+ * The lines each of the selections touches, without frontmatter; the selections are ordered and do
+ * not overlap. A selection ending at a line start leaves that line out.
+ */
+function selectedLines(text: string, ranges: readonly TextRange[]): Line[][] {
   const all = text.split("\n");
   const first = frontmatterEnd(all) ?? 0;
-  const lines: Line[] = [];
+  const found: Line[][] = ranges.map(() => []);
+  const end = ranges.at(-1)!.to;
+  // The first selection that does not lie before the line.
+  let next = 0;
   let paragraph: Line[] = [];
   let fence: Fence | null = null;
   let start = 0;
@@ -135,14 +147,17 @@ function selectedLines(text: string, from: number, to: number): Line[] {
       const entry: Line = { from: start, text: line, paragraph, code };
       paragraph.push(entry);
       if (code) paragraph = [];
-      const touched = from <= start + line.length && (to > start || from === to);
-      if (touched && start <= to) lines.push(entry);
+      while (next < ranges.length && ranges[next]!.to < start) next++;
+      for (let r = next; r < ranges.length && ranges[r]!.from <= start + line.length; r++) {
+        const { from, to } = ranges[r]!;
+        if ((from === to || to > start) && start <= to) found[r]!.push(entry);
+      }
       // The paragraph of the last touched line may go on behind the selection.
-      if (start > to && entry.paragraph.length === 1) break;
+      if (start > end && entry.paragraph.length === 1) break;
     }
     start += line.length + 1;
   }
-  return lines;
+  return found;
 }
 
 // Bold and italic
@@ -387,67 +402,110 @@ function segments(lines: Line[], from: number, to: number) {
   });
 }
 
-interface InlineResult {
-  edits: Edit[];
-  /** Where the cursor goes, when mapping it through the edits would not do. */
-  cursor?: number;
-}
+/** What one cursor or one line of a selection asks of a bold or italic command. */
+type InlineTarget =
+  /** It has the format: these edits take it back. */
+  | { remove: Edit[] }
+  /** It has not: marks go around `range`. */
+  | { spans: Span[]; range: [number, number] }
+  /** It has not, and there is no word: an empty pair goes around the cursor. */
+  | { pair: Edit[] };
 
-function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction): InlineResult {
-  if (from === to) {
-    const line = lines[0];
-    if (!line || line.code) return { edits: [] };
-    const inline = inlineOf(line.paragraph);
-    const { spans } = inline;
-    const { at, word } = cursorTarget(line, inline, from);
-    const span = enclosing(spans, kind, ...(word ?? [at, at]));
-    if (span) return { edits: removeSpan(span) };
-    if (word) return { edits: wrap(spans, kind, wrapRange(inline, kind, ...word)) };
-    // An empty pair around the cursor, as the command inserted it before.
-    const stars = Math.min(
-      /\**$/.exec(line.text.slice(0, at - line.from))![0].length,
-      /^\**/.exec(line.text.slice(at - line.from))![0].length,
-    );
-    const width = kind === "bold" ? 2 : 1;
-    if (kind === "bold" ? stars >= 2 : stars % 2 === 1) {
-      return {
-        edits: [
+function cursorEdits(
+  line: Line,
+  from: number,
+  kind: InlineAction,
+): { at: number; target: InlineTarget } {
+  const inline = inlineOf(line.paragraph);
+  const { spans } = inline;
+  const { at, word } = cursorTarget(line, inline, from);
+  const span = enclosing(spans, kind, ...(word ?? [at, at]));
+  if (span) return { at, target: { remove: removeSpan(span) } };
+  if (word) return { at, target: { spans, range: wrapRange(inline, kind, ...word) } };
+  // An empty pair around the cursor, as the command inserted it before.
+  const stars = Math.min(
+    /\**$/.exec(line.text.slice(0, at - line.from))![0].length,
+    /^\**/.exec(line.text.slice(at - line.from))![0].length,
+  );
+  const width = kind === "bold" ? 2 : 1;
+  if (kind === "bold" ? stars >= 2 : stars % 2 === 1) {
+    return {
+      at,
+      target: {
+        remove: [
           { from: at - width, to: at, insert: "" },
           { from: at, to: at + width, insert: "" },
         ],
-      };
-    }
-    const mark = "*".repeat(width);
-    return {
-      edits: [
+      },
+    };
+  }
+  const mark = "*".repeat(width);
+  return {
+    at,
+    target: {
+      pair: [
         { from: at, to: at, insert: mark },
         { from: at, to: at, insert: mark, stays: true },
       ],
-      cursor: at + width,
-    };
-  }
+    },
+  };
+}
 
-  const parts = segments(lines, from, to).map((part) => ({
-    ...part,
-    span: enclosing(part.inline.spans, kind, part.a, part.b),
-  }));
-  if (parts.every((p) => p.span)) {
-    // Lines of one paragraph may share a span.
-    const spans = new Map(parts.map((p) => [p.span!.openFrom, p.span!]));
-    return { edits: [...spans.values()].flatMap(removeSpan).sort((x, y) => x.from - y.from) };
+/** Ordered and without repeats: two cursors in one word ask for the same edit. */
+function distinct<T extends Edit>(edits: T[]): T[] {
+  const seen = new Map(edits.map((e) => [`${e.from} ${e.to} ${e.stays} ${e.insert}`, e]));
+  const out: T[] = [];
+  for (const e of [...seen.values()].sort((x, y) => x.from - y.from || x.to - y.to)) {
+    if (out.length === 0 || e.from >= out.at(-1)!.to) out.push(e);
   }
-  // A span over several lines can make the ranges of two lines overlap: they get one pair.
-  const ranges: { spans: Span[]; range: [number, number] }[] = [];
-  for (const { inline, a, b, span } of parts) {
-    if (span) continue;
-    let range = wrapRange(inline, kind, a, b);
-    while (ranges.length > 0 && range[0] < ranges.at(-1)!.range[1]) {
-      const other = ranges.pop()!.range;
-      range = [Math.min(range[0], other[0]), Math.max(range[1], other[1])];
+  return out;
+}
+
+/**
+ * The command takes the format back when every selection has it, else it gives it to those without.
+ * `cursors` says for each selection that is a cursor where it counts as standing.
+ */
+function inlineEdits(
+  lines: Line[][],
+  ranges: readonly TextRange[],
+  kind: InlineAction,
+): { edits: Edit[]; cursors: (number | undefined)[] } {
+  const cursors: (number | undefined)[] = [];
+  const targets = ranges.flatMap(({ from, to }, i): InlineTarget[] => {
+    if (from === to) {
+      const line = lines[i]![0];
+      if (!line || line.code) return [];
+      const { at, target } = cursorEdits(line, from, kind);
+      if ("pair" in target) cursors[i] = at;
+      return [target];
     }
-    ranges.push({ spans: inline.spans, range });
+    return segments(lines[i]!, from, to).map(({ inline, a, b }) => {
+      const span = enclosing(inline.spans, kind, a, b);
+      return span
+        ? { remove: removeSpan(span) }
+        : { spans: inline.spans, range: wrapRange(inline, kind, a, b) };
+    });
+  });
+
+  if (targets.every((t) => "remove" in t)) {
+    return { edits: distinct(targets.flatMap((t) => t.remove)), cursors: [] };
   }
-  return { edits: ranges.flatMap(({ spans, range }) => wrap(spans, kind, range)) };
+  // Ranges that overlap or touch, as of two words of one span, get one pair.
+  const wraps: { spans: Span[]; range: [number, number] }[] = [];
+  const found = targets.flatMap((t) => ("range" in t ? [t] : []));
+  for (const { spans, range } of found.sort((x, y) => x.range[0] - y.range[0])) {
+    let [a, b] = range;
+    while (wraps.length > 0 && a <= wraps.at(-1)!.range[1]) {
+      const other = wraps.pop()!.range;
+      [a, b] = [Math.min(a, other[0]), Math.max(b, other[1])];
+    }
+    wraps.push({ spans, range: [a, b] });
+  }
+  const edits = [
+    ...wraps.flatMap(({ spans, range }) => wrap(spans, kind, range)),
+    ...targets.flatMap((t) => ("pair" in t ? t.pair : [])),
+  ];
+  return { edits: distinct(edits), cursors };
 }
 
 // Headings, lists and quotes
@@ -503,8 +561,12 @@ function blockEdit(line: Line, action: FormatAction, remove: boolean): Edit | nu
   return replace(markerAt, marker, action === "task" ? `${bullet}[ ] ` : bullet);
 }
 
-function blockEdits(lines: Line[], action: FormatAction): Edit[] {
-  const targets = blockLines(lines, action);
+function blockEdits(lines: Line[][], action: FormatAction): Edit[] {
+  // A line with several selections is changed once.
+  const byStart = new Map(
+    lines.flatMap((l) => blockLines(l, action)).map((line) => [line.from, line]),
+  );
+  const targets = [...byStart.values()].sort((a, b) => a.from - b.from);
   const remove = action !== "heading-none" && targets.every((l) => hasBlockFormat(l.text, action));
   return targets.flatMap((line) => blockEdit(line, action, remove) ?? []);
 }
@@ -664,6 +726,73 @@ function mapPosition(edits: Edit[], at: number): number {
   return at + shift;
 }
 
+/** A link or wikilink around each of several selections. */
+function insertResults(
+  text: string,
+  ranges: readonly TextRange[],
+  action: "link" | "wikilink",
+): { changes: FormatChange[]; selections: TextRange[] } {
+  const changes: FormatChange[] = [];
+  const selections: TextRange[] = [];
+  let shift = 0;
+  for (const { from, to } of ranges) {
+    const result = insertResult(text, from, to, action);
+    const change = result.changes[0]!;
+    // Selections in the frontmatter all end up below it: one construct goes there.
+    const last = changes.at(-1);
+    if (last && (change.from < last.to || change.from === last.from)) continue;
+    changes.push(change);
+    selections.push({ from: result.selection.from + shift, to: result.selection.to + shift });
+    shift += change.insert.length - (change.to - change.from);
+  }
+  return { changes, selections };
+}
+
+/** True for a command that works with one selection only: it inserts a construct of whole lines. */
+export function needsOneSelection(action: FormatAction): boolean {
+  return action === "callout" || action === "table" || action === "code-block";
+}
+
+/**
+ * The changes of `action` on every selection (ordered, not overlapping); a command that needs one
+ * selection changes nothing with several. `selections` is in the coordinates of the new text.
+ */
+export function applyFormats(
+  text: string,
+  ranges: readonly TextRange[],
+  action: FormatAction,
+): { changes: FormatChange[]; selections: TextRange[] } {
+  if (ranges.length > 1 && needsOneSelection(action))
+    return { changes: [], selections: [...ranges] };
+  switch (action) {
+    case "link":
+    case "wikilink":
+      if (ranges.length > 1) return insertResults(text, ranges, action);
+    // falls through
+    case "callout":
+    case "table":
+    case "code-block": {
+      const { changes, selection } = insertResult(text, ranges[0]!.from, ranges[0]!.to, action);
+      return { changes, selections: [selection] };
+    }
+  }
+  const lines = selectedLines(text, ranges);
+  const { edits, cursors } =
+    action === "bold" || action === "italic"
+      ? inlineEdits(lines, ranges, action)
+      : { edits: blockEdits(lines, action), cursors: [] };
+  return {
+    changes: edits.map(({ from, to, insert }) => ({ from, to, insert })),
+    selections: ranges.map(({ from, to }, i) => {
+      const at = cursors[i];
+      return {
+        from: mapPosition(edits, at ?? from),
+        to: mapPosition(edits, at ?? to),
+      };
+    }),
+  };
+}
+
 /** The changes of `action` on the selection `[from, to]` (or the cursor, when both are equal). */
 export function applyFormat(
   text: string,
@@ -671,26 +800,8 @@ export function applyFormat(
   to: number,
   action: FormatAction,
 ): FormatResult {
-  switch (action) {
-    case "link":
-    case "wikilink":
-    case "callout":
-    case "table":
-    case "code-block":
-      return insertResult(text, from, to, action);
-  }
-  const lines = selectedLines(text, from, to);
-  const { edits, cursor }: InlineResult =
-    action === "bold" || action === "italic"
-      ? inlineEdits(lines, from, to, action)
-      : { edits: blockEdits(lines, action) };
-  return {
-    changes: edits.map(({ from, to, insert }) => ({ from, to, insert })),
-    selection: {
-      from: cursor ?? mapPosition(edits, from),
-      to: cursor ?? mapPosition(edits, to),
-    },
-  };
+  const { changes, selections } = applyFormats(text, [{ from, to }], action);
+  return { changes, selection: selections[0]! };
 }
 
 const TOGGLES: readonly FormatAction[] = [
@@ -705,27 +816,27 @@ const TOGGLES: readonly FormatAction[] = [
   "quote",
 ];
 
-/** The formats the whole selection (or the place of the cursor) has: what a command would take back. */
-export function activeFormats(text: string, from: number, to: number): Set<FormatAction> {
-  const lines = selectedLines(text, from, to);
+/** The formats every selection (or place of a cursor) has: what a command would take back. */
+export function activeFormats(text: string, ranges: readonly TextRange[]): Set<FormatAction> {
+  const lines = selectedLines(text, ranges);
   const active = new Set<FormatAction>();
   for (const action of TOGGLES) {
-    const targets = blockLines(lines, action);
+    const targets = lines.flatMap((l) => blockLines(l, action));
     if (targets.length > 0 && targets.every((l) => hasBlockFormat(l.text, action))) {
       active.add(action);
     }
   }
   for (const kind of ["bold", "italic"] as const) {
-    let parts = segments(lines, from, to);
-    if (from === to) {
-      parts = lines.slice(0, 1).flatMap((line) => {
+    const parts = ranges.flatMap(({ from, to }, i) => {
+      if (from !== to) return segments(lines[i]!, from, to);
+      return lines[i]!.slice(0, 1).flatMap((line) => {
         if (line.code) return [];
         const inline = inlineOf(line.paragraph);
         const { at, word } = cursorTarget(line, inline, from);
         const [a, b] = word ?? [at, at];
         return [{ inline, a, b }];
       });
-    }
+    });
     if (parts.length > 0 && parts.every((p) => enclosing(p.inline.spans, kind, p.a, p.b))) {
       active.add(kind);
     }

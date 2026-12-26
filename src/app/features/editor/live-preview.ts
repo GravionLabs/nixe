@@ -1,6 +1,6 @@
 import type { EditorLink } from "../../core/editor/editor-core";
 import type { EditorState, Extension, Range } from "@codemirror/state";
-import { Prec, StateField } from "@codemirror/state";
+import { EditorSelection, Prec, StateField } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap } from "@codemirror/view";
 
@@ -450,6 +450,8 @@ const blockClick = EditorView.domEventHandlers({
   mousedown(event, view) {
     const target = event.target;
     if (event.button !== 0 || !(target instanceof Element) || hasOwnClick(target)) return false;
+    // Alt+Shift+drag over a widget is a column selection of the editor.
+    if (event.altKey && event.shiftKey) return false;
     const el = target.closest(".cm-live-block");
     // A table takes the click into its cells itself.
     if (!el || el.classList.contains("cm-live-table")) return false;
@@ -463,7 +465,14 @@ const blockClick = EditorView.domEventHandlers({
       start.number + offset,
       view.state.doc.line((block?.end ?? start.number - 1) + 1).number,
     );
-    view.dispatch({ selection: { anchor: view.state.doc.line(lineNo).to }, scrollIntoView: true });
+    const cursor = EditorSelection.cursor(view.state.doc.line(lineNo).to);
+    view.dispatch({
+      // Alt+click adds a cursor to those there are.
+      selection: event.altKey
+        ? view.state.selection.addRange(cursor)
+        : EditorSelection.create([cursor]),
+      scrollIntoView: true,
+    });
     view.focus();
     event.preventDefault();
     return true;

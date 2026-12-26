@@ -14,7 +14,7 @@ import {
 } from "@angular/core";
 import { startCompletion } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { HxButton, HxMessageService } from "@gravionlabs/helix-ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -131,6 +131,7 @@ export class EditorComponent implements OnDestroy {
   protected readonly wrapCode = computed(() => this.settings.wrapCode());
   private readonly platform = detectPlatform(navigator.userAgent);
   /** Not in the mobile layout or on iOS (#1211); the reading view has no editor. */
+  protected readonly multipleSelections = this.editor.multipleSelections;
   protected readonly toolboxShown = computed(
     () => this.settings.formattingToolbox() && !isMobileLayout(this.windowWidth(), this.platform),
   );
@@ -251,6 +252,7 @@ export class EditorComponent implements OnDestroy {
   }
 
   private updateFormats(state: EditorState): void {
+    this.editor.multipleSelections.set(state.selection.ranges.length > 1);
     const next = formatsAt(state);
     const current = this.formats();
     if (next.size !== current.size || [...next].some((f) => !current.has(f)))
@@ -266,11 +268,11 @@ export class EditorComponent implements OnDestroy {
   private updateStats(): void {
     const view = this.view;
     if (!view || this.destroyed) return;
-    const { from, to } = view.state.selection.main;
+    const selected = view.state.selection.ranges.filter((r) => !r.empty);
     this.editor.stats.set(
-      from === to
+      selected.length === 0
         ? countText(view.state.doc.toString())
-        : countText(view.state.sliceDoc(from, to), true),
+        : countText(selected.map((r) => view.state.sliceDoc(r.from, r.to)).join("\n"), true),
     );
   }
 
@@ -278,6 +280,7 @@ export class EditorComponent implements OnDestroy {
     this.destroyed = true;
     clearTimeout(this.statsTimer);
     this.editor.stats.set(null);
+    this.editor.multipleSelections.set(false);
     this.unlistenClose();
     this.dropUndo();
     this.editor.settling = this.settle();
@@ -658,16 +661,16 @@ export class EditorComponent implements OnDestroy {
     await this.workspace.reloadTree().catch(() => undefined);
     const files = this.workspace.vaultFiles() ?? [];
     const text = relativePaths.map((p) => embedFor(p, files)).join("\n");
-    const { from, to } = view.state.selection.main;
-    const change = skipFrontmatter
-      ? belowFrontmatter(view.state.doc.toString(), from, to, text)
-      : { from, to, insert: text };
-    view.dispatch({
-      changes: change,
-      selection: { anchor: change.from + change.insert.length },
-      scrollIntoView: true,
-      userEvent: "input.paste",
-    });
+    let spec: TransactionSpec;
+    if (skipFrontmatter) {
+      const { from, to } = view.state.selection.main;
+      const change = belowFrontmatter(view.state.doc.toString(), from, to, text);
+      spec = { changes: change, selection: { anchor: change.from + change.insert.length } };
+    } else {
+      // A paste goes to every cursor.
+      spec = view.state.replaceSelection(text);
+    }
+    view.dispatch({ ...spec, scrollIntoView: true, userEvent: "input.paste" });
     view.focus();
   }
 

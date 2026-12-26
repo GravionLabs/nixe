@@ -5,7 +5,7 @@ import type {
   CompletionSource,
 } from "@codemirror/autocomplete";
 import { autocompletion } from "@codemirror/autocomplete";
-import type { Extension } from "@codemirror/state";
+import { EditorSelection, type Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 import type {
@@ -43,14 +43,22 @@ export interface CompletionData {
 /** Replaces `from..to` and closes the link with `]]` unless it is closed already. */
 function applyLink(insert: string, close: boolean): Completion["apply"] {
   return (view: EditorView, _completion: Completion, from: number, to: number) => {
-    const after = view.state.doc.sliceString(to, to + 2);
-    const tail = close && after !== "]]" ? "]]" : "";
-    const text = insert + tail;
-    view.dispatch({
-      changes: { from, to, insert: text },
-      selection: { anchor: from + insert.length + (close ? 2 : 0) },
-      userEvent: "input.complete",
+    const { state } = view;
+    const { main } = state.selection;
+    const typed = state.sliceDoc(from, to);
+    // Every cursor behind the same typed text takes the completion, as it took the typing.
+    const spec = state.changeByRange((range) => {
+      const start = range.from + from - main.from;
+      const end = range.from + to - main.from;
+      if (range !== main && (start < 0 || !range.empty || state.sliceDoc(start, end) !== typed))
+        return { range };
+      const tail = close && state.sliceDoc(end, end + 2) !== "]]" ? "]]" : "";
+      return {
+        changes: { from: start, to: end, insert: insert + tail },
+        range: EditorSelection.cursor(start + insert.length + (close ? 2 : 0)),
+      };
     });
+    view.dispatch(spec, { userEvent: "input.complete" });
   };
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { history, undo } from "@codemirror/commands";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -60,6 +60,27 @@ describe("EditorFacade", () => {
     expect(text()).toBe("HELLO there");
     editor.replaceRange("> ", { line: 0, ch: 0 });
     expect(text()).toBe("> HELLO there");
+  });
+
+  it("replaces the main selection only and keeps the other cursors", () => {
+    view = new EditorView({
+      state: EditorState.create({
+        doc: "one two",
+        selection: EditorSelection.create(
+          [EditorSelection.range(0, 3), EditorSelection.range(4, 7)],
+          1,
+        ),
+        extensions: [EditorState.allowMultipleSelections.of(true)],
+      }),
+    });
+    const current = view;
+    const editor = new EditorFacade(() => current);
+    editor.replaceSelection(editor.getSelection().toUpperCase());
+    expect(text()).toBe("one TWO");
+    expect(view.state.selection.ranges.map((r) => [r.from, r.to])).toEqual([
+      [0, 3],
+      [7, 7],
+    ]);
   });
 
   it("reads a range and the last line", () => {

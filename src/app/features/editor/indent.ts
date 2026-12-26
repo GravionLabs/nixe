@@ -61,47 +61,65 @@ function step(state: EditorState, base: Parts, outdent: boolean): number {
   return sibling?.cols === base.cols ? sibling.width : base.width;
 }
 
-function selectedLines(state: EditorState): Parts[] {
-  const { from, to, empty } = state.selection.main;
-  const first = state.doc.lineAt(from).number;
-  const end = state.doc.lineAt(to);
-  // A selection that ends at the start of a line does not take that line along.
-  const last = !empty && to === end.from ? end.number - 1 : end.number;
-  const lines: Parts[] = [];
-  for (let n = first; n <= last; n++) lines.push(parse(state, state.doc.line(n)));
-  return lines.length > 1 ? lines.filter((l) => !l.blank) : lines;
+/**
+ * The lines of every selection, in blocks of adjacent lines: each block moves by a level of its own.
+ * A line with several cursors is in once.
+ */
+function selectedBlocks(state: EditorState): Parts[][] {
+  const numbers = new Set<number>();
+  for (const { from, to, empty } of state.selection.ranges) {
+    const first = state.doc.lineAt(from).number;
+    const end = state.doc.lineAt(to);
+    // A selection that ends at the start of a line does not take that line along.
+    const last = !empty && to === end.from ? end.number - 1 : end.number;
+    for (let n = first; n <= last; n++) numbers.add(n);
+  }
+  const blocks: Parts[][] = [];
+  let previous = -1;
+  for (const n of numbers) {
+    if (n !== previous + 1) blocks.push([]);
+    blocks.at(-1)!.push(parse(state, state.doc.line(n)));
+    previous = n;
+  }
+  // Blank lines move only when there is nothing else.
+  return numbers.size > 1 ? blocks.map((lines) => lines.filter((l) => !l.blank)) : blocks;
+}
+
+/** The changes that move the lines of one block by one level. */
+function moveBlock(state: EditorState, lines: Parts[], outdent: boolean): ChangeSpec[] {
+  const movable = outdent ? lines.filter((l) => l.cols > 0) : lines;
+  const base = movable.find((l) => l.width) ?? movable[0];
+  const changes: ChangeSpec[] = [];
+  if (!base) return changes;
+  const delta = step(state, base, outdent);
+  for (const l of movable) {
+    const cols = outdent ? Math.max(0, l.cols - delta) : l.cols + delta;
+    const indent = indentString(state, cols);
+    let keep = 0;
+    while (keep < indent.length && indent[keep] === l.indent[keep]) keep++;
+    const at = l.line.from + l.quote.length;
+    changes.push({ from: at + keep, to: at + l.indent.length, insert: indent.slice(keep) });
+  }
+  // An ordered list that starts at another number cannot interrupt the text of its parent item:
+  // the new sub-list starts at 1.
+  if (!outdent && base.number !== undefined && base.number !== "1") {
+    const cols = base.cols + delta;
+    const above = itemAbove(state, base, cols);
+    if (above?.cols !== cols || above.number === undefined) {
+      const at = base.line.from + base.quote.length + base.indent.length;
+      changes.push({ from: at, to: at + base.number.length, insert: "1" });
+    }
+  }
+  return changes;
 }
 
 function move(outdent: boolean): Command {
   return (view) => {
     const { state } = view;
     if (state.readOnly) return false;
-    const lines = selectedLines(state);
-    const movable = outdent ? lines.filter((l) => l.cols > 0) : lines;
-    const base = movable.find((l) => l.width) ?? movable[0];
-    const changes: ChangeSpec[] = [];
-    if (base) {
-      const delta = step(state, base, outdent);
-      for (const l of movable) {
-        const cols = outdent ? Math.max(0, l.cols - delta) : l.cols + delta;
-        const indent = indentString(state, cols);
-        let keep = 0;
-        while (keep < indent.length && indent[keep] === l.indent[keep]) keep++;
-        const at = l.line.from + l.quote.length;
-        changes.push({ from: at + keep, to: at + l.indent.length, insert: indent.slice(keep) });
-      }
-      // An ordered list that starts at another number cannot interrupt the text of its parent item:
-      // the new sub-list starts at 1.
-      if (!outdent && base.number !== undefined && base.number !== "1") {
-        const cols = base.cols + delta;
-        const above = itemAbove(state, base, cols);
-        if (above?.cols !== cols || above.number === undefined) {
-          const at = base.line.from + base.quote.length + base.indent.length;
-          changes.push({ from: at, to: at + base.number.length, insert: "1" });
-        }
-      }
-    }
-    const set = state.changes(changes);
+    const set = state.changes(
+      selectedBlocks(state).flatMap((lines) => moveBlock(state, lines, outdent)),
+    );
     // Handled even with nothing to move: the focus stays in the editor.
     if (!set.empty) {
       view.dispatch({
