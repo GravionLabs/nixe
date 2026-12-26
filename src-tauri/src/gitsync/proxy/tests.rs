@@ -231,6 +231,31 @@ fn fetch_and_push_name_the_proxy_that_does_not_let_them_through() {
     }
 }
 
+/// The messages of WinHTTP, which is only in the Windows build.
+#[test]
+fn a_status_is_of_the_proxy_only_when_it_refuses_the_tunnel() {
+    for message in [
+        "request failed with status code: 403",
+        "failed to parse supported auth schemes: x",
+    ] {
+        for (answer, of_the_proxy) in [("403 Forbidden", true), ("200 OK", false)] {
+            let (proxy, seen) = answering_proxy(answer);
+            let work = work_with_proxy("proxy-status", &proxy);
+            let repo = Repository::open(work.join("v")).unwrap();
+            let url = UNREACHABLE.replace("//", "//me:s3cret@");
+
+            let error = explain(git2::Error::from_str(message), Some(&repo), None, &url);
+
+            let expected = match of_the_proxy {
+                true => failed(&proxy, message),
+                false => message.to_owned(),
+            };
+            assert_eq!(error.message(), expected);
+            assert!(tunnel_asked(&seen), "{seen:?}");
+        }
+    }
+}
+
 #[test]
 fn the_login_of_a_proxy_is_not_in_the_error() {
     let proxy = closed_proxy();

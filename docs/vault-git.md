@@ -252,7 +252,9 @@ these that is set counts, and an empty value means no proxy:
    the host (a comma-separated list of hosts and `.domain` entries, or `*`).
 
 A proxy that refuses the connection, answers it with an error or asks for a login ends the
-operation with the error code `proxy-failed` (param `proxy`: its address without a login).
+operation with the error code `proxy-failed` (param `proxy`: its address without a login). WinHTTP
+(Windows) reports a tunnel the proxy refused like an answer of the server, for example status 403;
+Nixe then asks the proxy for the tunnel once more to tell which of the two it was.
 
 **The sign-in** with the device flow (`gitprovider/device.rs`) and the redirect check of a profile
 repository use `ureq`: they take the same proxy, and where Git has none, `ureq` reads `ALL_PROXY`,

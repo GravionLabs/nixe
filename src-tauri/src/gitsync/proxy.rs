@@ -3,6 +3,8 @@
 //! name it in an error and to hand it to the HTTP client (`ureq`), which reads no Git
 //! configuration. See `docs/vault-git.md`, "A proxy".
 
+use std::time::Duration;
+
 use git2::{Config, ProxyOptions, Repository};
 use ureq::config::ConfigBuilder;
 use ureq::typestate::AgentScope;
@@ -19,6 +21,13 @@ const FAILURES: [&str; 5] = [
     "failed to resolve address",
     "failed to send request",
     "request failed with status code: 407",
+];
+
+/// The starts of the messages of WinHTTP that are the proxy's or the server's: it reports a tunnel
+/// the proxy refused like an answer of the server, so `refuses_tunnel` tells them apart.
+const AMBIGUOUS: [&str; 2] = [
+    "request failed with status code: ",
+    "failed to parse supported auth schemes",
 ];
 
 /// The proxy options of every remote operation: the Git configuration, then the environment.
@@ -181,13 +190,31 @@ pub fn explain(
         return error;
     };
     let message = error.message().replace(&proxy, &shown(&proxy));
-    if FAILURES.iter().any(|start| message.starts_with(start)) {
+    let starts = |with: &[&str]| with.iter().any(|start| message.starts_with(start));
+    if starts(&FAILURES) || (starts(&AMBIGUOUS) && refuses_tunnel(&proxy, url)) {
         git2::Error::from_str(&failed(&proxy, &message))
     } else if message != error.message() {
         git2::Error::new(error.code(), error.class(), message)
     } else {
         error
     }
+}
+
+/// Whether `proxy` refuses a tunnel to the host of `url`: asks it for one, without the login and
+/// the path of `url`.
+fn refuses_tunnel(proxy: &str, url: &str) -> bool {
+    let (Some(target), Ok(proxy)) = (Target::of(url), ureq::Proxy::new(proxy)) else {
+        return false;
+    };
+    let server = target.authority.rsplit('@').next().unwrap_or_default();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .proxy(Some(proxy))
+        .max_redirects(0)
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
+        .into();
+    let asked = agent.head(format!("https://{server}/")).call();
+    matches!(asked, Err(ureq::Error::ConnectProxyFailed(_)))
 }
 
 /// `explain` for a fetch from or a push to `url` of `remote`.
