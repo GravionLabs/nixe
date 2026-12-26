@@ -25,13 +25,15 @@ describe("the built site", () => {
 
   afterAll(() => rmSync(out, { recursive: true, force: true }));
 
-  it("names a picture that exists as og:image on every page", () => {
+  it("names the social preview, a picture that exists, as og:image and twitter:image on every page", () => {
     const pages = readdirSync(out, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".html"));
     expect(pages).toContain("index.html");
     for (const file of pages) {
-      expect(read(file), file).toContain(`<meta property="og:image" content="${URL_ROOT}/logo.png"`);
+      expect(read(file), file).toContain(`<meta property="og:image" content="${URL_ROOT}/social-preview.png"`);
+      expect(read(file), file).toContain(`<meta name="twitter:image" content="${URL_ROOT}/social-preview.png"`);
+      expect(read(file), file).toContain('<meta name="twitter:card" content="summary_large_image"');
     }
-    expect(existsSync(join(out, "logo.png"))).toBe(true);
+    expect(existsSync(join(out, "social-preview.png"))).toBe(true);
   });
 
   it.each([
