@@ -57,9 +57,9 @@ const openBase = async (page: Page): Promise<void> => {
 const openFile = (page: Page, hook: "openPdf" | "openEpub", path: string): Promise<void> =>
   page.evaluate(
     ([name, file]) =>
-      (
-        window as unknown as { __nixeDev: Record<string, (p: string) => Promise<void>> }
-      ).__nixeDev[name!]!(file!),
+      (window as unknown as { __nixeDev: Record<string, (p: string) => Promise<void>> }).__nixeDev[
+        name!
+      ]!(file!),
     [hook, path],
   );
 
