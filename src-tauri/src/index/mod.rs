@@ -13,8 +13,10 @@ pub mod read;
 mod reader;
 mod scan;
 pub mod search;
+mod status;
 pub mod tags;
 pub mod tasks;
+mod vault_watch;
 pub mod watch;
 
 use std::path::{Path, PathBuf};
