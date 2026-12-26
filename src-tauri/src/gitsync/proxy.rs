@@ -4,6 +4,8 @@
 //! configuration. See `docs/vault-git.md`, "A proxy".
 
 use git2::{Config, ProxyOptions, Repository};
+use ureq::config::ConfigBuilder;
+use ureq::typestate::AgentScope;
 
 /// The start of the error of a proxy that failed: `proxy-failed:<proxy>: <message>`.
 pub const PROXY_FAILED: &str = "proxy-failed:";
@@ -48,7 +50,7 @@ pub fn detect(repo: Option<&Repository>, remote: Option<&str>, url: &str) -> Opt
                 .find_map(|key| config.get_string(key).ok())
         });
     configured
-        .or_else(|| target.from_env(|name| std::env::var(name).ok()))
+        .or_else(|| target.environment(|name| std::env::var(name).ok()))
         .filter(|proxy| !proxy.is_empty())
 }
 
@@ -97,7 +99,7 @@ impl<'a> Target<'a> {
         keys
     }
 
-    fn from_env(&self, var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    fn environment(&self, var: impl Fn(&str) -> Option<String>) -> Option<String> {
         let proxy = var("https_proxy").or_else(|| var("HTTPS_PROXY"))?;
         let bypass = var("no_proxy").or_else(|| var("NO_PROXY"));
         let bypassed = bypass.is_some_and(|list| list.split(',').any(|p| self.matches(p)));
@@ -161,81 +163,41 @@ pub fn explain(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
+/// `explain` for a fetch from or a push to `url` of `remote`.
+pub fn explain_remote(
+    error: git2::Error,
+    repo: &Repository,
+    remote: &git2::Remote<'_>,
+    url: Option<&str>,
+) -> git2::Error {
+    let name = remote.name().ok().flatten();
+    explain(error, Some(repo), name, url.unwrap_or_default())
+}
 
-    fn from_env(url: &str, vars: &[(&str, &str)]) -> Option<String> {
-        Target::of(url).unwrap().from_env(|name| {
-            vars.iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, value)| (*value).to_owned())
-        })
+/// The HTTP client of `config` through the proxy of Git (`detect`). Without one, or with one that
+/// `ureq` cannot read, it keeps what `ureq` reads from the environment itself (`ALL_PROXY` too).
+pub fn agent(mut config: ConfigBuilder<AgentScope>, proxy: Option<String>) -> ureq::Agent {
+    let named = proxy.and_then(|p| ureq::Proxy::new(&p).ok());
+    if named.is_some() {
+        config = config.proxy(named);
     }
+    config.build().into()
+}
 
-    #[test]
-    fn the_environment_variable_is_the_one_of_https() {
-        let vars = [("HTTPS_PROXY", "s:1"), ("http_proxy", "p:2")];
-        assert_eq!(from_env("https://github.com/a/b", &vars).unwrap(), "s:1");
-        let vars = [("https_proxy", "l:1"), ("HTTPS_PROXY", "s:1")];
-        assert_eq!(from_env("https://github.com/a/b", &vars).unwrap(), "l:1");
-        assert_eq!(from_env("https://github.com", &[]), None);
-        assert!(Target::of("http://github.com/a/b").is_none());
-    }
-
-    #[test]
-    fn no_proxy_bypasses_hosts_domains_and_ports() {
-        for (list, bypassed) in [
-            ("*", true),
-            ("github.com", true),
-            ("x.org,github.com", true),
-            (".github.com", true),
-            ("*.github.com", true),
-            (".com", true),
-            ("github.com:443", true),
-            ("github.com:8443", false),
-            ("hub.com", false),
-            ("", false),
-        ] {
-            let vars = [("https_proxy", "p:1"), ("no_proxy", list)];
-            let found = from_env("https://github.com/a/b.git", &vars);
-            assert_eq!(found.is_none(), bypassed, "{list}");
-        }
-    }
-
-    #[test]
-    fn the_git_configuration_is_read_from_the_most_specific_key() {
-        let dir = TestDir::new("nixe-gitproxy-");
-        let repo = Repository::init(dir.join("v")).unwrap();
-        let mut config = repo.config().unwrap();
-        let url = "https://nixe.invalid/a/b.git";
-        for (key, proxy) in [
-            ("http.proxy", "http://all:1"),
-            ("http.https://nixe.invalid.proxy", "http://host:1"),
-            ("http.https://nixe.invalid/a.proxy", "http://owner:1"),
-            ("remote.origin.proxy", "http://remote:1"),
-        ] {
-            config.set_str(key, proxy).unwrap();
-            assert_eq!(
-                detect(Some(&repo), Some("origin"), url).as_deref(),
-                Some(proxy),
-                "{key}"
-            );
-        }
-        config.set_str("remote.origin.proxy", "").unwrap();
-        assert_eq!(detect(Some(&repo), Some("origin"), url), None);
-        assert_eq!(detect(Some(&repo), None, "/a/local/path"), None);
-    }
-
-    #[test]
-    fn a_shown_proxy_has_no_login() {
-        for (proxy, expected) in [
-            ("http://me:se/cr@t@proxy:8080/x", "http://proxy:8080"),
-            ("me:secret@proxy:8080", "http://proxy:8080"),
-            ("https://proxy", "https://proxy"),
-        ] {
-            assert_eq!(shown(proxy), expected);
-        }
+/// The text of a failed request of `agent`: `proxy-failed` when it ended at the proxy, to which
+/// every connection goes, else `network`.
+pub fn request_failed(proxy: Option<&str>, error: &ureq::Error) -> String {
+    use ureq::Error;
+    let at_proxy = match error {
+        Error::ConnectProxyFailed(_) | Error::ConnectionFailed | Error::HostNotFound => true,
+        Error::Io(e) => e.kind() == std::io::ErrorKind::ConnectionRefused,
+        _ => false,
+    };
+    match proxy {
+        Some(proxy) if at_proxy => failed(proxy, &error.to_string()),
+        _ => format!("network: {error}"),
     }
 }
+
+#[cfg(test)]
+mod tests;

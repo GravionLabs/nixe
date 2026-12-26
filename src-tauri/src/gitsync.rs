@@ -4,6 +4,7 @@
 pub(crate) mod checkout;
 #[cfg(test)]
 mod probe;
+pub mod proxy;
 pub mod repair;
 mod replay;
 
@@ -12,7 +13,6 @@ use std::path::Path;
 
 use crate::command_error::{CommandError, ErrorCode};
 use crate::credentials::{self, TokenStore};
-use crate::gitproxy;
 use checkout::{commit_open_changes, move_branch};
 use git2::{Cred, FetchOptions, PushOptions, RemoteCallbacks, Repository};
 use replay::replay;
@@ -179,10 +179,10 @@ fn fetch_branch(
     let mut remote = repo.find_remote("origin")?;
     let mut fo = FetchOptions::new();
     fo.remote_callbacks(callbacks(auth));
-    fo.proxy_options(gitproxy::options());
+    fo.proxy_options(proxy::options());
     remote
         .fetch(&[branch], Some(&mut fo), None)
-        .map_err(|e| through_proxy(e, repo, &remote, remote.url().ok()))?;
+        .map_err(|e| proxy::explain_remote(e, repo, &remote, remote.url().ok()))?;
     let wanted = format!("refs/heads/{branch}");
     let tip = remote
         .list()?
@@ -262,17 +262,6 @@ pub fn push(dir: &Path, auth: Option<&Auth>) -> Result<(), git2::Error> {
     push_refspecs(&repo, &mut remote, &[spec], auth)
 }
 
-/// An error of `remote`, naming the proxy when it is the one that failed (`gitproxy::explain`).
-fn through_proxy(
-    error: git2::Error,
-    repo: &Repository,
-    remote: &git2::Remote<'_>,
-    url: Option<&str>,
-) -> git2::Error {
-    let name = remote.name().ok().flatten();
-    gitproxy::explain(error, Some(repo), name, url.unwrap_or_default())
-}
-
 /// The start of the error of a ref the server refused: `push-rejected:<ref>: <server message>`.
 pub const PUSH_REJECTED: &str = "push-rejected:";
 
@@ -298,10 +287,10 @@ pub fn push_refspecs(
         });
         let mut po = PushOptions::new();
         po.remote_callbacks(cb);
-        po.proxy_options(gitproxy::options());
+        po.proxy_options(proxy::options());
         remote.push(specs, Some(&mut po)).map_err(|e| {
             let url = remote.pushurl().ok().flatten().or(remote.url().ok());
-            through_proxy(e, repo, remote, url)
+            proxy::explain_remote(e, repo, remote, url)
         })?;
     }
     match refused.into_inner() {

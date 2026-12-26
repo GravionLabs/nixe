@@ -471,7 +471,7 @@ fn a_commit_refused_by_an_unfinished_merge_keeps_its_code_as_text() {
 
 #[test]
 fn a_failed_proxy_is_named_as_an_error_of_git_and_as_text() {
-    let text = crate::gitproxy::failed("http://me:pw@proxy:8080", "proxy returned 403: no");
+    let text = crate::gitsync::proxy::failed("http://me:pw@proxy:8080", "proxy returned 403: no");
     for error in [
         CommandError::git(&git2::Error::from_str(&text)),
         CommandError::classify(&text),

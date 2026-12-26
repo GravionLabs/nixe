@@ -70,7 +70,6 @@ mod folds;
 mod git;
 mod gitclone;
 mod gitprovider;
-mod gitproxy;
 mod gitsync;
 mod highlights;
 mod inbox_note;

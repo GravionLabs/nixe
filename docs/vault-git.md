@@ -242,7 +242,7 @@ answer is not limited: restart the app then.
 ## A proxy
 
 Clone, fetch, push and the fetch of a [profile repository](backend/vault-profiles.md#profiles-from-a-git-repository-1246)
-go through a proxy without a setting in Nixe (`gitproxy`, libgit2's automatic proxy). The first of
+go through a proxy without a setting in Nixe (`gitsync::proxy`, libgit2's automatic proxy). The first of
 these that is set counts, and an empty value means no proxy:
 
 1. `remote.<name>.proxy` of the repository.

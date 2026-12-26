@@ -2,11 +2,16 @@
 //! and one that does not let them through is named (#1981).
 
 use super::*;
+use crate::command_error::ErrorCode;
 use crate::credentials::MemoryStore;
 use crate::gitclone::clone_vault;
+use crate::gitsync::{err, pull_rebase_keeping_both, push, Stamp};
+use crate::test_dir::TestDir;
 
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -128,15 +133,27 @@ fn a_clone_names_the_proxy_that_refuses_the_connection() {
     assert_eq!(fs::read_dir(into.join("")).unwrap().count(), 0);
 }
 
-/// A work repository whose configuration names `proxy` for its `origin` at `UNREACHABLE`.
+fn tmp(name: &str) -> TestDir {
+    TestDir::new(&format!("nixe-proxy-{name}-"))
+}
+
+/// A repository with one commit whose configuration names `proxy` for its `origin` at
+/// `UNREACHABLE`.
 fn work_with_proxy(name: &str, proxy: &str) -> TestDir {
-    let (_bare, seed_url) = remote(name);
-    let work = tmp(&format!("{name}-work"));
-    clone(&seed_url, &work.join("v"), None).unwrap();
-    let repo = Repository::open(work.join("v")).unwrap();
-    repo.remote_set_url("origin", UNREACHABLE).unwrap();
+    let work = tmp(name);
+    let repo = Repository::init(work.join("v")).unwrap();
+    let tree = repo.index().unwrap().write_tree().unwrap();
+    let tree = repo.find_tree(tree).unwrap();
+    let sig = git2::Signature::now("T", "t@t").unwrap();
+    repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+        .unwrap();
+    repo.remote("origin", UNREACHABLE).unwrap();
     repo.config().unwrap().set_str("http.proxy", proxy).unwrap();
     work
+}
+
+fn pull(dir: &Path) -> Result<(), git2::Error> {
+    pull_rebase_keeping_both(dir, None, &Stamp::now()).map(|_| ())
 }
 
 #[test]
@@ -145,7 +162,7 @@ fn fetch_and_push_go_through_the_proxy_of_the_git_configuration() {
     let work = work_with_proxy("proxy-config", &proxy);
     let dir = work.join("v");
 
-    assert!(pull_rebase(&dir, None).is_err());
+    assert!(pull(&dir).is_err());
     assert!(tunnel_asked(&seen), "{seen:?}");
 
     seen.lock().unwrap().clear();
@@ -167,10 +184,7 @@ fn fetch_and_push_name_the_proxy_that_does_not_let_them_through() {
     ] {
         let work = work_with_proxy(&format!("proxy-{case}"), &proxy);
         let dir = work.join("v");
-        for result in [
-            pull_rebase(&dir, None).map(|_| ()).map_err(err),
-            push(&dir, None).map_err(err),
-        ] {
+        for result in [pull(&dir).map_err(err), push(&dir, None).map_err(err)] {
             let error = result.unwrap_err();
             assert_eq!(error.code, ErrorCode::ProxyFailed, "{case}: {error}");
             assert_eq!(error.params["proxy"], proxy, "{case}");
@@ -185,9 +199,94 @@ fn the_login_of_a_proxy_is_not_in_the_error() {
     let with_login = proxy.replace("http://", "http://me:s3cret@");
     let work = work_with_proxy("proxy-secret", &with_login);
 
-    let error = pull_rebase(&work.join("v"), None).map_err(err).unwrap_err();
+    let error = pull(&work.join("v")).map_err(err).unwrap_err();
 
     assert_eq!(error.code, ErrorCode::ProxyFailed, "{error}");
     assert_eq!(error.params["proxy"], proxy);
     assert!(!error.detail.contains("s3cret"), "{error}");
+}
+
+fn from_vars(url: &str, vars: &[(&str, &str)]) -> Option<String> {
+    Target::of(url).unwrap().environment(|name| {
+        vars.iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, value)| (*value).to_owned())
+    })
+}
+
+#[test]
+fn the_environment_variable_is_the_one_of_https() {
+    let vars = [("HTTPS_PROXY", "s:1"), ("http_proxy", "p:2")];
+    assert_eq!(from_vars("https://github.com/a/b", &vars).unwrap(), "s:1");
+    let vars = [("https_proxy", "l:1"), ("HTTPS_PROXY", "s:1")];
+    assert_eq!(from_vars("https://github.com/a/b", &vars).unwrap(), "l:1");
+    assert_eq!(from_vars("https://github.com", &[]), None);
+    assert!(Target::of("http://github.com/a/b").is_none());
+}
+
+#[test]
+fn no_proxy_bypasses_hosts_domains_and_ports() {
+    for (list, bypassed) in [
+        ("*", true),
+        ("github.com", true),
+        ("x.org,github.com", true),
+        (".github.com", true),
+        ("*.github.com", true),
+        (".com", true),
+        ("github.com:443", true),
+        ("github.com:8443", false),
+        ("hub.com", false),
+        ("", false),
+    ] {
+        let vars = [("https_proxy", "p:1"), ("no_proxy", list)];
+        let found = from_vars("https://github.com/a/b.git", &vars);
+        assert_eq!(found.is_none(), bypassed, "{list}");
+    }
+}
+
+#[test]
+fn the_git_configuration_is_read_from_the_most_specific_key() {
+    let dir = tmp("config");
+    let repo = Repository::init(dir.join("v")).unwrap();
+    let mut config = repo.config().unwrap();
+    let url = "https://nixe.invalid/a/b.git";
+    for (key, proxy) in [
+        ("http.proxy", "http://all:1"),
+        ("http.https://nixe.invalid.proxy", "http://host:1"),
+        ("http.https://nixe.invalid/a.proxy", "http://owner:1"),
+        ("remote.origin.proxy", "http://remote:1"),
+    ] {
+        config.set_str(key, proxy).unwrap();
+        assert_eq!(
+            detect(Some(&repo), Some("origin"), url).as_deref(),
+            Some(proxy),
+            "{key}"
+        );
+    }
+    config.set_str("remote.origin.proxy", "").unwrap();
+    assert_eq!(detect(Some(&repo), Some("origin"), url), None);
+    assert_eq!(detect(Some(&repo), None, "/a/local/path"), None);
+}
+
+#[test]
+fn a_shown_proxy_has_no_login() {
+    for (proxy, expected) in [
+        ("http://me:se/cr@t@proxy:8080/x", "http://proxy:8080"),
+        ("me:secret@proxy:8080", "http://proxy:8080"),
+        ("https://proxy", "https://proxy"),
+    ] {
+        assert_eq!(shown(proxy), expected);
+    }
+}
+
+#[test]
+fn the_http_client_goes_through_the_named_proxy() {
+    let (proxy, seen) = answering_proxy("403 Forbidden");
+
+    let sent = agent(ureq::Agent::config_builder(), Some(proxy))
+        .get("https://nixe.invalid/")
+        .call();
+
+    assert!(sent.is_err());
+    assert!(tunnel_asked(&seen), "{seen:?}");
 }

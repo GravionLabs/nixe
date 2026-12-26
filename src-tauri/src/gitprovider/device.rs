@@ -1,6 +1,7 @@
 //! Sign in to GitHub with the OAuth device flow (#354). It needs no other program, so it works on
 //! iOS and without `gh`. Codes, tokens and client ids never go to a log or an error text.
 
+use crate::gitsync::proxy;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -46,29 +47,18 @@ pub trait DeviceHttp {
     fn wait(&self, time: Duration, cancel: &AtomicBool);
 }
 
-/// The client of the sign-in. It goes through the proxy Git uses for `url`; without one there,
-/// `ureq` keeps the one it reads from the environment itself (`ALL_PROXY` too).
-fn agent(proxy: Option<&str>) -> ureq::Agent {
-    let mut config = ureq::Agent::config_builder()
-        .timeout_global(Some(REQUEST_TIMEOUT))
-        .http_status_as_error(false)
-        .https_only(true)
-        .max_redirects(0);
-    let named = proxy.and_then(|p| ureq::Proxy::new(p).ok());
-    if named.is_some() {
-        config = config.proxy(named);
-    }
-    config.build().into()
-}
-
 /// The real HTTP client.
 pub struct UreqHttp;
 
 impl DeviceHttp for UreqHttp {
     fn post(&self, url: &str, form: &[(&str, &str)]) -> Result<Reply, Unreachable> {
         // No redirects: only the allowed host may get the device code.
-        let agent = agent(crate::gitproxy::detect(None, None, url).as_deref());
-        let mut response = agent
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(REQUEST_TIMEOUT))
+            .http_status_as_error(false)
+            .https_only(true)
+            .max_redirects(0);
+        let mut response = proxy::agent(config, proxy::detect(None, None, url))
             .post(url)
             .header("Accept", "application/json")
             .send_form(form.iter().copied())
@@ -256,26 +246,6 @@ mod tests {
     use super::*;
     use crate::credentials::{MemoryStore, TokenStore};
     use std::collections::VecDeque;
-
-    #[test]
-    fn the_sign_in_goes_through_the_proxy_of_git() {
-        use std::io::{BufRead as _, BufReader};
-
-        let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}", proxy.local_addr().unwrap());
-        let thread = std::thread::spawn(move || {
-            let (stream, _) = proxy.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream).read_line(&mut line).unwrap();
-            line
-        });
-
-        let sent = agent(Some(&url)).get("https://nixe.invalid/").call();
-
-        assert!(sent.is_err());
-        let line = thread.join().unwrap();
-        assert!(line.starts_with("CONNECT nixe.invalid:443 "), "{line}");
-    }
 
     const CODE: &str = r#"{"device_code":"dev-t354","user_code":"WXYZ-0354","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#;
     const PENDING: &str = r#"{"error":"authorization_pending"}"#;
