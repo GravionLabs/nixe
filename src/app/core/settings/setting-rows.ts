@@ -1,6 +1,17 @@
 /** The rows of the settings page that have a component of their own; independent of any registry. */
 
+import type { TemplateRef } from "@angular/core";
+
 import type { Command } from "../commands/command-registry";
+
+/** The templates of the rows with a component of their own, declared by the host of the settings view. */
+export interface SettingRowTemplates {
+  shortcut: TemplateRef<unknown>;
+  token: TemplateRef<unknown>;
+  locations: TemplateRef<unknown>;
+  toolbar: TemplateRef<unknown>;
+  unmapped: TemplateRef<unknown>;
+}
 
 /** The keyboard shortcut of a command: recorded, changed, removed and reset. */
 export interface ShortcutSetting {

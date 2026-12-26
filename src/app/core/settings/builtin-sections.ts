@@ -30,6 +30,7 @@ import { HX_SETTINGS_GROUP_APPEARANCE, HX_SETTINGS_GROUP_GENERAL } from "@gravio
 import type {
   GitTokenSetting,
   LocationsSetting,
+  SettingRowTemplates,
   ShortcutSetting,
   ToolbarSetting,
 } from "./setting-rows";
@@ -123,15 +124,6 @@ export function parseGlobList(value: string): string[] {
 
 /** The shown form of an Obsidian setting that the file does not set; read at the call, after the translation is loaded. */
 export const notSet = (): string => $localize`:@@settings.common.notSet:Not set`;
-
-/** The templates of the rows with a component of their own, declared by the host of the settings view. */
-export interface SettingRowTemplates {
-  shortcut: TemplateRef<unknown>;
-  token: TemplateRef<unknown>;
-  locations: TemplateRef<unknown>;
-  toolbar: TemplateRef<unknown>;
-  unmapped: TemplateRef<unknown>;
-}
 
 /** A `custom` item with the data its row component takes as `item`. */
 export interface CustomSettingRow<T> extends HxCustomSettingItem {

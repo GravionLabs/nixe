@@ -26,7 +26,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { HxUpdateService } from "@gravionlabs/helix-app";
 import { LicensesService } from "./licenses.service";
 import { LocationsService } from "./locations.service";
-import type { SettingRowTemplates } from "./builtin-sections";
+import type { SettingRowTemplates } from "./setting-rows";
 import { RETIRED_PAGES, builtinSettings } from "./builtin-sections";
 import { helixGroups, localizedAppearancePage } from "./helix-texts";
 import { SettingsService } from "./settings.service";
