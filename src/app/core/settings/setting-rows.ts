@@ -55,3 +55,10 @@ export interface ToolbarSetting {
   set: (ids: string[]) => void;
   reset: () => void;
 }
+
+/** The parts of Obsidian's API a plugin used that Nixe does not map (#1985): listed and copied. */
+export interface UnmappedSetting {
+  id: string;
+  /** Sorted, at least one. */
+  names: readonly string[];
+}

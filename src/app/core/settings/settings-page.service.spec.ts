@@ -44,6 +44,7 @@ const ROWS = {
   token: template("token"),
   locations: template("locations"),
   toolbar: template("toolbar"),
+  unmapped: template("unmapped"),
 };
 
 const agent = (

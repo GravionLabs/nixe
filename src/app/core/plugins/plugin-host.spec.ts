@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 
-import { signal } from "@angular/core";
+import { computed, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { history, undo } from "@codemirror/commands";
@@ -145,6 +145,51 @@ describe("PluginHost", () => {
       path.set("/v/Note.md");
       for (const { id } of registry.all()) registry.execute(id);
       expect(host.unmapped("number-headings-obsidian")).toEqual([]);
+    });
+  });
+
+  describe("unmapped API (#1985)", () => {
+    const LATER = plugin(`
+      this.app.early;
+      this.addCommand({ id: "run", name: "Run", callback: () => this.app.later });
+      this.addCommand({ id: "check", name: "Check", checkCallback: () => !!this.app.checked });
+    `);
+    /** The host tells its readers in a microtask. */
+    const told = () => Promise.resolve();
+
+    it("follows a name touched later, by a command", async () => {
+      await enablePlugin(DEMO, LATER);
+      const names = TestBed.runInInjectionContext(() => computed(() => host.unmapped("demo")));
+      await told();
+      expect(names()).toEqual(["app.early"]);
+      registry.execute("demo:run");
+      await told();
+      expect(names()).toEqual(["app.early", "app.later"]);
+    });
+
+    it("records a name touched while a computed runs, as the palette asks a command", async () => {
+      await enablePlugin(DEMO, LATER);
+      const listed = computed(() => registry.all().filter((c) => c.when?.() ?? true).length);
+      const names = computed(() => host.unmapped("demo"));
+      await told();
+      expect(names()).toEqual(["app.early"]);
+      expect(listed()).toBeGreaterThan(0);
+      await told();
+      expect(names()).toEqual(["app.checked", "app.early"]);
+    });
+
+    it("starts over with a new run", async () => {
+      await enablePlugin(DEMO, LATER);
+      registry.execute("demo:run");
+      await reloadPlugin(DEMO, plugin("this.app.other;"));
+      expect(host.unmapped("demo")).toEqual(["app.other"]);
+    });
+
+    it("keeps the names of a plugin whose onload fails: it is still enabled", async () => {
+      await expect(
+        enablePlugin(DEMO, plugin(`this.app.missing; throw new Error("boom");`)),
+      ).rejects.toThrow("boom");
+      expect(host.unmapped("demo")).toEqual(["app.missing"]);
     });
   });
 

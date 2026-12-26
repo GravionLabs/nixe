@@ -19,6 +19,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { LogActionsService } from "../log/log-actions.service";
 import { PluginFailures } from "../plugins/plugin-failures";
 import { PluginState } from "../plugins/plugin-state";
+import { PluginUnmapped } from "../plugins/plugin-unmapped";
 import { scriptsSupported } from "../scripts/scripts-platform";
 import { TerminalService } from "../terminal/terminal.service";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -41,6 +42,7 @@ export class SettingsPageService {
   private readonly workspace = inject(WorkspaceService);
   private readonly locations: LocationsService;
   private readonly plugins = inject(PluginState);
+  private readonly pluginUnmapped = inject(PluginUnmapped);
   private readonly pluginFailures = inject(PluginFailures);
   private readonly terminal = inject(TerminalService);
 
@@ -106,6 +108,7 @@ export class SettingsPageService {
           list: () => this.plugins.plugins(),
           error: () => this.plugins.error(),
           failure: (id) => this.pluginFailures.of(id),
+          unmapped: (id) => this.pluginUnmapped.of(id),
           setEnabled: (id, on) => this.plugins.setEnabled(id, on),
           // Read with the page, not once.
           get add() {
