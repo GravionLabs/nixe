@@ -13,8 +13,7 @@ import { HxTheme, provideHxTheme } from "@gravionlabs/helix-ui";
 
 import { appConfig } from "../../app.config";
 import { backend } from "../file/backend";
-import type { StoredSettings } from "./settings-core";
-import { LEGACY_STORAGE_KEY } from "./settings-core";
+import { LEGACY_STORAGE_KEY, type StoredSettings } from "./settings-core";
 import { SettingsService } from "./settings.service";
 import { HX_SETTINGS_OPTIONS } from "./settings-options";
 
