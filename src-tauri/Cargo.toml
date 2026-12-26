@@ -36,7 +36,7 @@ tauri-plugin-dialog = "2"
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-notify = "8"
+notify = "9.0.0"
 dunce = "1"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -110,7 +110,7 @@ tauri-plugin-process = "2"
 security-framework = "3"
 
 [target.'cfg(windows)'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
+keyring = { version = "4.2.0", features = ["windows-native"] }
 # The silent PDF export (#599): `PrintToPdf` of the WebView2 that Tauri uses.
 webview2-com = "0.39"
 windows-core = "0.62"
@@ -118,7 +118,7 @@ windows-core = "0.62"
 # The silent PDF export (#599): the print operation of the WKWebView that Tauri uses.
 # The screenshot of a link note (#1239): `takeSnapshot` of the same view, the PNG through AppKit.
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
+keyring = { version = "4.2.0", features = ["apple-native"] }
 objc2 = "0.6"
 block2 = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "NSBitmapImageRep", "NSImage", "NSImageRep", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "NSWindow"] }
@@ -126,7 +126,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKSnapshotConfiguration", "WKWebView"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
+keyring = { version = "4.2.0", features = ["sync-secret-service", "crypto-rust", "vendored"] }
 # The screenshot and the PDF of a link note (#506) and the PDF export (#599): the same versions as the webview of Tauri.
 webkit2gtk = "=2.0.2"
 # Reads the DOM of the rendered page (#928); the version of webkit2gtk.

@@ -24,13 +24,13 @@ runs:
         echo "arch=$(node -p 'process.arch')" >> "$GITHUB_OUTPUT"
     - name: Restore and save the pnpm store
       if: github.event_name != 'pull_request' && github.ref == 'refs/heads/release/next'
-      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.store.outputs.path }}
         key: node-cache-${{ runner.os }}-${{ steps.store.outputs.arch }}-pnpm-${{ hashFiles(inputs.lockfile) }}
     - name: Restore the pnpm store
       if: github.event_name == 'pull_request' || github.ref != 'refs/heads/release/next'
-      uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.store.outputs.path }}
         key: node-cache-${{ runner.os }}-${{ steps.store.outputs.arch }}-pnpm-${{ hashFiles(inputs.lockfile) }}
