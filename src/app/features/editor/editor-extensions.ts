@@ -15,6 +15,7 @@ import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@code
 
 import type { CompletionData } from "./completion";
 import { completionExtension } from "./completion";
+import { indentLines, outdentLines } from "./indent";
 import { detectPlatform } from "../../core/appearance/appearance-core";
 import type { EditorLink } from "../../core/editor/editor-core";
 import { classifyHref } from "../../core/markdown/link-resolver";
@@ -426,10 +427,18 @@ export function editorBehavior(hooks: EditorHooks): Extension[] {
       },
       { key: "Mod-f", run: findCommand, preventDefault: true },
       { key: "Mod-Alt-f", run: replaceCommand, preventDefault: true },
+      { key: "Tab", run: indentLines, shift: outdentLines },
       ...searchKeymap,
       ...defaultKeymap,
       ...historyKeymap,
     ]),
+    // Escape, then Tab leaves the editor. CodeMirror arms this only for an Escape no key binding takes; the
+    // one that closes the completion or the find bar, or collapses a selection, has to count as well.
+    EditorView.domEventObservers({
+      keydown(event, view) {
+        if (event.key === "Escape") view.setTabFocusMode(2000);
+      },
+    }),
     markdown(),
     drawSelection(),
     search({ top: true }),

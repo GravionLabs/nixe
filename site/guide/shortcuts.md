@@ -41,6 +41,8 @@ You do not need to learn the list below. Press `Ctrl/Cmd+P` for the **command pa
 
 In the editor, `Ctrl/Cmd+S` saves at once. It also saves a base in its YAML view and the [vault configuration](./vault-config).
 
+`Tab` indents a list item or the selected lines and `Shift+Tab` outdents them. To leave the editor with the keyboard, press `Escape`, then `Tab`. See [Indent lists](./editor#indent-lists).
+
 ## View
 
 | Command | Keys |

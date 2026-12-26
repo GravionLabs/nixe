@@ -450,3 +450,124 @@ describe("search phrases", () => {
     });
   });
 });
+
+describe("Tab and Shift+Tab (#1971)", () => {
+  /** An editor with `|` in `text` as the cursor, or two of them around the selection. */
+  function mount(text: string, readOnly = false): EditorView {
+    const [before = "", middle = "", after] = text.split("|");
+    const parent = document.createElement("div");
+    document.body.append(parent);
+    return keep(
+      new EditorView({
+        parent,
+        state: EditorState.create({
+          doc: before + middle + (after ?? ""),
+          selection: {
+            anchor: before.length,
+            head: after === undefined ? before.length : before.length + middle.length,
+          },
+          extensions: [
+            editorBehavior({ onSave: () => {}, onBlur: () => {}, onLink: () => {} }),
+            EditorState.readOnly.of(readOnly),
+          ],
+        }),
+      }),
+    );
+  }
+
+  /** Presses a key; true when the editor took it, so the browser does not move the focus. */
+  function press(view: EditorView, key: "Tab" | "Escape", shiftKey = false): boolean {
+    const event = new KeyboardEvent("keydown", {
+      key,
+      keyCode: key === "Tab" ? 9 : 27,
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.contentDOM.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  function after(text: string, shift = false): string {
+    const view = mount(text);
+    expect(press(view, "Tab", shift)).toBe(true);
+    return view.state.doc.toString();
+  }
+
+  it.each([
+    ["a list item", "- one\n- two|", "- one\n  - two"],
+    ["a task", "- [ ] one\n- [ ] two|", "- [ ] one\n  - [ ] two"],
+    ["a numbered item, which starts its sub-list", "1. one\n2. two|", "1. one\n   1. two"],
+    ["a two-digit item", "10. one\n11. two|", "10. one\n    1. two"],
+    ["a sibling of a sub-list", "1. a\n   1. b\n2. c|", "1. a\n   1. b\n   2. c"],
+    ["an item after a sub-item", "- a\n  - b\n- c|", "- a\n  - b\n  - c"],
+    ["the first item", "- one|", "  - one"],
+    ["an item in a quote", "> - one\n> - two|", "> - one\n>   - two"],
+    ["a plain line", "text|", "  text"],
+    ["an empty line", "|", "  "],
+    ["a list-like line of code", "```\n- a\n1. b\n2. c|\n```", "```\n- a\n1. b\n  2. c\n```"],
+  ])("indents %s", (_name, text, expected) => {
+    expect(after(text)).toBe(expected);
+  });
+
+  it.each([
+    ["a list item", "- one\n  - two|", "- one\n- two"],
+    ["a task", "- [ ] one\n  - [ ] two|", "- [ ] one\n- [ ] two"],
+    ["a numbered item", "1. one\n   1. two|", "1. one\n1. two"],
+    ["an item by the indent of its parent", "- a\n    - b|", "- a\n- b"],
+    ["an item without a parent", "  - a|", "- a"],
+    ["an item indented with a tab", "- a\n\t- b|", "- a\n- b"],
+    ["a plain line", "    text|", "  text"],
+    ["a line at the margin, which stays", "- a|", "- a"],
+  ])("outdents %s", (_name, text, expected) => {
+    expect(after(text, true)).toBe(expected);
+  });
+
+  it("keeps the cursor in the text of the item", () => {
+    const view = mount("- one\n- |two");
+    press(view, "Tab");
+    expect(view.state.selection.main.head).toBe(view.state.doc.toString().indexOf("two"));
+  });
+
+  it("moves all selected lines together and keeps their nesting", () => {
+    const view = mount("- a\n- |b\n  - c\n\n- d|\n- e");
+    press(view, "Tab");
+    expect(view.state.doc.toString()).toBe("- a\n  - b\n    - c\n\n  - d\n- e");
+    press(view, "Tab", true);
+    expect(view.state.doc.toString()).toBe("- a\n- b\n  - c\n\n- d\n- e");
+  });
+
+  it("outdents the indented lines of a selection that starts at the margin", () => {
+    expect(after("|- a\n  - b\n  - c|", true)).toBe("- a\n- b\n- c");
+  });
+
+  it("leaves the line alone at whose start the selection ends", () => {
+    expect(after("|one\n|two")).toBe("  one\ntwo");
+  });
+
+  it("changes nothing in a read-only note", () => {
+    const view = mount("- a\n- b|", true);
+    expect(press(view, "Tab")).toBe(false);
+    expect(view.state.doc.toString()).toBe("- a\n- b");
+  });
+
+  it.each([
+    ["at a cursor", "- a\n- b|"],
+    ["that collapses a selection", "- a\n- |b|"],
+  ])("lets Tab leave the editor after an Escape %s", (_name, text) => {
+    for (const shift of [false, true]) {
+      const view = mount(text);
+      press(view, "Escape");
+      expect(press(view, "Tab", shift)).toBe(false);
+      expect(view.state.doc.toString()).toBe("- a\n- b");
+    }
+  });
+
+  it("takes Tab again after another key", () => {
+    const view = mount("- a\n- b|");
+    press(view, "Escape");
+    view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "x", keyCode: 88 }));
+    expect(press(view, "Tab")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- a\n  - b");
+  });
+});
