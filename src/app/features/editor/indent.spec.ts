@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 // The keys Tab and Shift+Tab of `editorBehavior`, pressed on an `EditorView`.
 import { EditorState } from "@codemirror/state";
+import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { editorBehavior } from "./editor-extensions";
+import { livePreview } from "./live-preview";
 
 /** Each editor is destroyed after its test, so none outlives the file (#1556). */
 const alive: EditorView[] = [];
@@ -18,7 +20,7 @@ afterEach(() => {
 
 describe("Tab and Shift+Tab (#1971)", () => {
   /** An editor with `|` in `text` as the cursor, or two of them around the selection. */
-  function mount(text: string, readOnly = false): EditorView {
+  function mount(text: string, readOnly = false, extra: Extension = []): EditorView {
     const [before = "", middle = "", after] = text.split("|");
     const parent = document.createElement("div");
     document.body.append(parent);
@@ -34,6 +36,7 @@ describe("Tab and Shift+Tab (#1971)", () => {
           extensions: [
             editorBehavior({ onSave: () => {}, onBlur: () => {}, onLink: () => {} }),
             EditorState.readOnly.of(readOnly),
+            extra,
           ],
         }),
       }),
@@ -41,7 +44,12 @@ describe("Tab and Shift+Tab (#1971)", () => {
   }
 
   /** Presses a key; true when the editor took it, so the browser does not move the focus. */
-  function press(view: EditorView, key: "Tab" | "Escape", shiftKey = false): boolean {
+  function press(
+    view: EditorView,
+    key: "Tab" | "Escape",
+    shiftKey = false,
+    target: Element = view.contentDOM,
+  ): boolean {
     const event = new KeyboardEvent("keydown", {
       key,
       keyCode: key === "Tab" ? 9 : 27,
@@ -49,7 +57,7 @@ describe("Tab and Shift+Tab (#1971)", () => {
       bubbles: true,
       cancelable: true,
     });
-    view.contentDOM.dispatchEvent(event);
+    target.dispatchEvent(event);
     return event.defaultPrevented;
   }
 
@@ -126,6 +134,31 @@ describe("Tab and Shift+Tab (#1971)", () => {
       expect(press(view, "Tab", shift)).toBe(false);
       expect(view.state.doc.toString()).toBe("- a\n- b");
     }
+  });
+
+  it("lets Tab leave the editor after the Escape that closes the find bar from its field", () => {
+    const view = mount("- a\n- b|");
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "f", keyCode: 70, ctrlKey: true, cancelable: true }),
+    );
+    const field = view.dom.querySelector("input[name=search]");
+    expect(field).not.toBeNull();
+    press(view, "Escape", false, field!);
+    expect(view.dom.querySelector(".cm-search")).toBeNull();
+    expect(press(view, "Tab")).toBe(false);
+    expect(view.state.doc.toString()).toBe("- a\n- b");
+  });
+
+  it.each([
+    ["Tab", false],
+    ["Shift+Tab", true],
+  ])("leaves %s on a task checkbox of the live preview to the browser", (_name, shift) => {
+    const text = "- one\n  - two|\n\npara\n\n- [ ] task";
+    const view = mount(text, false, livePreview({ render: () => undefined }));
+    const box = view.dom.querySelector<HTMLInputElement>(".cm-live-task")!;
+    box.focus();
+    expect(press(view, "Tab", shift, box)).toBe(false);
+    expect(view.state.doc.toString()).toBe(text.replace("|", ""));
   });
 
   it("takes Tab again after another key", () => {

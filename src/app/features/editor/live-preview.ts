@@ -218,8 +218,9 @@ class CheckboxWidget extends WidgetType {
     box.setAttribute("aria-label", this.text || $localize`:@@editor.task.label:Task`);
     return box;
   }
-  override ignoreEvent(): boolean {
-    return false;
+  /** Tab on the checkbox moves the focus on; the editor would indent the line of its cursor. */
+  override ignoreEvent(event: Event): boolean {
+    return event instanceof KeyboardEvent && event.key === "Tab";
   }
 }
 

@@ -405,6 +405,19 @@ const caretAboveKeyboard = ViewPlugin.define((view) => {
   return { destroy: () => window.removeEventListener("resize", onResize) };
 });
 
+/**
+ * Escape, then Tab leaves the editor. CodeMirror arms this only for an Escape no key binding takes; the one
+ * that closes the completion or the find bar, or collapses a selection, has to count as well. The listener
+ * is on the whole editor: the find bar is outside the text.
+ */
+const escapeArmsTab = ViewPlugin.define((view) => {
+  const onKeydown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") view.setTabFocusMode(2000);
+  };
+  view.dom.addEventListener("keydown", onKeydown, true);
+  return { destroy: () => view.dom.removeEventListener("keydown", onKeydown, true) };
+});
+
 /** The accessible name of the text field, so a screen reader says which note it holds. */
 export function noteName(title: string): Extension {
   return EditorView.contentAttributes.of({
@@ -432,13 +445,7 @@ export function editorBehavior(hooks: EditorHooks): Extension[] {
       ...defaultKeymap,
       ...historyKeymap,
     ]),
-    // Escape, then Tab leaves the editor. CodeMirror arms this only for an Escape no key binding takes; the
-    // one that closes the completion or the find bar, or collapses a selection, has to count as well.
-    EditorView.domEventObservers({
-      keydown(event, view) {
-        if (event.key === "Escape") view.setTabFocusMode(2000);
-      },
-    }),
+    escapeArmsTab,
     markdown(),
     drawSelection(),
     search({ top: true }),
