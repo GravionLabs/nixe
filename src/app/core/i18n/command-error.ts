@@ -15,6 +15,7 @@ export const COMMAND_ERROR_CODES = [
   "auth-failed",
   "push-rejected",
   "network",
+  "proxy-failed",
   "conflict",
   "unfinished-merge",
   "not-last-operation",
@@ -68,6 +69,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   "push-rejected": (p) =>
     $localize`:Error of a sync; ref is a Git ref like refs/heads/main, reason is the server's English text@@error.pushRejected:The server refused the push of ${p["ref"] ?? ""}:ref:: ${p["message"] ?? ""}:reason:`,
   network: () => $localize`:@@error.network:The server could not be reached`,
+  "proxy-failed": (p) =>
+    $localize`:Error of a clone or sync; proxy is the address of an HTTP proxy@@error.proxyFailed:The proxy ${p["proxy"] ?? ""}:proxy: did not let the connection through`,
   conflict: () =>
     $localize`:@@error.conflict:Notes were changed in two places and could not be joined`,
   "unfinished-merge": () =>

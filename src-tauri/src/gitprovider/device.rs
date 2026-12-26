@@ -1,6 +1,7 @@
 //! Sign in to GitHub with the OAuth device flow (#354). It needs no other program, so it works on
 //! iOS and without `gh`. Codes, tokens and client ids never go to a log or an error text.
 
+use crate::gitsync::proxy;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -52,14 +53,12 @@ pub struct UreqHttp;
 impl DeviceHttp for UreqHttp {
     fn post(&self, url: &str, form: &[(&str, &str)]) -> Result<Reply, Unreachable> {
         // No redirects: only the allowed host may get the device code.
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let config = ureq::Agent::config_builder()
             .timeout_global(Some(REQUEST_TIMEOUT))
             .http_status_as_error(false)
             .https_only(true)
-            .max_redirects(0)
-            .build()
-            .into();
-        let mut response = agent
+            .max_redirects(0);
+        let mut response = proxy::agent(config, &proxy::detect(None, None, url))
             .post(url)
             .header("Accept", "application/json")
             .send_form(form.iter().copied())

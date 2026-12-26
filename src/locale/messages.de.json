@@ -293,6 +293,7 @@
     "error.authFailed": "{$host} hat das Zugriffstoken nicht akzeptiert",
     "error.pushRejected": "Der Server hat den Push von {$ref} abgelehnt: {$reason}",
     "error.network": "Der Server war nicht erreichbar",
+    "error.proxyFailed": "Der Proxy {$proxy} hat die Verbindung nicht durchgelassen",
     "error.conflict": "Notizen wurden an zwei Stellen geändert und konnten nicht zusammengeführt werden",
     "error.unfinishedMerge": "Ein Merge, Cherry-Pick oder Revert ist nicht abgeschlossen. Schließe ihn im Terminal ab oder brich ihn dort ab und versuche es dann erneut.",
     "error.notLastOperation": "Das ist nicht mehr die letzte Operation, nichts wurde rückgängig gemacht",

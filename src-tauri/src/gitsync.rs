@@ -4,6 +4,7 @@
 pub(crate) mod checkout;
 #[cfg(test)]
 mod probe;
+pub mod proxy;
 pub mod repair;
 mod replay;
 
@@ -178,7 +179,10 @@ fn fetch_branch(
     let mut remote = repo.find_remote("origin")?;
     let mut fo = FetchOptions::new();
     fo.remote_callbacks(callbacks(auth));
-    remote.fetch(&[branch], Some(&mut fo), None)?;
+    fo.proxy_options(proxy::options());
+    remote
+        .fetch(&[branch], Some(&mut fo), None)
+        .map_err(|e| proxy::explain_remote(e, repo, &remote, remote.url().ok()))?;
     let wanted = format!("refs/heads/{branch}");
     let tip = remote
         .list()?
@@ -255,7 +259,7 @@ pub fn push(dir: &Path, auth: Option<&Auth>) -> Result<(), git2::Error> {
     let branch = branch_name(&repo)?;
     let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
     let mut remote = repo.find_remote("origin")?;
-    push_refspecs(&mut remote, &[spec], auth)
+    push_refspecs(&repo, &mut remote, &[spec], auth)
 }
 
 /// The start of the error of a ref the server refused: `push-rejected:<ref>: <server message>`.
@@ -265,6 +269,7 @@ pub const PUSH_REJECTED: &str = "push-rejected:";
 /// pre-receive hook, locked ref). libgit2 returns `Ok` then and reports the refusal only through
 /// `push_update_reference`; it also leaves the remote-tracking ref of a refused ref as it was.
 pub fn push_refspecs(
+    repo: &Repository,
     remote: &mut git2::Remote<'_>,
     specs: &[String],
     auth: Option<&Auth>,
@@ -282,7 +287,11 @@ pub fn push_refspecs(
         });
         let mut po = PushOptions::new();
         po.remote_callbacks(cb);
-        remote.push(specs, Some(&mut po))?;
+        po.proxy_options(proxy::options());
+        remote.push(specs, Some(&mut po)).map_err(|e| {
+            let url = remote.pushurl().ok().flatten().or(remote.url().ok());
+            proxy::explain_remote(e, repo, remote, url)
+        })?;
     }
     match refused.into_inner() {
         Some(message) => Err(git2::Error::from_str(&message)),

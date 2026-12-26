@@ -239,6 +239,37 @@ read these limits. A connection takes up to 60 s, a server that sends no answer 
 about 90 s (the default of WinHTTP, also `network`), and a transfer that stops in the middle of an
 answer is not limited: restart the app then.
 
+## A proxy
+
+Clone, fetch, push and the fetch of a [profile repository](backend/vault-profiles.md#profiles-from-a-git-repository-1246)
+go through a proxy without a setting in Nixe (`gitsync::proxy`, libgit2's automatic proxy). The first of
+these that is set counts, and an empty value means no proxy:
+
+1. `remote.<name>.proxy` of the repository.
+2. `http.<url>.proxy`, from the whole URL of the remote up to its host.
+3. `http.proxy` (`git config --global http.proxy http://proxy.example:8080`).
+4. The environment variable `https_proxy` or `HTTPS_PROXY`, unless `no_proxy` / `NO_PROXY` names
+   the host (a comma-separated list of hosts and `.domain` entries, or `*`).
+
+A proxy that refuses the connection, answers it with an error or asks for a login ends the
+operation with the error code `proxy-failed` (param `proxy`: its address without a login). WinHTTP
+(Windows) reports a tunnel the proxy refused like an answer of the server, for example status 403;
+Nixe then asks the proxy for the tunnel once more to tell which of the two it was.
+
+**The sign-in** with the device flow (`gitprovider/device.rs`) and the redirect check of a profile
+repository use `ureq`: they take the same proxy, and where Git has none, `ureq` reads `ALL_PROXY`,
+`HTTPS_PROXY` and `HTTP_PROXY` itself. A proxy that fails a sign-in shows as `network`.
+
+**Not supported:**
+
+- A proxy that needs a login.
+- The proxy of the system settings (macOS, GNOME, *Windows Settings*) and a PAC file. On Windows,
+  where Git goes through WinHTTP, the machine-wide proxy of `netsh winhttp` still applies when
+  nothing above is set, and a failure of it shows as `network`.
+- A SOCKS proxy.
+- An app started from the Dock, the Start menu or a launcher does not see variables that only a
+  shell sets: use `git config --global http.proxy` then. iOS and Android have neither.
+
 ## A push the server refuses
 
 The server can refuse one ref of a push while the connection succeeds: a protected branch, a file
