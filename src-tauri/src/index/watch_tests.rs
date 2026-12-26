@@ -366,6 +366,22 @@ fn a_changed_gitignore_drops_and_adds_the_files_it_names() {
     assert_eq!(resolved(&conn, "a.md"), [Some("old.md".into()), None]);
 }
 
+#[test]
+fn a_renamed_gitignore_takes_its_rules_along() {
+    let (root, mut conn) = setup("rules-renamed");
+    write(&root, ".gitignore", "old.md\n");
+    write(&root, "a.md", "see [[old]]");
+    write(&root, "old.md", "o");
+    run(&mut conn, &root);
+    fs::rename(root.join(".gitignore"), root.join("rules.bak")).unwrap();
+    let changes = events(&root, &conn, &[".gitignore", "rules.bak"]);
+    assert_eq!(renames(&changes), [(".gitignore", "rules.bak")]);
+    apply_changes(&mut conn, &root, &changes).unwrap();
+    assert!(read::note_meta(&conn, "old.md").unwrap().is_some());
+    assert_eq!(resolved(&conn, "a.md"), [Some("old.md".into())]);
+    assert_eq!(run(&mut conn, &root), ScanSummary::default());
+}
+
 #[cfg(unix)]
 #[test]
 fn a_note_that_cannot_be_read_any_more_is_dropped() {

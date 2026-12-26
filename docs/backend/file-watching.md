@@ -93,9 +93,10 @@ other editors and `git pull`. One batch goes through three steps:
 
 ### How a batch is applied
 
-What a batch costs follows the files it names, not the size of the vault. `map_events` looks up
-only those paths in the index (for a removed folder, the indexed paths below it). `apply_changes`
-then takes one of two ways:
+The disk reads of a batch that only modifies files follow the files it names; building the
+resolver of the link targets still grows with the number of files of the vault (every path of the
+`files` table is read). `map_events` looks up only the named paths in the index (for a removed
+folder, the indexed paths below it). `apply_changes` then takes one of two ways:
 
 - **The set of files stays.** Every change is a `modify` of a file that is still there and not
   ignored, or names nothing the index holds or takes (an ignored file, an empty folder). Only the
@@ -107,8 +108,8 @@ then takes one of two ways:
   by now): the vault is walked (`vault::walk_vault`) for the link targets, and after a change of
   the set of files every link is resolved again.
 
-A batch that changes a `.gitignore` or `.ignore` file walks the vault and is followed by a `scan`,
-so the index drops what is ignored now and takes what is not any more. A change of such a file
+A batch that changes a `.gitignore` or `.ignore` file (also one that renames it to another name)
+walks the vault and is followed by a `scan`, so the index drops what is ignored now and takes what is not any more. A change of such a file
 above the vault root is not watched; the next scan follows it.
 
 ### Which removed and created file are a rename

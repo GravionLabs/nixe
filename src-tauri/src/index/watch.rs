@@ -199,7 +199,10 @@ pub fn apply_changes(
     // A highlight file is no link target.
     paths.retain(|p| !super::is_highlight(p));
     let resolver = Resolver::new(&paths);
-    let rules_changed = changes.iter().any(|c| is_ignore_file(&c.path));
+    // A rules file renamed to another name takes its rules along.
+    let rules_changed = changes
+        .iter()
+        .any(|c| is_ignore_file(&c.path) || c.from.as_deref().is_some_and(is_ignore_file));
 
     let tx = conn.transaction()?;
     let mut summary = ScanSummary::default();
