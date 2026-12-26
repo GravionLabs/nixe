@@ -20,6 +20,7 @@ import type { GitStatus } from "../../core/file/backend";
 import { BacklinksService } from "../../core/index/backlinks.service";
 import { ChangesService } from "../../core/git/changes.service";
 import { GitService } from "../../core/git/git.service";
+import { IndexService } from "../../core/index/index.service";
 import { ReviewService } from "../../core/git/review.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
@@ -29,6 +30,7 @@ import { ShellService } from "../../core/shell/shell.service";
 import { PdfFile } from "../../core/pdf/pdf-file";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
+import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { StatusBarComponent } from "./status-bar.component";
 
 interface Options {
@@ -49,6 +51,7 @@ interface Options {
   triggered?: string[];
   failed?: string[];
   pdf?: PdfFile;
+  unwatched?: string | null;
 }
 
 function render(o: Options = {}) {
@@ -61,6 +64,7 @@ function render(o: Options = {}) {
     relaunch: vi.fn(async () => {}),
   } satisfies HxUpdateBackend;
   const execute = vi.fn();
+  const refreshVault = vi.fn();
   const stop = vi.fn();
   const running = signal(
     (o.scripts ?? []).map((name, id) => ({ id, name, file: `.agents/scripts/${name}.md` })),
@@ -129,6 +133,8 @@ function render(o: Options = {}) {
         useValue: { state: signal(o.linksState ?? "idle"), backlinks, key, refresh },
       },
       { provide: CommandRegistry, useValue: { execute } },
+      { provide: IndexService, useValue: { status: signal({ unwatched: o.unwatched ?? null }) } },
+      { provide: WorkspaceService, useValue: { refresh: refreshVault } },
       {
         provide: TerminalService,
         useValue: {
@@ -145,6 +151,7 @@ function render(o: Options = {}) {
   const el = fixture.nativeElement as HTMLElement;
   return {
     el,
+    refreshVault,
     showPanelTab,
     backlinks,
     key,
@@ -537,5 +544,19 @@ describe("StatusBarComponent", () => {
       await flush(r);
       expect(r.text()).toContain("1.3.0");
     });
+  });
+});
+
+describe("StatusBarComponent: a vault that is not watched", () => {
+  it("shows nothing while the vault is watched", () => {
+    expect(render().el.querySelector(".unwatched")).toBeNull();
+  });
+
+  it("says that the vault is not watched and reads it again on a click", () => {
+    const { el, refreshVault } = render({ unwatched: "limit reached" });
+    const button = el.querySelector<HTMLButtonElement>(".unwatched button")!;
+    expect(button.textContent?.trim()).toBe("Vault not watched");
+    button.click();
+    expect(refreshVault).toHaveBeenCalledOnce();
   });
 });

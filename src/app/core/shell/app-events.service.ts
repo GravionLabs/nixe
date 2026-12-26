@@ -14,6 +14,7 @@ import {
   ROOTS_CHANGED_EVENT,
   SHARE_SAVED_EVENT,
   VAULT_CHANGED_EVENT,
+  VAULT_RESCANNED_EVENT,
   type VaultChange,
 } from "../file/backend";
 import { IndexService } from "../index/index.service";
@@ -85,6 +86,13 @@ export class AppEventsService {
         void this.workspace.onVaultChanged(e.payload ?? []);
         void this.scripts.onVaultChanged(e.payload ?? []);
         void this.skills.onVaultChanged(e.payload ?? []);
+      });
+      await listen(VAULT_RESCANNED_EVENT, () => {
+        const root = this.workspace.vaultRoot();
+        if (root) void this.tabs.onVaultRescanned(root);
+        void this.workspace.onVaultRescanned();
+        void this.scripts.refresh();
+        void this.skills.onVaultRescanned();
       });
       await this.index.init();
       await this.bookmarks.init();

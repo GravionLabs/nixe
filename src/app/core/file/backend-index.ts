@@ -10,6 +10,8 @@ export interface IndexStatus {
   total: number;
   notes: number;
   error: string | null;
+  /** Why the vault is not watched: changes made outside the app are not picked up. */
+  unwatched?: string | null;
 }
 
 /** A note with a frontmatter property and its value (`notes_by_property`). */

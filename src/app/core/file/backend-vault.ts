@@ -385,6 +385,11 @@ export const ROOTS_CHANGED_EVENT = "roots-changed";
 
 /** Emitted with a `VaultChange[]` after the index applied a batch of vault file changes. */
 export const VAULT_CHANGED_EVENT = "vault-changed";
+/**
+ * Emitted with the `VaultChange[]` a scan found after events of the watcher were lost or could not be
+ * applied. The list may be incomplete: the tree and the open tabs are read again.
+ */
+export const VAULT_RESCANNED_EVENT = "vault-rescanned";
 
 export type VaultChangeKind = "create" | "modify" | "remove" | "rename";
 

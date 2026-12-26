@@ -82,6 +82,8 @@ pub struct IndexStatus {
     pub total: usize,
     pub notes: usize,
     pub error: Option<String>,
+    /// Why the vault is not watched: changes made outside the app are not picked up.
+    pub unwatched: Option<String>,
 }
 
 impl IndexStatus {
@@ -92,6 +94,7 @@ impl IndexStatus {
             total: 0,
             notes: 0,
             error: None,
+            unwatched: None,
         }
     }
 }

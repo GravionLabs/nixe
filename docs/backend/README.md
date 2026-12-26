@@ -182,7 +182,7 @@ use the folded form. The list shows the spelling that sorts first by bytes (`Wor
 When files appear or vanish, all links are resolved again.
 
 The frontend calls `index_start(root)` after the first note is shown; the scan runs on a
-background thread and emits `index-status` events (`{state, done, total, notes, error}`).
+background thread and emits `index-status` events (`{state, done, total, notes, error, unwatched}`).
 Read commands: `notes`, `note_meta(path)`, `backlinks(path)`, `tags`, `index_status`.
 
 ## Photo conversion (`photo.rs`)

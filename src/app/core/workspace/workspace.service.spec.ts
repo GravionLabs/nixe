@@ -312,6 +312,12 @@ describe("vault changes made outside the app", () => {
     }
   });
 
+  it("reloads the tree after a rescan of the vault (#1972)", async () => {
+    reload.mockClear();
+    await workspace.onVaultRescanned();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the tree alone for modified files (the own autosave)", async () => {
     await workspace.onVaultChanged([{ path: "a.md", kind: "modify" }]);
     await workspace.onVaultChanged([]);

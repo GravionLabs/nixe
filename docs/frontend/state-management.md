@@ -116,7 +116,9 @@ focus without change. A click or focus inside a pane focuses it.
 External changes reach every tab of a note, shown or hidden, in either pane (#1594). Two sources
 report them: the file watcher of the note of the focused pane (`file-changed`, to
 `TabsService.onExternalChange`) and the vault watcher (`vault-changed`): `AppEventsService` hands its
-batches with the vault root to `TabsService.onVaultChanged`, which takes the `modify` entries. They
+batches with the vault root to `TabsService.onVaultChanged`, which takes the `modify` entries. After
+a scan that follows lost events (`vault-rescanned`) `TabsService.onVaultRescanned` reads every tab of
+a file in the vault again. They
 cover the app's own vault-wide writes too (relink after a rename, replace, undo, a pulled version), not
 only the tabs' own saves. Each tab's `DocumentService.onExternalChange` reads the disk text: a tab
 without an open editor (hidden, or in the reading view) takes it as its content; an open editor

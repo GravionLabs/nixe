@@ -195,6 +195,12 @@ export class SkillsService {
     await this.refresh();
   }
 
+  /** The vault was scanned again after lost events: the skills may have changed. */
+  async onVaultRescanned(): Promise<void> {
+    this.revision.update((n) => n + 1);
+    await this.refresh();
+  }
+
   /** Opens the `SKILL.md` of a skill in the editor. */
   async open(file: string): Promise<void> {
     const vault = this.workspace.vaultRoot();

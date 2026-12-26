@@ -16,6 +16,7 @@ import {
   MENU_EVENT,
   SHARE_SAVED_EVENT,
   VAULT_CHANGED_EVENT,
+  VAULT_RESCANNED_EVENT,
   type VaultChange,
 } from "../file/backend";
 import { AutoSyncService } from "../git/auto-sync.service";
@@ -43,6 +44,7 @@ describe("AppEventsService", () => {
   function setup(vaultRoot: string | null = null) {
     const init = { init: async () => undefined };
     const changed = () => ({ onVaultChanged: vi.fn(async () => undefined) });
+    const rescanned = () => ({ onVaultRescanned: vi.fn(async () => undefined) });
     const stub = (provide: unknown, useValue: object = {}) => ({ provide, useValue });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -59,10 +61,10 @@ describe("AppEventsService", () => {
         stub(WorkspacesService, { refreshSaved: async () => undefined }),
         stub(CommandRegistry),
         stub(FocusService),
-        stub(TabsService, changed()),
-        stub(WorkspaceService, { ...changed(), vaultRoot: () => vaultRoot }),
-        stub(ScriptsService, changed()),
-        stub(SkillsService, changed()),
+        stub(TabsService, { ...changed(), ...rescanned() }),
+        stub(WorkspaceService, { ...changed(), ...rescanned(), vaultRoot: () => vaultRoot }),
+        stub(ScriptsService, { ...changed(), refresh: vi.fn(async () => undefined) }),
+        stub(SkillsService, { ...changed(), ...rescanned() }),
         stub(EditorService),
         stub(SettingsService),
         stub(RecentPickerService),
@@ -120,5 +122,17 @@ describe("AppEventsService", () => {
     vaultChanged([{ path: "a.md", kind: "modify" }]);
 
     expect(TestBed.inject(TabsService).onVaultChanged).not.toHaveBeenCalled();
+  });
+
+  it("reads the tree and the tabs again after a rescan of the vault", async () => {
+    await setup("/v");
+    const call = vi.mocked(listen).mock.calls.findLast(([name]) => name === VAULT_RESCANNED_EVENT)!;
+
+    call[1]({ event: VAULT_RESCANNED_EVENT, id: 1, payload: [] });
+
+    expect(TestBed.inject(TabsService).onVaultRescanned).toHaveBeenCalledWith("/v");
+    expect(TestBed.inject(WorkspaceService).onVaultRescanned).toHaveBeenCalled();
+    expect(TestBed.inject(ScriptsService).refresh).toHaveBeenCalled();
+    expect(TestBed.inject(SkillsService).onVaultRescanned).toHaveBeenCalled();
   });
 });

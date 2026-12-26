@@ -1474,6 +1474,8 @@
     "statusbar.review.text": "{VAR_PLURAL, plural, =1 {1 Vorschlag zu prüfen} other {{INTERPOLATION} Vorschläge zu prüfen}}",
     "statusbar.script.running": "{$INTERPOLATION} läuft",
     "statusbar.script.stop": "■ Stopp",
+    "statusbar.unwatched.tooltip": "Änderungen von außerhalb der App erscheinen nicht. Klicken, um den Vault neu zu lesen.",
+    "statusbar.unwatched.text": "Vault wird nicht überwacht",
     "statusbar.trigger.tooltip": "Von seinem Ordner-Trigger gestartet",
     "statusbar.trigger.failed.tooltip": "Die Skriptliste zeigen",
     "statusbar.trigger.failed.text": "Ausgelöster Lauf fehlgeschlagen: {$INTERPOLATION}",

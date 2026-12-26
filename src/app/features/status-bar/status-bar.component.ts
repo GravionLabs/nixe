@@ -28,6 +28,7 @@ import { ShortcutService } from "../../core/commands/shortcut.service";
 import { BacklinksService } from "../../core/index/backlinks.service";
 import { ChangesService } from "../../core/git/changes.service";
 import { GitService } from "../../core/git/git.service";
+import { IndexService } from "../../core/index/index.service";
 import { ReviewService } from "../../core/git/review.service";
 import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
@@ -36,6 +37,7 @@ import { ShellService } from "../../core/shell/shell.service";
 import { PDF_ZOOM_MAX } from "../../core/pdf/pdf-zoom";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
+import { WorkspaceService } from "../../core/workspace/workspace.service";
 
 /**
  * Bottom bar, always visible on desktop: Git at the start (only in a repository), the button of a hidden
@@ -96,6 +98,8 @@ export class StatusBarComponent {
   protected readonly doc = inject(DocumentService);
   protected readonly links = inject(BacklinksService);
   protected readonly terminal = inject(TerminalService);
+  protected readonly index = inject(IndexService);
+  protected readonly workspace = inject(WorkspaceService);
   protected readonly scripts = inject(ScriptsService);
   protected readonly triggers = inject(ScriptTriggersService);
   protected readonly readingTime = readingTime;
@@ -158,6 +162,11 @@ export class StatusBarComponent {
     if (value === 0) pdf.fitWidth();
     else if (value > pdf.scale()) pdf.zoomIn();
     else pdf.zoomOut();
+  }
+
+  /** Reads the vault again, which also tries once more to watch it. */
+  protected refreshVault(): void {
+    void this.workspace.refresh();
   }
 
   /** Opens the list of the notes the last pull changed. */

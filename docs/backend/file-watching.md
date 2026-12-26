@@ -23,6 +23,13 @@ drops read access: on Linux every open of a file or folder is an event too, and 
 passes it on reacts to its own reads forever. A batch is delivered once no change arrived for the
 delay, at the latest after four delays.
 
+A batch also says when events were lost (`Batch.rescan`): `notify` set its rescan flag (the inotify
+queue on Linux overflowed, FSEvents dropped events on macOS) or reported an error. Such a batch
+waits for the burst to end, at the latest after forty delays, so that one burst leads to one read of
+the folder. The single-file watcher then announces the file, the watcher of the further roots
+`roots-changed`. On Windows notify 8.2.0 reports an overflow of the change notifications neither
+way, so it goes unnoticed there.
+
 The 250 ms debounce absorbs editors that emit several filesystem events per save.
 
 ## One watcher at a time
@@ -84,6 +91,24 @@ other editors and `git pull`. One batch goes through three steps:
 3. The app emits `vault-changed` with the `VaultChange[]`, so the frontend reads fresh data
    (backlinks, search, tree) after the event.
 
+### Lost events and batches that fail
+
+A batch with `rescan` set, and one that cannot be applied (the index cannot be opened or read, or
+the transaction fails; the reason is logged), is followed by a scan of the vault
+(`index/watch.rs`, `follow_batch` and `rescan`). The app then emits `vault-rescanned` with the
+files that differ from what the index held (`create`, `modify`, `remove`; no `rename`). The list
+can be incomplete, for example when the scan failed or another scan was quicker, so the frontend
+reads the file tree, every open tab of the vault, the scripts and the skills again, besides what it
+does for `vault-changed`. The `index-status` follows the scan (`ready`, or `error` with the reason).
+
+### A vault that is not watched
+
+When the watcher cannot start (on Linux for example when the vault has more folders than the inotify
+limit allows), the log names the reason, `IndexStatus.unwatched` holds it and the status bar shows
+*Vault not watched*. A click reads the vault again (`WorkspaceService.refresh`), which scans it and
+tries to start the watcher once more; *Reload file tree* keeps working too. iOS and Android have no
+status bar and show nothing.
+
 Folders count too: a new or removed folder without files below it is reported as `create` or
 `remove` of the folder path (a removed folder with indexed files is reported through those files).
 The temp file of the app's own atomic save (`.<name>.nixe-tmp`, `write.rs`) is dropped like
@@ -93,7 +118,7 @@ The temp file of the app's own atomic save (`.<name>.nixe-tmp`, `write.rs`) is d
 
 | Consumer | Reaction |
 |---|---|
-| `IndexService.revision` | moves on every batch: backlinks, search, health and the Git changes view (`GitService.refresh`) read again; an unchanged Git status keeps its object |
+| `IndexService.revision` | moves on every batch and rescan: backlinks, search, health and the Git changes view (`GitService.refresh`) read again; an unchanged Git status keeps its object |
 | `WorkspaceService.onVaultChanged` | reloads the file tree (expanded folders stay open) when a change is a `create`, `remove` or `rename`; a `modify` never reloads it, so the autosave of the open note does not. Reloads that overlap run once more instead of in parallel |
 | `BookmarksService` | follows a `rename` |
 | `SavedSearchesService` | reads `.nixe/searches.json` again when a change names it |
