@@ -51,7 +51,7 @@ The state is behind a `Mutex` or an atomic because Tauri commands may run on any
 - `clone_cancel` — set by `git_clone_cancel`, stops the running clone.
 
 A third watcher covers the whole vault and keeps the index current. It is not part of `AppState`
-but of the index state (`index_start`, `index/commands.rs`); see
+but of the index state (`index_start`, `index/vault_watch.rs`); see
 [file-watching.md](file-watching.md).
 
 ## Modules
