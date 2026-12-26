@@ -1,6 +1,7 @@
+import { closeBrackets, closeBracketsKeymap, insertBracket } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import {
   getSearchQuery,
   openSearchPanel,
@@ -8,8 +9,8 @@ import {
   searchKeymap,
   searchPanelOpen,
 } from "@codemirror/search";
-import { EditorState } from "@codemirror/state";
-import type { Extension, Range } from "@codemirror/state";
+import { EditorSelection, EditorState, Prec } from "@codemirror/state";
+import type { Extension, Range, SelectionRange } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate, Command } from "@codemirror/view";
 import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@codemirror/view";
 
@@ -32,6 +33,90 @@ export function inCode(state: EditorState, pos: number): boolean {
     node = node.parent as typeof node;
   }
   return false;
+}
+
+/** What gets its closing partner while typing; CodeMirror inserts, skips and deletes the pairs. */
+const PAIRED = ["(", "[", "{", '"', "`"];
+/** What wraps a selection, besides being paired: the Markdown marks. */
+const MARKS = ["*", "_", "=", "~", "$"];
+/** What is still paired and wraps inside code. */
+const CODE_PAIRED = new Set(["(", "[", "{", '"']);
+const CLOSING: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+
+/**
+ * Whether text typed at `pos` lands in a code block or in inline code. Unlike `inCode`, the outer edge
+ * of a code span is outside, and the end of an unclosed block is inside. A node the selection covers
+ * as a whole does not count: what wraps it stays outside.
+ */
+function typesIntoCode(state: EditorState, pos: number, selection: SelectionRange): boolean {
+  const tree = ensureSyntaxTree(state, pos, 100) ?? syntaxTree(state);
+  for (const side of [-1, 1] as const) {
+    for (let node = tree.resolveInner(pos, side); node.parent; node = node.parent) {
+      const { name, from, to } = node;
+      const inside =
+        name === "InlineCode"
+          ? from < pos && pos < to
+          : name === "FencedCode"
+            ? from < pos && pos <= to
+            : name === "CodeBlock" && from <= pos && pos <= to;
+      if (inside && (selection.empty || selection.from > from || selection.to < to)) return true;
+    }
+  }
+  return false;
+}
+
+/** The input handler in front of CodeMirror's `closeBrackets`: wrapping, code and fences. */
+function pairInput(view: EditorView, from: number, to: number, text: string): boolean {
+  const { state } = view;
+  const main = state.selection.main;
+  // As `closeBrackets` decides it: Android keeps a composition open while a word is typed.
+  const composing =
+    detectPlatform(navigator.userAgent) === "android" ? view.composing : view.compositionStarted;
+  if (composing || state.readOnly) return false;
+  if (from !== main.from || to !== main.to) return false;
+  if (!PAIRED.includes(text) && !MARKS.includes(text)) return false;
+  const code =
+    !CODE_PAIRED.has(text) &&
+    (typesIntoCode(state, main.from, main) || typesIntoCode(state, main.to, main));
+  const plain = () => {
+    view.dispatch(state.replaceSelection(text), { scrollIntoView: true, userEvent: "input.type" });
+    return true;
+  };
+  if (!main.empty) {
+    // In code the typed character replaces the selection: `closeBrackets` must not wrap a backtick.
+    if (code) return plain();
+    const close = CLOSING[text] ?? text;
+    view.dispatch(
+      state.changeByRange((range) => ({
+        changes: [
+          { from: range.from, insert: text },
+          { from: range.to, insert: close },
+        ],
+        range: EditorSelection.range(range.anchor + 1, range.head + 1),
+      })),
+      { scrollIntoView: true, userEvent: "input.type" },
+    );
+    return true;
+  }
+  if (text !== "`") return false; // Marks are not paired; CodeMirror pairs the rest.
+  // The third backtick opens a fence: pairing it would leave four.
+  const fence = /^\s*``$/.test(state.sliceDoc(state.doc.lineAt(from).from, from));
+  // Typing over an inserted backtick changes nothing and stays CodeMirror's, also in code.
+  if (!fence && (!code || insertBracket(state, text)?.newDoc.eq(state.doc))) return false;
+  return plain();
+}
+
+/**
+ * Brackets, quotes and backticks get their closing partner, and a selection is wrapped by them or by a
+ * Markdown mark. A setting turns it off, so it is not part of `editorBehavior`.
+ */
+export function autoPair(): Extension {
+  return [
+    EditorState.languageData.of(() => [{ closeBrackets: { brackets: PAIRED } }]),
+    Prec.high(EditorView.inputHandler.of(pairInput)),
+    closeBrackets(),
+    Prec.highest(keymap.of([...closeBracketsKeymap])),
+  ];
 }
 
 /** The end offset of the frontmatter block (through its closing fence); 0 when the note has none. */

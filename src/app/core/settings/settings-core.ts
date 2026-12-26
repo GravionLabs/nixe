@@ -154,6 +154,8 @@ export interface StoredSettings {
   extractEmbed: boolean;
   /** Long lines of code blocks wrap instead of scrolling sideways (#245). */
   wrapCode: boolean;
+  /** Typing a bracket or quote adds its partner, and a selection is wrapped by it or a Markdown mark. */
+  autoPair: boolean;
   /** A single click opens a note in the preview tab; a double click pins it (#416). */
   previewTabs: boolean;
   /** The mode a new tab shows its note in (#377); replaces the former `sourceMode` flag. */
@@ -273,6 +275,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   bookmarksInVault: false,
   extractEmbed: false,
   wrapCode: false,
+  autoPair: true,
   previewTabs: true,
   defaultView: "live",
   exportPageBreaks: true,
@@ -391,6 +394,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     bookmarksInVault: o["bookmarksInVault"] === true,
     extractEmbed: o["extractEmbed"] === true,
     wrapCode: o["wrapCode"] === true,
+    autoPair: o["autoPair"] !== false,
     previewTabs: o["previewTabs"] !== false,
     // A stored `sourceMode: true` of an older version becomes the default view "source".
     defaultView: sanitizeViewMode(

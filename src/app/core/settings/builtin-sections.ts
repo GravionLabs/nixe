@@ -546,6 +546,13 @@ export function builtinSettings(
       ["code", "scroll", "horizontal"],
     ),
     toggle(
+      "auto-pair",
+      $localize`:@@settings.editor.autoPair.label:Pair brackets and quotes`,
+      s.autoPair,
+      $localize`:@@settings.editor.autoPair.description:Typing a bracket or quote adds the closing one. With text selected, the bracket, quote or Markdown mark goes around it.`,
+      ["bracket", "quote", "wrap", "selection", "autopair"],
+    ),
+    toggle(
       "preview-tabs",
       $localize`:@@settings.editor.previewTabs.label:Open notes in a preview tab`,
       s.previewTabs,

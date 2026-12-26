@@ -161,6 +161,7 @@ export class SettingsService {
 
   /** Long lines of code blocks wrap instead of scrolling sideways (#245). */
   readonly wrapCode = signal<boolean>(this.stored.wrapCode);
+  readonly autoPair = signal<boolean>(this.stored.autoPair);
 
   /** A single click opens a note in the preview tab, a double click in its own tab (#416). */
   readonly previewTabs = signal<boolean>(this.stored.previewTabs);
@@ -310,6 +311,7 @@ export class SettingsService {
       bookmarksInVault: this.bookmarksInVault(),
       extractEmbed: this.extractEmbed(),
       wrapCode: this.wrapCode(),
+      autoPair: this.autoPair(),
       previewTabs: this.previewTabs(),
       defaultView: this.defaultView(),
       exportPageBreaks: this.exportPageBreaks(),
@@ -392,6 +394,7 @@ export class SettingsService {
     this.bookmarksInVault.set(s.bookmarksInVault);
     this.extractEmbed.set(s.extractEmbed);
     this.wrapCode.set(s.wrapCode);
+    this.autoPair.set(s.autoPair);
     this.previewTabs.set(s.previewTabs);
     this.defaultView.set(s.defaultView);
     this.exportPageBreaks.set(s.exportPageBreaks);

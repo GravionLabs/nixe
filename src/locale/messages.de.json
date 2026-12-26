@@ -410,6 +410,8 @@
     "settings.editor.math.description": "$…$ und $$…$$ mit KaTeX darstellen.",
     "settings.editor.wrapCode.label": "Zeilen in Codeblöcken umbrechen",
     "settings.editor.wrapCode.description": "Lange Zeilen umbrechen, statt seitlich zu scrollen.",
+    "settings.editor.autoPair.label": "Klammern und Anführungszeichen paaren",
+    "settings.editor.autoPair.description": "Beim Tippen einer Klammer oder eines Anführungszeichens kommt das schließende dazu. Bei markiertem Text wird er von der Klammer, dem Anführungszeichen oder dem Markdown-Zeichen umschlossen.",
     "settings.editor.previewTabs.label": "Notizen in einem Vorschau-Tab öffnen",
     "settings.editor.previewTabs.description": "Ein Klick öffnet eine Notiz im kursiven Vorschau-Tab, der nächste Klick ersetzt ihn; ein Doppelklick, eine Änderung oder Speichern behält den Tab. Aus: Jeder Klick öffnet eine Notiz in einem Tab, der bleibt.",
     "settings.editor.linkPreview.label": "Linkvorschau",

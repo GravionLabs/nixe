@@ -50,6 +50,19 @@ Right-click a cell to add or delete rows and columns, to align a column, or to c
 
 Paste a picture, or drop a file into the note. Nixe copies it into the vault and puts a link like `![[Pasted image 20261209143000.png]]` where the cursor is. A file that is in the vault already is only linked, not copied.
 
+## Brackets and quotes
+
+| You type | What happens |
+|---|---|
+| `(`, `[`, `{`, `"` or a backtick | The closing one is added and the cursor stays between the two |
+| The closing one, where it was added | The cursor moves past it |
+| `Backspace` between an empty pair | Both are removed |
+| One of these, or `*`, `_`, `=`, `~`, `$`, with text selected | It goes around the text, which stays selected. Type `=` twice for `==highlighted==` |
+
+A bracket gets its partner only at the end of a line or before a space or a mark such as `)` or `:`. A quote or backtick gets none next to a letter or digit. In code, only `(`, `[`, `{` and `"` are paired or go around a selection. In the cells of a table in live preview nothing is paired.
+
+To type every character as it is, turn off **Settings → Editor → Pair brackets and quotes**.
+
 ## Indent lists
 
 | Key | Does |

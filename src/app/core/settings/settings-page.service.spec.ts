@@ -212,6 +212,7 @@ describe("settings page", () => {
     expect(items("editor").map((i) => i.id)).toEqual([
       "math",
       "wrap-code",
+      "auto-pair",
       "preview-tabs",
       "link-preview",
       "default-view",

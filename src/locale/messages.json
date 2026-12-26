@@ -557,6 +557,8 @@
     "settings.editor.math.description": "Render $…$ and $$…$$ with KaTeX.",
     "settings.editor.wrapCode.label": "Wrap lines in code blocks",
     "settings.editor.wrapCode.description": "Wrap long lines instead of scrolling sideways.",
+    "settings.editor.autoPair.label": "Pair brackets and quotes",
+    "settings.editor.autoPair.description": "Typing a bracket or quote adds the closing one. With text selected, the bracket, quote or Markdown mark goes around it.",
     "settings.editor.previewTabs.label": "Open notes in a preview tab",
     "settings.editor.previewTabs.description": "A click opens a note in the italic preview tab, the next click replaces it; a double click, an edit or a save keeps the tab. Off: every click opens a note in a tab that stays.",
     "settings.editor.linkPreview.label": "Link preview",
