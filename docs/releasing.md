@@ -230,6 +230,37 @@ license (`scripts/licenses/`); the script fails for a license without one. A Tau
 target (`TAURI_ENV_TARGET_TRIPLE`). The script needs `pnpm install` and cargo; the file is not committed. The dev server does not generate it, so
 the dialog says that the build has none; `node scripts/third-party-notices.mts` writes it by hand.
 
+## Signing environment
+
+The keys that sign (`APPLE_*`, `TAURI_SIGNING_*`, `ANDROID_*`, `IOS_*`) are secrets of the GitHub environment `signing`,
+not of the repository (#1914). A repository secret reaches a run by hand on any branch with the code of that branch; a
+secret of the environment reaches only a job that names it, and GitHub refuses such a job on a ref that is not admitted.
+
+| Admitted branch | Why                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| `main`          | the release (`build` and `android` of `release.yml`) and TestFlight (`upload`)            |
+| `release/next`  | TestFlight of a pre-release, started by hand (`upload` of `testflight.yml`)               |
+
+`build` and `android` name the environment only on a push to `main`; a pull request or a run by hand names none, builds
+unsigned and says so in a notice. `ANDROID_CERT_SHA256` is public and stays a variable of the repository.
+
+Renew a key with `gh secret set <NAME> --env signing --repo GravionLabs/nixe`: it asks for the value; for a value with
+line breaks (the `.p8` files) add `< file`. Never set it without `--env signing`: that makes a repository secret, which every
+branch can read, and the one of the environment wins without a word. Check with `gh secret list --repo GravionLabs/nixe`
+that no signing key is listed there.
+
+### Moving the keys into the environment
+
+The order keeps every release in between signed: while a name is missing in the environment, a job that names it still
+reads the repository secret.
+
+1. The environment exists and admits the two branches.
+2. Set every signing key in the environment; compare the names with `gh secret list --env signing --repo GravionLabs/nixe`.
+3. The workflows that name the environment are on `main` and `release/next`.
+4. A release from `main` and a TestFlight run are signed as before.
+5. Delete the repository secrets of the same names (`gh secret delete <NAME> --repo GravionLabs/nixe`), then run
+   TestFlight once more: it now signs from the environment alone.
+
 ## macOS signing and notarization
 
 Only the `build` job of a push to `main` gets the Apple secrets. Tauri signs with the hardened runtime, notarizes
@@ -253,8 +284,8 @@ certificate or provisioning profile is created.
 
 1. Create the new Developer ID Application certificate or API key (developer.apple.com, App Store Connect), once for
    the team.
-2. Update the six secrets in every GravionLabs repository that signs (`gh secret set <NAME> --repo GravionLabs/<repo>`,
-   values from the password manager, never from the shell history).
+2. Update the six secrets in every GravionLabs repository that signs (`gh secret set <NAME> --repo GravionLabs/<repo>`, here
+   with `--env signing`, values from the password manager, never from the shell history).
 3. Revoke the old certificate or key after a release from `main` with the new values has passed the verify step.
 
 ## Android signing
