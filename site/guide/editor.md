@@ -50,6 +50,16 @@ Right-click a cell to add or delete rows and columns, to align a column, or to c
 
 Paste a picture, or drop a file into the note. Nixe copies it into the vault and puts a link like `![[Pasted image 20261209143000.png]]` where the cursor is. A file that is in the vault already is only linked, not copied.
 
+## Indent lists
+
+| Key | Does |
+|---|---|
+| `Tab` | Indents the line by one level: a bullet, task or numbered item becomes a sub-item. With several lines selected, all of them move |
+| `Shift+Tab` | Outdents the line or the selected lines |
+| `Escape`, then `Tab` | Leaves the editor: the focus moves on. `Escape`, then `Shift+Tab` moves it back |
+
+A numbered item that starts a sub-list gets the number 1. Press `Tab` within two seconds after `Escape`; later it indents again. In a table, `Tab` moves between the cells.
+
 ## Properties
 
 Properties are facts about a note, such as tags, a status or a date. They stand at the very top of the note, between two `---` lines:
