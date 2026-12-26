@@ -40,11 +40,14 @@ describe("updates of Renovate that can be installed", () => {
     packageRules: { matchManagers?: string[]; matchPackageNames?: string[]; enabled?: boolean }[];
   };
 
-  it("only the crates that follow Tauri and the lint and format tools are not updated", () => {
+  it("only Tauri, what follows it and the lint and format tools are not updated", () => {
     expect(config.packageRules.filter((rule) => rule.enabled === false)).toEqual([
       {
         matchManagers: ["cargo"],
         matchPackageNames: [
+          "tauri",
+          "wry",
+          "tao",
           "webkit2gtk",
           "javascriptcore-rs",
           "gtk",
@@ -57,6 +60,12 @@ describe("updates of Renovate that can be installed", () => {
         ],
         enabled: false,
       },
+      // #1966: `tauri build` wants them at the minor version of the crate `tauri`.
+      {
+        matchManagers: ["npm"],
+        matchPackageNames: ["@tauri-apps/api", "@tauri-apps/cli"],
+        enabled: false,
+      },
       // #1939: a new version formats or lints differently and holds back every other update of the group.
       {
         matchManagers: ["npm"],
@@ -64,6 +73,25 @@ describe("updates of Renovate that can be installed", () => {
         enabled: false,
       },
     ]);
+  });
+
+  // #1966: the lock file maintenance ignores the rules above, so the manifests hold the minor version.
+  it("the manifests allow patch releases of Tauri only", () => {
+    const manifest = JSON.parse(readFileSync("package.json", "utf8")) as {
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    const crate = /^tauri = \{ version = "~(\d+\.\d+)\./m.exec(
+      readFileSync("src-tauri/Cargo.toml", "utf8"),
+    )?.[1];
+
+    expect(crate).toBeDefined();
+    for (const range of [
+      manifest.dependencies["@tauri-apps/api"],
+      manifest.devDependencies["@tauri-apps/cli"],
+    ]) {
+      expect(range?.startsWith(`~${crate}.`), range).toBe(true);
+    }
   });
 
   // #1938: without it an update leaves two versions of a shared dependency in the lockfile.

@@ -412,23 +412,20 @@ mod platform {
 
     /// Runs on the main thread: the HTML of the page as it stands now, after its scripts ran. The
     /// script runs in the page, which has no IPC; the result comes back through WebKit.
-    // `evaluate_javascript` needs the `v2_40` feature of webkit2gtk, which wry does not enable.
-    #[expect(
-        deprecated,
-        reason = "`evaluate_javascript` needs a feature wry does not enable"
-    )]
     pub fn capture_dom(webview: tauri::webview::PlatformWebview, reply: DomReply) {
-        webview.inner().run_javascript(
+        webview.inner().evaluate_javascript(
             "document.documentElement.outerHTML",
+            None,
+            None,
             gtk::gio::Cancellable::NONE,
             move |result| {
                 let _ = reply.send(
                     result
                         .map_err(|e| RenderError::Failed(e.to_string()))
-                        .and_then(|r| {
-                            r.js_value()
-                                .filter(|v| v.is_string())
-                                .map(|v| v.to_str().to_string())
+                        .and_then(|value| {
+                            value
+                                .is_string()
+                                .then(|| value.to_str().to_string())
                                 .ok_or_else(|| RenderError::Failed("the page has no DOM".into()))
                         }),
                 );

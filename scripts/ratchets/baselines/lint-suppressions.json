@@ -2,7 +2,7 @@
   "src-tauri/src/commands/vault_ops.rs": 2,
   "src-tauri/src/lib.rs": 1,
   "src-tauri/src/links/mod.rs": 3,
-  "src-tauri/src/links/render.rs": 6,
+  "src-tauri/src/links/render.rs": 5,
   "src-tauri/src/links/share.rs": 1,
   "src-tauri/src/pdf_print.rs": 3,
   "src-tauri/src/scripts/trigger.rs": 1,

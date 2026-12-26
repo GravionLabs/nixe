@@ -30,7 +30,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
+# `~2.13`: another minor version may come with another webview, so the lock file maintenance does not
+# move to one. Raised by hand with the crates below that follow it (`.github/renovate.json5`).
+tauri = { version = "~2.13.1", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 percent-encoding = "2"
@@ -128,11 +130,12 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std"
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
 # The screenshot and the PDF of a link note (#506) and the PDF export (#599): the same versions as the webview of Tauri.
-webkit2gtk = "=2.0.2"
+# `v2_40`: `evaluate_javascript`, which wry asks for too.
+webkit2gtk = { version = "3", features = ["v2_40"] }
 # Reads the DOM of the rendered page (#928); the version of webkit2gtk.
-javascriptcore-rs = "=1.1"
-gtk = "0.18"
-cairo-rs = { version = "0.18", features = ["png"] }
+javascriptcore-rs = "2"
+gtk = "0.19"
+cairo-rs = { version = "0.22", features = ["png"] }
 
 # The test of the Android certificate bundle (#1487); on Linux `git2` compiles the same vendored OpenSSL.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
