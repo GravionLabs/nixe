@@ -272,7 +272,7 @@ The owner does these steps once. Each step needs the access of the team of the A
    ([Re-signing](#re-signing-with-the-own-certificate)). The `.p12` (base64), its password and both
    profiles (base64) go into the owner's 1Password item `Apple-App-Store-Nixe`. The certificate and
    the profiles run out after a year: renew them there, then set the four secrets again.
-6. **Repository secrets.** Set the eight secrets of the table below on `GravionLabs/nixe`, with `gh secret set <NAME> --repo GravionLabs/nixe`, the values from the password manager and never from the shell history. The macOS secrets of `release.yml` are not used here ([releasing.md](releasing.md)).
+6. **Secrets.** Set the eight secrets of the table below in the environment `signing` of `GravionLabs/nixe` ([releasing.md](releasing.md#signing-environment)), with `gh secret set <NAME> --env signing --repo GravionLabs/nixe`, the values from the password manager and never from the shell history. The macOS secrets of `release.yml` are not used here ([releasing.md](releasing.md)).
 7. **First run.** Start the TestFlight workflow by hand (see below). The `upload` job first fails with the names of the secrets that are missing.
 8. **Testers.** In App Store Connect add the testers to the TestFlight group of the app; they install the build as in [Install](#install).
 
