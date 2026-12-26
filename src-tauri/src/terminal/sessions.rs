@@ -1,4 +1,7 @@
 //! The PTY sessions: opening, input, closing and reaping.
+//! On Windows the output of a ConPTY does not end with the child but with the console host, which
+//! runs until the pseudoconsole is closed; `portable-pty` closes it when the master is dropped. A
+//! session there has a third thread that waits for the child and drops the master (#1759).
 
 use super::Shell;
 use std::collections::HashMap;
@@ -15,6 +18,9 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 /// How long closing waits for the reader thread to end.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// How often the console thread of Windows looks whether the child has exited.
+const EXIT_POLL: Duration = Duration::from_millis(50);
+
 /// What a session reports to its sink.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
@@ -26,7 +32,8 @@ pub enum Event {
 type Sink = Arc<dyn Fn(Event) + Send + Sync>;
 
 struct Session {
-    master: Box<dyn MasterPty + Send>,
+    /// None once the console thread took it, on Windows after the child exited.
+    master: Option<Box<dyn MasterPty + Send>>,
     /// To the writer thread, which ends when this is dropped.
     input: Sender<Vec<u8>>,
     child: Box<dyn Child + Send + Sync>,
@@ -124,7 +131,7 @@ impl Sessions {
         self.map.lock().unwrap().insert(
             id,
             Session {
-                master: pair.master,
+                master: Some(pair.master),
                 input,
                 child,
                 reader: Some(handle),
@@ -132,6 +139,17 @@ impl Sessions {
                 go: Some(go),
             },
         );
+        // After the insert: the thread ends when it does not find the session.
+        if cfg!(windows) {
+            let sessions = self.map.clone();
+            let spawned = std::thread::Builder::new()
+                .name(format!("terminal-{id}-console"))
+                .spawn(move || close_console_after_child(&sessions, id));
+            if let Err(e) = spawned {
+                let _ = self.close(id);
+                return Err(format!("terminal: {e}"));
+            }
+        }
         Ok(id)
     }
 
@@ -158,10 +176,13 @@ impl Sessions {
     pub fn resize(&self, id: u64, rows: u16, cols: u16) -> Result<(), String> {
         let map = self.map.lock().unwrap();
         let session = map.get(&id).ok_or_else(|| not_open(id))?;
-        session
-            .master
-            .resize(size(rows, cols))
-            .map_err(|e| format!("terminal: {e}"))
+        match &session.master {
+            Some(master) => master
+                .resize(size(rows, cols))
+                .map_err(|e| format!("terminal: {e}")),
+            // The child has exited: there is no console left to resize.
+            None => Ok(()),
+        }
     }
 
     /// Kills the child, reaps it and frees the session; an error when it is not open.
@@ -188,7 +209,39 @@ impl Sessions {
     }
 }
 
+/// Waits for the child of session `id` and then drops the master, which closes the console; the
+/// reader thread goes on reading, sees the end of the output and reaps the session. Before Windows
+/// 11 24H2 closing waits until the output is drained: so neither on the reader thread nor under the
+/// lock, and before `attach` it waits for the reader to start. Ends early when `close` or the reader
+/// removed the session.
+fn close_console_after_child(map: &Mutex<HashMap<u64, Session>>, id: u64) {
+    loop {
+        let exited = match map.lock().unwrap().get_mut(&id) {
+            None => return,
+            Some(session) => match session.child.try_wait() {
+                Ok(Some(_)) => Some(session.master.take()),
+                Ok(None) => None,
+                Err(e) => {
+                    log::warn!("terminal {id}: the end of the child is not noticed: {e}");
+                    return;
+                }
+            },
+        };
+        // The lock is free here.
+        if let Some(master) = exited {
+            drop(master);
+            return;
+        }
+        std::thread::sleep(EXIT_POLL);
+    }
+}
+
 fn finish(mut session: Session) {
+    // Windows: before `attach` the reader does not read yet, and closing the console below may wait
+    // until it does.
+    if cfg!(windows) {
+        session.go = None;
+    }
     let _ = session.child.kill();
     let _ = session.child.wait();
     // Dropping the master ends the reader on Windows, where closing the console is what ends it.

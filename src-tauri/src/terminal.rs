@@ -1,7 +1,7 @@
 //! Terminal sessions (#359): a PTY per session with the shell in the vault root, desktop only.
-//! The output of a session goes to the frontend as events; every session has one reader thread
-//! that ends when the child exits or the session is closed, and one writer thread for the input.
-//! A session whose child exits by itself is reaped and removed before its `Exit` event (#1650).
+//! The output of a session goes to the frontend as events. The sessions and their threads are in
+//! `sessions`; a session whose child exits by itself is reaped and removed before its `Exit` event
+//! (#1650, on Windows #1759).
 
 use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};

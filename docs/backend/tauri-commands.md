@@ -287,7 +287,7 @@ The commands of the capture window (see [../capture.md](../capture.md)). On mobi
 
 ## Terminal
 
-Desktop only (`cfg(desktop)`, `terminal.rs`; not compiled on iOS). Every command that starts or drives a session is refused with `the terminal is turned off` until `terminal_set_enabled` asked the user and was confirmed (off by default; the webview cannot turn it on, [access.md](access.md)).
+Desktop only (`cfg(desktop)`, `terminal.rs`, the PTY sessions in `terminal/sessions.rs`; not compiled on iOS). Every command that starts or drives a session is refused with `the terminal is turned off` until `terminal_set_enabled` asked the user and was confirmed (off by default; the webview cannot turn it on, [access.md](access.md)).
 
 | Command | Signature | Notes |
 |---|---|---|
@@ -305,7 +305,7 @@ Desktop only (`cfg(desktop)`, `terminal.rs`; not compiled on iOS). Every command
 
 **Login-shell `PATH` (#970).** On macOS and Linux the programs of the presets (`claude`, `copilot`, `npx`), `gh` of the Git sign-in and the harness of the agent scripts and folder triggers (with the runner's `git`, #1649) are looked up in, and started with, the `PATH` of the user's login shell (`$SHELL -lic`, read once and cached, `login_path.rs`; 5 s timeout; the value sits between markers so a motd does not matter). When the shell fails or times out, the `PATH` of the process is used. Windows always uses the process `PATH`. An app started from the desktop launcher has no `~/.local/bin` in its own `PATH`.
 
-Output arrives as the event `terminal-output-<id>` with `{ data }` (base64 of the raw bytes, a read may end inside a UTF-8 sequence); the end of the output as `terminal-exit-<id>`. Every session has one reader thread that ends with the child or the close, and one writer thread for the input. A session whose child ends by itself is reaped and removed before `terminal-exit-<id>`. Closing twice, closing an exited session or writing to it is an error (the panel ignores the one of its close call after the exit event). All sessions are closed when the app exits.
+Output arrives as the event `terminal-output-<id>` with `{ data }` (base64 of the raw bytes, a read may end inside a UTF-8 sequence); the end of the output as `terminal-exit-<id>`. Every session has one reader thread that ends with the child or the close, and one writer thread for the input. A session whose child ends by itself is reaped and removed before `terminal-exit-<id>`. On Unix the output ends with the child. On Windows it does not: the console host of the ConPTY runs until the pseudoconsole is closed. So a session there has a third thread that looks every 50 ms whether the child has exited, and then drops the PTY master, which closes the console; the reader thread goes on reading, sees the end of the output, reaps the session and sends the event (before `terminal_attach` the reader does not read yet, so output and end still wait for it). Closing the console also ends the programs that the shell left attached to it. Closing twice, closing an exited session or writing to it is an error (the panel ignores the one of its close call after the exit event). All sessions are closed when the app exits.
 
 ## Agent scripts
 
