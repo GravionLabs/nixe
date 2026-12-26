@@ -19,6 +19,8 @@ const prefix = base.replace(/\/$/, "");
 const REPO_URL = "https://github.com/GravionLabs/nixe";
 // The host of GitHub Pages; the path is `base`. With it Starlight writes the sitemap.
 const SITE = "https://gravionlabs.github.io";
+// `public/social-preview.png`, the copy of `.github/social-preview.png` that the site serves.
+const SOCIAL_IMAGE = `${SITE}${prefix}/social-preview.png`;
 
 /**
  * A page that has a folder of the same name is written to `<folder>.html`, but its published address
@@ -55,8 +57,12 @@ export default defineConfig({
       description:
         "An app for macOS, Windows, Linux, Android and the iPhone for a vault of plain Markdown notes: editor, links and backlinks, search and Git sync.",
       favicon: "/logo.png",
-      // The picture of a shared link; crawlers take an absolute address only.
-      head: [{ tag: "meta", attrs: { property: "og:image", content: `${SITE}${prefix}/logo.png` } }],
+      // The picture of a shared link; crawlers take an absolute address only. Starlight writes
+      // `twitter:card` (`summary_large_image`) by itself.
+      head: [
+        { tag: "meta", attrs: { property: "og:image", content: SOCIAL_IMAGE } },
+        { tag: "meta", attrs: { name: "twitter:image", content: SOCIAL_IMAGE } },
+      ],
       social: [{ icon: "github", label: "GitHub", href: REPO_URL }],
       editLink: { baseUrl: `${REPO_URL}/edit/main/site/` },
       sidebar: starlightSidebar(guideSidebar),
