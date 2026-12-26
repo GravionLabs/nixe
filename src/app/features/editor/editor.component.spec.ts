@@ -232,14 +232,13 @@ describe("EditorComponent auto-pairing", () => {
     await answer(true);
     await vi.waitFor(() => expect(el.querySelector(".cm-content")).not.toBeNull());
     const view = EditorView.findFromDOM(el.querySelector<HTMLElement>(".cm-editor")!)!;
-    const paired = () => view.state.languageDataAt("closeBrackets", 0).length > 0;
+    const paired = () =>
+      view.state.languageDataAt<{ brackets: string[] }>("closeBrackets", 0)[0]!.brackets.length > 0;
     const setting = TestBed.inject(SettingsService).autoPair;
     expect(paired()).toBe(true);
     setting.set(false);
-    fixture.detectChanges();
     expect(paired()).toBe(false);
     setting.set(true);
-    fixture.detectChanges();
     expect(paired()).toBe(true);
     fixture.destroy();
   });

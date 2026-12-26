@@ -1,10 +1,6 @@
 import { Injectable, computed, effect, inject, signal } from "@angular/core";
 import type { LanguageSetting } from "../i18n/language";
-import type {
-  HxAppearanceStore,
-  HxSettingsOptions,
-  HxSettingsSection,
-} from "@gravionlabs/helix-app";
+import type { HxAppearanceStore, HxSettingsSection } from "@gravionlabs/helix-app";
 import type { HxDensity } from "@gravionlabs/helix-ui";
 import { HxTheme } from "@gravionlabs/helix-ui";
 
@@ -566,19 +562,3 @@ export class SettingsService {
     this.zoom.set(100);
   }
 }
-
-/**
- * The options of `provideHxSettings` with the store of `SettingsService`, so the helix Appearance page reads and
- * writes the settings file and nothing goes to `localStorage`, and with nixe's sections of that page (#730).
- * helix reads `appearance` once while it sets up its settings, in an injection context, so the getter injects the
- * service there.
- */
-export const HX_SETTINGS_OPTIONS: HxSettingsOptions = {
-  get appearance() {
-    const settings = inject(SettingsService);
-    return {
-      store: settings.appearanceStore,
-      extraSections: () => settings.appearanceSections()(),
-    };
-  },
-};

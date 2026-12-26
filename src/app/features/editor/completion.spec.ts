@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CompletionData } from "./completion";
 import { tagSource, wikilinkSource } from "./completion";
-import { autoPair } from "./editor-extensions";
+import { autoPair } from "./auto-pair";
 
 const data: CompletionData = {
   notes: async () => [

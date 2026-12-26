@@ -10,7 +10,7 @@ import {
   setSearchQuery,
 } from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
-import { EditorView, runScopeHandlers } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import { parseTranslations } from "../../core/i18n/language";
 import { matchCountLabel } from "./editor-extensions";
-import { autoPair, editorBehavior, editorTheme, noteName, searchPhrases } from "./editor-extensions";
+import { editorBehavior, editorTheme, noteName, searchPhrases } from "./editor-extensions";
 
 /**
  * The editors whose test does not destroy them: each is destroyed after its test, so none answers a later resize of
@@ -448,142 +448,5 @@ describe("search phrases", () => {
       replaceAll(view);
       expect(announced.at(-1)).toBe("2 Treffer ersetzt.");
     });
-  });
-});
-
-describe("autoPair", () => {
-  /** An editor of `doc`: `|` is the cursor, `<…>` a selection. */
-  function editor(doc: string): EditorView {
-    const open = doc.indexOf("<");
-    const anchor = open >= 0 ? open : doc.indexOf("|");
-    const head = open >= 0 ? doc.indexOf(">") - 1 : anchor;
-    const text = open >= 0 ? doc.replace("<", "").replace(">", "") : doc.replace("|", "");
-    return keep(
-      new EditorView({
-        parent: document.body,
-        state: EditorState.create({
-          doc: text,
-          selection: { anchor, head },
-          extensions: [
-            editorBehavior({ onSave: () => {}, onBlur: () => {}, onLink: () => {} }),
-            autoPair(),
-          ],
-        }),
-      }),
-    );
-  }
-
-  /** Types as the browser does: the input handlers first, else the plain insert. */
-  function type(view: EditorView, text: string): void {
-    for (const char of text) {
-      const { from, to } = view.state.selection.main;
-      const plain = () =>
-        view.state.update(view.state.replaceSelection(char), { userEvent: "input.type" });
-      const handled = view.state
-        .facet(EditorView.inputHandler)
-        .some((handler) => handler(view, from, to, char, plain));
-      if (!handled) view.dispatch(plain());
-    }
-  }
-
-  const backspace = (view: EditorView): void => {
-    runScopeHandlers(view, new KeyboardEvent("keydown", { key: "Backspace" }), "editor");
-  };
-
-  /** The document in the notation of `editor`. */
-  function shown(view: EditorView): string {
-    const text = view.state.doc.toString();
-    const { from, to } = view.state.selection.main;
-    return from === to
-      ? `${text.slice(0, from)}|${text.slice(from)}`
-      : `${text.slice(0, from)}<${text.slice(from, to)}>${text.slice(to)}`;
-  }
-
-  const after = (doc: string, typed: string): string => {
-    const view = editor(doc);
-    type(view, typed);
-    return shown(view);
-  };
-
-  const pairs = [
-    ["(", ")"],
-    ["[", "]"],
-    ["{", "}"],
-    ['"', '"'],
-    ["`", "`"],
-  ] as const;
-
-  it.each(pairs)("pairs %s, moves past %s and removes the empty pair", (open, close) => {
-    const view = editor("a |");
-    type(view, open);
-    expect(shown(view)).toBe(`a ${open}|${close}`);
-    type(view, close);
-    expect(shown(view)).toBe(`a ${open}${close}|`);
-    view.dispatch({ selection: { anchor: 3 } });
-    backspace(view);
-    expect(shown(view)).toBe("a |");
-  });
-
-  it("removes an empty pair in a list item and a quote", () => {
-    for (const start of ["- |", "> |", "- [ ] |"]) {
-      const view = editor(start);
-      type(view, "(");
-      backspace(view);
-      expect(shown(view)).toBe(start);
-    }
-  });
-
-  it("does not pair in front of a word, nor a quote behind one", () => {
-    expect(after("|word", "(")).toBe("(|word");
-    expect(after("5|", '"')).toBe('5"|');
-  });
-
-  it.each([...pairs, ["*", "*"], ["_", "_"], ["=", "="], ["~", "~"], ["$", "$"]] as const)(
-    "wraps a selection in %s and keeps it selected",
-    (open, close) => {
-      expect(after("a <word> b", open)).toBe(`a ${open}<word>${close} b`);
-    },
-  );
-
-  it("wraps again, and over several lines", () => {
-    expect(after("<word>", "==")).toBe("==<word>==");
-    expect(after("<one\ntwo>", "*")).toBe("*<one\ntwo>*");
-  });
-
-  it("does not pair a mark without a selection, nor replace a selection otherwise", () => {
-    for (const mark of ["*", "_", "=", "~", "$"]) expect(after("a |", mark)).toBe(`a ${mark}|`);
-    expect(after("a <word> b", "x")).toBe("a x| b");
-  });
-
-  const code = [
-    ["inline code", "`a | b`", "`a <word> b`"],
-    ["a fenced block", "```\na |\n```", "```\na <word>\n```"],
-    ["an unclosed block at its end", "```\na |", "```\na <word>"],
-    ["an indented block", "text\n\n    a |", "text\n\n    a <word>"],
-  ] as const;
-
-  it.each(code)("pairs and wraps only brackets and quotes in %s", (_name, cursor, selected) => {
-    for (const [open, close] of [["(", ")"], ["[", "]"], ["{", "}"], ['"', '"']] as const) {
-      expect(after(cursor, open)).toBe(cursor.replace("|", `${open}|${close}`));
-      expect(after(selected, open)).toBe(selected.replace("<word>", `${open}<word>${close}`));
-    }
-    for (const mark of ["`", "*", "_", "=", "~", "$"]) {
-      expect(after(cursor, mark)).toBe(cursor.replace("|", `${mark}|`));
-      expect(after(selected, mark)).toBe(selected.replace("<word>", `${mark}|`));
-    }
-  });
-
-  it("wraps a code span or block selected as a whole", () => {
-    expect(after("a <`code`> b", "*")).toBe("a *<`code`>* b");
-    expect(after("<```\ncode\n```>", "~")).toBe("~<```\ncode\n```>~");
-  });
-
-  it("moves past an inserted backtick although it stands in code by then", () => {
-    expect(after("|", "`code`")).toBe("`code`|");
-  });
-
-  it("leaves the three backticks of a fence alone", () => {
-    expect(after("|", "```")).toBe("```|");
-    expect(after("  |", "```js")).toBe("  ```js|");
   });
 });

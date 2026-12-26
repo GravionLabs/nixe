@@ -70,7 +70,8 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { CompletionData } from "./completion";
 import { FoldStateService } from "../../core/fold/fold-state.service";
-import { autoPair, editorBehavior, editorTheme, noteName, openFind } from "./editor-extensions";
+import { editorBehavior, editorTheme, noteName, openFind } from "./editor-extensions";
+import { revealCursor } from "./reveal-cursor";
 import { dispatchText } from "./text-change";
 import { BaseBlocks } from "../bases/base-blocks";
 import { ExternalCompareComponent } from "./external-compare.component";
@@ -140,8 +141,6 @@ export class EditorComponent implements OnDestroy {
   );
 
   private readonly theme = new Compartment();
-  /** Holds the auto-pairing; empty while the setting is off. */
-  private readonly pairs = new Compartment();
   /** Holds the live preview; empty in source mode. */
   private readonly live = new Compartment();
   private readonly markdown = inject(MarkdownService);
@@ -221,11 +220,6 @@ export class EditorComponent implements OnDestroy {
     });
 
     effect(() => {
-      const effects = this.pairs.reconfigure(this.pairing());
-      this.view?.dispatch({ effects });
-    });
-
-    effect(() => {
       const dark = this.settings.dark();
       const zoom = this.settings.zoom();
       this.view?.dispatch({ effects: this.theme.reconfigure(editorTheme(dark, zoom)) });
@@ -234,22 +228,7 @@ export class EditorComponent implements OnDestroy {
     // The room below the text changed: keep a cursor that is being typed at above the toolbox.
     effect(() => {
       this.toolboxSpace();
-      untracked(() => this.revealCursor());
-    });
-  }
-
-  private pairing(): Extension {
-    return this.settings.autoPair() ? autoPair() : [];
-  }
-
-  private revealCursor(): void {
-    const view = this.view;
-    if (!view) return;
-    view.requestMeasure();
-    // The new padding is in the DOM only after this change detection.
-    requestAnimationFrame(() => {
-      if (this.view !== view || !view.hasFocus) return;
-      view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
+      untracked(() => revealCursor(this.view));
     });
   }
 
@@ -356,8 +335,8 @@ export class EditorComponent implements OnDestroy {
               ? this.preview.hover(targetOf(hover.value), hover.anchor, hover.modifier)
               : this.preview.leave(),
           completion: this.completionData,
+          autoPair: () => this.settings.autoPair(),
         }),
-        this.pairs.of(this.pairing()),
         noteName(fileLabel(current)),
         folding((lines) => {
           if (this.session === session && !this.restoringFolds) this.folds.set(session.path, lines);

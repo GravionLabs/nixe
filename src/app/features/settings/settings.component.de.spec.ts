@@ -14,7 +14,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { parseTranslations } from "../../core/i18n/language";
 import { backend } from "../../core/file/backend";
-import { HX_SETTINGS_OPTIONS } from "../../core/settings/settings.service";
+import { HX_SETTINGS_OPTIONS } from "../../core/settings/settings-options";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { GitTokenSettingComponent } from "./git-token-setting.component";
 import { LocationsSettingComponent } from "./locations-setting.component";
