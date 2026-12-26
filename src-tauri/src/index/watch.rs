@@ -10,7 +10,7 @@ use serde::Serialize;
 use super::scan::{delete_note, insert_note, reresolve_all, scan, ScanSummary};
 use crate::vault::meta;
 use crate::vault::resolve::{is_markdown_path, Resolver};
-use crate::vault::{nanos, walk_vault, VaultFile, SKIPPED_DIRS};
+use crate::vault::{nanos, vault_file, walk_vault, VaultFile, SKIPPED_DIRS};
 use crate::watcher::Batch;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -141,7 +141,9 @@ pub fn map_events(
     root: &Path,
     raw: &[PathBuf],
 ) -> rusqlite::Result<Vec<VaultChange>> {
-    let known = stamps(conn)?;
+    let mut known = conn.prepare_cached("SELECT size, mtime_ns FROM files WHERE path = ?1")?;
+    // The paths below the folder `a/` are those from `a/` up to `a0`, the next character.
+    let mut below = conn.prepare_cached("SELECT path FROM files WHERE path >= ?1 AND path < ?2")?;
     let mut paths: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
     let mut push = |p: String, paths: &mut Vec<String>| {
@@ -164,9 +166,9 @@ pub fn map_events(
             }
         } else if !raw_path.exists() {
             // A removed folder takes every indexed file below it along.
-            let prefix = format!("{rel}/");
-            for k in known.keys().filter(|k| k.starts_with(&prefix)) {
-                push(k.clone(), &mut paths);
+            let bounds = [format!("{rel}/"), format!("{rel}0")];
+            for k in below.query_map(bounds, |r| r.get(0))? {
+                push(k?, &mut paths);
             }
             push(rel, &mut paths);
         } else {
@@ -180,10 +182,13 @@ pub fn map_events(
     let mut changes = Vec::new();
     let mut folders: Vec<(String, ChangeKind)> = Vec::new();
     for p in &paths {
-        match (stamp_of(&root.join(p)), known.get(p)) {
+        let indexed: Option<(i64, i64)> = known
+            .query_row([p], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        match (stamp_of(&root.join(p)), indexed) {
             (Some(stamp), None) => created.push((p.clone(), stamp)),
             (Some(_), Some(_)) => changes.push(VaultChange::new(p, ChangeKind::Modify)),
-            (None, Some(stamp)) => removed.push((p.clone(), *stamp)),
+            (None, Some(stamp)) => removed.push((p.clone(), stamp)),
             // A folder without files (new, or gone) changes the tree, not the index.
             (None, None) if root.join(p).is_dir() => folders.push((p.clone(), ChangeKind::Create)),
             (None, None) if !root.join(p).exists() => folders.push((p.clone(), ChangeKind::Remove)),
@@ -218,8 +223,58 @@ pub fn map_events(
     Ok(changes)
 }
 
+/// True for a file whose rules decide which files the index holds.
+fn is_ignore_file(path: &str) -> bool {
+    matches!(path.rsplit('/').next(), Some(".gitignore" | ".ignore"))
+}
+
+/// The changes to apply and the files they name, when the batch leaves the set of indexed files
+/// as it is: every change is a modified file that is still there, or names nothing the index
+/// holds or takes (an ignored file, an empty folder), and is left out. `None` when the set of
+/// files may differ.
+fn contents_only<'a>(
+    conn: &Connection,
+    root: &Path,
+    changes: &'a [VaultChange],
+) -> rusqlite::Result<Option<(Vec<&'a VaultChange>, Vec<VaultFile>)>> {
+    // A removed file that was not indexed may still be a link target (an unreadable note).
+    let mut held = conn.prepare_cached(
+        "SELECT EXISTS (SELECT 1 FROM files WHERE path = ?1)
+             OR EXISTS (SELECT 1 FROM links WHERE resolved = ?1)",
+    )?;
+    let mut apply = Vec::new();
+    let mut files = Vec::new();
+    for change in changes {
+        if change.from.is_some() || is_ignore_file(&change.path) {
+            return Ok(None);
+        }
+        let file = vault_file(root, &change.path);
+        match (change.kind, file) {
+            (ChangeKind::Modify, Some(file)) => {
+                apply.push(change);
+                files.push(file);
+            }
+            (ChangeKind::Create, None) | (ChangeKind::Remove, _)
+                if !held.query_row([&change.path], |r| r.get::<_, bool>(0))? => {}
+            _ => return Ok(None),
+        }
+    }
+    Ok(Some((apply, files)))
+}
+
+/// The paths of every indexed file.
+fn indexed_paths(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT path FROM files")?;
+    let rows = stmt.query_map([], |r| r.get(0))?;
+    rows.collect()
+}
+
 /// Applies `changes` to the index: changed notes are re-extracted, removed ones dropped and a
 /// renamed one moves to its new path. Links are re-resolved when the set of files changed.
+///
+/// A batch that only modifies files reads just those: the link targets come from the index. Any
+/// other batch walks the vault, and one that changes a `.gitignore` or `.ignore` file is followed
+/// by a scan, which adds and drops what the rules now say.
 pub fn apply_changes(
     conn: &mut Connection,
     root: &Path,
@@ -228,15 +283,20 @@ pub fn apply_changes(
     if changes.is_empty() {
         return Ok(ScanSummary::default());
     }
-    let files = walk_vault(root);
+    let (changes, files, mut paths) = match contents_only(conn, root, changes)? {
+        Some((apply, _)) if apply.is_empty() => return Ok(ScanSummary::default()),
+        Some((apply, files)) => (apply, files, indexed_paths(conn)?),
+        None => {
+            let files = walk_vault(root);
+            let paths = files.iter().map(|f| f.path.clone()).collect();
+            (changes.iter().collect(), files, paths)
+        }
+    };
     let present: HashMap<&str, &VaultFile> = files.iter().map(|f| (f.path.as_str(), f)).collect();
     // A highlight file is no link target.
-    let paths: Vec<&str> = files
-        .iter()
-        .map(|f| f.path.as_str())
-        .filter(|p| !super::is_highlight(p))
-        .collect();
+    paths.retain(|p| !super::is_highlight(p));
     let resolver = Resolver::new(&paths);
+    let rules_changed = changes.iter().any(|c| is_ignore_file(&c.path));
 
     let tx = conn.transaction()?;
     let mut summary = ScanSummary::default();
@@ -297,6 +357,11 @@ pub fn apply_changes(
         reresolve_all(&tx, &resolver)?;
     }
     tx.commit()?;
+    if rules_changed {
+        let scanned = scan(conn, root, |_| {})?;
+        summary.extracted += scanned.extracted;
+        summary.removed += scanned.removed;
+    }
     Ok(summary)
 }
 
