@@ -31,6 +31,7 @@ import { PluginRegistrations } from "./plugin-registrations";
 import { PLUGIN_CODE_LOADER } from "./plugin-script.service";
 import { type PluginSettingTabLike, domSink, tooltipOf } from "./plugin-settings";
 import { PluginTooltips } from "./plugin-tooltips";
+import { PluginUnmapped } from "./plugin-unmapped";
 import { PluginVault } from "./plugin-vault";
 import { PluginWorkspace } from "./plugin-workspace";
 import { PluginViewRegistry } from "./plugin-views";
@@ -68,6 +69,7 @@ export class PluginHost {
   private readonly vault = inject(PluginVault);
   private readonly workspace = inject(WorkspaceService);
   private readonly failures = inject(PluginFailures);
+  private readonly missing = inject(PluginUnmapped);
   private readonly markdown = inject(PluginMarkdown);
   private readonly settings = inject(HxSettingsRegistry);
   private readonly messages = inject(HxMessageService);
@@ -91,7 +93,6 @@ export class PluginHost {
 
   /** The enabled plugins by id, also while their `onload` is pending. */
   private readonly running = new Map<string, RunningPlugin>();
-  private readonly touched = new Map<string, Set<string>>();
   /** The `app` of every enabled plugin, in the order they were enabled. */
   private apps: object[] = [];
 
@@ -117,9 +118,8 @@ export class PluginHost {
     const plugin: RunningPlugin = { registrations, instance: null };
     this.running.set(id, plugin);
     this.failures.clear(id);
-    const touched = new Set<string>();
+    const unmapped = this.missing.start(id);
     const tabs: PluginSettingTabLike[] = [];
-    this.touched.set(id, touched);
 
     // Set below: a command reads the view when it runs, after the api exists.
     let activeView: () => MarkdownViewLike | null = () => null;
@@ -155,7 +155,7 @@ export class PluginHost {
       },
       ...this.vault.api((undo) => registrations.add(undo)),
       workspace: this.notes.api((undo) => registrations.add(undo)),
-      unmapped: (name) => touched.add(name),
+      unmapped,
       loadData: () => this.loadData(id, vault),
       saveData: (data) => this.saveData(id, vault, data),
       addSettingTab: (tab) => {
@@ -211,7 +211,7 @@ export class PluginHost {
   async disable(id: string): Promise<void> {
     const plugin = this.running.get(id);
     this.running.delete(id);
-    this.touched.delete(id);
+    this.missing.clear(id);
     this.failures.clear(id);
     if (!plugin) return;
     // Before onunload and without waiting: a plugin that hangs keeps nothing.
@@ -232,8 +232,8 @@ export class PluginHost {
   }
 
   /** The Obsidian API a plugin touched so far that Nixe does not map, sorted. */
-  unmapped(id: string): string[] {
-    return [...(this.touched.get(id) ?? [])].sort();
+  unmapped(id: string): readonly string[] {
+    return this.missing.of(id);
   }
 
   /** How many undo functions the run of a plugin holds; 0 when it is not enabled. */

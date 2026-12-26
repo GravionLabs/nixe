@@ -208,7 +208,7 @@ A remote operation (`credentials.rs`, `gitsync::with_auth`) fails with `auth-req
 | Command | Rust signature | Called from | Purpose |
 |---|---|---|---|
 | `index_start` | `(root: String) -> Result<(), CommandError>` | `WorkspaceService`, `TasksService` and others | Starts a background scan of the vault and returns at once; a running scan of the same vault is left alone. |
-| `index_status` | `() -> IndexStatus` | `IndexService` | The state of the scan. |
+| `index_status` | `() -> IndexStatus` | `IndexService` | The state of the scan, and in `unwatched` why the vault is not watched (see [file watching](file-watching.md#a-vault-that-is-not-watched)). |
 | `notes` | `() -> Result<Vec<NoteSummary>, CommandError>` | completion, `BaseComponent` and others | Every note of the index. |
 | `note_meta` | `(path: String) -> Result<Option<NoteRecord>, CommandError>` | `BacklinksService` | The indexed data of one note; `None` for a note the index does not know. |
 | `backlinks` | `(path: String) -> Result<Vec<Backlink>, CommandError>` | `BacklinksService` | The notes that link to a note. |

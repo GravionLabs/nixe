@@ -29,6 +29,7 @@ import type { CustomSettingRow, SectionSources } from "./builtin-sections";
 import { builtinSettings, parseList } from "./builtin-sections";
 import { LocationsService } from "./locations.service";
 import type { ToolbarSetting } from "./setting-rows";
+import type { SettingRowTemplates } from "./setting-rows";
 import { SettingsPageService } from "./settings-page.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
 import { SkillsService } from "../skills/skills.service";
@@ -39,12 +40,9 @@ import { HX_SETTINGS_OPTIONS, SettingsService } from "./settings.service";
 import { DEFAULT_TOOLBAR_COMMANDS } from "./toolbar-core";
 
 const template = (name: string) => ({ name }) as unknown as TemplateRef<unknown>;
-const ROWS = {
-  shortcut: template("shortcut"),
-  token: template("token"),
-  locations: template("locations"),
-  toolbar: template("toolbar"),
-};
+const ROWS = Object.fromEntries(
+  ["shortcut", "token", "locations", "toolbar", "unmapped"].map((n) => [n, template(n)]),
+) as unknown as SettingRowTemplates;
 
 const agent = (
   id: string,

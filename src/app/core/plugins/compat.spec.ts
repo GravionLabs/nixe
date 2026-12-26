@@ -123,6 +123,28 @@ describe("Plugin compatibility", () => {
     expect(registry.all().every((c) => c.id.startsWith("calendar:"))).toBe(true);
   });
 
+  it.each(["number-headings-obsidian", "highlightr", "obsidian-charts"])(
+    "%s touches no API that is not mapped when it loads (#1985)",
+    async (folder) => {
+      const { manifest, mainJs } = load(folder);
+      await enablePlugin(manifest, mainJs);
+      expect(host.unmapped(folder)).toEqual([]);
+    },
+  );
+
+  it("names the API Calendar touches that Nixe lacks, until it is disabled (#1985)", async () => {
+    const { manifest, mainJs } = load("calendar");
+    await enablePlugin(manifest, mainJs);
+    expect(host.unmapped("calendar")).toEqual([
+      "app.plugins",
+      "app.plugins.getPlugin",
+      "app.workspace.layoutReady",
+      "app.workspace.trigger",
+    ]);
+    await host.disable("calendar");
+    expect(host.unmapped("calendar")).toEqual([]);
+  });
+
   it("reads the small API that the matrix maps: daily notes, isMobile, normalizePath, recurseChildren, toggleClass", async () => {
     const seen: Record<string, unknown> = {};
     (globalThis as { compatSeen?: object }).compatSeen = seen;

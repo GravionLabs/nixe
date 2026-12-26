@@ -51,7 +51,7 @@ The state is behind a `Mutex` or an atomic because Tauri commands may run on any
 - `clone_cancel` — set by `git_clone_cancel`, stops the running clone.
 
 A third watcher covers the whole vault and keeps the index current. It is not part of `AppState`
-but of the index state (`index_start`, `index/commands.rs`); see
+but of the index state (`index_start`, `index/vault_watch.rs`); see
 [file-watching.md](file-watching.md).
 
 ## Modules
@@ -182,7 +182,7 @@ use the folded form. The list shows the spelling that sorts first by bytes (`Wor
 When files appear or vanish, all links are resolved again.
 
 The frontend calls `index_start(root)` after the first note is shown; the scan runs on a
-background thread and emits `index-status` events (`{state, done, total, notes, error}`).
+background thread and emits `index-status` events (`{state, done, total, notes, error, unwatched}`).
 Read commands: `notes`, `note_meta(path)`, `backlinks(path)`, `tags`, `index_status`.
 
 ## Photo conversion (`photo.rs`)

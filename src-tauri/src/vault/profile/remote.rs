@@ -9,10 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use git2::{
-    DiffOptions, FetchOptions, ObjectType, Oid, Patch, RemoteRedirect, Repository,
-    RepositoryInitOptions, Tree,
-};
+use git2::{DiffOptions, ObjectType, Oid, Patch, Repository, RepositoryInitOptions, Tree};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

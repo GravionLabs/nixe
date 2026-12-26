@@ -4,50 +4,39 @@ use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use std::time::Duration;
-
-use notify::RecursiveMode;
 use tauri::{AppHandle, Emitter, Manager, State};
-
-use super::watch::{apply_changes, known_files, map_events};
-use crate::watcher::{self, Watch};
 
 use super::graph::{self, VaultGraph};
 use super::health;
 use super::mind_map::{self, MindMap, Start};
-use super::read::{self, IndexStatus, UnlinkedMention};
+use super::read::{self, UnlinkedMention};
 use super::reader::Reader;
 use super::search;
+use super::status::{finished, IndexStatus, Tracked};
 use super::tasks::{self, TaskFilter, TaskRow};
+use super::vault_watch::watch_vault;
 use super::{
     index_path, open, scan, Backlink, NoteRecord, NoteSummary, RelatedNote, SearchHit, TagCount,
 };
 use crate::access::Access;
 use crate::links::dead::{self, DeadLink};
+use crate::watcher::Watch;
 use crate::AppState;
 
 /// Event carrying the `IndexStatus` whenever it changes.
 pub const INDEX_EVENT: &str = "index-status";
-/// Event carrying the `VaultChange`s of one debounced batch, after the index applied them.
-pub const VAULT_CHANGED_EVENT: &str = "vault-changed";
 
 #[derive(Default)]
 pub struct IndexState {
     pub(super) db: Mutex<Option<PathBuf>>,
     /// The status of the current scan generation; older scans cannot write it.
-    status: Arc<Mutex<Tracked>>,
+    pub(super) status: Arc<Mutex<Tracked>>,
     /// Only one scan runs at a time; a later one waits and then finds little to do.
     scan_lock: Arc<Mutex<()>>,
     /// Watches the whole vault; replacing it stops the previous watch.
     watcher: Mutex<Option<Watch>>,
     /// The read connection the read commands share (#1659).
     pub(super) reader: Reader,
-}
-
-#[derive(Default)]
-struct Tracked {
-    generation: u64,
-    status: Option<IndexStatus>,
 }
 
 impl IndexState {
@@ -74,7 +63,7 @@ fn set_status(app: &AppHandle, shared: &Mutex<Tracked>, generation: u64, status:
     if tracked.generation != generation {
         return;
     }
-    tracked.status = Some(status.clone());
+    let status = tracked.publish(status);
     let _ = app.emit(INDEX_EVENT, status);
 }
 
@@ -106,16 +95,22 @@ pub fn index_start(
     }
     let shared = state.status.clone();
     let scan_lock = state.scan_lock.clone();
-    match watch_vault(&app, &db, &root, scan_lock.clone()) {
-        Ok(w) => *state.watcher.lock().unwrap() = Some(w),
-        Err(e) => log::warn!("vault watcher not started: {e}"),
-    }
+    // A watch of the vault opened before must not stay when this one cannot start.
+    let (watch, unwatched) = match watch_vault(&app, &db, &root, scan_lock.clone()) {
+        Ok(w) => (Some(w), None),
+        Err(e) => {
+            log::warn!("vault watcher not started for {}: {e}", root.display());
+            (None, Some(e))
+        }
+    };
+    *state.watcher.lock().unwrap() = watch;
     // The folder triggers of agent scripts follow the vault that is open (#299).
     #[cfg(desktop)]
     crate::scripts::trigger::open_vault(&app, &root);
     let generation = {
         let mut tracked = shared.lock().unwrap();
         tracked.generation += 1;
+        tracked.unwatched = unwatched;
         tracked.generation
     };
     set_status(
@@ -134,37 +129,6 @@ pub fn index_start(
     Ok(())
 }
 
-/// Watches `root` recursively. Each debounced batch is mapped to changes, applied to the index
-/// (after a running scan) and then announced as `vault-changed`.
-fn watch_vault(
-    app: &AppHandle,
-    db: &Path,
-    root: &Path,
-    scan_lock: Arc<Mutex<()>>,
-) -> Result<Watch, String> {
-    let (app, db, vault) = (app.clone(), db.to_path_buf(), root.to_path_buf());
-    watcher::watch(
-        &[root.to_path_buf()],
-        RecursiveMode::Recursive,
-        Duration::from_millis(300),
-        move |raw| {
-            #[cfg(desktop)]
-            crate::scripts::trigger::notice(&app, &raw);
-            let _one_at_a_time = scan_lock.lock().unwrap_or_else(|e| e.into_inner());
-            let Ok(mut conn) = open(&db) else { return };
-            let Ok(known) = known_files(&conn) else {
-                return;
-            };
-            let changes = map_events(&vault, &raw, &known);
-            if changes.is_empty() || apply_changes(&mut conn, &vault, &changes).is_err() {
-                return;
-            }
-            let _ = app.emit(VAULT_CHANGED_EVENT, &changes);
-        },
-    )
-    .map_err(|e| e.to_string())
-}
-
 fn run_scan(app: &AppHandle, shared: &Mutex<Tracked>, generation: u64, db: &Path, root: &Path) {
     let outcome = open(db).and_then(|mut conn| {
         scan(&mut conn, root, |p| {
@@ -178,23 +142,13 @@ fn run_scan(app: &AppHandle, shared: &Mutex<Tracked>, generation: u64, db: &Path
                     total: p.total,
                     notes: 0,
                     error: None,
+                    unwatched: None,
                 },
             );
         })?;
         read::note_count(&conn)
     });
-    let status = match outcome {
-        Ok(notes) => IndexStatus {
-            state: "ready".into(),
-            notes,
-            ..IndexStatus::idle()
-        },
-        Err(e) => IndexStatus {
-            state: "error".into(),
-            error: Some(e.to_string()),
-            ..IndexStatus::idle()
-        },
-    };
+    let status = finished(outcome.map_err(|e| e.to_string()));
     set_status(app, shared, generation, status);
 }
 

@@ -17,6 +17,7 @@ import type {
   LocationsSetting,
   ShortcutSetting,
   ToolbarSetting,
+  UnmappedSetting,
 } from "../../core/settings/setting-rows";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
 import { MobileShellService } from "../../core/shell/mobile-shell.service";
@@ -24,6 +25,7 @@ import { GitTokenSettingComponent } from "./git-token-setting.component";
 import { LocationsSettingComponent } from "./locations-setting.component";
 import { ShortcutSettingComponent } from "./shortcut-setting.component";
 import { ToolbarSettingComponent } from "./toolbar-setting.component";
+import { UnmappedSettingComponent } from "./unmapped-setting.component";
 
 /**
  * The host of the settings tab (#730): helix's `hx-settings-view` with the page and the collapsed groups of
@@ -41,6 +43,7 @@ import { ToolbarSettingComponent } from "./toolbar-setting.component";
     LocationsSettingComponent,
     ShortcutSettingComponent,
     ToolbarSettingComponent,
+    UnmappedSettingComponent,
   ],
 })
 export class SettingsComponent {
@@ -51,6 +54,7 @@ export class SettingsComponent {
   private readonly tokenRow = viewChild<TemplateRef<unknown>>("tokenRow");
   private readonly locationsRow = viewChild<TemplateRef<unknown>>("locationsRow");
   private readonly toolbarRow = viewChild<TemplateRef<unknown>>("toolbarRow");
+  private readonly unmappedRow = viewChild<TemplateRef<unknown>>("unmappedRow");
 
   constructor() {
     // A restored tab (or another vault) has no Obsidian settings loaded yet.
@@ -61,8 +65,9 @@ export class SettingsComponent {
       const token = this.tokenRow();
       const locations = this.locationsRow();
       const toolbar = this.toolbarRow();
-      if (shortcut && token && locations && toolbar)
-        onCleanup(this.page.useRows({ shortcut, token, locations, toolbar }));
+      const unmapped = this.unmappedRow();
+      if (shortcut && token && locations && toolbar && unmapped)
+        onCleanup(this.page.useRows({ shortcut, token, locations, toolbar, unmapped }));
     });
     // Opening the tab puts the cursor into the search field, as before (#544).
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -87,5 +92,9 @@ export class SettingsComponent {
 
   protected toolbar(item: unknown): ToolbarSetting {
     return (item as CustomSettingRow<ToolbarSetting>).row;
+  }
+
+  protected unmapped(item: unknown): UnmappedSetting {
+    return (item as CustomSettingRow<UnmappedSetting>).row;
   }
 }

@@ -301,7 +301,7 @@ export class WorkspaceService {
   }
 
   /** Re-reads the tree; a request during a running reload makes it run once more. */
-  private queueTreeReload(): Promise<void> {
+  queueTreeReload(): Promise<void> {
     if (this.treeReload) {
       this.treeReloadAgain = true;
       return this.treeReload;

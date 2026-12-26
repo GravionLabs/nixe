@@ -28,6 +28,7 @@ import { ShortcutService } from "../../core/commands/shortcut.service";
 import { BacklinksService } from "../../core/index/backlinks.service";
 import { ChangesService } from "../../core/git/changes.service";
 import { GitService } from "../../core/git/git.service";
+import { IndexService } from "../../core/index/index.service";
 import { ReviewService } from "../../core/git/review.service";
 import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
@@ -96,6 +97,7 @@ export class StatusBarComponent {
   protected readonly doc = inject(DocumentService);
   protected readonly links = inject(BacklinksService);
   protected readonly terminal = inject(TerminalService);
+  protected readonly index = inject(IndexService);
   protected readonly scripts = inject(ScriptsService);
   protected readonly triggers = inject(ScriptTriggersService);
   protected readonly readingTime = readingTime;

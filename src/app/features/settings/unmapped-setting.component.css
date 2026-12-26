@@ -1,0 +1,25 @@
+/* No box of its own: the content stays a direct part of the control column of the page. */
+:host {
+  display: contents;
+}
+
+.unmapped {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--h-space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.unmapped p,
+.unmapped ul {
+  margin: 0;
+}
+
+.unmapped ul {
+  padding: 0;
+  list-style: none;
+  font-family: var(--nixe-font-mono);
+  overflow-wrap: anywhere;
+}
