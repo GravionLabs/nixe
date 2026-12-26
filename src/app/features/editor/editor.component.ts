@@ -14,7 +14,7 @@ import {
 } from "@angular/core";
 import { startCompletion } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
-import { Compartment, EditorState, type TransactionSpec } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { HxButton, HxMessageService } from "@gravionlabs/helix-ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -26,7 +26,7 @@ import { detectPlatform } from "../../core/appearance/appearance-core";
 import { CloseCoordinatorService } from "../../core/shell/close-coordinator.service";
 import { isMobileLayout } from "../../core/shell/mobile-layout";
 import { noteBarSpace } from "../../core/shell/note-bar-space";
-import { belowFrontmatter, type FormatAction } from "../../core/editor/format-core";
+import type { FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
   UNDO_RELOAD_MS,
@@ -80,7 +80,7 @@ import { mountLiveBase } from "./live-bases";
 import { mountLiveProperties } from "./live-properties";
 import type { FoldAction } from "./folding";
 import { foldAction, folding, restoreFolds } from "./folding";
-import { headingLineOfCursor, selectionOf } from "./view-queries";
+import { countedText, embedSpec, headingLineOfCursor, selectionOf } from "./view-queries";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Pause after the last change before the counts are recomputed. */
@@ -268,12 +268,8 @@ export class EditorComponent implements OnDestroy {
   private updateStats(): void {
     const view = this.view;
     if (!view || this.destroyed) return;
-    const selected = view.state.selection.ranges.filter((r) => !r.empty);
-    this.editor.stats.set(
-      selected.length === 0
-        ? countText(view.state.doc.toString())
-        : countText(selected.map((r) => view.state.sliceDoc(r.from, r.to)).join("\n"), true),
-    );
+    const { text, selected } = countedText(view.state);
+    this.editor.stats.set(countText(text, selected));
   }
 
   ngOnDestroy(): void {
@@ -661,15 +657,7 @@ export class EditorComponent implements OnDestroy {
     await this.workspace.reloadTree().catch(() => undefined);
     const files = this.workspace.vaultFiles() ?? [];
     const text = relativePaths.map((p) => embedFor(p, files)).join("\n");
-    let spec: TransactionSpec;
-    if (skipFrontmatter) {
-      const { from, to } = view.state.selection.main;
-      const change = belowFrontmatter(view.state.doc.toString(), from, to, text);
-      spec = { changes: change, selection: { anchor: change.from + change.insert.length } };
-    } else {
-      // A paste goes to every cursor.
-      spec = view.state.replaceSelection(text);
-    }
+    const spec = embedSpec(view.state, text, skipFrontmatter);
     view.dispatch({ ...spec, scrollIntoView: true, userEvent: "input.paste" });
     view.focus();
   }

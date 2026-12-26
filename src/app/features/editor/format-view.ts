@@ -83,13 +83,13 @@ export function formatsAt(state: EditorState): Set<FormatAction> {
     if (last && from >= last.block.from && to <= last.block.to) last.ranges.push({ from, to });
     else groups.push({ block: blockAround(state, from, to), ranges: [{ from, to }] });
   }
-  let active: Set<FormatAction> | null = null;
+  let active: ReadonlySet<FormatAction> | undefined;
   for (const { block, ranges } of groups) {
-    const found = formatsIn(state, block, ranges);
-    active = active ? new Set([...active].filter((f) => found.has(f))) : found;
+    const found: ReadonlySet<FormatAction> = formatsIn(state, block, ranges);
+    active = new Set([...(active ?? found)].filter((f: FormatAction) => found.has(f)));
     if (active.size === 0) break;
   }
-  return active ?? new Set();
+  return new Set(active);
 }
 
 /** Whether the 1-based line belongs to the frontmatter of the note. */

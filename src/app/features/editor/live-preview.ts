@@ -1,6 +1,6 @@
 import type { EditorLink } from "../../core/editor/editor-core";
 import type { EditorState, Extension, Range } from "@codemirror/state";
-import { EditorSelection, Prec, StateField } from "@codemirror/state";
+import { Prec, StateField } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap } from "@codemirror/view";
 
@@ -9,6 +9,7 @@ import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { TableWidget } from "./table-widget";
 import {
   BlockWidget,
+  clickCursor,
   clickedCodeLine,
   clickedLine,
   enterSkippedBlock,
@@ -448,10 +449,9 @@ const taskToggle = EditorView.domEventHandlers({
 /** A click on a rendered block puts the cursor into it, near the row clicked, so its source shows. */
 const blockClick = EditorView.domEventHandlers({
   mousedown(event, view) {
+    if (event.altKey && event.shiftKey) return false; // a column selection of the editor
     const target = event.target;
     if (event.button !== 0 || !(target instanceof Element) || hasOwnClick(target)) return false;
-    // Alt+Shift+drag over a widget is a column selection of the editor.
-    if (event.altKey && event.shiftKey) return false;
     const el = target.closest(".cm-live-block");
     // A table takes the click into its cells itself.
     if (!el || el.classList.contains("cm-live-table")) return false;
@@ -465,14 +465,7 @@ const blockClick = EditorView.domEventHandlers({
       start.number + offset,
       view.state.doc.line((block?.end ?? start.number - 1) + 1).number,
     );
-    const cursor = EditorSelection.cursor(view.state.doc.line(lineNo).to);
-    view.dispatch({
-      // Alt+click adds a cursor to those there are.
-      selection: event.altKey
-        ? view.state.selection.addRange(cursor)
-        : EditorSelection.create([cursor]),
-      scrollIntoView: true,
-    });
+    clickCursor(view, view.state.doc.line(lineNo).to, event);
     view.focus();
     event.preventDefault();
     return true;

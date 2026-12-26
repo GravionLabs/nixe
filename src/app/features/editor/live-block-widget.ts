@@ -1,4 +1,5 @@
 /** The widget of a rendered block of the live preview, and where a click on it puts the cursor. */
+import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { WidgetType } from "@codemirror/view";
 
@@ -104,6 +105,17 @@ export class BlockWidget extends WidgetType {
   override ignoreEvent(event: Event): boolean {
     return hasOwnClick(event.target);
   }
+}
+
+/** A click puts the cursor at `pos`; with Alt it adds one to those there are. */
+export function clickCursor(view: EditorView, pos: number, event: MouseEvent): void {
+  const cursor = EditorSelection.cursor(pos);
+  view.dispatch({
+    selection: event.altKey
+      ? view.state.selection.addRange(cursor)
+      : EditorSelection.create([cursor]),
+    scrollIntoView: true,
+  });
 }
 
 /**

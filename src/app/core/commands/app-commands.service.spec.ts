@@ -364,7 +364,6 @@ describe("the commands of the app by topic", () => {
     expect(ran).toEqual(["heading-2"]);
     void commands.find((c) => c.id === "insert-code-block")!.run();
     expect(ran).toEqual(["heading-2", "code-block"]);
-    // With several selections the inserts of whole lines are not offered.
     multiple = true;
     expect(commands.filter((c) => !c.when?.()).map((c) => c.id)).toEqual([
       "insert-callout",

@@ -11,18 +11,12 @@ import {
 import { EditorState } from "@codemirror/state";
 import type { Extension, Range } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate, Command } from "@codemirror/view";
-import {
-  Decoration,
-  EditorView,
-  ViewPlugin,
-  drawSelection,
-  keymap,
-  rectangularSelection,
-} from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@codemirror/view";
 
 import type { CompletionData } from "./completion";
 import { completionExtension } from "./completion";
 import { indentLines, outdentLines } from "./indent";
+import { severalCursors } from "./multi-cursor";
 import { detectPlatform } from "../../core/appearance/appearance-core";
 import type { EditorLink } from "../../core/editor/editor-core";
 import { classifyHref } from "../../core/markdown/link-resolver";
@@ -457,13 +451,7 @@ export function editorBehavior(hooks: EditorHooks): Extension[] {
     escapeArmsTab,
     markdown(),
     drawSelection(),
-    // Several cursors: Alt+click adds one, Alt+Shift+drag selects a column, `Mod-d` of the search keymap
-    // adds the next occurrence, Escape (`defaultKeymap`) goes back to one.
-    EditorState.allowMultipleSelections.of(true),
-    EditorView.clickAddsSelectionRange.of((event) => event.altKey && !event.shiftKey),
-    rectangularSelection({
-      eventFilter: (event) => event.altKey && event.shiftKey && event.button === 0,
-    }),
+    severalCursors,
     search({ top: true }),
     EditorState.phrases.of(searchPhrases()),
     matchCounter,
