@@ -257,3 +257,5 @@ mod snippet_tests;
 mod tests;
 #[cfg(test)]
 mod title_search_tests;
+#[cfg(test)]
+mod watch_tests;

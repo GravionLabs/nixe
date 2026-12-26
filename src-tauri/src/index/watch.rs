@@ -4,13 +4,13 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::scan::{delete_note, insert_note, reresolve_all, scan, ScanSummary};
 use crate::vault::meta;
 use crate::vault::resolve::{is_markdown_path, Resolver};
-use crate::vault::{walk_vault, VaultFile, SKIPPED_DIRS};
+use crate::vault::{nanos, walk_vault, VaultFile, SKIPPED_DIRS};
 use crate::watcher::Batch;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -61,11 +61,64 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(rel)
 }
 
-fn size_of(path: &Path) -> Option<u64> {
+/// Size and modification time of the file at `path`, as `stamps` holds them; `None` for no file.
+fn stamp_of(path: &Path) -> Option<(i64, i64)> {
     std::fs::metadata(path)
         .ok()
         .filter(|m| m.is_file())
-        .map(|m| m.len())
+        .map(|m| (m.len() as i64, nanos(m.modified()).unwrap_or(0)))
+}
+
+/// The indexed text of the note at `path`; `None` for a file that is no indexed note.
+fn indexed_text(conn: &Connection, path: &str) -> rusqlite::Result<Option<String>> {
+    conn.query_row(
+        "SELECT f.body FROM notes n JOIN notes_fts f ON f.rowid = n.id WHERE n.path = ?1",
+        [path],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
+/// The created files that are a removed one under a new path, as new path to old path. Both come
+/// with their stamps. A file that is gone cannot be read any more, so the index says what it was:
+/// the text of a note, else (an empty file, no note) the modification time, which a move keeps.
+/// A pair counts only when neither side matches another file of the batch.
+fn moved_files(
+    conn: &Connection,
+    root: &Path,
+    removed: &[(String, (i64, i64))],
+    created: &[(String, (i64, i64))],
+) -> rusqlite::Result<HashMap<String, String>> {
+    let mut pairs: Vec<(&str, &str)> = Vec::new();
+    for (new, (size, mtime)) in created {
+        let mut text = None;
+        for (old, (_, old_mtime)) in removed.iter().filter(|(_, (s, _))| s == size) {
+            let same = match indexed_text(conn, old)? {
+                Some(before) if *size > 0 => {
+                    let now = text.get_or_insert_with(|| {
+                        std::fs::read(root.join(new))
+                            .ok()
+                            .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    });
+                    now.as_deref() == Some(before.as_str())
+                }
+                _ => old_mtime == mtime,
+            };
+            if same {
+                pairs.push((new, old));
+            }
+        }
+    }
+    let mut matches: HashMap<(bool, &str), usize> = HashMap::new();
+    for (new, old) in &pairs {
+        *matches.entry((true, new)).or_default() += 1;
+        *matches.entry((false, old)).or_default() += 1;
+    }
+    Ok(pairs
+        .iter()
+        .filter(|(new, old)| matches[&(true, *new)] == 1 && matches[&(false, *old)] == 1)
+        .map(|(new, old)| (new.to_string(), old.to_string()))
+        .collect())
 }
 
 fn files_below(dir: &Path, root: &Path, out: &mut Vec<String>) {
@@ -79,11 +132,16 @@ fn files_below(dir: &Path, root: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// Turns the paths of one debounced batch into changes. `known` maps the indexed paths to their
-/// size. The disk decides the kind: a path that is gone is removed, a new one is created, a
-/// known one is modified. A removed and a created file of the same size, with no other
-/// candidate of that size, are reported as one rename.
-pub fn map_events(root: &Path, raw: &[PathBuf], known: &HashMap<String, u64>) -> Vec<VaultChange> {
+/// Turns the paths of one debounced batch into changes; `conn` is the index as it was before the
+/// batch. The disk decides the kind: a path that is gone is removed, a new one is created, a
+/// known one is modified. A removed and a created file that are the same file (`moved_files`)
+/// are reported as one rename.
+pub fn map_events(
+    conn: &Connection,
+    root: &Path,
+    raw: &[PathBuf],
+) -> rusqlite::Result<Vec<VaultChange>> {
+    let known = stamps(conn)?;
     let mut paths: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
     let mut push = |p: String, paths: &mut Vec<String>| {
@@ -117,33 +175,31 @@ pub fn map_events(root: &Path, raw: &[PathBuf], known: &HashMap<String, u64>) ->
     }
     paths.sort();
 
-    let mut removed: Vec<(String, u64)> = Vec::new();
-    let mut created: Vec<(String, u64)> = Vec::new();
+    let mut removed: Vec<(String, (i64, i64))> = Vec::new();
+    let mut created: Vec<(String, (i64, i64))> = Vec::new();
     let mut changes = Vec::new();
     let mut folders: Vec<(String, ChangeKind)> = Vec::new();
     for p in &paths {
-        match (size_of(&root.join(p)), known.get(p)) {
-            (Some(size), None) => created.push((p.clone(), size)),
+        match (stamp_of(&root.join(p)), known.get(p)) {
+            (Some(stamp), None) => created.push((p.clone(), stamp)),
             (Some(_), Some(_)) => changes.push(VaultChange::new(p, ChangeKind::Modify)),
-            (None, Some(size)) => removed.push((p.clone(), *size)),
+            (None, Some(stamp)) => removed.push((p.clone(), *stamp)),
             // A folder without files (new, or gone) changes the tree, not the index.
             (None, None) if root.join(p).is_dir() => folders.push((p.clone(), ChangeKind::Create)),
             (None, None) if !root.join(p).exists() => folders.push((p.clone(), ChangeKind::Remove)),
             (None, None) => {}
         }
     }
-    for (path, size) in &created {
-        let from: Vec<&(String, u64)> = removed.iter().filter(|(_, s)| s == size).collect();
-        let same = created.iter().filter(|(_, s)| s == size).count();
-        if let ([(old, _)], 1) = (from.as_slice(), same) {
-            changes.push(VaultChange {
+    let mut moved = moved_files(conn, root, &removed, &created)?;
+    for (path, _) in &created {
+        changes.push(match moved.remove(path) {
+            Some(old) => VaultChange {
                 path: path.clone(),
                 kind: ChangeKind::Rename,
-                from: Some(old.clone()),
-            });
-        } else {
-            changes.push(VaultChange::new(path, ChangeKind::Create));
-        }
+                from: Some(old),
+            },
+            None => VaultChange::new(path, ChangeKind::Create),
+        });
     }
     let renamed: HashSet<String> = changes.iter().filter_map(|c| c.from.clone()).collect();
     for (path, _) in &removed {
@@ -159,14 +215,7 @@ pub fn map_events(root: &Path, raw: &[PathBuf], known: &HashMap<String, u64>) ->
         }
     }
     changes.sort_by(|a, b| a.path.cmp(&b.path));
-    changes
-}
-
-/// The indexed paths and sizes, as `map_events` needs them.
-pub fn known_files(conn: &Connection) -> rusqlite::Result<HashMap<String, u64>> {
-    let mut stmt = conn.prepare("SELECT path, size FROM files")?;
-    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)))?;
-    rows.collect()
+    Ok(changes)
 }
 
 /// Applies `changes` to the index: changed notes are re-extracted, removed ones dropped and a
@@ -265,7 +314,7 @@ pub fn follow_batch(
         return rescan();
     }
     let applied = super::open(db).and_then(|mut conn| {
-        let changes = map_events(root, &batch.paths, &known_files(&conn)?);
+        let changes = map_events(&conn, root, &batch.paths)?;
         apply_changes(&mut conn, root, &changes)?;
         Ok(changes)
     });

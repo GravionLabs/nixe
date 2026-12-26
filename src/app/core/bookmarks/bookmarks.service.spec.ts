@@ -4,11 +4,12 @@ import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { listen } from "@tauri-apps/api/event";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
-import { backend } from "../file/backend";
+import { type VaultChange, backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
 import { SearchService } from "../index/search.service";
@@ -170,6 +171,26 @@ describe("BookmarksService", () => {
     await service.flush();
     expect(service.items()).toEqual([expect.objectContaining({ path: "dir/b.md" })]);
     expect(JSON.parse(appFile!)["/v"].items[0].path).toBe("dir/b.md");
+  });
+
+  it("moves a bookmark for a rename of the watcher only, not to a new note", async () => {
+    let report: (changes: VaultChange[]) => void = () => undefined;
+    vi.mocked(listen).mockImplementation(async (_event, handler) => {
+      report = (payload) => handler({ event: "vault-changed", id: 0, payload: payload as never });
+      return () => undefined;
+    });
+    await start();
+    await service.init();
+    service.toggleNote();
+
+    report([
+      { path: "dir/a.md", kind: "remove" },
+      { path: "dir/b.md", kind: "create" },
+    ]);
+    expect(service.items()).toEqual([expect.objectContaining({ path: "dir/a.md" })]);
+
+    report([{ path: "dir/c.md", kind: "rename", from: "dir/a.md" }]);
+    expect(service.items()).toEqual([expect.objectContaining({ path: "dir/c.md" })]);
   });
 
   it("opens a bookmarked base in its table tab, never as text", async () => {
