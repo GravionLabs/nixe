@@ -21,16 +21,18 @@ import { LocationsSettingComponent } from "./locations-setting.component";
 import { SettingsComponent } from "./settings.component";
 import { ShortcutSettingComponent } from "./shortcut-setting.component";
 import { ToolbarSettingComponent } from "./toolbar-setting.component";
+import { UnmappedSettingComponent } from "./unmapped-setting.component";
 
 const rows = [
   GitTokenSettingComponent,
   LocationsSettingComponent,
   ShortcutSettingComponent,
   ToolbarSettingComponent,
+  UnmappedSettingComponent,
 ];
 // The specs compile with JIT, which does not register signal inputs and queries (settings.component.spec.ts).
 for (const row of rows) Input({ isSignal: true, required: true } as Input)(row.prototype, "item");
-for (const name of ["shortcutRow", "tokenRow", "locationsRow", "toolbarRow"]) {
+for (const name of ["shortcutRow", "tokenRow", "locationsRow", "toolbarRow", "unmappedRow"]) {
   ViewChild(name, { isSignal: true } as { static: false })(SettingsComponent.prototype, name);
 }
 

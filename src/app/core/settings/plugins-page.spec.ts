@@ -1,5 +1,5 @@
 import "@angular/compiler";
-import { signal } from "@angular/core";
+import { signal, type TemplateRef } from "@angular/core";
 import type { HxSettingItem } from "@gravionlabs/helix-app";
 import { describe, expect, it, vi } from "vitest";
 
@@ -20,8 +20,9 @@ function setup() {
   const setEnabled = vi.fn(async () => undefined);
   const error = signal<string | null>(null);
   const failure = vi.fn((_id: string): string | null => null);
+  const unmapped = (): readonly string[] => [];
   const list = signal<PluginEntry[]>([]);
-  const page = pluginsPage({ list, error, failure, setEnabled });
+  const page = pluginsPage({ list, error, failure, unmapped, setEnabled });
   const section = () => page.sections()[0];
   const toggles = () =>
     section().items.map((item: HxSettingItem) => {
@@ -82,6 +83,7 @@ describe("pluginsPage", () => {
       list,
       error: () => null,
       failure: () => null,
+      unmapped: () => [],
       setEnabled: async () => undefined,
       add: { available, run },
     });
@@ -104,7 +106,13 @@ describe("pluginsPage", () => {
   it("offers Remove for every plugin, also one with an error, where they can be removed (#1948)", () => {
     const list = signal<PluginEntry[]>([]);
     const remove = vi.fn(async (_id: string) => undefined);
-    const source = { list, error: () => null, failure: () => null, setEnabled: vi.fn() };
+    const source = {
+      list,
+      error: () => null,
+      failure: () => null,
+      unmapped: () => [],
+      setEnabled: vi.fn(),
+    };
     const page = pluginsPage({ ...source, remove });
     const items = () => page.sections()[0].items;
     expect(items().map((i) => i.id)).toEqual(["plugins-none"]);
@@ -131,5 +139,52 @@ describe("pluginsPage", () => {
         .sections()[0]
         .items.map((i) => i.id),
     ).toEqual(["plugin-broken", "plugin-demo"]);
+  });
+
+  it("notes below the switch of an enabled plugin the API it used that Nixe lacks (#1985)", () => {
+    const list = signal<PluginEntry[]>([]);
+    const names = signal<Readonly<Record<string, readonly string[]>>>({});
+    const template = {} as TemplateRef<unknown>;
+    const source = {
+      list,
+      error: () => null,
+      failure: () => null,
+      unmapped: (id: string) => names()[id] ?? [],
+      setEnabled: vi.fn(),
+      remove: vi.fn(),
+    };
+    const page = pluginsPage(source, () => template);
+    const items = () => page.sections()[0].items;
+    const ids = () => items().map((i) => i.id);
+    list.set([entry({ id: "demo", name: "Demo", enabled: true }), entry({ id: "off" })]);
+    // Nothing touched: no note.
+    expect(ids()).toEqual(["plugin-demo", "remove-plugin-demo", "plugin-off", "remove-plugin-off"]);
+
+    // A disabled plugin shows none, whatever was recorded.
+    names.set({ demo: ["app.plugins"], off: ["app.plugins"] });
+    expect(ids()).toEqual([
+      "plugin-demo",
+      "unmapped-plugin-demo",
+      "remove-plugin-demo",
+      "plugin-off",
+      "remove-plugin-off",
+    ]);
+    const note = () => items()[1];
+    expect(note()).toMatchObject({
+      kind: "custom",
+      label: "Missing in Nixe for Demo",
+      template,
+      row: { names: ["app.plugins"] },
+    });
+
+    names.set({ demo: ["app.plugins", "obsidian.setIcon"] });
+    expect(note()).toMatchObject({ row: { names: ["app.plugins", "obsidian.setIcon"] } });
+
+    // Without the host of the view there is no template, and so no note.
+    expect(
+      pluginsPage(source)
+        .sections()[0]
+        .items.map((i) => i.id),
+    ).not.toContain("unmapped-plugin-demo");
   });
 });
