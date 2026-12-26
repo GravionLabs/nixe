@@ -34,7 +34,7 @@
   "src-tauri/src/scripts/trigger.rs": 1114,
   "src-tauri/src/scripts/trigger/tests.rs": 844,
   "src-tauri/src/site.rs": 841,
-  "src-tauri/src/terminal.rs": 720,
+  "src-tauri/src/terminal.rs": 515,
   "src-tauri/src/vault/composer.rs": 545,
   "src-tauri/src/vault/config.rs": 1682,
   "src-tauri/src/vault/frontmatter.rs": 673,
