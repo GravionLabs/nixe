@@ -150,11 +150,14 @@ click hits a highlight when it lies in a client rect of its range.
 | Engine | Right click, click | Header button |
 |---|---|---|
 | Chromium, WebView2 | works (`e2e/epub.e2e.ts`, project `light`/`dark`) | works |
-| WebKit (WebKitGTK, macOS) | none: the frame without `allow-scripts` delivers no events (bug 218086), and `allow-scripts` is never added | works |
+| WebKit before 27.2 (WebKitGTK, macOS) | none: the frame without `allow-scripts` delivers no events (bug 218086), and `allow-scripts` is never added | works |
+| WebKit 27.2 (Playwright 1.66) | a click on a highlight opens the menu, as in Chromium | works |
 
-A parent-side listener was not tried on WebKit; the header menu is the way there. The WebKit
-behavior is not checked on a real WebKitGTK by hand yet. The picture is `epub-highlight-menu` of
-`pnpm screenshots`.
+Where no events arrive, the header menu is the way. The WebKit behavior is not checked on a real
+WebKitGTK or macOS WebKit by hand yet. The first click on a highlight opens the menu at the
+pointer: a second click without a pause (a driver's double click) lands on the menu while it opens
+and selects nothing, so `e2e/epub.e2e.ts` pauses between the two clicks there. The picture is
+`epub-highlight-menu` of `pnpm screenshots`.
 
 ## Keys
 
