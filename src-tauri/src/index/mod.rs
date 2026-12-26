@@ -3,6 +3,7 @@
 //! vault when missing or when `SCHEMA_VERSION` changes, and nothing is ever written into the vault.
 
 pub mod base_commands;
+mod batch;
 pub mod commands;
 pub mod graph;
 pub mod health;
