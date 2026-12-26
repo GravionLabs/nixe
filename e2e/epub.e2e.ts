@@ -615,7 +615,7 @@ test("a passage is highlighted with the shortcut, drawn again after reopening an
 test("a right click on a selection and on a highlight shows the highlight menu", async ({
   page,
 }, testInfo) => {
-  // WebKit before 27.2 sends no events from the sandboxed frame: the header menu is its way.
+  // WebKit of Playwright 1.65.1: no events from the sandboxed frame (1.66.1 sends a click).
   test.skip(testInfo.project.name === "webkit", "no frame events in WebKit");
   await openSample(page);
   const frame = await bookFrame(page, "This is chapter 1");
