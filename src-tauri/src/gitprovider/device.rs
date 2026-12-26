@@ -58,7 +58,7 @@ impl DeviceHttp for UreqHttp {
             .http_status_as_error(false)
             .https_only(true)
             .max_redirects(0);
-        let mut response = proxy::agent(config, proxy::detect(None, None, url))
+        let mut response = proxy::agent(config, &proxy::detect(None, None, url))
             .post(url)
             .header("Accept", "application/json")
             .send_form(form.iter().copied())

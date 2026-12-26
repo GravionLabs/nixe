@@ -28,14 +28,36 @@ pub fn options<'a>() -> ProxyOptions<'a> {
     options
 }
 
-/// The proxy libgit2 uses for `url` in `repo` (`None`: a clone, the global configuration) and its
-/// remote `remote`; `None` when it uses none. The order is libgit2's `git_remote__http_proxy`:
+/// How a request reaches its server.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Route {
+    /// Through this proxy.
+    Proxy(String),
+    /// Directly, on purpose: an empty value or `no_proxy`.
+    Direct,
+    /// Git names no proxy.
+    Environment,
+}
+
+impl Route {
+    pub fn proxy(&self) -> Option<&str> {
+        match self {
+            Self::Proxy(proxy) => Some(proxy),
+            _ => None,
+        }
+    }
+}
+
+/// The route libgit2 takes to `url` in `repo` (`None`: a clone, the global configuration) and its
+/// remote `remote`. The order is libgit2's `git_remote__http_proxy`:
 /// `remote.<name>.proxy`, `http.<url>.proxy` from the whole URL up to its host, `http.proxy`, then
 /// `https_proxy` (or in capitals) unless `no_proxy` names the host. An empty value ends the search
-/// without a proxy. Only for `https`: libgit2 connects a plain `http` URL directly (except with
+/// with a direct connection. Only for `https`: libgit2 connects a plain `http` URL directly (except with
 /// WinHTTP), and the app takes no such remote from the user.
-pub fn detect(repo: Option<&Repository>, remote: Option<&str>, url: &str) -> Option<String> {
-    let target = Target::of(url)?;
+pub fn detect(repo: Option<&Repository>, remote: Option<&str>, url: &str) -> Route {
+    let Some(target) = Target::of(url) else {
+        return Route::Environment;
+    };
     let config = match repo {
         Some(repo) => repo.config(),
         None => Config::open_default(),
@@ -49,9 +71,11 @@ pub fn detect(repo: Option<&Repository>, remote: Option<&str>, url: &str) -> Opt
                 .iter()
                 .find_map(|key| config.get_string(key).ok())
         });
-    configured
-        .or_else(|| target.environment(|name| std::env::var(name).ok()))
-        .filter(|proxy| !proxy.is_empty())
+    match configured.or_else(|| target.environment(|name| std::env::var(name).ok())) {
+        None => Route::Environment,
+        Some(proxy) if proxy.is_empty() => Route::Direct,
+        Some(proxy) => Route::Proxy(proxy),
+    }
 }
 
 /// An HTTPS URL in the parts the lookup needs.
@@ -66,9 +90,11 @@ impl<'a> Target<'a> {
     fn of(url: &'a str) -> Option<Self> {
         let rest = url.strip_prefix("https://")?;
         let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-        let (host, port) = match authority.rsplit_once(':') {
+        // The keys of the configuration keep a login, the host that `no_proxy` names has none.
+        let server = authority.rsplit_once('@').map_or(authority, |(_, s)| s);
+        let (host, port) = match server.rsplit_once(':') {
             Some((host, port)) if !port.contains(']') => (host, port),
-            _ => (authority, "443"),
+            _ => (server, "443"),
         };
         Some(Self {
             authority,
@@ -99,11 +125,12 @@ impl<'a> Target<'a> {
         keys
     }
 
+    /// The proxy of the environment; empty when `no_proxy` names the host.
     fn environment(&self, var: impl Fn(&str) -> Option<String>) -> Option<String> {
         let proxy = var("https_proxy").or_else(|| var("HTTPS_PROXY"))?;
         let bypass = var("no_proxy").or_else(|| var("NO_PROXY"));
         let bypassed = bypass.is_some_and(|list| list.split(',').any(|p| self.matches(p)));
-        (!bypassed).then_some(proxy)
+        Some(if bypassed { String::new() } else { proxy })
     }
 
     /// One entry of `no_proxy`: `*`, a host, `.domain` or `*.domain`, each with an optional port.
@@ -150,7 +177,7 @@ pub fn explain(
     remote: Option<&str>,
     url: &str,
 ) -> git2::Error {
-    let Some(proxy) = detect(repo, remote, url) else {
+    let Route::Proxy(proxy) = detect(repo, remote, url) else {
         return error;
     };
     let message = error.message().replace(&proxy, &shown(&proxy));
@@ -174,12 +201,18 @@ pub fn explain_remote(
     explain(error, Some(repo), name, url.unwrap_or_default())
 }
 
-/// The HTTP client of `config` through the proxy of Git (`detect`). Without one, or with one that
-/// `ureq` cannot read, it keeps what `ureq` reads from the environment itself (`ALL_PROXY` too).
-pub fn agent(mut config: ConfigBuilder<AgentScope>, proxy: Option<String>) -> ureq::Agent {
-    let named = proxy.and_then(|p| ureq::Proxy::new(&p).ok());
-    if named.is_some() {
-        config = config.proxy(named);
+/// The HTTP client of `config` on the route of Git (`detect`). Where Git names no proxy, or one
+/// that `ureq` cannot read, it keeps what `ureq` reads from the environment itself (`ALL_PROXY`
+/// too).
+pub fn agent(mut config: ConfigBuilder<AgentScope>, route: &Route) -> ureq::Agent {
+    match route {
+        Route::Proxy(proxy) => {
+            if let Ok(proxy) = ureq::Proxy::new(proxy) {
+                config = config.proxy(Some(proxy));
+            }
+        }
+        Route::Direct => config = config.proxy(None),
+        Route::Environment => {}
     }
     config.build().into()
 }

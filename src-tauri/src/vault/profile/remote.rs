@@ -16,11 +16,11 @@ use git2::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use transport::{refuse_redirect, worded};
+use transport::{refuse_redirect, transfer};
 
 use super::{core_block, parse, validator, Fault, Fetched, Profile, Texts, OWN_HEADING, SKILLS};
 use crate::credentials::TokenStore;
-use crate::gitsync::{callbacks, is_github_https, proxy, with_auth};
+use crate::gitsync::{is_github_https, proxy, with_auth};
 
 /// The folder of the clones below the app data folder, and the file there that lists them.
 const FOLDER: &str = "profile-repos";
@@ -709,32 +709,9 @@ fn fetch(
     }
     let too_large = Cell::new(false);
     let fetched = with_auth(url, store, |auth| {
-        let through = proxy::detect(Some(repo), None, url);
-        refuse_redirect(url, store, through.as_deref()).map_err(|e| git2::Error::from_str(&e))?;
-        // Not a named one: nothing about it is written to the configuration of the clone.
-        let mut remote = repo.remote_anonymous(url)?;
-        if remote.url().unwrap_or_default() != url {
-            return Err(git2::Error::from_str(
-                "the Git configuration of this computer replaces the URL (insteadOf)",
-            ));
-        }
-        let mut cb = callbacks(auth);
-        cb.transfer_progress(|p| {
-            let over = p.received_bytes() > limit;
-            too_large.set(too_large.get() || over);
-            !over
-        });
-        let mut options = FetchOptions::new();
-        options
-            .remote_callbacks(cb)
-            .follow_redirects(RemoteRedirect::None)
-            .download_tags(git2::AutotagOption::None)
-            .update_fetchhead(false)
-            .proxy_options(proxy::options());
-        let spec = format!("+HEAD:{CANDIDATE}");
-        remote
-            .fetch(&[spec], Some(&mut options), None)
-            .map_err(|e| worded(proxy::explain(e, Some(repo), None, url)))
+        let route = proxy::detect(Some(repo), None, url);
+        refuse_redirect(url, store, &route).map_err(|e| git2::Error::from_str(&e))?;
+        transfer(repo, url, auth, limit, &too_large)
     });
     if too_large.get() {
         return Err(format!(

@@ -5,6 +5,7 @@ use super::*;
 use crate::command_error::ErrorCode;
 use crate::credentials::MemoryStore;
 use crate::gitclone::clone_vault;
+use crate::gitprovider::device::{DeviceHttp as _, UreqHttp};
 use crate::gitsync::{err, pull_rebase_keeping_both, push, Stamp};
 use crate::test_dir::TestDir;
 
@@ -24,6 +25,8 @@ const UNREACHABLE: &str = "https://nixe.invalid/vault.git";
 const TUNNEL: &str = "CONNECT nixe.invalid:443 ";
 /// Where the child process clones into; unset in a normal run.
 const CLONE_INTO: &str = "NIXE_TEST_CLONE_INTO";
+/// Set for the child process that signs in; unset in a normal run.
+const SIGN_IN: &str = "NIXE_TEST_SIGN_IN";
 
 /// The first line of a request, once its headers are read.
 fn request_line(stream: &TcpStream) -> String {
@@ -133,6 +136,41 @@ fn a_clone_names_the_proxy_that_refuses_the_connection() {
     assert_eq!(fs::read_dir(into.join("")).unwrap().count(), 0);
 }
 
+/// Not a test of its own: the request of the test below, in a process with its own HOME.
+#[test]
+fn sign_in_in_a_process_of_its_own() {
+    if std::env::var_os(SIGN_IN).is_some() {
+        let url = "https://nixe.invalid/login/device/code";
+        assert!(UreqHttp.post(url, &[("client_id", "c")]).is_err());
+    }
+}
+
+#[test]
+fn the_sign_in_takes_the_proxy_of_the_git_configuration() {
+    let (proxy, seen) = answering_proxy("403 Forbidden");
+    let home = tmp("sign-in-home");
+    let config = format!("[http]\n\tproxy = {proxy}\n");
+    fs::write(home.join(".gitconfig"), config).unwrap();
+    let module = module_path!().split_once("::").unwrap().1;
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    child.args([
+        &format!("{module}::sign_in_in_a_process_of_its_own"),
+        "--exact",
+    ]);
+    for name in ["all_proxy", "https_proxy", "http_proxy", "no_proxy"] {
+        child.env_remove(name);
+        child.env_remove(name.to_ascii_uppercase());
+    }
+    for name in ["HOME", "USERPROFILE", "XDG_CONFIG_HOME"] {
+        child.env(name, home.join(""));
+    }
+
+    let out = child.env(SIGN_IN, "1").output().unwrap();
+
+    assert!(out.status.success(), "{out:?}");
+    assert!(tunnel_asked(&seen), "{seen:?}");
+}
+
 fn tmp(name: &str) -> TestDir {
     TestDir::new(&format!("nixe-proxy-{name}-"))
 }
@@ -238,9 +276,14 @@ fn no_proxy_bypasses_hosts_domains_and_ports() {
         ("hub.com", false),
         ("", false),
     ] {
+        let with_user = from_vars(
+            "https://me@github.com/a/b.git",
+            &[("https_proxy", "p:1"), ("no_proxy", list)],
+        );
+        assert_eq!(with_user == Some(String::new()), bypassed, "user: {list}");
         let vars = [("https_proxy", "p:1"), ("no_proxy", list)];
         let found = from_vars("https://github.com/a/b.git", &vars);
-        assert_eq!(found.is_none(), bypassed, "{list}");
+        assert_eq!(found == Some(String::new()), bypassed, "{list}");
     }
 }
 
@@ -258,14 +301,15 @@ fn the_git_configuration_is_read_from_the_most_specific_key() {
     ] {
         config.set_str(key, proxy).unwrap();
         assert_eq!(
-            detect(Some(&repo), Some("origin"), url).as_deref(),
-            Some(proxy),
+            detect(Some(&repo), Some("origin"), url),
+            Route::Proxy(proxy.to_owned()),
             "{key}"
         );
     }
     config.set_str("remote.origin.proxy", "").unwrap();
-    assert_eq!(detect(Some(&repo), Some("origin"), url), None);
-    assert_eq!(detect(Some(&repo), None, "/a/local/path"), None);
+    assert_eq!(detect(Some(&repo), Some("origin"), url), Route::Direct);
+    let local = detect(Some(&repo), None, "/a/local/path");
+    assert_eq!(local, Route::Environment);
 }
 
 #[test]
@@ -283,10 +327,23 @@ fn a_shown_proxy_has_no_login() {
 fn the_http_client_goes_through_the_named_proxy() {
     let (proxy, seen) = answering_proxy("403 Forbidden");
 
-    let sent = agent(ureq::Agent::config_builder(), Some(proxy))
+    let sent = agent(ureq::Agent::config_builder(), &Route::Proxy(proxy))
         .get("https://nixe.invalid/")
         .call();
 
     assert!(sent.is_err());
     assert!(tunnel_asked(&seen), "{seen:?}");
+}
+
+#[test]
+fn a_direct_route_drops_the_proxy_of_the_environment() {
+    // What `ureq` reads from the environment is in the builder already.
+    let from_environment = || {
+        let proxy = ureq::Proxy::new("http://env.invalid:1").unwrap();
+        ureq::Agent::config_builder().proxy(Some(proxy))
+    };
+    let direct = agent(from_environment(), &Route::Direct);
+    assert!(direct.config().proxy().is_none());
+    let unset = agent(from_environment(), &Route::Environment);
+    assert!(unset.config().proxy().is_some());
 }
