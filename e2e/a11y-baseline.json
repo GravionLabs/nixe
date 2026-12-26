@@ -1,14 +1,3 @@
 {
-  "start": ["nested-interactive"],
-  "editor": ["nested-interactive"],
-  "command-palette": ["nested-interactive"],
-  "search": ["nested-interactive"],
-  "backlinks": ["nested-interactive"],
-  "settings": ["nested-interactive"],
-  "graph": ["nested-interactive"],
-  "git-review": ["nested-interactive"],
-  "links": ["nested-interactive"],
-  "history": ["nested-interactive"],
-  "terminal": ["nested-interactive"],
-  "script-trust": ["color-contrast"]
+  "command-palette": ["nested-interactive"]
 }
