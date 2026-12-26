@@ -6,7 +6,11 @@ import { MermaidRenderer } from "./mermaid-renderer";
 
 const svg = vi.hoisted(() => ({ value: "" }));
 vi.mock("mermaid", () => ({
-  default: { initialize: vi.fn(), render: vi.fn(() => Promise.resolve({ svg: svg.value })) },
+  default: {
+    initialize: vi.fn(),
+    registerPlugins: vi.fn(() => Promise.resolve()),
+    render: vi.fn(() => Promise.resolve({ svg: svg.value })),
+  },
 }));
 
 const ctx: RenderContext = {

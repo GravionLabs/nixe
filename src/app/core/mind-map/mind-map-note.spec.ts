@@ -48,11 +48,11 @@ const LABELS = [
   "two\nlines",
 ];
 
-/** The labels Mermaid read, with its entity placeholders turned back. */
+/** The labels Mermaid read. */
 async function parsedLabels(source: string): Promise<string[]> {
-  const diagram = await mermaid.mermaidAPI.getDiagramFromText(source);
-  const db = diagram.db as unknown as { getData(): { nodes: { label: string }[] } };
-  return db.getData().nodes.map((n) => n.label);
+  const { parse } = await mermaid.prepare(source);
+  const { model } = parse as unknown as { model: { nodes: { label: string }[] } };
+  return model.nodes.map((n) => n.label);
 }
 
 describe("toMermaid (#1235)", () => {

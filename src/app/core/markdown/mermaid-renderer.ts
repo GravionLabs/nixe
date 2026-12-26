@@ -4,9 +4,19 @@ import { cleanDiagram } from "./sanitize";
 
 let mermaidLoader: Promise<Mermaid> | null = null;
 
-/** Mermaid is large, so it is only loaded once a document contains a diagram. */
+/**
+ * Mermaid is large, so it is only loaded once a document contains a diagram. Since Mermaid 13,
+ * TeX in labels and the hand-drawn look are plugins; MathJax only loads for a diagram with math.
+ */
 function loadMermaid(): Promise<Mermaid> {
-  return (mermaidLoader ??= import("mermaid").then((m) => m.default));
+  return (mermaidLoader ??= Promise.all([
+    import("mermaid"),
+    import("@mermaid-js/plugin-math"),
+    import("@mermaid-js/plugin-hand-drawn"),
+  ]).then(async ([{ default: mermaid }, { math }, { handDrawn }]) => {
+    await mermaid.registerPlugins([math, handDrawn]);
+    return mermaid;
+  }));
 }
 
 const MAX_CACHE = 200;
@@ -26,9 +36,10 @@ export class MermaidRenderer {
     if (!nodes.length) return;
 
     const mermaid = await loadMermaid();
-    const theme = dark ? "dark" : "default";
+    // "classic" is what Mermaid 12 and older called "default" and "dark"; line hops are new in 13.
+    const theme = dark ? "classic-dark" : "classic";
     // Mermaid keeps one global theme that another renderer (an export) may have changed.
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme });
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme, lineHops: false });
     if (theme !== this.theme) {
       this.theme = theme;
       this.cache.clear();
@@ -47,9 +58,6 @@ export class MermaidRenderer {
           svg = (await mermaid.render(id, source)).svg;
           this.cache.set(source, svg);
         } catch (err) {
-          // mermaid leaves its temporary render container behind on errors
-          document.getElementById(id)?.remove();
-          document.getElementById(`d${id}`)?.remove();
           if (node.isConnected) node.replaceWith(errorBox(node, source, err));
           continue;
         }
