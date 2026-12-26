@@ -164,18 +164,18 @@ write_env() {
   printf '  %s✓ wrote%s %s → %s\n' "$GREEN" "$RESET" "$key" "$ENV_FILE"
 }
 
-# set_secret NAME VALUE sets a GitHub Actions repo secret via gh. Falls back
-# to a warning (and records it) if gh is unavailable or unauthenticated.
+# set_secret NAME VALUE sets a GitHub Actions secret via gh, in the environment
+# $SECRET_ENV when it is set, else in the repository. Falls back to a warning (and records it) if gh is unavailable or unauthenticated.
 set_secret() {
   local name="$1" value="$2"
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    if printf '%s' "$value" | gh secret set "$name" >/dev/null 2>&1; then
+    if printf '%s' "$value" | gh secret set "$name" ${SECRET_ENV:+--env "$SECRET_ENV"} >/dev/null 2>&1; then
       WRITTEN_SECRET+=("$name")
       printf '  %s✓ set%s GitHub secret %s\n' "$GREEN" "$RESET" "$name"
       return
     fi
   fi
-  SKIPPED+=("GitHub secret $name (set it manually: gh secret set $name)")
+  SKIPPED+=("GitHub secret $name (set it manually: gh secret set $name${SECRET_ENV:+ --env $SECRET_ENV})")
   warn "skipped GitHub secret $name: gh not ready; set it later"
 }
 
@@ -234,6 +234,9 @@ run_wizard() {
 
 TOTAL_STAGES=6
 
+# The environment of the signing keys (docs/releasing.md "Signing environment").
+SECRET_ENV=signing
+
 banner "Android release keystore"
 
 stage "Tools and repository"
@@ -244,7 +247,7 @@ gh auth status >/dev/null 2>&1 || fail "gh is not signed in: run gh auth login"
 REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 say "Repository: $REPO"
 # The list as a string, not a pipe: under pipefail grep -q would end the pipe early (SC2337).
-if grep -qx ANDROID_KEYSTORE <<<"$(gh secret list --json name --jq '.[].name')"; then
+if grep -qx ANDROID_KEYSTORE <<<"$(gh secret list --env "$SECRET_ENV" --json name --jq '.[].name')"; then
   warn "ANDROID_KEYSTORE is already set. A new key cannot update the installed apps:"
   warn "every user has to uninstall Nixe first (their vaults stay on the phone only if synced)."
   confirm "Replace the signing key of $REPO?" || fail "stopped, nothing changed"

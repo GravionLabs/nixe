@@ -42,6 +42,12 @@ describe("android keystore wizard", () => {
     expect(vars).toEqual(["ANDROID_CERT_SHA256"]);
   });
 
+  // #1914: a repository secret would be readable from every branch.
+  it("sets the secrets in the environment signing", () => {
+    expect(stages).toMatch(/^SECRET_ENV=signing$/m);
+    expect(script).toContain('gh secret set "$name" ${SECRET_ENV:+--env "$SECRET_ENV"}');
+  });
+
   it("documents every name it sets", () => {
     for (const name of [...SECRETS, "ANDROID_CERT_SHA256"]) {
       expect(releasing).toContain(`\`${name}\``);

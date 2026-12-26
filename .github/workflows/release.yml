@@ -133,6 +133,9 @@ jobs:
           - platform: windows-latest
             args: ""
     runs-on: ${{ matrix.platform }}
+    # The signing keys are secrets of this environment, which admits main and release/next only (docs/releasing.md
+    # "Signing environment"). Any other run names no environment: its ref is not admitted and the job would be refused.
+    environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'signing' || '' }}
     permissions:
       contents: write
     env:
@@ -150,6 +153,10 @@ jobs:
         with:
           node-version-file: .nvmrc
       - uses: ./.github/actions/pnpm-cache
+      - name: Say that this run does not sign
+        if: env.PUBLISH != 'true'
+        shell: bash
+        run: echo "::notice::Only a push to main signs. This run builds unsigned and is not in the environment signing."
       - name: Require the updater signing key
         if: env.PUBLISH == 'true'
         shell: bash
@@ -317,6 +324,8 @@ jobs:
     if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # As in `build`.
+    environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'signing' || '' }}
     permissions:
       contents: write
     env:
@@ -333,6 +342,10 @@ jobs:
         with:
           node-version-file: .nvmrc
       - uses: ./.github/actions/pnpm-cache
+      - name: Say that this run does not sign
+        if: env.SIGN_ANDROID != 'true'
+        shell: bash
+        run: echo "::notice::Only a push to main signs. This run builds unsigned and is not in the environment signing."
       # Fails before the long build. It gets no secret, only whether each one is set.
       - name: Require the Android signing secrets
         if: env.SIGN_ANDROID == 'true'

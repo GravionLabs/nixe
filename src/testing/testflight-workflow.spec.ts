@@ -12,6 +12,7 @@ interface Step {
 }
 interface Job {
   if?: string;
+  environment?: string;
   env?: unknown;
   steps: Step[];
 }
@@ -43,6 +44,12 @@ describe("testflight workflow", () => {
     expect(upload.if).toBe(
       "github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/next')",
     );
+  });
+
+  // #1914: the keys are secrets of the environment, which admits main and release/next only.
+  it("names the environment signing in the job upload only", () => {
+    expect(upload.environment).toBe("signing");
+    for (const job of Object.values(others)) expect(job.environment).toBeUndefined();
   });
 
   it("reads secrets only in steps of the job upload, and none but the eight of iOS", () => {

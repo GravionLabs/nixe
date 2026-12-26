@@ -100,6 +100,8 @@ jobs:
     # The Xcode of the archive; DEVELOPER_DIR is set per step, as the job has no env (testflight-workflow.spec.ts).
     runs-on: xcode-27
     timeout-minutes: 45
+    # Holds the keys and admits the two branches of the condition above only (docs/releasing.md "Signing environment").
+    environment: signing
     permissions:
       contents: read
     steps:
