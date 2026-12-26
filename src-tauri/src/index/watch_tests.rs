@@ -9,6 +9,7 @@ use super::scan::ScanSummary;
 use super::tests::{run, setup, write};
 use super::*;
 use crate::index::watch::{apply_changes, map_events, ChangeKind, VaultChange};
+use crate::vault::WALKS;
 
 fn events(root: &Path, conn: &Connection, rels: &[&str]) -> Vec<VaultChange> {
     let raw: Vec<PathBuf> = rels.iter().map(|r| root.join(r)).collect();
@@ -271,4 +272,134 @@ fn a_rename_moves_the_row_and_keeps_links_resolved() {
     assert!(read::note_meta(&conn, "sub/note.md").unwrap().is_some());
     assert_eq!(read::backlinks(&conn, "sub/note.md").unwrap().len(), 1);
     assert_eq!(run(&mut conn, &root), ScanSummary::default());
+}
+
+/// Maps and applies the batch of `rels`; returns the summary and how often the vault was walked.
+fn follow(conn: &mut Connection, root: &Path, rels: &[&str]) -> (ScanSummary, usize) {
+    let before = WALKS.with(|n| n.get());
+    let changes = events(root, conn, rels);
+    let summary = apply_changes(conn, root, &changes).unwrap();
+    (summary, WALKS.with(|n| n.get()) - before)
+}
+
+fn resolved(conn: &Connection, source: &str) -> Vec<Option<String>> {
+    conn.prepare(
+        "SELECT l.resolved FROM links l JOIN notes n ON n.id = l.source_id
+         WHERE n.path = ?1 ORDER BY l.id",
+    )
+    .unwrap()
+    .query_map([source], |r| r.get(0))
+    .unwrap()
+    .map(Result::unwrap)
+    .collect()
+}
+
+#[test]
+fn a_batch_of_modified_notes_does_not_walk_the_vault() {
+    let (root, mut conn) = setup("no-walk");
+    write(&root, "a.md", "one");
+    write(&root, "other/b.md", "two");
+    write(&root, "other/pic.png", "bytes");
+    run(&mut conn, &root);
+    write(&root, "a.md", "see [[b]] ![[pic.png]] [[missing]]");
+    let (summary, walks) = follow(&mut conn, &root, &["a.md"]);
+    assert_eq!((summary.extracted, summary.removed, walks), (1, 0, 0));
+    assert_eq!(
+        resolved(&conn, "a.md"),
+        [
+            Some("other/b.md".into()),
+            Some("other/pic.png".into()),
+            None
+        ]
+    );
+    assert_eq!(run(&mut conn, &root), ScanSummary::default());
+}
+
+#[test]
+fn a_batch_that_changes_the_set_of_files_walks_the_vault() {
+    let (root, mut conn) = setup("walk");
+    write(&root, "a.md", "see [[b]]");
+    run(&mut conn, &root);
+    write(&root, "b.md", "b");
+    assert_eq!(follow(&mut conn, &root, &["b.md"]).1, 1);
+    assert_eq!(resolved(&conn, "a.md"), [Some("b.md".into())]);
+    fs::remove_file(root.join("b.md")).unwrap();
+    assert_eq!(follow(&mut conn, &root, &["b.md"]).1, 1);
+    assert_eq!(resolved(&conn, "a.md"), [None]);
+}
+
+#[test]
+fn an_ignored_file_is_not_indexed_and_costs_no_walk() {
+    let (root, mut conn) = setup("ignored-batch");
+    write(&root, ".gitignore", "secret.md\nbuild/\n");
+    write(&root, "a.md", "see [[secret]]");
+    run(&mut conn, &root);
+    for text in ["created", "modified"] {
+        write(&root, "secret.md", text);
+        write(&root, "build/out.md", text);
+        let (summary, walks) = follow(&mut conn, &root, &["secret.md", "build/out.md"]);
+        assert_eq!((summary, walks), (ScanSummary::default(), 0), "{text}");
+        assert!(read::note_meta(&conn, "secret.md").unwrap().is_none());
+        assert!(read::note_meta(&conn, "build/out.md").unwrap().is_none());
+    }
+    fs::remove_file(root.join("secret.md")).unwrap();
+    assert_eq!(follow(&mut conn, &root, &["secret.md"]).1, 0);
+    assert_eq!(resolved(&conn, "a.md"), [None]);
+}
+
+#[test]
+fn a_changed_gitignore_drops_and_adds_the_files_it_names() {
+    let (root, mut conn) = setup("rules");
+    write(&root, ".gitignore", "old.md\n");
+    write(&root, "a.md", "see [[old]] [[new]]");
+    write(&root, "old.md", "o");
+    write(&root, "new.md", "n");
+    run(&mut conn, &root);
+    write(&root, ".gitignore", "new.md\n");
+    follow(&mut conn, &root, &[".gitignore"]);
+    assert!(read::note_meta(&conn, "new.md").unwrap().is_none());
+    assert!(read::note_meta(&conn, "old.md").unwrap().is_some());
+    assert_eq!(resolved(&conn, "a.md"), [Some("old.md".into()), None]);
+    // A later save resolves the same from the index.
+    write(&root, "a.md", "now [[old]] [[new]]");
+    assert_eq!(follow(&mut conn, &root, &["a.md"]).1, 0);
+    assert_eq!(resolved(&conn, "a.md"), [Some("old.md".into()), None]);
+}
+
+#[test]
+fn a_renamed_gitignore_takes_its_rules_along() {
+    let (root, mut conn) = setup("rules-renamed");
+    write(&root, ".gitignore", "old.md\n");
+    write(&root, "a.md", "see [[old]]");
+    write(&root, "old.md", "o");
+    run(&mut conn, &root);
+    fs::rename(root.join(".gitignore"), root.join("rules.bak")).unwrap();
+    let changes = events(&root, &conn, &[".gitignore", "rules.bak"]);
+    assert_eq!(renames(&changes), [(".gitignore", "rules.bak")]);
+    apply_changes(&mut conn, &root, &changes).unwrap();
+    assert!(read::note_meta(&conn, "old.md").unwrap().is_some());
+    assert_eq!(resolved(&conn, "a.md"), [Some("old.md".into())]);
+    assert_eq!(run(&mut conn, &root), ScanSummary::default());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_note_that_cannot_be_read_any_more_is_dropped() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, mut conn) = setup("unreadable");
+    write(&root, "a.md", "see [[b]]");
+    write(&root, "b.md", "b");
+    run(&mut conn, &root);
+    let mode = |m| fs::set_permissions(root.join("b.md"), fs::Permissions::from_mode(m)).unwrap();
+    mode(0o000);
+    let unreadable = fs::read(root.join("b.md")).is_err();
+    let (summary, walks) = follow(&mut conn, &root, &["b.md"]);
+    mode(0o644);
+    // Root reads it all the same.
+    if unreadable {
+        assert_eq!((summary.removed, walks), (1, 0));
+        assert!(read::note_meta(&conn, "b.md").unwrap().is_none());
+        // The file is still there, so it stays the target, as after a walk.
+        assert_eq!(resolved(&conn, "a.md"), [Some("b.md".into())]);
+    }
 }

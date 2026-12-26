@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use ignore::gitignore::Gitignore;
 use ignore::WalkBuilder;
 
 // Not called yet: the vault index (a later item of the same feature) is the first user.
@@ -57,9 +58,17 @@ pub(crate) fn nanos(time: std::io::Result<std::time::SystemTime>) -> Option<i64>
         .map(|d| d.as_nanos() as i64)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often [`walk_vault`] ran on this thread: a test counts the walks of an operation.
+    pub(crate) static WALKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Every file below `root`, sorted by path.
 /// `.obsidian/`, `.git/`, `.trash/` and `.gitignore`d paths are skipped.
 pub fn walk_vault(root: &Path) -> Vec<VaultFile> {
+    #[cfg(test)]
+    WALKS.with(|n| n.set(n.get() + 1));
     let mut files: Vec<VaultFile> = WalkBuilder::new(root)
         .hidden(false)
         // `.gitignore` applies even where there is no `.git` directory.
@@ -81,18 +90,72 @@ pub fn walk_vault(root: &Path) -> Vec<VaultFile> {
         .filter_map(|entry| {
             let rel = entry.path().strip_prefix(root).ok()?;
             let meta = entry.metadata().ok()?;
-            let mtime_ns = nanos(meta.modified()).unwrap_or(0);
-            let ctime_ns = nanos(meta.created()).unwrap_or(mtime_ns);
-            Some(VaultFile {
-                path: rel.to_string_lossy().replace('\\', "/"),
-                size: meta.len(),
-                mtime_ns,
-                ctime_ns,
-            })
+            Some(described(rel.to_string_lossy().replace('\\', "/"), &meta))
         })
         .collect();
     files.sort_by(|a, b| a.path.cmp(&b.path));
     files
+}
+
+fn described(path: String, meta: &std::fs::Metadata) -> VaultFile {
+    let mtime_ns = nanos(meta.modified()).unwrap_or(0);
+    VaultFile {
+        path,
+        size: meta.len(),
+        mtime_ns,
+        ctime_ns: nanos(meta.created()).unwrap_or(mtime_ns),
+    }
+}
+
+/// The file `walk_vault` lists as `rel`, `None` when it lists none. Reads no folder: only the
+/// metadata of the file and the folders above it, and their `.gitignore` and `.ignore` files.
+pub fn vault_file(root: &Path, rel: &str) -> Option<VaultFile> {
+    let parts: Vec<&str> = rel.split('/').collect();
+    let (_, folders) = parts.split_last()?;
+    if folders.iter().any(|f| SKIPPED_DIRS.contains(f)) {
+        return None;
+    }
+    // The walk reads the rules of the folders above the root by their real path.
+    let mut path = root.canonicalize().ok()?;
+    // The rules of the folders passed so far, the outermost first.
+    let mut rules: Vec<(Gitignore, Gitignore)> =
+        path.ancestors().skip(1).map(ignore_rules).collect();
+    rules.reverse();
+    let mut meta = None;
+    for (i, part) in parts.iter().enumerate() {
+        rules.push(ignore_rules(&path));
+        path.push(part);
+        // A link is not followed, as by the walk.
+        let found = std::fs::symlink_metadata(&path).ok()?;
+        let is_folder = i < folders.len();
+        if found.is_dir() != is_folder || (!is_folder && !found.is_file()) {
+            return None;
+        }
+        if is_ignored(&rules, &path, is_folder) {
+            return None;
+        }
+        meta = Some(found);
+    }
+    Some(described(rel.to_string(), &meta?))
+}
+
+/// The `.ignore` and the `.gitignore` rules of `folder`; empty where there is no such file.
+fn ignore_rules(folder: &Path) -> (Gitignore, Gitignore) {
+    let read = |name: &str| Gitignore::new(folder.join(name)).0;
+    (read(".ignore"), read(".gitignore"))
+}
+
+/// As the walk decides: of the rules that match, one of an `.ignore` file beats any of a
+/// `.gitignore` file, and of two of one kind the nearer folder wins.
+fn is_ignored(rules: &[(Gitignore, Gitignore)], path: &Path, is_folder: bool) -> bool {
+    let nearest = rules.iter().rev();
+    nearest
+        .clone()
+        .map(|(own, _)| own)
+        .chain(nearest.map(|(_, git)| git))
+        .map(|r| r.matched(path, is_folder))
+        .find(|m| !m.is_none())
+        .is_some_and(|m| m.is_ignore())
 }
 
 /// Every file below `root` as a relative path with forward slashes, sorted.
@@ -179,6 +242,51 @@ mod tests {
             list_vault_files(&root),
             vec![".gitignore", "a.md", "sub/b.md"]
         );
+    }
+
+    #[test]
+    fn one_file_is_looked_up_as_the_walk_lists_it() {
+        let base = temp_dir("one");
+        let root = base.join("vault");
+        for dir in [".git", "sub/deep", "build", "keep"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        let files = [
+            "a.md",
+            "secret.md",
+            "outer.md",
+            "x.log",
+            "keep/x.log",
+            "keep/y.tmp",
+            "sub/b.md",
+            "sub/secret.md",
+            "sub/deep/anchored.md",
+            "sub/anchored.md",
+            "build/out.md",
+            ".git/HEAD",
+        ];
+        for file in files {
+            fs::write(root.join(file), "x").unwrap();
+        }
+        // Rules above the root count too.
+        fs::write(base.join(".gitignore"), "outer.md\n").unwrap();
+        fs::write(root.join(".gitignore"), "build/\nsecret.md\n*.log\n").unwrap();
+        fs::write(root.join("keep/.gitignore"), "!x.log\n*.tmp\n").unwrap();
+        fs::write(root.join("sub/.gitignore"), "!secret.md\n/anchored.md\n").unwrap();
+        fs::write(root.join(".ignore"), "!keep/y.tmp\n").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("a.md"), root.join("link.md")).unwrap();
+            std::os::unix::fs::symlink(root.join("sub"), root.join("linked")).unwrap();
+        }
+        let walked = walk_vault(&root);
+        let others = ["link.md", "linked/b.md", "gone.md", "sub", "a.md/b"];
+        for rel in files.iter().chain(&others) {
+            let listed = walked.iter().find(|f| f.path == *rel).cloned();
+            assert_eq!(vault_file(&root, rel), listed, "{rel}");
+        }
+        assert!(vault_file(&root, "sub/secret.md").is_some());
+        assert!(vault_file(&root, "outer.md").is_none());
     }
 
     #[test]
