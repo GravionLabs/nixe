@@ -1,6 +1,9 @@
+import type { TemplateRef } from "@angular/core";
 import type { HxSettingItem, HxSettingsPage } from "@gravionlabs/helix-app";
 
 import type { PluginEntry } from "../plugins/plugin-discovery";
+import type { CustomSettingRow } from "./builtin-sections";
+import type { UnmappedSetting } from "./setting-rows";
 
 /** The plugins of the open vault (#910), as the settings page of the vault group shows them. */
 export interface PluginsSource {
@@ -8,6 +11,8 @@ export interface PluginsSource {
   error: () => string | null;
   /** The error of a plugin that failed while it ran; it can still be switched. */
   failure: (id: string) => string | null;
+  /** The parts of Obsidian's API the plugin used that Nixe does not map; follows the run. */
+  unmapped: (id: string) => readonly string[];
   /** Enabling asks the user first; resolves once the answer is saved or declined. */
   setEnabled: (id: string, on: boolean) => Promise<void>;
   /** Removes a plugin after a question; left out on phones. */
@@ -21,8 +26,12 @@ export interface PluginsSource {
 }
 
 /** Settings → Vault → Plugins: one switch per plugin folder, on the desktop with **Remove**
- * below it, and **Add plugin…**. */
-export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
+ * below it, and **Add plugin…**. An enabled plugin that used API Nixe lacks has a note between the
+ * two, a custom row with the template of `unmappedRow`; without the template it is left out. */
+export function pluginsPage(
+  plugins: PluginsSource,
+  unmappedRow: () => TemplateRef<unknown> | null = () => null,
+): HxSettingsPage {
   /** Why a plugin that was enabled does not run as before: its files changed (#1617) or it failed. */
   const note = (p: PluginEntry): string | null => {
     if (p.changed)
@@ -48,6 +57,22 @@ export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
       },
     ];
   };
+  const unmappedItems = (p: PluginEntry): CustomSettingRow<UnmappedSetting>[] => {
+    const template = unmappedRow();
+    const names = p.enabled && template ? plugins.unmapped(p.id) : [];
+    if (!template || names.length === 0) return [];
+    const id = `unmapped-plugin-${p.id}`;
+    return [
+      {
+        kind: "custom",
+        id,
+        label: $localize`:@@settings.plugins.unmapped.label:Missing in Nixe for ${p.name}:name:`,
+        keywords: ["plugin", "obsidian", "api", "unsupported", p.id, ...names],
+        template,
+        row: { id, names },
+      },
+    ];
+  };
   const items = (list: readonly PluginEntry[]): HxSettingItem[] =>
     list.flatMap((p) => [
       {
@@ -60,6 +85,7 @@ export function pluginsPage(plugins: PluginsSource): HxSettingsPage {
         get: () => p.enabled,
         set: (on) => plugins.setEnabled(p.id, on),
       },
+      ...unmappedItems(p),
       ...removeItems(p),
     ]);
   const addItems = (): HxSettingItem[] => {

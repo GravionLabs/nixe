@@ -67,6 +67,7 @@ The desktop app runs plugins written for Obsidian. It offers only a part of Obsi
 - Every plugin is off until you turn it on under **Settings → Vault → Plugins**, on each computer. Nixe asks first, because a plugin can do anything the app can.
 - A plugin whose files changed, for example after a sync, is off until you turn it on again.
 - The plugins that are on run while their vault is open. Their commands are in the command palette (`Ctrl/Cmd+P`).
+- If a plugin that is on used parts of Obsidian’s API that Nixe does not offer, a note below it says how many and names them. The list grows while the plugin runs, for example after one of its commands. **Copy names** copies it for a [bug report](https://github.com/GravionLabs/nixe/issues).
 - *Number Headings* and *Calendar* are tested with their released builds. Calendar cannot create folders, so a missing daily note is only created in a folder that exists.
 
 ## Use both apps on one vault
@@ -98,5 +99,5 @@ That works, because Nixe writes only the notes you edit, the Git data and `.nixe
 |---|---|
 | New notes land in the wrong folder | Check **Settings → Vault → Files and links**, then change it with **Edit vault configuration…** under **Settings → Vault → Vault** |
 | A changed Obsidian setting has no effect | Nixe reads only `.nixe/config.json`. Change it there with **Edit vault configuration…** |
-| A plugin does nothing | Check that it is on under **Settings → Vault → Plugins** on this computer; an error of the plugin shows there. It may use a part of Obsidian's API that Nixe does not offer |
+| A plugin does nothing | Check that it is on under **Settings → Vault → Plugins** on this computer; an error of the plugin shows there, and so do the parts of Obsidian's API it used that Nixe does not offer |
 | A code block shows instead of a Dataview table | Dataview is not supported; build a [base](./bases) |

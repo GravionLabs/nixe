@@ -2,7 +2,7 @@ import { Injectable, signal } from "@angular/core";
 import { listen } from "@tauri-apps/api/event";
 
 import type { IndexStatus, VaultChange } from "../file/backend";
-import { INDEX_EVENT, VAULT_CHANGED_EVENT, backend } from "../file/backend";
+import { INDEX_EVENT, VAULT_CHANGED_EVENT, VAULT_RESCANNED_EVENT, backend } from "../file/backend";
 
 /** State of the vault index: build progress and a counter that moves whenever notes changed. */
 @Injectable({ providedIn: "root" })
@@ -28,10 +28,12 @@ export class IndexService {
   async init(): Promise<void> {
     try {
       await listen<IndexStatus>(INDEX_EVENT, (e) => this.status.set(e.payload));
-      await listen<VaultChange[] | null>(VAULT_CHANGED_EVENT, (e) => {
+      const changed = (e: { payload: VaultChange[] | null }) => {
         this.revision.update((n) => n + 1);
         for (const listener of this.changeListeners) listener(e.payload ?? []);
-      });
+      };
+      await listen<VaultChange[] | null>(VAULT_CHANGED_EVENT, changed);
+      await listen<VaultChange[] | null>(VAULT_RESCANNED_EVENT, changed);
       this.status.set(await backend.indexStatus());
     } catch (err) {
       console.warn("index events unavailable", err);

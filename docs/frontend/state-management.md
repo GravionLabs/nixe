@@ -116,7 +116,9 @@ focus without change. A click or focus inside a pane focuses it.
 External changes reach every tab of a note, shown or hidden, in either pane (#1594). Two sources
 report them: the file watcher of the note of the focused pane (`file-changed`, to
 `TabsService.onExternalChange`) and the vault watcher (`vault-changed`): `AppEventsService` hands its
-batches with the vault root to `TabsService.onVaultChanged`, which takes the `modify` entries. They
+batches with the vault root to `TabsService.onVaultChanged`, which takes the `modify` entries. After
+a scan that follows lost events (`vault-rescanned`) `reloadVaultTabs` reads every tab of a file
+in the vault again. They
 cover the app's own vault-wide writes too (relink after a rename, replace, undo, a pulled version), not
 only the tabs' own saves. Each tab's `DocumentService.onExternalChange` reads the disk text: a tab
 without an open editor (hidden, or in the reading view) takes it as its content; an open editor
@@ -288,6 +290,8 @@ warning and the window closes anyway. Phones send no close request.
   component takes its row (the item's `row`, typed in `setting-rows.ts`) as the input `item` and keeps
   its own state (token field, location form) as long as the row is shown; a shortcut row cancels its
   recording and drops its unsaved shortcut when it goes.
+  The toolbar row and the note of a plugin that used unmapped API
+  ([plugins.md](../plugins.md#what-a-plugin-misses)) are `custom` items of the same kind.
 - **Obsidian settings** (new-note folder, attachment folder, link format, templates, daily notes) are
   read from `.nixe/config.json` (else their default) by `obsidian_settings` and shown read-only with their source file.
 - **Apply at once.** Items read and write the `SettingsService` signals with the same sanitizers as

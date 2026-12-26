@@ -43,8 +43,9 @@ pub(crate) fn watch_roots(
         &existing,
         RecursiveMode::Recursive,
         Duration::from_millis(250),
-        move |changed| {
-            if changed.iter().any(|p| shows_in_tree(&watched, p)) {
+        move |batch| {
+            // With lost events anything may have appeared or gone.
+            if batch.rescan || batch.paths.iter().any(|p| shows_in_tree(&watched, p)) {
                 let _ = app.emit(ROOTS_CHANGED_EVENT, ());
             }
         },
@@ -76,10 +77,13 @@ pub(crate) fn watch_file(
         &[dir],
         RecursiveMode::NonRecursive,
         Duration::from_millis(250),
-        move |paths| {
-            if paths
-                .iter()
-                .any(|p| p.file_name().map(|n| n.to_os_string()) == file_name)
+        move |batch| {
+            // With lost events the file may have changed; reading it again tells.
+            if batch.rescan
+                || batch
+                    .paths
+                    .iter()
+                    .any(|p| p.file_name().map(|n| n.to_os_string()) == file_name)
             {
                 let _ = app.emit(FILE_CHANGED_EVENT, &path);
             }
