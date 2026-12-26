@@ -158,4 +158,13 @@ describe("third-party notices (#1662)", () => {
     expect(text).toContain("MPL-2.0, used by: d 1.0.0\n\nStandard MPL");
     expect(text).not.toContain("Unused");
   });
+
+  it("holds the licenses of the code that Mermaid bundles", async () => {
+    const { EXTRA_FILES, licenseTexts } = await load();
+    const texts = licenseTexts(
+      resolve(root, "node_modules/@mermaid-js/plugin-math"),
+      EXTRA_FILES["@mermaid-js/plugin-math"],
+    );
+    expect(texts.join("\n")).toContain("MathJax");
+  });
 });

@@ -41,6 +41,15 @@ export const EXTRA_FILES: Record<string, string[]> = {
   "libdbus-sys": ["vendor/dbus/COPYING"],
   ring: ["third_party/fiat/LICENSE"],
   "regex-syntax": ["src/unicode_tables/LICENSE-UNICODE"],
+  // Mermaid lists the code bundled into its packages (MathJax among it) in a file of its own.
+  mermaid: ["THIRD_PARTY_NOTICES"],
+  "@mermaid-js/core": ["THIRD_PARTY_NOTICES"],
+  "@mermaid-js/diagram-sankey": ["THIRD_PARTY_NOTICES"],
+  "@mermaid-js/diagram-treemap": ["THIRD_PARTY_NOTICES"],
+  "@mermaid-js/diagram-venn": ["THIRD_PARTY_NOTICES"],
+  "@mermaid-js/diagram-zenuml": ["THIRD_PARTY_NOTICES"],
+  "@mermaid-js/plugin-hand-drawn": ["THIRD_PARTY_NOTICES"],
+  "@mermaid-js/plugin-math": ["THIRD_PARTY_NOTICES"],
 };
 
 /** The licenses whose text covers a package without a license file; for "A OR B" the first of them is taken. */

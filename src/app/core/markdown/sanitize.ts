@@ -71,7 +71,7 @@ function keepAppData(node: Element, prefix: string): void {
 }
 
 /**
- * A sanitizer of its own: Mermaid sanitizes with the shared DOMPurify, which must not get these
+ * A sanitizer of its own: the shared DOMPurify, which other libraries may use, must not get these
  * rules. `prefix` is the mark of the render in progress, `finish` sees every kept element.
  */
 export function createSanitizer(

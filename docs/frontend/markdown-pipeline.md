@@ -46,7 +46,7 @@ Notes and script results may hold raw HTML, so the sanitizer
 
 Mermaid renders after the sanitizer and keeps its own styles; `cleanDiagram` takes forms, inputs,
 image maps and the app's attributes out of the finished diagram. The sanitizer is an own DOMPurify
-instance, so these rules do not reach Mermaid's use of the library.
+instance, so these rules do not reach other users of the library.
 
 Two more limits hold outside the DOM: the CSP has `form-action 'none'`, and the windows of the app
 navigate to the app only (`src-tauri/src/navigation.rs`).
@@ -135,11 +135,18 @@ Both a plain ```` ```mermaid ```` fence and the Azure DevOps wiki's
 into a regular fence token with info `"mermaid"`) end up as the same
 `<pre class="mermaid">` placeholder. `MermaidRenderer` then:
 
-- lazy-loads the `mermaid` package on first use (it's large),
+- lazy-loads the `mermaid` package on first use (it's large), with its plugins for TeX in labels
+  (`$$…$$`, MathJax is only fetched for such a diagram) and for `look: handDrawn`,
 - renders each placeholder to an SVG, **cached by source text** so retyping
   unrelated parts of the document doesn't re-render unchanged diagrams,
 - replaces a failing diagram with an error box showing the message *and* the
   offending source, rather than failing the whole render.
+
+Diagrams keep the colours of Mermaid 11: the themes `classic` and `classic-dark` (Mermaid 13 names
+its new ones `default` and `dark`) and no line hops where edges cross. A diagram can set its own
+`theme` or `lineHops` in its front matter. Labels are SVG text: the plugin for HTML labels
+(`@mermaid-js/plugin-html-labels`) is not registered, so HTML that SVG text cannot show in a label is
+not rendered.
 
 The diagram just above this paragraph, and the ones throughout `docs/`, all go through
 exactly this path — opening this folder in Nixe is as much an integration test for this
