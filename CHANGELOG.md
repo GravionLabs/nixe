@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.61.1] — 2026-12-26
+
+### Bug Fixes
+- **terminal**: On Windows reap a shell that exits by itself (#1963)
+
+
 ## [1.61.0] — 2026-12-25
 
 ### Bug Fixes
