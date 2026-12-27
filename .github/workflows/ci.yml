@@ -26,6 +26,7 @@ jobs:
   # `src-tauri/src/` whose head content has a platform `cfg` runs it too. `src/testing/ci-changes.spec.ts` runs
   # this script.
   # A pull request that changes nothing of the crate skips `rust-platform` (#1605).
+  # A pull request that changes no input of the built app or of its start check skips `start-check` (#1950).
   # A pull request whose changed files all lie in a set that neither vitest nor the builds read skips the tests
   # and the build of `frontend` (#1701); `checks` runs for every pull request.
   # Every other run (push, manual run, any other file) runs all jobs; an error here also runs them.
@@ -43,6 +44,7 @@ jobs:
       pdf: ${{ steps.filter.outputs.pdf }}
       crate: ${{ steps.filter.outputs.crate }}
       tests: ${{ steps.filter.outputs.tests }}
+      start: ${{ steps.filter.outputs.start }}
     steps:
       - id: filter
         env:
@@ -57,6 +59,7 @@ jobs:
           pdf=true
           crate=true
           tests=true
+          start=true
           # The inputs of the export and of the platform build; src/app/core/: the folders that
           # core/export/export.service.ts and export-core.ts import, and what those render with.
           pdf_inputs='^(\.github/workflows/ci\.yml|scripts/(pdf-export-e2e|link-archive-e2e|pdf-info)\.mjs'
@@ -69,6 +72,10 @@ jobs:
           crate_embeds='src/app/core/export/export-core\.ts|src/app/features/links/links-base\.json'
           crate_embeds+='|docs/backend/tauri-commands\.md|docs/vault-git\.md|schemas/vault-(profile|config)\.schema\.json'
           crate_embeds+='|skills/vault/vault-setup/assets/standard-roles\.json'
+          # The inputs of the built app, the vault that its start check opens and the script (#1950).
+          start_inputs='^(\.github/workflows/ci\.yml|\.github/actions/pnpm-cache/|scripts/start-check-e2e\.mjs|fixtures/vault/'
+          start_inputs+='|src/|src-tauri/|\.cargo/|patches/|rust-toolchain\.toml$|angular\.json|tsconfig[^/]*\.json'
+          start_inputs+="|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|($crate_embeds)$)"
           # [[:space:]] beside [^;{}]: BSD grep (macOS, the test) matches no newline with a negated class.
           platform_cfg='cfg(_attr)?!?[[:space:]]*\(([^;{}]|[[:space:]])*\b(target_os|target_family|windows|unix|mobile|desktop)\b'
           # The files that neither vitest (`pnpm test`) nor the builds read (#1701), as `<status> <path>`: a doc
@@ -96,6 +103,9 @@ jobs:
               if ! printf '%s\n' "$files" | grep -qE "^(src-tauri/|\.cargo/|rust-toolchain\.toml$|\.github/workflows/ci\.yml$|($crate_embeds)$)"; then
                 crate=false
               fi
+              if ! printf '%s\n' "$files" | grep -qE "$start_inputs"; then
+                start=false
+              fi
               if ! printf '%s\n' "$files" | grep -qE "$pdf_inputs"; then
                 pdf=false
                 # A non-test .rs file of the crate with a platform cfg; a file not readable at the head
@@ -112,7 +122,7 @@ jobs:
             fi
           fi
           echo "changed files:"; printf '%s\n' "${files:-}"
-          printf 'native=%s\nfrontend=%s\npdf=%s\ncrate=%s\ntests=%s\n' "$native" "$frontend" "$pdf" "$crate" "$tests" >> "$GITHUB_OUTPUT"
+          printf 'native=%s\nfrontend=%s\npdf=%s\ncrate=%s\ntests=%s\nstart=%s\n' "$native" "$frontend" "$pdf" "$crate" "$tests" "$start" >> "$GITHUB_OUTPUT"
 
   # The cheap checks of the whole repository, for every pull request (#1701): about a minute.
   checks:
@@ -330,11 +340,48 @@ jobs:
           path: pdf-export/
           retention-days: 7
 
+  # The built app opens the fixture vault and shows its `Index.md` without a CSP violation (#1950), on Linux.
+  start-check:
+    name: start check (Linux)
+    needs: changes
+    if: needs.changes.outputs.start == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: 0
+      # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/pnpm-cache
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb fonts-dejavu
+      # Reads the pinned toolchain of rust-toolchain.toml.
+      - uses: GravionLabs/ci/rust/setup@v1
+        with:
+          workspaces: src-tauri
+          cache-save: ${{ github.ref == 'refs/heads/release/next' }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --debug --no-bundle
+      # A session bus of its own, as for the PDF export (#1704).
+      - name: Start the app with the fixture vault
+        env:
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+        run: dbus-run-session -- xvfb-run -a node scripts/start-check-e2e.mjs src-tauri/target/debug/nixe
+
   # The one check to require: red when a needed job failed or was cancelled.
   ci:
     name: ci
     if: always()
-    needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export]
+    needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export, start-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

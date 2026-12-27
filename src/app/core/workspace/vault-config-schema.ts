@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "../zod";
 
 /**
  * The Zod schema of `.nixe/config.json` (#1090). It has the shape of

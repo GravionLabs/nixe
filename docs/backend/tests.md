@@ -25,6 +25,21 @@ The unit tests use a fake renderer. The web views are checked with a built app b
 
 A debug build renders from the command line for it: with `NIXE_RENDER_E2E=<url>` and `NIXE_RENDER_E2E_OUT=<folder>` it starts without its main window, renders the page twice in one process (`page.pdf`, `page-2.pdf`, on macOS also `page.png`, `page-2.png`) and ends, with exit code 1 and the reason on stderr when a render failed. The code is behind `cfg(debug_assertions)`: a release build ignores both variables.
 
+## Start check of the built app
+
+The `start-check` job of `ci.yml` checks on Linux that the built app starts at all (#1950, after the white window of #520): it opens a copy of `fixtures/vault` and has to show the text of its `Index.md`, without a CSP violation since the start. The dev app and the demo build have no CSP, so only this check and a packaged app see one. It does not cover the release bundle, macOS, Windows or the phone apps, and it clicks nothing. Run it locally with
+
+```sh
+pnpm tauri build --debug --no-bundle
+node scripts/start-check-e2e.mjs src-tauri/target/debug/nixe
+```
+
+(on Linux in front of `node`: `dbus-run-session -- xvfb-run -a`). The script keeps `HOME` and the XDG data, config and cache folders of the run in a temporary folder and removes it. On macOS and Windows the web view keeps its own data outside of it, and the log tail may be missing on Windows: the check is made for Linux. It fails, with the reason and the last lines of `nixe.log`, when no report comes within two minutes (it then stops the app), when the app ends without one, or when the report names a CSP violation or something missing.
+
+With `NIXE_START_E2E=<file>` a debug build runs alone (no single instance, shortcut or tray), injects `src-tauri/src/start_check/page.js` before the scripts of the page, writes the result to the file and quits. The result holds the open vault and note, the text on screen, what is `missing` (also after 60 seconds without a rendered note) and the CSP `violations`. The code is behind `cfg(debug_assertions)`: a release build ignores the variable.
+
+On a pull request the job runs when the `changes` job sets `start=true`: a change of `src/`, `src-tauri/`, the lock files and build configuration (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/`, `angular.json`, `tsconfig*.json`, `.cargo/`, `rust-toolchain.toml`, `.github/actions/pnpm-cache/`), a file the crate embeds, `fixtures/vault/`, the script or `ci.yml`, or an error while listing the files. Pushes and manual runs always run it.
+
 ## Frontend tests on a crate change
 
 The cheap checks of the whole repository (format, lint, `check:temp-dirs`, the ratchets, `i18n:check`) run in the `checks` job of `ci.yml` on every pull request. `pnpm test` (vitest, with the extension tests), `pnpm build` and the extension build run in the `frontend` job only when the `changes` job sets `tests=true` (#1701). It is `false` only when every changed file lies in a set that neither vitest nor the builds read: an edited (not added, removed or renamed) file under `docs/`, and any file below `site/`, `src-tauri/src/`, `scripts/ratchets/baselines/` and of the `.rs` files of `src-tauri/tests/` and `src-tauri/tests/it/`, except the files a spec reads (`tests_keep` of `ci.yml`: `docs/README.md`, the docs a spec checks, `site/package.json`, `site/pnpm-workspace.yaml`, `lib.rs`, `command_error.rs`, `native_host.rs`, `plugins/code.rs`). Any other file, an error while listing the files, a push and a manual run give `true`.

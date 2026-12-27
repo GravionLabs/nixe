@@ -108,6 +108,8 @@ mod settings;
 mod site;
 #[cfg(desktop)]
 mod skills;
+#[cfg(all(desktop, debug_assertions))]
+mod start_check;
 #[cfg(target_os = "android")]
 mod system_bars;
 #[cfg(desktop)]
@@ -276,8 +278,11 @@ pub fn run() {
     // The render of `scripts/link-archive-e2e.mjs`, only in a debug build: it runs alone as well.
     #[cfg(all(desktop, debug_assertions))]
     let render_e2e = links::render::e2e::Request::from_env();
+    // The start check of `scripts/start-check-e2e.mjs`, only in a debug build: it runs alone as well.
     #[cfg(all(desktop, debug_assertions))]
-    let alone = alone || render_e2e.is_some();
+    let start_e2e = start_check::result_file(std::env::var_os(start_check::RESULT_ENV));
+    #[cfg(all(desktop, debug_assertions))]
+    let alone = alone || render_e2e.is_some() || start_e2e.is_some();
     #[cfg(all(desktop, debug_assertions))]
     let renders_only = render_e2e.is_some();
 
@@ -352,6 +357,12 @@ pub fn run() {
 
     #[cfg(desktop)]
     let builder = builder.plugin(logging::plugin());
+
+    #[cfg(all(desktop, debug_assertions))]
+    let builder = match start_e2e {
+        Some(result) => builder.plugin(start_check::plugin(result)),
+        None => builder,
+    };
 
     #[cfg(target_os = "android")]
     let builder = builder
@@ -483,59 +494,4 @@ pub fn run() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-    use std::fs;
-
-    fn temp_dir(name: &str) -> TestDir {
-        TestDir::new(&format!("nixe-test-{name}-"))
-    }
-
-    #[test]
-    fn cli_args_resolve_relative_files() {
-        let root = temp_dir("args");
-        fs::write(root.join("README.md"), "# hi").unwrap();
-        let args = vec![
-            "nixe".into(),
-            "--verbose".into(),
-            "missing.md".into(),
-            "README.md".into(),
-        ];
-        assert_eq!(
-            path_from_args(&args, &root, None),
-            Some(path_to_string(&root.join("README.md")))
-        );
-        let args = vec!["nixe".into(), ".".into()];
-        assert_eq!(
-            path_from_args(&args, &root, None),
-            Some(path_to_string(&root))
-        );
-    }
-
-    #[test]
-    fn dash_argument_resolves_to_captured_stdin() {
-        let root = temp_dir("stdin");
-        let args = vec!["nixe".into(), "-".into()];
-        let file = root.join("nixe-stdin/stdin.md");
-        assert_eq!(path_from_args(&args, &root, Some(&file)), None);
-        piped::write(&file, b"# piped").unwrap();
-        assert_eq!(
-            path_from_args(&args, &root, Some(&file)),
-            Some(path_to_string(&file))
-        );
-        assert_eq!(path_from_args(&args, &root, None), None);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn dash_argument_does_not_follow_a_symlink() {
-        let root = temp_dir("stdin-link");
-        let target = root.join("secret.md");
-        fs::write(&target, "secret").unwrap();
-        let file = root.join("stdin.md");
-        std::os::unix::fs::symlink(&target, &file).unwrap();
-        let args = vec!["nixe".into(), "-".into()];
-        assert_eq!(path_from_args(&args, &root, Some(&file)), None);
-    }
-}
+mod tests;
