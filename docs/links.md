@@ -202,7 +202,10 @@ that does not load within 30 s or a file that cannot be written is logged and be
 The New Link dialog (`clip_link`) and the capture window (`capture_save_link`) return as soon as
 the note is written (the stages resolve, source and note of [clip stages](#clip-stages)). The
 formats of `links.archive` of a page go into the archive queue of the app
-(`src-tauri/src/links/queue.rs`): one worker, one link at a time, started with the app.
+(`src-tauri/src/links/queue.rs`): one worker, one link at a time, started with the app. In
+`links/queue/`: `jobs.rs` holds what is queued and in which order, `worker.rs` makes the copies of
+one note, `state.rs` reads and writes the state file and sends the event, `copies.rs` handles the
+files in `.archive/` and the change of the note.
 
 - The worker writes each file to `.archive/` (a temp file and a rename) and only then adds its name
   to `archive` of the note. Only that key changes, as with Pin; `## Notes` and every other byte of
