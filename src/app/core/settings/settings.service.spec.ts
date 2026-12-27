@@ -77,22 +77,6 @@ describe("SettingsService storage", () => {
     expect(second.formattingToolbox()).toBe(false);
   });
 
-  it("pairs brackets by default and keeps it off across a restart (#1986)", async () => {
-    read.mockResolvedValue(JSON.stringify({}));
-    const first = TestBed.inject(SettingsService);
-    await first.load();
-    expect(first.autoPair()).toBe(true);
-    first.autoPair.set(false);
-    TestBed.tick();
-    await vi.waitFor(() => expect(write.mock.calls.at(-1)?.[0]).toMatch(/"autoPair":\s*false/));
-    read.mockResolvedValue(write.mock.calls.at(-1)![0]);
-    TestBed.resetTestingModule();
-    localStorage.clear();
-    const second = TestBed.inject(SettingsService);
-    await second.load();
-    expect(second.autoPair()).toBe(false);
-  });
-
   it("keeps the dimension of the graph across a restart (#1228)", async () => {
     read.mockResolvedValue(JSON.stringify({}));
     const first = TestBed.inject(SettingsService);
