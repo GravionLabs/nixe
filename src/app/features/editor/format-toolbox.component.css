@@ -23,9 +23,3 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-
-/* Not `disabled`: the button keeps its place in the arrow keys of the toolbar. */
-[aria-disabled="true"] {
-  opacity: var(--h-disabled-opacity, 0.5);
-  cursor: default;
-}
