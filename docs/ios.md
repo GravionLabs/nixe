@@ -99,7 +99,7 @@ Nixe writes `nixe.log` to `Library/Caches/dev.nixe.app/logs` in the app containe
 the rotation (at most 8 MB) and the content rules of the desktop ([logging.md](backend/logging.md)).
 It is not in the `Documents` folder, so the Files app does not show it and it is in no vault.
 iOS leaves `Library/Caches` out of its backups and may empty it when the device runs out of space;
-uninstalling the app removes it. The app has no view that shows it yet. A debug build also writes the
+uninstalling the app removes it. Settings → General → About shows it and copies its end. A debug build also writes the
 lines to the system log. On the simulator read the file with
 
 ```sh

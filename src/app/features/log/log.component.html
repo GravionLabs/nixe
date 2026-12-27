@@ -1,5 +1,7 @@
-<header>
-  <span class="title" i18n="@@log.title">Log</span>
+<header [class.phone]="phone()">
+  @if (!phone()) {
+    <span class="title" i18n="@@log.title">Log</span>
+  }
   <span class="actions">
     <button
       hx-button
@@ -21,16 +23,18 @@
     >
       <ng-container i18n="@@log.copyLast">Copy last 500 lines</ng-container>
     </button>
-    <button
-      hx-button
-      type="button"
-      variant="outlined"
-      severity="secondary"
-      size="small"
-      (click)="reveal()"
-    >
-      <ng-container i18n="@@log.reveal">Reveal folder</ng-container>
-    </button>
+    @if (!phone()) {
+      <button
+        hx-button
+        type="button"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="reveal()"
+      >
+        <ng-container i18n="@@log.reveal">Reveal folder</ng-container>
+      </button>
+    }
   </span>
 </header>
 

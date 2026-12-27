@@ -17,6 +17,7 @@ import { SkillsService } from "../skills/skills.service";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { MobileShellService } from "../shell/mobile-shell.service";
 import { PluginFailures } from "../plugins/plugin-failures";
 import { PluginState } from "../plugins/plugin-state";
 import { PluginUnmapped } from "../plugins/plugin-unmapped";
@@ -61,6 +62,7 @@ export class SettingsPageService {
     const git = inject(GitService);
     const terminal = this.terminal;
     const logActions = inject(LogActionsService);
+    const mobileShell = inject(MobileShellService);
     const folderRoles = inject(FolderRolesService);
     const vaultSkills = inject(VaultSkillsService);
     const skills = inject(SkillsService);
@@ -147,6 +149,11 @@ export class SettingsPageService {
             : undefined,
         licenses: () => licenses.visible.set(true),
         logFolder: () => logActions.folder(),
+        phoneLog: {
+          active: () => mobileShell.active(),
+          show: () => logActions.show(),
+          copy: () => void logActions.copy(),
+        },
       },
       () => this.rows(),
     );

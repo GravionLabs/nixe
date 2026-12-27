@@ -9,6 +9,11 @@ import type { SettingsService } from "./settings.service";
 export interface AboutSources {
   /** Looks for a newer release (Android, #1627); without it no button is shown. */
   checkUpdates?: () => void;
+  /**
+   * The log of the phone (#2013). While `active` answers true (the phone layout) the page offers to show and
+   * to copy the log, which has no Help menu there, and names no folder: no file manager opens it.
+   */
+  phoneLog?: { active: () => boolean; show: () => void; copy: () => void };
 }
 
 /** The About page: the version, the third-party notices (#1662) and the log. */
@@ -54,18 +59,41 @@ export function aboutPage(src: SectionSources, s: SettingsService): HxSettingsPa
             severity: "secondary",
             run: () => src.licenses(),
           },
-          ...(src.logFolder?.()
+          ...(src.phoneLog?.active()
             ? [
                 {
-                  kind: "readonly" as const,
-                  id: "log-folder",
-                  label: $localize`:@@settings.about.logFolder.label:Log folder`,
-                  description: $localize`:@@settings.about.logFolder.description:Where nixe.log is. Help → Reveal Log Folder opens it.`,
+                  kind: "action" as const,
+                  id: "show-log",
+                  label: $localize`:@@command.showLog:Show log`,
+                  description: $localize`:@@settings.about.showLog.description:Opens nixe.log as a read-only text.`,
                   keywords: ["log", "about", "bug report", "debug"],
-                  value: () => src.logFolder?.() ?? "",
+                  buttonLabel: $localize`:@@command.showLog:Show log`,
+                  severity: "secondary" as const,
+                  run: () => src.phoneLog?.show(),
+                },
+                {
+                  kind: "action" as const,
+                  id: "copy-log",
+                  label: $localize`:@@command.copyLog:Copy log`,
+                  description: $localize`:@@settings.about.copyLog.description:Puts the last lines of nixe.log on the clipboard for a bug report.`,
+                  keywords: ["log", "about", "bug report", "debug", "clipboard"],
+                  buttonLabel: $localize`:@@command.copyLog:Copy log`,
+                  severity: "secondary" as const,
+                  run: () => src.phoneLog?.copy(),
                 },
               ]
-            : []),
+            : src.logFolder?.()
+              ? [
+                  {
+                    kind: "readonly" as const,
+                    id: "log-folder",
+                    label: $localize`:@@settings.about.logFolder.label:Log folder`,
+                    description: $localize`:@@settings.about.logFolder.description:Where nixe.log is. Help → Reveal Log Folder opens it.`,
+                    keywords: ["log", "about", "bug report", "debug"],
+                    value: () => src.logFolder?.() ?? "",
+                  },
+                ]
+              : []),
           {
             kind: "select",
             id: "log-level",

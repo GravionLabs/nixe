@@ -70,8 +70,8 @@ push before uninstalling or changing phones; on a new phone, clone the vault and
 
 Nixe writes `nixe.log` to `logs` in its data directory, private to the app, with the levels, the
 rotation (at most 8 MB) and the content rules of the desktop ([logging.md](backend/logging.md)). It is
-in no backup ([Backup](#backup)), and uninstalling the app removes it. The app has no view that shows it
-yet. A debug build also writes the lines to logcat; on the emulator read the file with
+in no backup ([Backup](#backup)), and uninstalling the app removes it. Settings → General → About shows it
+and copies its end. A debug build also writes the lines to logcat; on the emulator read the file with
 
 ```sh
 adb shell run-as dev.nixe.app cat logs/nixe.log

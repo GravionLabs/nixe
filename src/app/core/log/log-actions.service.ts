@@ -58,7 +58,7 @@ export class LogActionsService {
     try {
       this.folder.set(folderOf(await backend.logPath()));
     } catch {
-      // No log file (a browser, a mobile build): the settings page names none.
+      // No log file (a browser): the settings page names none.
     }
   }
 

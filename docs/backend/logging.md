@@ -29,6 +29,10 @@ it is in no backup ([android.md](../android.md#log-file), [ios.md](../ios.md#log
   a change applies at once through `log_set_level`, without a restart. `NIXE_LOG` still wins. The Rust side
   is `log_path`, `log_read { lines }` and `log_set_level { level }` in `logging.rs`; the frontend side is
   `LogActionsService` (`core/log/`) and the log tab (`features/log/`).
+- **On the phone (#2013):** there is no Help menu. In the phone layout Settings → General → About has the
+  actions *Show log* and *Copy log* and no row *Log folder*; *Reveal log folder* is not offered, also not as
+  a button of the log, because no file manager shows the storage of the app. The log takes the whole screen; the
+  back button, a swipe from the left edge and the system back of Android leave it.
 - **Failed commands (#522):** the modules that call the commands (`core/file/backend.ts`,
   `core/terminal/terminal-backend.ts`) import `loggedInvoke` (`core/log/logged-invoke.ts`) instead of `invoke` of
   `@tauri-apps/api/core`. It has the same signature; when a command rejects it sends the name and the error text
