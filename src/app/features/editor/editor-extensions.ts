@@ -18,7 +18,7 @@ import type { CompletionData } from "./completion";
 import { completionExtension } from "./completion";
 import { indentLines, outdentLines } from "./indent";
 import { severalCursors } from "./multi-cursor";
-import { detectPlatform } from "../../core/appearance/appearance-core";
+import { caretAboveKeyboard, escapeArmsTab } from "./view-plugins";
 import type { EditorLink } from "../../core/editor/editor-core";
 import { classifyHref } from "../../core/markdown/link-resolver";
 import { inlineTokens, linkAt, nodeClass, tokenAt } from "../../core/editor/editor-core";
@@ -393,36 +393,6 @@ function clickableLink(
   }
   return link;
 }
-
-/**
- * On Android the keyboard makes the window lower (#1532) and nothing scrolls the caret along: the editor
- * with the focus does.
- */
-const caretAboveKeyboard = ViewPlugin.define((view) => {
-  if (detectPlatform(navigator.userAgent) !== "android") return {};
-  let height = window.innerHeight;
-  const onResize = () => {
-    const lower = window.innerHeight < height;
-    height = window.innerHeight;
-    if (!lower || !view.hasFocus) return;
-    view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
-  };
-  window.addEventListener("resize", onResize);
-  return { destroy: () => window.removeEventListener("resize", onResize) };
-});
-
-/**
- * Escape, then Tab leaves the editor. CodeMirror arms this only for an Escape no key binding takes; the one
- * that closes the completion or the find bar, or collapses a selection, has to count as well. The listener
- * is on the whole editor: the find bar is outside the text.
- */
-const escapeArmsTab = ViewPlugin.define((view) => {
-  const onKeydown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") view.setTabFocusMode(2000);
-  };
-  view.dom.addEventListener("keydown", onKeydown, true);
-  return { destroy: () => view.dom.removeEventListener("keydown", onKeydown, true) };
-});
 
 /** The accessible name of the text field, so a screen reader says which note it holds. */
 export function noteName(title: string): Extension {
