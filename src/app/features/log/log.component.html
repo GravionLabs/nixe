@@ -21,16 +21,18 @@
     >
       <ng-container i18n="@@log.copyLast">Copy last 500 lines</ng-container>
     </button>
-    <button
-      hx-button
-      type="button"
-      variant="outlined"
-      severity="secondary"
-      size="small"
-      (click)="reveal()"
-    >
-      <ng-container i18n="@@log.reveal">Reveal folder</ng-container>
-    </button>
+    @if (!phone()) {
+      <button
+        hx-button
+        type="button"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="reveal()"
+      >
+        <ng-container i18n="@@log.reveal">Reveal folder</ng-container>
+      </button>
+    }
   </span>
 </header>
 

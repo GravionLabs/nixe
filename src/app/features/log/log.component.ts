@@ -4,6 +4,7 @@ import { Component, inject, signal, viewChild } from "@angular/core";
 
 import { backend } from "../../core/file/backend";
 import { LogActionsService } from "../../core/log/log-actions.service";
+import { MobileShellService } from "../../core/shell/mobile-shell.service";
 
 /** The log tab (#412): `nixe.log` as a read-only text with the newest lines at the end. */
 @Component({
@@ -14,6 +15,8 @@ import { LogActionsService } from "../../core/log/log-actions.service";
 })
 export class LogComponent {
   private readonly actions = inject(LogActionsService);
+  /** The phone has no file manager for the storage of the app, so no *Reveal folder* (#2013). */
+  protected readonly phone = inject(MobileShellService).active;
   private readonly body = viewChild<ElementRef<HTMLElement>>("body");
 
   protected readonly text = signal("");

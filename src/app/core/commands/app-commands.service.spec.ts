@@ -417,6 +417,20 @@ describe("the commands of the app by topic", () => {
     expect(byId.get("bookmark-note")?.active).toBeDefined();
   });
 
+  it("offers Reveal log folder on the desktop only (#2013)", () => {
+    const reveal = () =>
+      TestBed.runInInjectionContext(windowCommands).find((c) => c.id === "reveal-log-folder")!;
+    const width = window.innerWidth;
+    window.innerWidth = 1200;
+    try {
+      expect(reveal().when!()).toBe(true);
+      window.innerWidth = 390;
+      expect(reveal().when!()).toBe(false);
+    } finally {
+      window.innerWidth = width;
+    }
+  });
+
   it("offers no split command on the phone, also with a stored split (#1409)", () => {
     TestBed.overrideProvider(TabsService, { useValue: { split: () => true } });
     TestBed.overrideProvider(DocumentService, { useValue: { path: () => "/v/a.md" } });

@@ -10,9 +10,10 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { MobileShellService } from "../../core/shell/mobile-shell.service";
 import { LogComponent } from "./log.component";
 
-async function render(): Promise<HTMLElement> {
+async function render(phone = false): Promise<HTMLElement> {
   TestBed.overrideComponent(LogComponent, {
     set: {
       templateUrl: undefined,
@@ -20,6 +21,7 @@ async function render(): Promise<HTMLElement> {
       template: readFileSync("src/app/features/log/log.component.html", "utf8"),
     },
   });
+  TestBed.inject(MobileShellService).active.set(phone);
   const fixture = TestBed.createComponent(LogComponent);
   await fixture.whenStable();
   fixture.detectChanges();
@@ -51,5 +53,14 @@ describe("LogComponent", () => {
     expect((await render()).querySelector('[role="alert"]')?.textContent).toContain(
       "not available",
     );
+  });
+
+  it("has no Reveal folder button on the phone (#2013)", async () => {
+    invoke.mockResolvedValue("INFO first\n");
+    const buttons = (el: HTMLElement) =>
+      [...el.querySelectorAll("button")].map((b) => b.textContent!.trim());
+    expect(buttons(await render())).toContain("Reveal folder");
+    TestBed.resetTestingModule();
+    expect(buttons(await render(true))).toEqual(["Refresh", "Copy last 500 lines"]);
   });
 });

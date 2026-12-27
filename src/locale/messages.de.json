@@ -633,6 +633,8 @@
     "settings.about.page": "Info",
     "settings.about.version.label": "Version",
     "settings.about.version.description": "Die laufende Version von Nixe.",
+    "settings.about.showLog.description": "Öffnet nixe.log als schreibgeschützten Text.",
+    "settings.about.copyLog.description": "Legt die letzten Zeilen von nixe.log für einen Fehlerbericht in die Zwischenablage.",
     "settings.about.logFolder.label": "Protokollordner",
     "settings.about.logFolder.description": "Dort liegt nixe.log. Hilfe → Protokollordner zeigen öffnet ihn.",
     "settings.about.logLevel.label": "Protokollstufe",

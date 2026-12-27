@@ -18,6 +18,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
 
 import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
+import { MobileShellService } from "../shell/mobile-shell.service";
 import { LogActionsService } from "../log/log-actions.service";
 import { backend } from "../file/backend";
 import { HX_SETTINGS_PAGE_UPDATES, provideHxAppInfo } from "@gravionlabs/helix-app";
@@ -630,6 +631,24 @@ describe("settings page", () => {
     if (folder.kind !== "readonly") throw new Error("readonly expected");
     expect(items("about")[2].id).toBe("log-folder");
     expect(folder.value()).toBe("/home/me/.local/share/dev.nixe.app/logs");
+  });
+
+  it("offers the log actions in About while the phone shell shows (#2013)", () => {
+    const logs = TestBed.inject(LogActionsService);
+    logs.folder.set("/logs");
+    const show = vi.spyOn(logs, "show").mockImplementation(() => {});
+    const copy = vi.spyOn(logs, "copy").mockResolvedValue();
+    expect(item("show-log")).toBeUndefined();
+
+    TestBed.inject(MobileShellService).active.set(true);
+    expect(item("log-folder")).toBeUndefined();
+    for (const id of ["show-log", "copy-log"]) {
+      const action = item(id);
+      if (action.kind !== "action") throw new Error("action expected");
+      void action.run();
+    }
+    expect(show).toHaveBeenCalledOnce();
+    expect(copy).toHaveBeenCalledOnce();
   });
 
   it("has the folder triggers on by default and clamps the runs per day to 1 to 96 (#794)", () => {
