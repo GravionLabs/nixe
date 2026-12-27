@@ -7,7 +7,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { provideHxAppInfo, HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-app";
 import type { HxSettingItem } from "@gravionlabs/helix-app";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LogActionsService } from "../log/log-actions.service";
 import { MobileShellService } from "../shell/mobile-shell.service";
@@ -36,8 +36,21 @@ describe("settings page: log", () => {
         provideHxSettings(HX_SETTINGS_OPTIONS),
       ],
     });
-    TestBed.inject(SettingsPageService);
   });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, "share");
+    Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+  });
+
+  /** The app on a device of `userAgent`, with or without `navigator.share`. */
+  const start = (userAgent = navigator.userAgent, share?: () => Promise<void>): void => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    if (share) Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    TestBed.inject(SettingsPageService);
+  };
 
   const item = (id: string): HxSettingItem | undefined =>
     TestBed.inject(HxSettingsRegistry)
@@ -47,7 +60,33 @@ describe("settings page: log", () => {
       .flatMap((section) => section.items)
       .find((i) => i.id === id);
 
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15";
+  const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36";
+  const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15";
+
+  it("offers Share log on the iPhone and shares the log (#2014)", () => {
+    start(IPHONE, () => Promise.resolve());
+    TestBed.inject(MobileShellService).active.set(true);
+    const share = vi.spyOn(TestBed.inject(LogActionsService), "share").mockResolvedValue();
+    const action = item("share-log")!;
+    if (action.kind !== "action") throw new Error("action expected");
+    void action.run();
+    expect(share).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["on Android", ANDROID, true],
+    ["on the desktop", MAC, true],
+    ["on an iPhone without navigator.share", IPHONE, false],
+  ])("offers no Share log %s (#2014)", (_, userAgent, canShare) => {
+    start(userAgent, canShare ? () => Promise.resolve() : undefined);
+    TestBed.inject(MobileShellService).active.set(userAgent !== MAC);
+    expect(item("licenses")).toBeDefined();
+    expect(item("share-log")).toBeUndefined();
+  });
+
   it("offers the log actions in About while the phone shell shows", () => {
+    start();
     const logs = TestBed.inject(LogActionsService);
     logs.folder.set("/logs");
     const show = vi.spyOn(logs, "show").mockImplementation(() => {});

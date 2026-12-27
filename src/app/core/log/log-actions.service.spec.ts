@@ -2,7 +2,7 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -58,6 +58,68 @@ describe("LogActionsService", () => {
     invoke.mockRejectedValueOnce("denied");
     await logs.copy();
     expect(tabs.notice()).toContain("Copy failed");
+  });
+
+  describe("share (#2014)", () => {
+    const share = vi.fn();
+    const give = (value: unknown) =>
+      Object.defineProperty(navigator, "share", { value, configurable: true });
+
+    beforeEach(() => {
+      share.mockReset();
+      give(share);
+    });
+    afterEach(() => void Reflect.deleteProperty(navigator, "share"));
+
+    it("opens the share sheet with the last 500 lines and says nothing", async () => {
+      invoke.mockResolvedValue("a\nb");
+      await logs.share();
+      expect(invoke).toHaveBeenCalledWith("log_read", { lines: 500 });
+      expect(share).toHaveBeenCalledExactlyOnceWith({ text: "a\nb" });
+      expect(writeText).not.toHaveBeenCalled();
+      expect(tabs.notice()).toBeNull();
+    });
+
+    it("does nothing where there is no share function", async () => {
+      give(undefined);
+      await logs.share();
+      expect(invoke).not.toHaveBeenCalled();
+      expect(tabs.notice()).toBeNull();
+    });
+
+    it("opens no sheet for an empty log", async () => {
+      invoke.mockResolvedValue("");
+      await logs.share();
+      expect(share).not.toHaveBeenCalled();
+      expect(tabs.notice()).toBe("The log is empty.");
+    });
+
+    it("shows no message when the user closes the sheet", async () => {
+      invoke.mockResolvedValue("a");
+      share.mockRejectedValue(new DOMException("Share canceled", "AbortError"));
+      await logs.share();
+      expect(share).toHaveBeenCalledOnce();
+      expect(tabs.notice()).toBeNull();
+    });
+
+    it("says why it failed", async () => {
+      invoke.mockResolvedValue("a");
+      share.mockRejectedValue(new DOMException("No gesture", "NotAllowedError"));
+      await logs.share();
+      expect(tabs.notice()).toMatch(/^Sharing failed: .*No gesture/);
+      invoke.mockRejectedValue("unreadable");
+      await logs.share();
+      expect(tabs.notice()).toBe("Sharing failed: unreadable");
+      expect(share).toHaveBeenCalledOnce();
+    });
+
+    it("opens one sheet at a time, and again after it closed", async () => {
+      invoke.mockResolvedValue("a");
+      await Promise.all([logs.share(), logs.share()]);
+      expect(share).toHaveBeenCalledOnce();
+      await logs.share();
+      expect(share).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("reveals the log file in the file manager", async () => {

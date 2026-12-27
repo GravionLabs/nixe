@@ -73,4 +73,27 @@ describe("about page", () => {
       "log-level",
     ]);
   });
+
+  it("offers Share log next to Show log and Copy log where the app can share (#2014)", () => {
+    const shareLog = vi.fn();
+    const phoneLog = { active: () => true, show: vi.fn(), copy: vi.fn() };
+    const phone = items({ phoneLog, shareLog });
+    expect(phone.map((i) => i.id)).toEqual([
+      "version",
+      "licenses",
+      "show-log",
+      "copy-log",
+      "share-log",
+      "log-level",
+    ]);
+    expect(phone[4]).toMatchObject({ kind: "action", buttonLabel: "Share log" });
+    expect(shareLog).not.toHaveBeenCalled();
+    (phone[4] as unknown as { run(): void }).run();
+    expect(shareLog).toHaveBeenCalledOnce();
+
+    // The wide layout of the iPad keeps it.
+    const wide = items({ phoneLog: { ...phoneLog, active: () => false }, shareLog });
+    expect(wide.map((i) => i.id)).toContain("share-log");
+    expect(items({ phoneLog }).map((i) => i.id)).not.toContain("share-log");
+  });
 });

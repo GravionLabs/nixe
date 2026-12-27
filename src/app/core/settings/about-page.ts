@@ -14,6 +14,11 @@ export interface AboutSources {
    * to copy the log, which has no Help menu there, and names no folder: no file manager opens it.
    */
   phoneLog?: { active: () => boolean; show: () => void; copy: () => void };
+  /**
+   * Hands the log to the share sheet (#2014); given on the iPhone and the iPad whatever the layout, and
+   * without it no button is shown.
+   */
+  shareLog?: () => void;
 }
 
 /** The About page: the version, the third-party notices (#1662) and the log. */
@@ -94,6 +99,20 @@ export function aboutPage(src: SectionSources, s: SettingsService): HxSettingsPa
                   },
                 ]
               : []),
+          ...(src.shareLog
+            ? [
+                {
+                  kind: "action" as const,
+                  id: "share-log",
+                  label: $localize`:@@settings.about.shareLog.label:Share log`,
+                  description: $localize`:@@settings.about.shareLog.description:Opens the share sheet with the last lines of nixe.log for a bug report.`,
+                  keywords: ["log", "about", "bug report", "debug", "share"],
+                  buttonLabel: $localize`:@@settings.about.shareLog.label:Share log`,
+                  severity: "secondary" as const,
+                  run: () => src.shareLog?.(),
+                },
+              ]
+            : []),
           {
             kind: "select",
             id: "log-level",

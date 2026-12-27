@@ -85,7 +85,9 @@ The next time Nixe opens, the page becomes a [link note](./web-links) in the ope
 | Saved pages with a screenshot, PDF and HTML copy | The text of the page only |
 | Sync on a timer, also in the background | On the timer only while the app is open, and when you open or leave it |
 | Check for updates | TestFlight offers new versions |
-| A log file for bug reports | **Settings** → **About** → **Show log** or **Copy log** (the last 500 lines) |
+| A log file for bug reports | **Settings** → **About** → **Show log**, **Copy log** or **Share log** (the last 500 lines) |
+
+**Share log** opens the share sheet of iOS, so you can hand the log to Mail, a messenger or the Files app. Nothing is sent until you choose where; closing the sheet does nothing.
 
 The version is under **Settings → General → About**.
 
