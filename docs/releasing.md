@@ -32,6 +32,7 @@ rows are marked with `~`:
 | Rust PDF export, Linux                      | `ci.yml` `pdf-export`            | `release/next` | 0.64 GB     |
 | Rust PDF export, macOS                      | `ci.yml` `pdf-export`            | `release/next` | 0.53 GB     |
 | Rust PDF export, Windows                    | `ci.yml` `pdf-export`            | `release/next` | 0.65 GB     |
+| Rust start check, Linux                     | `ci.yml` `start-check`           | `release/next` | ~0.6 GB     |
 | Rust iOS simulator                          | `ios.yml`                        | `release/next` | 0.75 GB     |
 | Rust Android                                | `android.yml`                    | `release/next` | 0.50 GB     |
 | Gradle                                      | `android.yml`                    | `release/next` | 0.71 GB     |
@@ -39,7 +40,7 @@ rows are marked with `~`:
 | Downloaded crates, Linux, macOS and Windows | `release.yml` `build`            | `main`         | ~0.47 GB    |
 | pnpm store of the site                      | `pages.yml` (deploy)             | `main`         | ~0.10 GB    |
 | CodeQL (GitHub default setup)               | CodeQL                           | `main`         | 0.16 GB     |
-| **Sum**                                     |                                  |                | **~7.6 GB** |
+| **Sum**                                     |                                  |                | **~8.2 GB** |
 
 - A change of a lock file or of the toolchain adds a second generation until GitHub evicts the old one, which nothing
   reads any more.
@@ -158,6 +159,12 @@ Every push to `release/next` is checked once, by the push. The release pull requ
 `release/next` and takes over the result. When that run is red or was cancelled, rerun it and then the `ci` job of the
 pull request. When there is none, start the workflow CI by hand on `release/next` first. The installers of
 `release.yml` are still built for the pull request.
+
+## The start check of the built app
+
+`ci` needs the job `start-check` of `ci.yml`: a debug build of the app on Linux opens `fixtures/vault`, shows its
+`Index.md` and reports no CSP violation ([backend/tests.md](backend/tests.md#start-check-of-the-built-app), also how to
+run it locally). It does not check the release bundle that `release.yml` builds, nor macOS or Windows.
 
 ## Back-merge of `main` into `release/next`
 

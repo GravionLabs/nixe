@@ -47,6 +47,7 @@ describe("cache writers of the workflows", () => {
       ["ci.yml rust", NEXT],
       ["ci.yml rust-platform", NEXT],
       ["ci.yml pdf-export", NEXT],
+      ["ci.yml start-check", NEXT],
       ["ios.yml simulator", NEXT],
     ]);
   });

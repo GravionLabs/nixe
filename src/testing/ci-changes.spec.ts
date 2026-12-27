@@ -354,6 +354,7 @@ describe("ci changes filter", () => {
       pdf: "true",
       crate: "true",
       tests: "true",
+      start: "true",
     });
   });
 
@@ -364,6 +365,7 @@ describe("ci changes filter", () => {
       pdf: "true",
       crate: "true",
       tests: "true",
+      start: "true",
     });
   });
 
@@ -375,6 +377,7 @@ describe("ci changes filter", () => {
       pdf: "false",
       crate: "false",
       tests: "true",
+      start: "false",
     });
     const job = /^ {2}pdf-export:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
     expect(job).toContain(
@@ -383,9 +386,52 @@ describe("ci changes filter", () => {
     expect(ci).toContain("      pdf: ${{ steps.filter.outputs.pdf }}\n");
     const gate = /^ {2}ci:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
     expect(gate).toContain(
-      "needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export]",
+      "needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export, start-check]",
     );
     expect(gate).toContain("success|skipped) ;;");
+  });
+
+  describe("start output (#1950): the start check of the built app", () => {
+    const start = (file: string): string => filter({ files: [file, "docs/README.md"] })["start"]!;
+
+    it.each([
+      "src/app/app.ts",
+      "src/styles.scss",
+      "src-tauri/src/epub.rs",
+      "src-tauri/Cargo.lock",
+      "src-tauri/tauri.conf.json",
+      "pnpm-lock.yaml",
+      "package.json",
+      "angular.json",
+      "tsconfig.app.json",
+      "rust-toolchain.toml",
+      ".cargo/config.toml",
+      "patches/x.patch",
+      "docs/vault-git.md",
+      "fixtures/vault/Index.md",
+      "scripts/start-check-e2e.mjs",
+      ".github/workflows/ci.yml",
+      ".github/actions/pnpm-cache/action.yml",
+    ])("runs it for %s", (file) => {
+      expect(start(file)).toBe("true");
+    });
+
+    it.each([
+      "docs/releasing.md",
+      "site/download.md",
+      "e2e/smoke.e2e.ts",
+      "fixtures/other/x.md",
+      "scripts/pdf-export-e2e.mjs",
+      ".github/workflows/release.yml",
+    ])("skips it for %s", (file) => {
+      expect(start(file)).toBe("false");
+    });
+
+    it("runs the job only for that output, required by the ci job", () => {
+      const job = /^ {2}start-check:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
+      expect(job).toContain("    if: needs.changes.outputs.start == 'true'\n");
+      expect(ci).toContain("      start: ${{ steps.filter.outputs.start }}\n");
+    });
   });
 
   describe("checks and frontend (#1701)", () => {

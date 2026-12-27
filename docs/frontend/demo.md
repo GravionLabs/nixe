@@ -169,6 +169,14 @@ and from the table above, and commit that to the same pull request. The baseline
 before: on the base branch the violations still occur. For the Renovate pull request this is a commit
 on its branch. The helix crate moves with the npm packages ([updater.md](../updater.md)).
 
+### The built app
+
+The tests here run the frontend in a browser, without the core and without the CSP of the app. Whether the built app
+starts, opens a vault and renders a note is checked by the `start-check` job of `ci.yml`
+(`scripts/start-check-e2e.mjs`, [backend/tests.md](../backend/tests.md#start-check-of-the-built-app)). To run it locally:
+`pnpm tauri build --debug --no-bundle`, then `node scripts/start-check-e2e.mjs src-tauri/target/debug/nixe` (on Linux
+under `dbus-run-session -- xvfb-run -a`).
+
 ## Screenshots
 
 `pnpm screenshots [name...] [--out <dir>]` writes `<name>-light.png` and `<name>-dark.png`

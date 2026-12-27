@@ -16,7 +16,6 @@
   "src-tauri/src/gitprovider/device.rs": 543,
   "src-tauri/src/index/read.rs": 820,
   "src-tauri/src/index/tests.rs": 1710,
-  "src-tauri/src/lib.rs": 541,
   "src-tauri/src/links/archive.rs": 576,
   "src-tauri/src/links/batch.rs": 764,
   "src-tauri/src/links/collections.rs": 598,
