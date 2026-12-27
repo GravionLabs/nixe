@@ -189,9 +189,16 @@ Focusing the other pane of a split does not write the unfocused pane's editor (f
   keeps its edits in the view). `ShownOrder` (`core/tabs/tab-limit.ts`) marks the shown tab on every
   `watch`; a tab restored with the layout and never shown counts as the oldest, in its order. Only when no
   tab qualifies does the open fail as on the desktop.
+- Closed tabs (#1989): `TabsService.closed` (`core/tabs/closed-tabs.ts`) keeps the last
+  `CLOSED_TABS_LIMIT` (50) tabs that `closeTab`, *Close others*, *Close to the right* and *Close all*
+  closed, as plain data (never the tab or its text); empty tabs and compare views are not kept. `reset`
+  (another folder) clears it, nothing is stored. `reopenClosedTab` (`core/tabs/reopen-tab.ts`) puts the
+  last one back into its pane (or the focused one) at its place, with its editor mode and line (PDF: page
+  and zoom; base: chosen view, sort and YAML mode), after the write of its unsaved text; an entry whose
+  file is gone is dropped.
 - Commands: `new-tab` (⌘/Ctrl+T), `close-tab` (⌘/Ctrl+W; closes the window when only an empty tab is
-  left), `close-other-tabs`, `close-tabs-right` and `close-all-tabs` (for the shown tab of the focused
-  pane; they never close the window), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`,
+  left), `reopen-closed-tab` (⌘/Ctrl+⇧T), `close-other-tabs`, `close-tabs-right` and `close-all-tabs`
+  (for the shown tab of the focused pane; they never close the window), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`,
   `unsplit`, `focus-other-pane`.
   ⌘/Ctrl+click on a link, a tree entry or a backlink opens the note in a new tab.
 - Shell layout (#896): `AppComponent` only composes the shell. `AppCommandsService` (`core/commands/app-commands.service.ts`)

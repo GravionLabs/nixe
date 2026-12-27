@@ -30,9 +30,11 @@ import { SaveQueue } from "./save-queue";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
-import { MAX_TABS, TAB_VIEWS, clampRatio } from "./layout";
+import { MAX_TABS, clampRatio } from "./layout";
 import { MobileShellService } from "../shell/mobile-shell.service";
 import { ShownOrder } from "./tab-limit";
+import { tabState } from "./tab-state";
+import { ClosedTabs } from "./closed-tabs";
 import type { BaseChoice, CloseScope, Pane, Tab } from "./tab";
 import { CURRENT_TAB, lineOf } from "./tab";
 
@@ -139,6 +141,8 @@ export class TabsService {
   savedHook: ((path: string) => void) | null = null;
   private readonly saves = new SaveQueue();
   private readonly order = new ShownOrder();
+  /** The closed tabs, for *Reopen closed tab*; another vault starts with none. */
+  readonly closed = new ClosedTabs();
 
   /** The tabs that were given a PDF; their documents are destroyed when the tabs let go of them. */
   private readonly pdfTabs = new Set<Tab>();
@@ -157,6 +161,7 @@ export class TabsService {
 
   /** Closes everything and starts with one empty tab. */
   reset(): void {
+    this.closed.clear();
     const tab = this.createTab(false);
     const id = this.nextId++;
     this.panes.set([{ id, tabs: [tab], activeId: tab.id }]);
@@ -413,6 +418,7 @@ export class TabsService {
         if (tab.view() === "profile" && tab.profile() === id) this.closeTab(pane.id, tab.id);
       }
     }
+    this.closed.forgetProfile(id);
   }
 
   /** Opens a base that was just created, its name already in the inline rename field (#1014). */
@@ -710,6 +716,7 @@ export class TabsService {
 
     if (pane.tabs.length === 1) return this.closeAll(paneId);
 
+    this.closed.add(pane, (t) => t.id === id);
     const tabs = pane.tabs.filter((t) => t.id !== id);
     const activeId = id === pane.activeId ? tabs[Math.min(at, tabs.length - 1)].id : pane.activeId;
     this.updatePane(paneId, (p) => ({ ...p, tabs, activeId }));
@@ -752,6 +759,7 @@ export class TabsService {
   closeAll(paneId: number = this.focusedPane().id): boolean {
     if (!this.canClose("all", paneId)) return false;
     const panes = this.panes();
+    this.closed.add(panes.find((p) => p.id === paneId)!);
     if (panes.length > 1) {
       const rest = panes.filter((p) => p.id !== paneId);
       this.panes.set(rest);
@@ -778,6 +786,7 @@ export class TabsService {
       pane.tabs,
       pane.tabs.findIndex((t) => t.id === chosen),
     );
+    this.closed.add(pane, (t) => !tabs.includes(t));
     const activeId = tabs.some((t) => t.id === pane.activeId) ? pane.activeId : chosen;
     this.updatePane(paneId, (p) => ({ ...p, tabs, activeId }));
     this.watch();
@@ -905,7 +914,7 @@ export class TabsService {
     const panes = this.panes();
     return {
       panes: panes.map((pane) => ({
-        tabs: pane.tabs.map((tab) => this.tabState(tab)),
+        tabs: pane.tabs.map(tabState),
         active: Math.max(
           0,
           pane.tabs.findIndex((t) => t.id === pane.activeId),
@@ -987,35 +996,6 @@ export class TabsService {
       tab.doc.pendingLine.set(state.line);
     }
     return tab;
-  }
-
-  private tabState(tab: Tab): TabState {
-    const path = tab.doc.path();
-    const { history, index } = tab.doc.historyState();
-    const view = tab.view();
-    const image = view === "image" ? tab.image() : null;
-    if (image !== null) {
-      return {
-        view: "image",
-        image,
-        path: null,
-        history: [],
-        index: -1,
-        editing: false,
-        line: null,
-        preview: false,
-      };
-    }
-    return {
-      // A compare view has no stored form: the tab comes back empty.
-      view: TAB_VIEWS.find((v) => v === view) ?? null,
-      path,
-      history,
-      index,
-      editing: path !== null && tab.editor.editing(),
-      line: lineOf(tab),
-      preview: path !== null && view === null && !tab.pinned(),
-    };
   }
 
   /** Writes the typed text before the watch moves on; keeps the scroll position for the return. */

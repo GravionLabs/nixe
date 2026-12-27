@@ -86,10 +86,14 @@ See [Git sync](./git-sync).
 | New tab | `Ctrl/Cmd+T` |
 | Keep tab open | `Ctrl/Cmd+Alt+K` |
 | Close tab | `Ctrl/Cmd+W` |
+| Reopen closed tab | `Ctrl/Cmd+Shift+T` |
 | Next tab | `Ctrl+Tab` |
 | Previous tab | `Ctrl+Shift+Tab` |
 
 `Ctrl+Tab` is `Ctrl` on a Mac too.
+
+*Reopen closed tab* brings back the tab you closed last, where it was; press it again for the ones
+before. The list lasts until you quit Nixe or open another folder.
 
 ## Zoom
 

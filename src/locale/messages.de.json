@@ -131,6 +131,7 @@
     "command.newTab": "Neuer Tab",
     "command.keepTabOpen": "Tab offen halten",
     "command.closeTab": "Tab schließen",
+    "command.reopenClosedTab": "Geschlossenen Tab wieder öffnen",
     "command.closeOtherTabs": "Andere Tabs schließen",
     "command.closeTabsToTheRight": "Tabs rechts schließen",
     "command.closeAllTabs": "Alle Tabs schließen",

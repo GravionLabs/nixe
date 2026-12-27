@@ -37,6 +37,11 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("new-tab", "New Tab", "Neuer Tab"),
     ("close-tab", "Close Tab", "Tab schließen"),
     (
+        "reopen-closed-tab",
+        "Reopen Closed Tab",
+        "Geschlossenen Tab wieder öffnen",
+    ),
+    (
         "split-right",
         "Split Tab to the Right",
         "Tab nach rechts teilen",
@@ -148,6 +153,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, lang: Language) -> tauri::Result<Me
         .item(&item("new-tab", Some("CmdOrCtrl+T"))?)
         // Closes the tab; the frontend closes the window when only an empty tab is left.
         .item(&item("close-tab", Some("CmdOrCtrl+W"))?)
+        .item(&item("reopen-closed-tab", Some("CmdOrCtrl+Shift+T"))?)
         .item(&item("split-right", None)?);
     if !cfg!(target_os = "macos") {
         file = file
