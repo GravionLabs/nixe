@@ -2,13 +2,19 @@
 //! fixture configuration of `schemas/fixtures/vault-config/`.
 
 use std::fs;
+use std::path::Path;
 
 use super::{
     read_text, rename_roles, set_folder_role, set_inbox_convert, set_link_color, write_text, SOURCE,
 };
 use crate::test_dir::TestDir;
 
-const FIXTURE: &str = include_str!("../../../../schemas/fixtures/vault-config/valid/own-role.json");
+/// The fixture, read when the test runs, as `schema_tests.rs` reads the same folder.
+fn fixture() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../schemas/fixtures/vault-config/valid/own-role.json");
+    fs::read_to_string(path).unwrap()
+}
 
 /// The fixture after a write: pretty-printed, the keys in their order.
 const PRETTY: &str = r#"{
@@ -63,18 +69,19 @@ const WRITTEN: &str = r#"{
 }
 "#;
 
-fn vault() -> TestDir {
+fn vault(fixture: &str) -> TestDir {
     let root = TestDir::new("nixe-config-format-");
     fs::create_dir_all(root.join(".nixe")).unwrap();
-    fs::write(root.join(SOURCE), FIXTURE).unwrap();
+    fs::write(root.join(SOURCE), fixture).unwrap();
     root
 }
 
 #[test]
 fn the_file_is_read_and_written_byte_for_byte() {
-    let root = vault();
-    assert_eq!(read_text(&root).unwrap().text, FIXTURE);
-    write_text(&root, FIXTURE, Some(FIXTURE)).unwrap();
+    let fixture = fixture();
+    let root = vault(&fixture);
+    assert_eq!(read_text(&root).unwrap().text, fixture);
+    write_text(&root, &fixture, Some(&fixture)).unwrap();
     assert_eq!(fs::read_to_string(root.join(SOURCE)).unwrap(), PRETTY);
 
     set_folder_role(&root, "Links", "links", None, false).unwrap();
