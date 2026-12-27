@@ -66,6 +66,17 @@ push before uninstalling or changing phones; on a new phone, clone the vault and
 - From Android 12 on, `allowBackup` does not stop a device-to-device transfer on every device, so
   `res/xml/data_extraction_rules.xml` excludes every domain from both.
 
+## Log file
+
+Nixe writes `nixe.log` to `logs` in its data directory, private to the app, with the levels, the
+rotation (at most 8 MB) and the content rules of the desktop ([logging.md](backend/logging.md)). It is
+in no backup ([Backup](#backup)), and uninstalling the app removes it. The app has no view that shows it
+yet. A debug build also writes the lines to logcat; on the emulator read the file with
+
+```sh
+adb shell run-as dev.nixe.app cat logs/nixe.log
+```
+
 ## Share to Nixe
 
 *Share → Nixe* in another app takes `text/plain` and `image/*`, one item or several (#1536). The

@@ -93,6 +93,19 @@ returns to the list; back on the list closes the settings and the note shows aga
 open page
 ([frontend/README.md](frontend/README.md#phone-layout)).
 
+## Log file
+
+Nixe writes `nixe.log` to `Library/Caches/dev.nixe.app/logs` in the app container, with the levels,
+the rotation (at most 8 MB) and the content rules of the desktop ([logging.md](backend/logging.md)).
+It is not in the `Documents` folder, so the Files app does not show it and it is in no vault.
+iOS leaves `Library/Caches` out of its backups and may empty it when the device runs out of space;
+uninstalling the app removes it. The app has no view that shows it yet. A debug build also writes the
+lines to the system log. On the simulator read the file with
+
+```sh
+cat "$(xcrun simctl get_app_container booted dev.nixe.app data)/Library/Caches/dev.nixe.app/logs/nixe.log"
+```
+
 ## Photos
 
 *Photo to inbox*, the camera of the top bar, takes a photo or picks several from the library and writes them into

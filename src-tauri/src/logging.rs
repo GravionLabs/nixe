@@ -1,9 +1,15 @@
 //! The log file of the Rust core (#410): `log` is the facade, `tauri-plugin-log` writes
-//! `nixe.log` in the app log directory and rotates it by size. The headless `nixe export`
-//! and the CLI keep writing to stderr. A token, a password or note text is never logged.
+//! `nixe.log` in the log directory of the platform (`log_directory`) and rotates it by size.
+//! The headless `nixe export` and the CLI keep writing to stderr. A token, a password or note
+//! text is never logged; `redact` takes a token of a URL or header out of every line.
+
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use crate::command_error::CommandError;
 use log::LevelFilter;
+use regex::Regex;
+use tauri_plugin_log::{fern, RotationStrategy, Target, TargetKind};
 
 /// Name of the log file without its extension (the plugin adds `.log`).
 pub const LOG_FILE: &str = "nixe";
@@ -18,20 +24,86 @@ pub const LEVEL_SETTING: &str = "logLevel";
 /// Longest error text that the frontend may hand over to the log.
 const MAX_REPORT: usize = 2000;
 
-/// The log plugin: `nixe.log` in the app log directory, rotated by size.
-#[cfg(desktop)]
-pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
-    use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
-    // Stderr only in a debug build: the headless `nixe export` keeps its stderr as it is.
-    let mut targets = vec![Target::new(TargetKind::LogDir {
-        file_name: Some(LOG_FILE.into()),
-    })];
+/// The kind of system, as far as the place of the log depends on it.
+#[derive(Clone, Copy)]
+pub enum Platform {
+    Desktop,
+    Android,
+    Ios,
+}
+
+const PLATFORM: Platform = if cfg!(target_os = "ios") {
+    Platform::Ios
+} else if cfg!(target_os = "android") {
+    Platform::Android
+} else {
+    Platform::Desktop
+};
+
+/// The directory of the log, from the log and the cache directory of the app. iOS backs up
+/// `app_log_dir` (it is below `Library/Application Support`), so the iPhone logs below the
+/// cache directory, which is left out of backups.
+pub fn log_directory(
+    platform: Platform,
+    app_log: Option<PathBuf>,
+    app_cache: Option<PathBuf>,
+) -> Option<PathBuf> {
+    match platform {
+        Platform::Desktop | Platform::Android => app_log,
+        Platform::Ios => app_cache.map(|dir| dir.join("logs")),
+    }
+}
+
+/// `log_directory` of this build and app.
+fn log_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    use tauri::Manager;
+    let path = app.path();
+    log_directory(PLATFORM, path.app_log_dir().ok(), path.app_cache_dir().ok())
+}
+
+/// A URL up to the `@` of its login. Greedy: a password may hold a `/` or an `@`.
+static URL_LOGIN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"://\S*@").expect("a valid pattern"));
+/// An `Authorization` header, and `Proxy-Authorization`, up to the end of its line.
+static AUTH_HEADER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)(authorization["']?\s*[:=]\s*).+"#).expect("a valid pattern")
+});
+/// A token of GitHub, wherever it stands.
+static GITHUB_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+").expect("a valid pattern")
+});
+
+/// `text` without the login of a URL, the value of an authorization header and GitHub tokens.
+fn redact(text: &str) -> String {
+    let text = URL_LOGIN.replace_all(text, "://***@");
+    let text = AUTH_HEADER.replace_all(&text, "${1}***");
+    GITHUB_TOKEN.replace_all(&text, "***").into_owned()
+}
+
+/// One line of the log: date and time (UTC), target, level and the redacted message.
+fn format_line(out: fern::FormatCallback, message: &std::fmt::Arguments, record: &log::Record) {
+    out.finish(format_args!(
+        "{}[{}][{}] {}",
+        chrono::Utc::now().format("[%Y-%m-%d][%H:%M:%S]"),
+        record.target(),
+        record.level(),
+        redact(&message.to_string())
+    ));
+}
+
+/// The log plugin that writes to `file`, rotated by size.
+fn build_plugin(file: TargetKind) -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    // Stderr (logcat on Android, the system log on iOS) only in a debug build: the headless
+    // `nixe export` keeps its stderr as it is.
+    let mut targets = vec![Target::new(file)];
     if cfg!(debug_assertions) {
         targets.push(Target::new(TargetKind::Stderr));
     }
     tauri_plugin_log::Builder::new()
         .clear_targets()
         .targets(targets)
+        // The default line of the plugin on a phone has neither time nor level.
+        .format(format_line)
         .rotation_strategy(RotationStrategy::KeepSome(KEEP_FILES))
         .max_file_size(MAX_FILE_BYTES)
         // Everything passes the plugin; `log_start` lowers the level to the one in effect.
@@ -39,9 +111,40 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// Sets the level (`NIXE_LOG`, the `logLevel` setting, else info) and logs the start.
+/// The log plugin of the desktop: `nixe.log` in the app log directory.
+#[cfg(desktop)]
+pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    build_plugin(TargetKind::LogDir {
+        file_name: Some(LOG_FILE.into()),
+    })
+}
+
+/// Registers the log plugin of a phone. It needs the app for the directory, so `log_start`
+/// does it, in `setup`. A directory or file that cannot be created or opened leaves the app without a log:
+/// added to the builder instead, the plugin would fail the start.
+#[cfg(mobile)]
+fn register(app: &tauri::AppHandle) {
+    let Some(path) = log_dir(app) else {
+        return;
+    };
+    let file = TargetKind::Folder {
+        path,
+        file_name: Some(LOG_FILE.into()),
+    };
+    if let Err(e) = app.plugin(build_plugin(file)) {
+        // There is no log to tell; a debug build shows it in logcat or the system log.
+        if cfg!(debug_assertions) {
+            eprintln!("nixe: no log file: {e}");
+        }
+    }
+}
+
+/// Sets the level (`NIXE_LOG`, the `logLevel` setting, else info) and logs the start. On a phone
+/// it starts the log first.
 pub fn log_start(app: &tauri::AppHandle) {
     use tauri::Manager;
+    #[cfg(mobile)]
+    register(app);
     let dir = app.path().app_config_dir().ok();
     let settings = dir
         .as_deref()
@@ -61,7 +164,7 @@ pub fn log_start(app: &tauri::AppHandle) {
         "config directory {}, data directory {}, log directory {}",
         path(dir),
         path(app.path().app_data_dir().ok()),
-        path(app.path().app_log_dir().ok())
+        path(log_dir(app))
     );
 }
 
@@ -99,38 +202,34 @@ pub fn tail_lines(text: &str, count: usize) -> String {
 }
 
 /// The path of the current log file inside the log directory.
-pub fn log_file(dir: &std::path::Path) -> std::path::PathBuf {
+pub fn log_file(dir: &Path) -> PathBuf {
     dir.join(format!("{LOG_FILE}.log"))
 }
 
-/// The log file as text (empty while nothing is written yet); only its last `max_lines` lines.
-pub fn read_log(dir: &std::path::Path, max_lines: Option<usize>) -> Result<String, String> {
-    let path = log_file(dir);
-    let text = match std::fs::read(&path) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
+/// The log file as text; only its last `max_lines` lines. Empty while nothing is written yet,
+/// and when the file cannot be read: the app then runs without a log.
+pub fn read_log(dir: &Path, max_lines: Option<usize>) -> String {
+    let Ok(bytes) = std::fs::read(log_file(dir)) else {
+        return String::new();
     };
-    Ok(match max_lines {
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    match max_lines {
         Some(n) => tail_lines(&text, n),
         None => text,
-    })
+    }
 }
 
 /// The path of `nixe.log`; the frontend reveals it and names its folder.
 #[tauri::command]
 pub fn log_path(app: tauri::AppHandle) -> Result<String, CommandError> {
-    use tauri::Manager;
-    let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
+    let dir = log_dir(&app).ok_or("no log directory")?;
     Ok(crate::path_to_string(&log_file(&dir)))
 }
 
 /// The text of `nixe.log`, newest lines last; `lines` keeps only the last ones.
 #[tauri::command]
 pub fn log_read(app: tauri::AppHandle, lines: Option<usize>) -> Result<String, CommandError> {
-    use tauri::Manager;
-    let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
-    (read_log(&dir, lines)).map_err(CommandError::from)
+    Ok(log_dir(&app).map_or_else(String::new, |dir| read_log(&dir, lines)))
 }
 
 /// Applies the level of the setting at once, without a restart; returns the level in effect.
@@ -148,7 +247,8 @@ pub fn log_set_level(level: String) -> Result<String, CommandError> {
 
 /// The text of a failed command for the log: one line, bounded.
 fn one_line(text: &str) -> String {
-    let flat: String = text
+    // Before the cut, which could take the `@` that ends a login and keep the token.
+    let flat: String = redact(text)
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
@@ -230,113 +330,4 @@ pub(crate) mod capture {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-
-    #[test]
-    fn the_default_level_is_info() {
-        assert_eq!(resolve_level(None, None), LevelFilter::Info);
-        assert_eq!(
-            resolve_level(Some("nonsense"), Some("{}")),
-            LevelFilter::Info
-        );
-        assert_eq!(resolve_level(None, Some("not json")), LevelFilter::Info);
-    }
-
-    #[test]
-    fn the_environment_wins_over_the_setting() {
-        let settings = r#"{"logLevel":"warn"}"#;
-        assert_eq!(resolve_level(None, Some(settings)), LevelFilter::Warn);
-        assert_eq!(
-            resolve_level(Some("DEBUG"), Some(settings)),
-            LevelFilter::Debug
-        );
-        assert_eq!(resolve_level(Some("error"), None), LevelFilter::Error);
-    }
-
-    #[test]
-    fn only_the_four_levels_are_known() {
-        assert_eq!(parse_level(" Info "), Some(LevelFilter::Info));
-        assert_eq!(parse_level("trace"), None);
-        assert_eq!(parse_level("off"), None);
-    }
-
-    #[test]
-    fn a_failed_command_logs_its_name_and_one_bounded_line() {
-        capture::install();
-        command_failed("read_text_file_t410", "no such file\nsecond line");
-        assert!(capture::contains(
-            "ERROR command read_text_file_t410 failed: no such file second line"
-        ));
-        command_failed("long_t410", &"x".repeat(MAX_REPORT * 2));
-        let line = capture::lines()
-            .into_iter()
-            .find(|l| l.contains("long_t410"))
-            .unwrap();
-        assert!(line.chars().count() < MAX_REPORT + 60);
-    }
-
-    #[test]
-    fn the_text_of_a_note_does_not_reach_the_log() {
-        capture::install();
-        // The write is refused before it touches the folder; the scratch folder only gives it a path.
-        let dir = TestDir::new("nixe-log-t410-");
-        // Content that is no settings object is refused without echoing it.
-        let note = "Dear diary, the launch code is 0451-t410";
-        let err = crate::settings::write_settings(&dir, note).unwrap_err();
-        command_failed("write_app_settings", &err);
-        assert!(capture::contains("command write_app_settings failed"));
-        assert!(!capture::contains("launch code"));
-    }
-
-    #[test]
-    fn a_frontend_line_keeps_its_level_and_is_one_bounded_line() {
-        capture::install();
-        frontend_line("warn", "careful t411\nsecond");
-        frontend_line("ERROR", "broke t411b");
-        frontend_line("nonsense", "odd t411c");
-        assert!(capture::contains("WARN frontend: careful t411 second"));
-        assert!(capture::contains("ERROR frontend: broke t411b"));
-        assert!(capture::contains("INFO frontend: odd t411c"));
-        frontend_line("error", &"y".repeat(MAX_REPORT * 2));
-        let line = capture::lines()
-            .into_iter()
-            .find(|l| l.contains("yyyy"))
-            .unwrap();
-        assert!(line.chars().count() < MAX_REPORT + 60);
-    }
-
-    #[test]
-    fn a_level_change_applies_but_the_environment_still_wins() {
-        assert_eq!(effective_level(None, "debug"), Ok(LevelFilter::Debug));
-        assert_eq!(
-            effective_level(Some("error"), "debug"),
-            Ok(LevelFilter::Error)
-        );
-        assert_eq!(
-            effective_level(Some("nonsense"), "warn"),
-            Ok(LevelFilter::Warn)
-        );
-        assert!(effective_level(None, "trace").is_err());
-    }
-
-    #[test]
-    fn the_tail_keeps_the_last_lines() {
-        assert_eq!(tail_lines("a\nb\nc\nd\n", 2), "c\nd");
-        assert_eq!(tail_lines("a\nb", 500), "a\nb");
-        assert_eq!(tail_lines("", 3), "");
-        assert_eq!(tail_lines("a\nb", 0), "");
-    }
-
-    #[test]
-    fn the_log_file_is_read_whole_or_by_its_tail() {
-        let dir = TestDir::new("nixe-log-t412-");
-        // No file yet is an empty log, not an error.
-        assert_eq!(read_log(&dir, None).unwrap(), "");
-        std::fs::write(log_file(&dir), "one\ntwo\nthree\n").unwrap();
-        assert_eq!(read_log(&dir, None).unwrap(), "one\ntwo\nthree\n");
-        assert_eq!(read_log(&dir, Some(2)).unwrap(), "two\nthree");
-        assert!(log_file(&dir).ends_with("nixe.log"));
-    }
-}
+mod tests;
