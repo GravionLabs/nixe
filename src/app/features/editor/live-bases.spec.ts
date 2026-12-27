@@ -2,7 +2,6 @@
 // The bases of the live preview (#639) as the editor mounts them: the CodeMirror extension, the
 // base component and the note edit service, with a fake backend.
 import "@angular/compiler";
-import { readFileSync } from "node:fs";
 import { ApplicationRef, EnvironmentInjector, Injector, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
@@ -27,10 +26,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseBlocks } from "../bases/base-blocks";
-import { BaseCellComponent } from "../bases/base-cell.component";
-import { BaseFilterBarComponent } from "../bases/base-filter-bar.component";
-import { BaseSourceComponent } from "../bases/base-source.component";
-import { BaseComponent } from "../bases/base.component";
+import { overrideBaseComponents } from "../bases/base.testing";
 import { mountLiveBase } from "./live-bases";
 import { textChange } from "./text-change";
 import { livePreview } from "./live-preview";
@@ -125,20 +121,7 @@ function mount(doc = DOC) {
       },
     ],
   });
-  for (const [component, name] of [
-    [BaseComponent, "base"],
-    [BaseCellComponent, "base-cell"],
-    [BaseSourceComponent, "base-source"],
-    [BaseFilterBarComponent, "base-filter-bar"],
-  ] as const) {
-    TestBed.overrideComponent(component, {
-      set: {
-        templateUrl: undefined,
-        styleUrl: undefined,
-        template: readFileSync(`src/app/features/bases/${name}.component.html`, "utf8"),
-      },
-    });
-  }
+  overrideBaseComponents();
   const app = TestBed.inject(ApplicationRef);
   const mounted = new BaseBlocks(
     app,

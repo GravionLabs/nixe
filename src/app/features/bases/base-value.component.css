@@ -1,0 +1,20 @@
+:host {
+  display: contents;
+}
+
+.note-link {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+/* In a card the links lie above the overlay that opens the note. */
+:host-context(dd) .note-link {
+  position: relative;
+  z-index: 1;
+}
+
+.error {
+  color: light-dark(var(--h-red-700), var(--h-red-300));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

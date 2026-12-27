@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import {
-  baseFilters,
-  baseFormulas,
-  baseSort,
-  editBase,
-  propertyColumn,
-  scalarText,
-} from "./base-edit";
+import { baseFilters, baseFormulas, baseSort } from "./base-edit-read";
+import { editBase, propertyColumn } from "./base-edit";
+import { scalarText } from "./base-edit-text";
 import { readFilters } from "./base-filter";
 import type { FilterCondition } from "./base-filter";
 
