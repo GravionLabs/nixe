@@ -11,7 +11,9 @@ Nixe is a Tauri 2 desktop app: an Angular frontend (`src/`) and a Rust core (`sr
 
 ## Checks
 
-Run `pnpm check:changed` before opening a pull request. It is the gate (`.agents/config.json` `gate`): on the files changed against the base it runs the format check, oxlint, Stylelint, the type check of the app and `vitest related` (for a changed `*.component.html` or `*.component.css` also the spec of that component), then the `checks` of the config (`check:temp-dirs`, `i18n:check`, the [ratchets](docs/ratchets.md), and the Rust steps when `src-tauri/` or a file the crate embeds changed, `crate_embeds` in `ci.yml`). It prints failures only, and one line on a pass. The base is `--base=<ref>`, else `$DELIVER_BASE`, else `release/next`; The Rust steps do not see `--base`; set `DELIVER_BASE` to move their base.
+Before a commit, run the tests of what you changed (`pnpm exec vitest related --run <files>`, for Rust the tests of the module) and format, lint and type check of the changed files. Leave the gate and the full suites to the checks of the pull request. Run it here only when the change is about these checks themselves or a person asks for it, once and never two at the same time. When a check of the pull request fails, run that test or step here before you push the fix.
+
+The gate is `pnpm check:changed` (`.agents/config.json` `gate`): on the files changed against the base it runs the format check, oxlint, Stylelint, the type check of the app and `vitest related` (for a changed `*.component.html` or `*.component.css` also the spec of that component), then the `checks` of the config (`check:temp-dirs`, `i18n:check`, the [ratchets](docs/ratchets.md), and the Rust steps when `src-tauri/` or a file the crate embeds changed, `crate_embeds` in `ci.yml`). It prints failures only, and one line on a pass. The base is `--base=<ref>`, else `$DELIVER_BASE`, else `release/next`; The Rust steps do not see `--base`; set `DELIVER_BASE` to move their base.
 
 The gate does not run these; run them when they apply. CI runs the full suites.
 
