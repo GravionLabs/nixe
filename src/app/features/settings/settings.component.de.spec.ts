@@ -124,6 +124,20 @@ describe("SettingsComponent in German", () => {
     fixture.nativeElement.remove();
   });
 
+  it("shows the example of a variable name in German (#1997)", () => {
+    const fixture = TestBed.createComponent(LocationsSettingComponent);
+    fixture.componentRef.setInput("item", {
+      id: "location-variables",
+      variables: () => [],
+      reserved: [],
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('input[aria-label="Variablenname"]')!.getAttribute("placeholder")).toBe(
+      "Bücher",
+    );
+  });
+
   it("finds the pages by their German names with the search of the view", async () => {
     const { el, fixture } = await render();
     const search = el.querySelector<HTMLInputElement>('input[type="search"]')!;

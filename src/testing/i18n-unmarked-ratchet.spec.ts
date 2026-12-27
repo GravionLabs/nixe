@@ -62,6 +62,37 @@ describe("i18n-unmarked: TypeScript", () => {
   });
 });
 
+describe("i18n-unmarked: texts that must not be translated (#1997)", () => {
+  it.each([
+    ["product names", "<h1>Nixe</h1><p title='GitHub'></p>", 0],
+    ["the letter sample", "<span>Aa</span>", 0],
+    ["a path", '<span class="path">.nixe/config.json</span>', 0],
+    ["a path around an interpolation", "<span>profiles/{{ id }}/profile.json</span>", 0],
+    ["words with a product name", "<p>Open Nixe</p>", 1],
+    ["words with a file name", "<p>Edit config.json</p>", 1],
+    ["a literal next to a path", "<span>a.md {{ x ? 'Saved' : '' }}</span>", 1],
+  ])("handles %s in a template", async (_, template, expected) => {
+    const { countTemplate } = await load();
+    expect(countTemplate(template)).toBe(expected);
+  });
+
+  it.each([
+    ["a product name", 'const section = { title: "GitHub" };', 0],
+    [
+      "font lists",
+      'f({ placeholder: "Inter, sans-serif" }, { placeholder: "A B, monospace" });',
+      0,
+    ],
+    ["a list of file names", 'f({ placeholder: "CLAUDE.md, AGENTS.md" });', 0],
+    ["YAML for a file", "f({ text: `${a}views:${eol}  - type: table${eol}` });", 0],
+    ["words that are no font list", 'f({ label: "Choose a font, then save" });', 1],
+    ["words that only start like YAML", 'f({ label: "Note: save it" });', 1],
+  ])("handles %s in TypeScript", async (_, source, expected) => {
+    const { countTypeScript } = await load();
+    expect(countTypeScript(source)).toBe(expected);
+  });
+});
+
 describe("i18n-unmarked: the ratchet", () => {
   it("reports a new unmarked text of a probe file, not one of a spec", () => {
     const dir = mkdtempSync(join(tmpdir(), "nixe-i18n-ratchet-"));

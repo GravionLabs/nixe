@@ -1,7 +1,8 @@
 // Unmarked-text ratchet: counts, per file under `src/app/`, the user-visible texts that carry no
 // `i18n` attribute and no `$localize`, so they are never extracted and never translated. Templates
 // are read with Angular's HTML parser, TypeScript with the compiler API; what counts is listed in
-// `docs/ratchets.md`. The heuristics are rough on purpose: a false positive stays in the baseline.
+// `docs/ratchets.md`. The heuristics are rough on purpose: a text that must not be translated is left
+// out by a rule of `NOT_TRANSLATABLE`, which names why, not by a baseline entry.
 // Count baseline (`path` → number).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -46,9 +47,32 @@ const SINK_CALLS = new Set(["alert", "ask", "confirm", "message", "notify", "pro
 /** Signals shown to the user: `this.error.set(…)`, `this.tabs.notice.set(…)`. */
 const SINK_SIGNAL = /(?:error|notice|message|warning|status)$/i;
 
+/** Texts that read as text but must not be translated; each rule says why. */
+export const NOT_TRANSLATABLE: readonly { why: string; pattern: RegExp }[] = [
+  { why: "a product name is the same in every language", pattern: /^(?:Nixe|GitHub)$/ },
+  { why: "the letter sample of a case or zoom button is a glyph", pattern: /^Aa$/ },
+  {
+    why: "a CSS font-family list names fonts, ending in a generic family",
+    pattern: /,\s*(?:serif|sans-serif|monospace|cursive|fantasy|system-ui)$/,
+  },
+  {
+    why: "file names and paths are what is on disk",
+    pattern: /^(?:(?:[\w./-]*\.(?:md|json|ya?ml|base|txt)|[\w./-]*\/)(?:,\s*|\s+|$))+$/,
+  },
+  {
+    // In TypeScript the substitutions of a template literal are `{}` here.
+    why: "YAML that the app writes into a file is read by programs",
+    pattern: /^(?:\{\})*[a-z]+:(?:\{\}|\n)\s*- [a-z]+: /,
+  },
+];
+
+const isTranslatable = (text: string): boolean =>
+  !NOT_TRANSLATABLE.some(({ pattern }) => pattern.test(text.trim()));
+
 /** A capitalized word or two words: leaves out ids, keys and states such as `idle` or `file.name`. */
 const isProse = (text: string): boolean =>
-  /^[^\p{L}]*\p{Lu}\p{Ll}/u.test(text) || /\p{L}{2,}[,:]?\s|\s\p{L}{2,}/u.test(text);
+  isTranslatable(text) &&
+  (/^[^\p{L}]*\p{Lu}\p{Ll}/u.test(text) || /\p{L}{2,}[,:]?\s|\s\p{L}{2,}/u.test(text));
 
 /** The string literals of a template expression that read as text. */
 function quotedTexts(expression: string): number {
@@ -63,7 +87,7 @@ function interpolated(value: string): number {
     expressions.push(expression);
     return " ";
   });
-  if (/\p{L}{2}/u.test(fixed)) return 1;
+  if (/\p{L}{2}/u.test(fixed) && isTranslatable(fixed)) return 1;
   return expressions.reduce((sum, expression) => sum + quotedTexts(expression), 0);
 }
 

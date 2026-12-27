@@ -94,7 +94,7 @@ export class ConfigEditorComponent implements OnDestroy {
     this.view = createJsonEditor({
       parent: host,
       text: this.edit.text() ?? "",
-      ariaLabel: "JSON of .nixe/config.json",
+      ariaLabel: $localize`:@@vaultConfig.json.aria:JSON of .nixe/config.json`,
       theme: this.theme,
       initialTheme: jsonTheme(this.settings.dark(), this.settings.zoom()),
       changed: (text) => this.edit.edit(text),
