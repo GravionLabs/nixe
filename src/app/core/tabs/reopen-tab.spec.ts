@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { AppCommandsService } from "../commands/app-commands.service";
 import { windowCommands } from "../commands/window.commands";
+import { BaseSourceService } from "../editor/base-source.service";
 import type { EditorHandle } from "../editor/editor.service";
 import { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
@@ -174,6 +175,23 @@ describe("reopening closed tabs (#1989)", () => {
     expect(all[2].baseChoice().view).toEqual({ index: 1, name: "x" });
     expect(all[3].image()).toBe("/v/i.png");
     expect(all[5].mindMap()).toEqual({ query: "q" });
+  });
+
+  it("leaves a base that is open already as it is", async () => {
+    await open(1);
+    const closedBase = tabs.openBase("/v/a.base");
+    closedBase.baseChoice.set({ view: { index: 0, name: "old" }, sort: null });
+    closedBase.injector.get(BaseSourceService).editing.set(true);
+    close(closedBase);
+    const base = tabs.openBase("/v/a.base");
+    base.baseChoice.set({ view: { index: 1, name: "new" }, sort: null });
+    const showSource = vi.spyOn(base.injector.get(BaseSourceService), "showSource");
+
+    await reopen();
+
+    expect(tabs.activeTab()).toBe(base);
+    expect(base.baseChoice().view).toEqual({ index: 1, name: "new" });
+    expect(showSource).not.toHaveBeenCalled();
   });
 
   it("works for a book and a skill", async () => {

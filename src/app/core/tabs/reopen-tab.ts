@@ -57,7 +57,7 @@ async function reopen(tabs: TabsService, entry: ClosedTab): Promise<void> {
   const empty = !more.length && first.view() === null && first.doc.path() === null ? first : null;
   const known = new Set(tabs.panes().flatMap((p) => p.tabs));
   tabs.focusPane(paneId);
-  const tab = await show(tabs, entry.content);
+  const tab = await show(tabs, entry.content, known);
   // Nothing new: the file is open already and its tab is shown now.
   if (!tab || known.has(tab)) return;
   const at = tabs.panes().find((p) => p.tabs.includes(tab));
@@ -73,8 +73,15 @@ async function reopen(tabs: TabsService, entry: ClosedTab): Promise<void> {
   if (tabs.activeTab() === tab) tabs.activate(paneId, tab.id);
 }
 
-/** Opens `content` in the focused pane; returns the tab that shows it, or null when none does. */
-async function show(tabs: TabsService, content: ClosedContent): Promise<Tab | null> {
+/**
+ * Opens `content` in the focused pane; returns the tab that shows it, or null when none does.
+ * `known` are the tabs that were open before.
+ */
+async function show(
+  tabs: TabsService,
+  content: ClosedContent,
+  known: ReadonlySet<Tab>,
+): Promise<Tab | null> {
   switch (content.kind) {
     case "note":
       return showNote(tabs, content);
@@ -93,6 +100,8 @@ async function show(tabs: TabsService, content: ClosedContent): Promise<Tab | nu
       return tabs.openEpub(content.path);
     case "base": {
       const tab = tabs.openBase(content.path);
+      // A tab that was open already keeps its view and mode.
+      if (known.has(tab)) return tab;
       tab.baseChoice.set(content.choice);
       // A file that cannot be edited shows the view, as `editBase` does.
       if (content.source) await tab.injector.get(BaseSourceService).showSource(content.path);
