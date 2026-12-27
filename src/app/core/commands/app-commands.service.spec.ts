@@ -4,7 +4,6 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxUpdateService } from "@gravionlabs/helix-app";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { LinkActionsService } from "../../features/links/link-actions.service";
 import { LinksViewService } from "../../features/links/links-view.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
@@ -442,6 +441,7 @@ describe("the commands of the app by topic", () => {
       "new-tab",
       "keep-tab-open",
       "close-tab",
+      "reopen-closed-tab",
       "close-other-tabs",
       "close-tabs-right",
       "close-all-tabs",

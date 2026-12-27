@@ -22,7 +22,7 @@ function editorOf(tab: Tab, fails = false) {
     if (!fails) dirty = false;
     tab.editor.unsaved.set(dirty);
   });
-  tab.editor.handle = { flush, dirty: () => dirty } as unknown as EditorHandle;
+  tab.editor.handle = { flush, dirty: () => dirty, topLine: () => null } as unknown as EditorHandle;
   tab.editor.unsaved.set(true);
   return flush;
 }

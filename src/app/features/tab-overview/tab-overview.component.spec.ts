@@ -90,7 +90,11 @@ describe("TabOverviewComponent (#1667)", () => {
     const flush = vi.fn(async () => {
       if (!fails) dirty = false;
     });
-    tab.editor.handle = { flush, dirty: () => dirty } as unknown as EditorHandle;
+    tab.editor.handle = {
+      flush,
+      dirty: () => dirty,
+      topLine: () => null,
+    } as unknown as EditorHandle;
     return flush;
   }
 

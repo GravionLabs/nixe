@@ -1,8 +1,10 @@
-import { inject } from "@angular/core";
+import { Injector, inject } from "@angular/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PaletteService } from "./palette.service";
 import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
+import { reopenClosedTab } from "../tabs/reopen-tab";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { SettingsService } from "../settings/settings.service";
 import { LogActionsService } from "../log/log-actions.service";
 import { detectPlatform } from "../appearance/appearance-core";
@@ -18,6 +20,7 @@ export function windowCommands(): Command[] {
   const settings = inject(SettingsService);
   const logActions = inject(LogActionsService);
   const actions = inject(AppActionsService);
+  const injector = inject(Injector);
   const run = (action: () => Promise<unknown>) => actions.run(action);
   const noteOpen = () => doc.path() !== null;
   /** The phone shows one note at a time (#1409): no command splits or acts on a split there. */
@@ -61,6 +64,14 @@ export function windowCommands(): Command[] {
       title: $localize`:@@command.closeTab:Close tab`,
       shortcut: "Mod+W",
       run: () => closeTab(),
+    },
+    {
+      id: "reopen-closed-tab",
+      group: "File",
+      title: $localize`:@@command.reopenClosedTab:Reopen closed tab`,
+      shortcut: "Mod+Shift+T",
+      when: () => tabs.closed.any(),
+      run: () => run(() => reopenClosedTab(tabs, () => injector.get(WorkspaceService).vaultRoot())),
     },
     {
       id: "close-other-tabs",
