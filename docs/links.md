@@ -97,8 +97,10 @@ note; a refused asset stays a link in the HTML copy.
 
 Every entry point (`nixe clip`, `nixe import-links`, the New Link dialog `clip_link`, the capture
 window `capture_save_link`, the browser host `clip` and the MCP tool `clip_link`) saves a link
-through `links::clip_with` (`src-tauri/src/links/mod.rs`), which runs four stages, each a function
-with its own tests:
+through `links::clip_with` (`src-tauri/src/links/clip_impl/run.rs`), which runs four stages, each a
+function with its own tests. `resolve` and `source` are in `clip_impl/stages.rs`, the note stage
+`compose` in `links/mod.rs` and `archive_page` in `clip_impl/archive_files.rs`; the clip of the app
+(`save_link`) is in `clip_impl/save.rs`:
 
 1. **resolve** (`resolve`): the URL must be `http` or `https`; normalized, it is looked up in
    `KnownUrls`, the link notes of the vault read from the index once (one open, one scan). A match
