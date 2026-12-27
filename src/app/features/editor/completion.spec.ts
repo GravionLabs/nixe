@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CompletionData } from "./completion";
 import { tagSource, wikilinkSource } from "./completion";
+import { autoPair } from "./auto-pair";
 
 const data: CompletionData = {
   notes: async () => [
@@ -80,6 +81,34 @@ describe("wikilinkSource", () => {
 
   it("inserts the link and closes it", async () => {
     expect(await choose(source, "a [[road|", "Roadmap")).toBe("a [[Roadmap]]|");
+  });
+
+  it("closes a link once when [[ was auto-paired", async () => {
+    const view = new EditorView({
+      state: EditorState.create({ extensions: [markdown(), autoPair()] }),
+      parent: document.body,
+    });
+    for (const char of "[[") {
+      const { head } = view.state.selection.main;
+      const plain = () => view.state.update(view.state.replaceSelection(char));
+      const handled = view.state
+        .facet(EditorView.inputHandler)
+        .some((handler) => handler(view, head, head, char, plain));
+      if (!handled) view.dispatch(plain());
+    }
+    expect(view.state.doc.toString()).toBe("[[]]");
+    const context = new CompletionContext(view.state, view.state.selection.main.head, true);
+    const result = (await source(context)) as CompletionResult;
+    const option = result.options.find((o) => o.label === "Roadmap")!;
+    (option.apply as (v: EditorView, c: unknown, from: number, to: number) => void)(
+      view,
+      option,
+      result.from,
+      context.pos,
+    );
+    expect(view.state.doc.toString()).toBe("[[Roadmap]]");
+    expect(view.state.selection.main.head).toBe("[[Roadmap]]".length);
+    view.destroy();
   });
 
   it("does not close a link that is closed already", async () => {

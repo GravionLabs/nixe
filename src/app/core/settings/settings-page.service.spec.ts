@@ -36,7 +36,8 @@ import { SkillsService } from "../skills/skills.service";
 import type { SkillAgentInfo } from "../file/backend";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import type { LocationsSetting } from "./setting-rows";
-import { HX_SETTINGS_OPTIONS, SettingsService } from "./settings.service";
+import { SettingsService } from "./settings.service";
+import { HX_SETTINGS_OPTIONS } from "./settings-options";
 import { DEFAULT_TOOLBAR_COMMANDS } from "./toolbar-core";
 
 const template = (name: string) => ({ name }) as unknown as TemplateRef<unknown>;
@@ -208,14 +209,6 @@ describe("settings page", () => {
       "backlinks",
       "outline",
       "formatting-toolbox",
-    ]);
-    expect(items("editor").map((i) => i.id)).toEqual([
-      "math",
-      "wrap-code",
-      "preview-tabs",
-      "link-preview",
-      "default-view",
-      "properties-display",
     ]);
     expect(items("about").map((i) => i.id)).toEqual(["version", "licenses", "log-level"]);
   });

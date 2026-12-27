@@ -14,7 +14,7 @@ import { PluginFailures } from "../plugins/plugin-failures";
 import { PluginState } from "../plugins/plugin-state";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { SettingsPageService } from "./settings-page.service";
-import { HX_SETTINGS_OPTIONS } from "./settings.service";
+import { HX_SETTINGS_OPTIONS } from "./settings-options";
 
 describe("settings page: plugins", () => {
   const vaultRoot = signal<string | null>(null);
