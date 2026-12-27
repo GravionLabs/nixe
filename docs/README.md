@@ -38,6 +38,7 @@ embeds changed. What it does not cover is listed in [AGENTS.md](../AGENTS.md#che
 - [roadmap.md](roadmap.md) — the milestones of the vault app, shipped and next
 - [ai-review.md](ai-review.md) — reviewing the changes of an agent on its own branch
 - [ratchets.md](ratchets.md) — the debt that may only shrink: file size, skipped tests, lint suppressions, waits in specs
+- Rules for coding agents, read with [AGENTS.md](../AGENTS.md) when its condition applies: [dependencies](agents-md-refs/dependencies.md), [gate script](agents-md-refs/gate.md), [issues and milestones](agents-md-refs/planning.md). `pnpm check:agents-md` (the `checks` job of CI) keeps each of these files and `AGENTS.md` within 8,000 characters and fails for a reference file that no `AGENTS.md` names
 - [releasing.md](releasing.md) — the release workflow, signing and notarization
 - [ios.md](ios.md) — the iPhone app: install through TestFlight, first start, sync, limits against the desktop, the share extension, the toolchain, the TestFlight workflow and the owner's setup at Apple
 - [app-store/README.md](app-store/README.md) — the texts of the App Store product page, one file per field, and which field of App Store Connect each one fills

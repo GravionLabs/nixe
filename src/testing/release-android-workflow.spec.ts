@@ -40,7 +40,7 @@ describe("android job of the release workflow", () => {
 
   it("runs as the extension job does", () => {
     expect(android.needs).toEqual(extension.needs);
-    expect(android.if).toBe(extension.if);
+    expect(android.if).toBe(extension.if?.replace("outputs.extension", "outputs.android"));
   });
 
   it("signs only on a push to main", () => {

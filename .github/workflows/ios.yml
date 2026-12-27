@@ -4,7 +4,7 @@ name: iOS
 # Advisory: not part of the `ci` check of ci.yml and not a required check.
 on:
   workflow_dispatch:
-  # Only a run on the base branch saves the cargo cache that pull requests restore (#1608). Same paths as the pull request below.
+  # Only a run on the base branch saves the cargo cache that pull requests restore (#1608).
   push:
     branches: [release/next]
     paths:
@@ -17,21 +17,17 @@ on:
       - rust-toolchain.toml
       - .github/workflows/ios.yml
       - .github/actions/pnpm-cache/**
+  # A pull request that changes the phone part: `changes` of ci.yml decides and calls this workflow (#2052).
+  workflow_call:
+  # The label `build:mobile` builds the present head once; a later push does not repeat it. It has no path filter,
+  # which would hold back the label too.
   pull_request:
-    branches: [main, "release/**"]
-    paths:
-      - "src-tauri/**"
-      - "!src-tauri/tests/**"
-      - "!src-tauri/src/**/tests/**"
-      - "!src-tauri/src/**/tests.rs"
-      - package.json
-      - pnpm-lock.yaml
-      - rust-toolchain.toml
-      - .github/workflows/ios.yml
-      - .github/actions/pnpm-cache/**
+    types: [labeled]
 
+# The event of a label has the ref of the pull request too. With the name of the label in the group (empty for any other
+# event) it cancels neither a run of ci.yml nor a build that build:mobile asked for.
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ github.event.label.name }}
   cancel-in-progress: true
 
 permissions:
@@ -40,6 +36,7 @@ permissions:
 jobs:
   simulator:
     name: ios (simulator build and start)
+    if: github.event.action != 'labeled' || github.event.label.name == 'build:mobile'
     # Xcode 27.2 with the iOS 27.2 SDK and simulator runtime is pinned, so a new default Xcode of the image changes nothing (#1365, #1375).
     runs-on: xcode-27
     timeout-minutes: 45
