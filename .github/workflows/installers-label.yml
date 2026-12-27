@@ -1,0 +1,37 @@
+name: Installers on request
+
+# The label `build:installers` on a pull request builds all installers of its head, unsigned, once
+# (docs/releasing.md, "When installers are built"). A later push does not repeat it; setting the label again does.
+# A workflow of its own: release.yml has a path filter, which would hold back the label too, and the event of any other
+# label must neither cancel a run nor leave a skipped check under the name of a real one.
+on:
+  pull_request:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: installers-label-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: false
+
+jobs:
+  request:
+    name: start the build of the installers
+    if: github.event.label.name == 'build:installers'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts release.yml; runs no code of the pull request
+    steps:
+      # The run by hand of release.yml; its checks show on the commit and so on the pull request.
+      - name: Start release.yml on the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::The branch is in a fork. Push it to $GITHUB_REPOSITORY and run release.yml there by hand."
+            exit 1
+          fi
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
