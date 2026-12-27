@@ -1,5 +1,7 @@
-<header>
-  <span class="title" i18n="@@log.title">Log</span>
+<header [class.phone]="phone()">
+  @if (!phone()) {
+    <span class="title" i18n="@@log.title">Log</span>
+  }
   <span class="actions">
     <button
       hx-button

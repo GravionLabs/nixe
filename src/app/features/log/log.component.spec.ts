@@ -55,6 +55,13 @@ describe("LogComponent", () => {
     );
   });
 
+  it("leaves its title to the top bar on the phone (#2013)", async () => {
+    invoke.mockResolvedValue("INFO first\n");
+    expect((await render()).querySelector("header .title")).not.toBeNull();
+    TestBed.resetTestingModule();
+    expect((await render(true)).querySelector("header .title")).toBeNull();
+  });
+
   it("has no Reveal folder button on the phone (#2013)", async () => {
     invoke.mockResolvedValue("INFO first\n");
     const buttons = (el: HTMLElement) =>

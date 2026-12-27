@@ -18,6 +18,20 @@ header {
   border-bottom: 1px solid var(--h-content-border-color);
 }
 
+/* The top bar of the phone says "Log", and the buttons are taller than the desktop header. */
+header.phone {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  height: auto;
+  min-height: 34px;
+  padding-block: var(--h-space-2);
+}
+
+header.phone .actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .title {
   font-size: var(--h-font-size-xs);
   font-weight: 600;
