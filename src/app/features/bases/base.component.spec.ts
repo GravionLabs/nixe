@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
-import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import type { Type } from "@angular/core";
 import { By } from "@angular/platform-browser";
@@ -31,11 +30,10 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { EditorView } from "@codemirror/view";
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import { EditorService } from "../../core/editor/editor.service";
-import { BaseCellComponent } from "./base-cell.component";
-import { BaseFilterBarComponent } from "./base-filter-bar.component";
-import { BaseSourceComponent } from "./base-source.component";
-import { BASE_BLOCK, BaseComponent } from "./base.component";
-import type { BaseBlock } from "./base.component";
+import { overrideBaseComponents } from "./base.testing";
+import { BASE_BLOCK } from "./base-block";
+import type { BaseBlock } from "./base-block";
+import { BaseComponent } from "./base.component";
 
 const invokeMock = vi.mocked(invoke);
 
@@ -131,20 +129,7 @@ function render(previewTabs = true) {
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
     ],
   });
-  for (const [component, name] of [
-    [BaseComponent, "base"],
-    [BaseCellComponent, "base-cell"],
-    [BaseFilterBarComponent, "base-filter-bar"],
-    [BaseSourceComponent, "base-source"],
-  ] as const) {
-    TestBed.overrideComponent(component, {
-      set: {
-        templateUrl: undefined,
-        styleUrl: undefined,
-        template: readFileSync(`src/app/features/bases/${name}.component.html`, "utf8"),
-      },
-    });
-  }
+  overrideBaseComponents();
   const fixture = TestBed.createComponent(BaseComponent);
   const el = fixture.nativeElement as HTMLElement;
   const settle = async () => {
@@ -640,20 +625,7 @@ describe("BaseComponent in a note", () => {
         },
       ],
     });
-    for (const [component, name] of [
-      [BaseComponent, "base"],
-      [BaseCellComponent, "base-cell"],
-      [BaseFilterBarComponent, "base-filter-bar"],
-      [BaseSourceComponent, "base-source"],
-    ] as const) {
-      TestBed.overrideComponent(component, {
-        set: {
-          templateUrl: undefined,
-          styleUrl: undefined,
-          template: readFileSync(`src/app/features/bases/${name}.component.html`, "utf8"),
-        },
-      });
-    }
+    overrideBaseComponents();
     const fixture = TestBed.createComponent(BaseComponent);
     return { fixture, tabs, el: fixture.nativeElement as HTMLElement };
   }

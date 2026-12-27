@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
-import { readFileSync } from "node:fs";
 import { Input, ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
@@ -33,10 +32,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
-import { BaseCellComponent } from "../bases/base-cell.component";
-import { BaseFilterBarComponent } from "../bases/base-filter-bar.component";
-import { BaseSourceComponent } from "../bases/base-source.component";
-import { BaseComponent } from "../bases/base.component";
+import { overrideBaseComponents } from "../bases/base.testing";
 import { ViewerComponent } from "./viewer.component";
 
 const invokeMock = vi.mocked(invoke);
@@ -154,20 +150,7 @@ function render(
       template: `<article #content class="markdown-body" (click)="onClick($event)"></article>`,
     },
   });
-  for (const [component, name] of [
-    [BaseComponent, "base"],
-    [BaseCellComponent, "base-cell"],
-    [BaseSourceComponent, "base-source"],
-    [BaseFilterBarComponent, "base-filter-bar"],
-  ] as const) {
-    TestBed.overrideComponent(component, {
-      set: {
-        templateUrl: undefined,
-        styleUrl: undefined,
-        template: readFileSync(`src/app/features/bases/${name}.component.html`, "utf8"),
-      },
-    });
-  }
+  overrideBaseComponents();
   const markdown = TestBed.inject(MarkdownService);
   const html = (source: string) =>
     markdown.renderNote(source, {

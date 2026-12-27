@@ -1,0 +1,37 @@
+@if (cell.note; as note) {
+  <button
+    hx-button
+    variant="link"
+    size="small"
+    type="button"
+    class="note-link"
+    [title]="note"
+    (click)="opened.emit(note)"
+  >
+    {{ cell.text }}
+  </button>
+} @else if (cell.url; as url) {
+  <button
+    hx-button
+    variant="link"
+    size="small"
+    type="button"
+    class="note-link"
+    [title]="url"
+    (click)="openedUrl.emit(url)"
+  >
+    {{ cell.text }}
+  </button>
+} @else if (cell.failed) {
+  <span class="error" i18n="@@base.cell.error">Error: {{ cell.text }}</span>
+} @else if (cell.checked !== null) {
+  <input
+    hx-checkbox
+    type="checkbox"
+    disabled
+    [checked]="cell.checked"
+    [attr.aria-label]="cell.checked ? text.yes() : text.no()"
+  />
+} @else {
+  {{ cell.text }}
+}

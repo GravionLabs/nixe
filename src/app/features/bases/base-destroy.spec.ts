@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
-import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
@@ -19,9 +18,7 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import { BaseCellComponent } from "./base-cell.component";
-import { BaseFilterBarComponent } from "./base-filter-bar.component";
-import { BaseSourceComponent } from "./base-source.component";
+import { overrideBaseComponents } from "./base.testing";
 import { BaseComponent } from "./base.component";
 
 describe("BaseComponent destroy", () => {
@@ -80,20 +77,7 @@ describe("BaseComponent destroy", () => {
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
       ],
     });
-    for (const [component, name] of [
-      [BaseComponent, "base"],
-      [BaseCellComponent, "base-cell"],
-      [BaseFilterBarComponent, "base-filter-bar"],
-      [BaseSourceComponent, "base-source"],
-    ] as const) {
-      TestBed.overrideComponent(component, {
-        set: {
-          templateUrl: undefined,
-          styleUrl: undefined,
-          template: readFileSync(`src/app/features/bases/${name}.component.html`, "utf8"),
-        },
-      });
-    }
+    overrideBaseComponents();
     const fixture = TestBed.createComponent(BaseComponent);
     const headers = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll("thead th")];
     await vi.waitFor(() => {
