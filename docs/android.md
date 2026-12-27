@@ -343,8 +343,15 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
   download with another checksum.
 - Both jobs run `gradle/actions/wrapper-validation`, which fails on a `gradle-wrapper.jar` that Gradle did
   not publish.
-- Renovate updates the wrapper (with its checksum), the Android Gradle plugin, Kotlin and the androidx
-  libraries (`gradle` and `gradle-wrapper` in `.github/renovate.json5`).
+- Renovate updates the Android Gradle plugin, Kotlin and the androidx libraries (`gradle` in
+  `.github/renovate.json5`), not the wrapper: it is not allowed to run the wrapper command, without which an
+  update keeps the old checksum (#1969).
+- A person raises the wrapper by hand, and has to notice a new Gradle release, a security fix included. In
+  `src-tauri/gen/android/gradle/wrapper/`:
+  - Change `distributionUrl` and `distributionSha256Sum` of `gradle-wrapper.properties` together. The
+    checksum is the one of the `-bin.zip` of that version on
+    [gradle.org/release-checksums](https://gradle.org/release-checksums/).
+  - Replace `gradle-wrapper.jar` when Gradle publishes a new one.
 
 ## Debug build
 

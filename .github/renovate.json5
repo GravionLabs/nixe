@@ -1,5 +1,5 @@
-// Renovate keeps npm packages, Cargo crates (src-tauri), GitHub Actions and the Android build (Gradle wrapper, Android
-// Gradle plugin, Kotlin, androidx libraries) current: once a week at most two grouped pull
+// Renovate keeps npm packages, Cargo crates (src-tauri), GitHub Actions and the Android build (Android Gradle plugin,
+// Kotlin, androidx libraries) current: once a week at most two grouped pull
 // requests against release/next (all non-major, all major), gated by CI, merged by a person (no automerge).
 // See AGENTS.md "Setup".
 {
@@ -31,7 +31,10 @@
   postUpdateOptions: ["pnpmDedupe"],
   automerge: false,
   labels: ["dependencies"],
-  enabledManagers: ["npm", "cargo", "github-actions", "gradle", "gradle-wrapper"],
+  // No "gradle-wrapper" (#1969): it has to run the wrapper command, which .github/workflows/renovate.yml does not allow
+  // (no allowedUnsafeExecutions), so it raised `distributionUrl` and kept the old checksum. A person raises the Gradle
+  // wrapper by hand (docs/android.md, "Gradle wrapper").
+  enabledManagers: ["npm", "cargo", "github-actions", "gradle"],
   ignorePaths: ["**/node_modules/**", "**/target/**"],
   // A known vulnerability gets a pull request at once, outside the schedule (it joins the group of the preset).
   // No `enabled: true` here (it is on by default): Renovate forces these settings on a security fix, so it would
