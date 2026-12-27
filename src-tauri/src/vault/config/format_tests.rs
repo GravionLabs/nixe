@@ -8,8 +8,7 @@ use super::{
 };
 use crate::test_dir::TestDir;
 
-const FIXTURE: &str =
-    include_str!("../../../../schemas/fixtures/vault-config/valid/own-role.json");
+const FIXTURE: &str = include_str!("../../../../schemas/fixtures/vault-config/valid/own-role.json");
 
 /// The fixture after a write: pretty-printed, the keys in their order.
 const PRETTY: &str = r#"{
