@@ -147,6 +147,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm check:temp-dirs
+      - run: pnpm check:agents-md
       - run: node .agents/skills/ratchet/scripts/run-ratchets.mts
       # Fails (exit 1) when a text has no German translation or messages.json is out of date (#920).
       - run: pnpm i18n:check

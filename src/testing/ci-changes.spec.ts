@@ -447,6 +447,7 @@ describe("ci changes filter", () => {
         "pnpm lint",
         "pnpm test",
         "pnpm check:temp-dirs",
+        "pnpm check:agents-md",
         "node .agents/skills/ratchet/scripts/run-ratchets.mts",
         "pnpm i18n:check",
         "pnpm build",
@@ -454,7 +455,6 @@ describe("ci changes filter", () => {
       ];
       const checks = runs("checks");
       const frontend = runs("frontend");
-      // Both install; every other command runs once.
       const shared = ["pnpm install --frozen-lockfile"];
       expect(checks.filter((c) => frontend.includes(c))).toEqual(shared);
       expect(new Set([...checks, ...frontend])).toEqual(new Set(former));
