@@ -160,6 +160,21 @@ describe("autoPair", () => {
     expect(after("  |", "```js")).toBe("  ```js|");
   });
 
+  it("overrides the brackets of the JavaScript in an HTML script block", () => {
+    const typedInScript = (char: string, on: boolean): string => {
+      const view = editor("|", () => on);
+      view.dispatch({
+        changes: { from: 0, insert: "<script>\n\n</script>" },
+        selection: { anchor: 9 },
+      });
+      type(view, char);
+      return view.state.doc.line(2).text;
+    };
+    expect(typedInScript("(", false)).toBe("(");
+    expect(typedInScript("(", true)).toBe("()");
+    expect(typedInScript("'", true)).toBe("'");
+  });
+
   it("does nothing while the setting is off, and follows it in the same editor", () => {
     let on = false;
     const view = editor("a |", () => on);

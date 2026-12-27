@@ -89,7 +89,11 @@ function pairInput(
  */
 export function autoPair(enabled: () => boolean = () => true): Extension {
   return [
-    EditorState.languageData.of(() => [{ closeBrackets: { brackets: enabled() ? PAIRED : [] } }]),
+    // Highest: `closeBrackets` reads the first entry only, and a nested language (JavaScript in an
+    // HTML `<script>` block) brings its own.
+    Prec.highest(
+      EditorState.languageData.of(() => [{ closeBrackets: { brackets: enabled() ? PAIRED : [] } }]),
+    ),
     Prec.high(
       EditorView.inputHandler.of((view, from, to, text) =>
         pairInput(enabled, view, from, to, text),
