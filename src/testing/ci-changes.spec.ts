@@ -1,109 +1,15 @@
-import { execFileSync } from "node:child_process";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { ci, filter, type Run } from "../../test/helpers/ci-changes";
 
 /**
  * #1700: the `changes` job of ci.yml decides with its `filter` step which jobs a pull request runs.
  * `pdf-export` is the only job that builds the app on macOS and Windows, so `pdf` must stay `true`
- * for every input of the export and of the platform build; `crate` decides `rust-platform` (#1605). The script runs here as CI runs it, with a
- * stub `gh` that answers the file list of the pull request and the content of a file at the head.
+ * for every input of the export and of the platform build; `crate` decides `rust-platform` (#1605).
+ * `test/helpers/ci-changes.ts` runs the script; the phone builds are in `ci-changes-phones.spec.ts`.
  */
 describe("ci changes filter", () => {
-  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
-  const script = (() => {
-    const step = /^ {6}- id: filter\n(?: {8}.*\n|\n)*/m.exec(ci)![0];
-    const run = /^ {8}run: \|\n((?: {10}.*\n|\n)*)/m.exec(step)![1];
-    return run.replace(/^ {10}/gm, "");
-  })();
-
-  const dirs: string[] = [];
-  afterEach(() => {
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-  });
-
-  interface Run {
-    event?: string;
-    /**
-     * The changed files as `<status> <path>`, the old name of a rename as `previous <path>`; a bare path
-     * is an edited file (`modified`). `null`: `gh` fails.
-     */
-    files: string[] | null;
-    /** Files at the head commit; any other path is not found. */
-    head?: Record<string, string>;
-    /** The diffs of the changed files, as the API of a pull request shows them. */
-    patches?: { filename: string; changes: number; patch?: string }[];
-  }
-
-  const filter = ({
-    event = "pull_request",
-    files,
-    head = {},
-    patches = [],
-  }: Run): Record<string, string> => {
-    const dir = mkdtempSync(join(tmpdir(), "nixe-ci-changes-"));
-    dirs.push(dir);
-    const bin = join(dir, "bin");
-    mkdirSync(bin);
-    const lines = files?.map((line) =>
-      /^(added|modified|changed|removed|renamed|copied|previous) /.test(line)
-        ? line
-        : `modified ${line}`,
-    );
-    writeFileSync(join(dir, "files"), lines ? `${lines.join("\n")}\n` : "");
-    for (const [path, content] of Object.entries(head)) {
-      mkdirSync(dirname(join(dir, "head", path)), { recursive: true });
-      writeFileSync(join(dir, "head", path), content);
-    }
-    writeFileSync(join(dir, "patches"), JSON.stringify(patches));
-    const gh = [
-      "#!/usr/bin/env bash",
-      // The diffs (#2052) go through the jq filter of the workflow, the last argument.
-      `if [[ "$*" == *.patch* ]]; then ${files ? "" : "exit 1; "}exec jq -r "\${@: -1}" '${dir}/patches'; fi`,
-      'for a in "$@"; do',
-      '  case "$a" in',
-      `    repos/*/pulls/*/files) ${files ? `cat '${dir}/files'; exit 0` : "echo 'HTTP 502' >&2; exit 1"} ;;`,
-      '    repos/*/contents/*) p="${a#repos/*/contents/}"; p="${p%%\\?ref=*}"',
-      `      [ "\${a##*?ref=}" = head-sha ] && [ -f '${dir}/head/'"$p" ] && exec cat '${dir}/head/'"$p"`,
-      "      echo 'HTTP 404: Not Found' >&2; exit 1 ;;",
-      "  esac",
-      "done",
-      'echo "unexpected gh call: $*" >&2; exit 2',
-    ].join("\n");
-    writeFileSync(join(bin, "gh"), gh);
-    chmodSync(join(bin, "gh"), 0o755);
-    writeFileSync(join(dir, "filter.sh"), script);
-    const output = join(dir, "output");
-    writeFileSync(output, "");
-    execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", join(dir, "filter.sh")], {
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env["PATH"]}`,
-        EVENT: event,
-        REPO: "GravionLabs/nixe",
-        PR: "1700",
-        HEAD_SHA: "head-sha",
-        GH_TOKEN: "token",
-        GITHUB_OUTPUT: output,
-      },
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    return Object.fromEntries(
-      readFileSync(output, "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => line.split("=") as [string, string]),
-    );
-  };
   const pdf = (run: Run): string => filter(run)["pdf"]!;
 
   const noCfg = "pub fn sync() -> Result<(), String> {\n    Ok(())\n}\n";
@@ -448,72 +354,6 @@ describe("ci changes filter", () => {
       const job = /^ {2}start-check:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
       expect(job).toContain("    if: needs.changes.outputs.start == 'true'\n");
       expect(ci).toContain("      start: ${{ steps.filter.outputs.start }}\n");
-    });
-  });
-
-  describe("ios and android outputs (#2052): the phone builds of a pull request", () => {
-    const phones = (run: Run): string => {
-      const { ios, android } = filter(run);
-      return [ios === "true" && "ios", android === "true" && "android"].filter(Boolean).join(" ");
-    };
-    const diff = (filename: string, patch?: string, changes = 2): string =>
-      phones({ files: [filename], patches: [{ filename, changes, patch }] });
-
-    it.each([
-      ["src-tauri/gen/apple/project.yml", "ios"],
-      ["scripts/ios/export.sh", "ios"],
-      ["src-tauri/tauri.ios.conf.json", "ios"],
-      [".github/workflows/ios.yml", "ios"],
-      ["src-tauri/gen/android/app/build.gradle.kts", "android"],
-      ["scripts/android/build-with-retry.mts", "android"],
-      ["scripts/android/maven-mirror.init.gradle.kts", "android"],
-      ["src-tauri/tauri.android.conf.json", "android"],
-      [".github/workflows/android.yml", "android"],
-      ["src-tauri/src/gitsync.rs", ""],
-      ["src-tauri/tauri.conf.json", ""],
-      ["package.json", ""],
-      ["pnpm-lock.yaml", ""],
-      ["src-tauri/Cargo.lock", ""],
-      ["src/app/app.ts", ""],
-    ])("runs for %s: %s", (file, expected) => {
-      expect(phones({ files: [file, "docs/README.md"] })).toBe(expected);
-    });
-
-    const at = (condition: string): string =>
-      `@@ -1,3 +1,3 @@ fn a() {\n ${condition}\n-    old();\n+    new();`;
-    it.each([
-      ["#[cfg(mobile)]", "ios android"],
-      ["#[cfg_attr(mobile, tauri::mobile_entry_point)]", "ios android"],
-      ["if cfg!(mobile) {", "ios android"],
-      ['#[cfg(target_os = "ios")]', "ios"],
-      ['#[cfg(any(target_os = "macos", target_os = "ios"))]', "ios"],
-      ['#[cfg(not(any(windows, target_os = "android")))]', "android"],
-      ["#[cfg(desktop)]", ""],
-      ["#[cfg(windows)]", ""],
-      ["let mobile = call(mobile);", ""],
-    ])("reads the condition beside the changed lines: %s runs %s", (condition, expected) => {
-      expect(diff("src-tauri/src/lib.rs", at(condition))).toBe(expected);
-    });
-
-    it("reads the dependencies of a phone in Cargo.toml", () => {
-      const patch = at("[target.'cfg(target_os = \"android\")'.dependencies]");
-      expect(diff("src-tauri/Cargo.toml", patch)).toBe("android");
-      expect(diff("src-tauri/Cargo.toml", at("[dependencies]"))).toBe("");
-    });
-
-    it("leaves out test code, and counts a diff that is too long to show", () => {
-      expect(diff("src-tauri/src/credentials/tests.rs", at("#[cfg(mobile)]"))).toBe("");
-      expect(diff("src-tauri/tests/it/a.rs", at("#[cfg(mobile)]"))).toBe("");
-      expect(diff("src-tauri/src/lib.rs", undefined, 9000)).toBe("ios android");
-      // A file that only moved.
-      expect(diff("src-tauri/src/lib.rs", undefined, 0)).toBe("");
-    });
-
-    it.each(["ios", "android"])("calls %s.yml for its output, not required by ci", (phone) => {
-      const job = new RegExp(`^ {2}${phone}:\\n(?: {3,}.*\\n)*`, "m").exec(ci)![0];
-      expect(job).toContain(`    if: needs.changes.outputs.${phone} == 'true'\n`);
-      expect(job).toContain(`    uses: ./.github/workflows/${phone}.yml\n`);
-      expect(ci).toContain(`      ${phone}: \${{ steps.filter.outputs.${phone} }}\n`);
     });
   });
 
