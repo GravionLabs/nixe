@@ -22,14 +22,15 @@ The prerequisites and the commands to start the app are in the [README](README.m
 
 ## Checks
 
-Run the gate before you open a pull request:
+Before you open a pull request, run the tests of what you changed. CI runs the gate and the full suites.
+To run the gate on your machine:
 
 ```bash
 pnpm check:changed
 ```
 
 It does not run everything. [AGENTS.md](AGENTS.md#checks) lists the checks that apply to some
-changes only, such as `pnpm lint`, `pnpm build` and `pnpm e2e`. CI runs the full suites.
+changes only, such as `pnpm lint`, `pnpm build` and `pnpm e2e`.
 
 ## Pull requests
 
