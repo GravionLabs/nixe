@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// End-to-end check of the screenshot and the PDF of a saved link (#1238, #1239) with a debug build
-// of the app (the screenshot on macOS only): a local page 3000 CSS pixels high, rendered by `AppRenderer` in the real web view. Run by
+// End-to-end check of the screenshot, the PDF and the DOM of a saved link (#1238, #1239, #1998)
+// with a debug build of the app (the screenshot on macOS only): a local page 3000 CSS pixels high
+// with a text that its script writes, rendered by `AppRenderer` in the real web view. Run by
 // pdf-export-e2e.mjs, or alone:
 //
 //   pnpm tauri build --debug --no-bundle
@@ -23,10 +24,14 @@ const PARAGRAPHS = Array.from(
   { length: 60 },
   (_, i) => `<p>Paragraph ${i + 1} of a page that is much longer than one screen.</p>`,
 ).join("\n");
+/** Joined only by the script of the page, so the source of the page does not hold the text. */
+const SCRIPT_WORDS = ["Written", "by", "the", "script"];
 const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Long page</title></head>
 <body style="margin:0;background:#fff">
 <div style="height:2800px;overflow:hidden"><h1 style="margin:0">Long page</h1>
+<p id="late"></p>
+<script>document.getElementById("late").textContent = ${JSON.stringify(SCRIPT_WORDS)}.join(" ");</script>
 ${PARAGRAPHS}
 </div>
 <div style="height:200px;background:#f0f"></div>
@@ -143,6 +148,12 @@ export async function main(binary, keep) {
       const pages = pageCount(pdf);
       console.log(`  link archive ${name}: ${pdf.length} bytes, ${pages} pages`);
       check(pages >= 2, `link archive ${name}: ${pages} pages, expected at least two`);
+    }
+    const written = `>${SCRIPT_WORDS.join(" ")}</p>`;
+    for (const name of ["page.html", "page-2.html"]) {
+      const dom = readFileSync(join(out, name), "utf8");
+      console.log(`  link archive ${name}: ${dom.length} characters`);
+      check(dom.includes(written), `link archive ${name}: the text of the script is missing`);
     }
     console.log("link archive: ok");
   } finally {

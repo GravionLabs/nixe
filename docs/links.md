@@ -216,11 +216,12 @@ files in `.archive/` and the change of the note.
   name, and no dialog: its formats are `unavailable`.
 - A page whose fetched HTML gives no reader text (its article is made by scripts) gets it from the
   rendered page: the worker reads `document.documentElement.outerHTML` in the same webview load as
-  screenshot and PDF (Linux; also without a format in `links.archive`), makes the reader text from
-  it and writes it into `## Archive` only while that section is empty or missing. A failure is
-  logged and leaves the note as it is. `nixe clip` has no webview and behaves as before. The read
-  runs in the render window, which has no IPC and a private session. The request does not survive
-  a restart of the app.
+  screenshot and PDF (Linux and macOS; also without a format in `links.archive`), makes the reader
+  text from it and writes it into `## Archive` only while that section is empty or missing. A
+  rendered document of more than 5 MiB, the limit of the fetched page, gives no reader text. A
+  failure is logged and leaves the note as it is. `nixe clip` has no webview and behaves as before.
+  The read runs in the render window, which has no IPC and a private session. The request does not
+  survive a restart of the app.
 - The HTML copy uses the page of the clip; after a restart the page is fetched again, and when that
   fails no format is made (the webview would render the error page). The webview of screenshot and
   PDF waits at most 30 s for the page.
