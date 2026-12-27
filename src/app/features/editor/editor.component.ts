@@ -130,8 +130,8 @@ export class EditorComponent implements OnDestroy {
   /** *Wrap lines in code blocks* holds for the drawn blocks of the live preview too. */
   protected readonly wrapCode = computed(() => this.settings.wrapCode());
   private readonly platform = detectPlatform(navigator.userAgent);
-  /** Not in the mobile layout or on iOS (#1211); the reading view has no editor. */
   protected readonly multipleSelections = this.editor.multipleSelections;
+  /** Not in the mobile layout or on iOS (#1211); the reading view has no editor. */
   protected readonly toolboxShown = computed(
     () => this.settings.formattingToolbox() && !isMobileLayout(this.windowWidth(), this.platform),
   );
