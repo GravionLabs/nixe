@@ -617,7 +617,7 @@ export function builtinSettings(
           id: "health-exclude",
           label: $localize`:@@settings.files.healthExclude.label:Leave out of the vault health report`,
           description: $localize`:@@settings.files.healthExclude.description:Folders, separated by commas.`,
-          placeholder: "Templates, Archive",
+          placeholder: $localize`:@@settings.files.healthExclude.placeholder:Templates, Archive`,
           keywords: ["health", "exclude"],
           get: () => s.healthExclude().join(", "),
           set: (v) => s.healthExclude.set(parseList(v)),

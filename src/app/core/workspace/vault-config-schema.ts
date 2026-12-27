@@ -76,7 +76,7 @@ const folders = z
         ctx.addIssue({
           code: "custom",
           path: [role],
-          message: "A role name has letters, digits, - and _ only.",
+          message: $localize`:@@vaultConfig.form.nameInvalid:A role name has letters, digits, - and _ only.`,
         });
         continue;
       }

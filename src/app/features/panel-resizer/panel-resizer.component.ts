@@ -43,7 +43,7 @@ export class PanelResizerComponent {
   @Input() windowWidth = 0;
   @Input() sidebarWidth = 0;
   @Input() side: PanelSide = "right";
-  @Input() label = "Resize panel";
+  @Input() label = $localize`:@@panelResizer.label:Resize panel`;
   @Output() readonly widthChange = new EventEmitter<number>();
 
   // An overlaying panel in a very narrow window may be narrower than its usual minimum.
