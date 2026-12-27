@@ -75,8 +75,7 @@
   --helix-panel-gap: 0px;
 }
 
-// The fold arrows of the editor lie in the side padding, so they take no width from the text (#1401); line
-// numbers, when on, do (#1988).
+// The fold arrows of the editor lie in the side padding and take no width from the text (#1401, not #1988).
 :root.nixe-mobile .cm-editor {
   .cm-gutters {
     margin-inline-end: -16px;

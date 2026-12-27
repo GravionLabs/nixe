@@ -10,18 +10,8 @@ import {
 } from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
 import type { Extension, Range } from "@codemirror/state";
-import type { BlockInfo, DecorationSet, ViewUpdate, Command } from "@codemirror/view";
-import {
-  BlockType,
-  Decoration,
-  EditorView,
-  GutterMarker,
-  ViewPlugin,
-  drawSelection,
-  keymap,
-  lineNumberWidgetMarker,
-  lineNumbers,
-} from "@codemirror/view";
+import type { DecorationSet, ViewUpdate, Command } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@codemirror/view";
 
 import { autoPair } from "./auto-pair";
 import type { CompletionData } from "./completion";
@@ -116,33 +106,6 @@ export const markdownStyling = ViewPlugin.fromClass(
   },
   { decorations: (plugin) => plugin.decorations },
 );
-
-class BlockNumber extends GutterMarker {
-  constructor(private readonly line: number) {
-    super();
-  }
-  override eq(other: BlockNumber): boolean {
-    return other.line === this.line;
-  }
-  override toDOM(): Node {
-    return document.createTextNode(String(this.line));
-  }
-}
-
-/**
- * The gutter with the line numbers of the file (#1988). A block that the live preview draws in place of its
- * lines shows the number of its first one; a widget that stands beside a line (a warning) shows none.
- */
-export function lineNumberGutter(): Extension {
-  return [
-    lineNumbers(),
-    lineNumberWidgetMarker.of((view: EditorView, _widget, block: BlockInfo) =>
-      block.type === BlockType.WidgetRange
-        ? new BlockNumber(view.state.doc.lineAt(block.from).number)
-        : null,
-    ),
-  ];
-}
 
 /** Colors come from the app's CSS variables, so the editor follows the theme without a rebuild. */
 export function editorTheme(dark: boolean, zoomPercent: number): Extension {

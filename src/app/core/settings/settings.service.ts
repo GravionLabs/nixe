@@ -120,13 +120,10 @@ export class SettingsService {
   readonly vaultStates = signal<VaultStates>(this.stored.vaultStates);
   /** Document zoom, as a percentage (100 = actual size). */
   readonly zoom = signal<number>(this.stored.zoom);
-
   /** Vault-relative folders (templates, archive) the vault health report leaves out. */
   readonly healthExclude = signal<string[]>(this.stored.healthExclude);
-
   /** Vault-relative template folder, used when `.nixe/config.json` names none. */
   readonly templateFolder = signal<string>(this.stored.templateFolder);
-
   /** Daily notes: used for each key `.nixe/config.json` does not set. Empty is the default. */
   readonly dailyFolder = signal<string>(this.stored.dailyFolder);
   readonly dailyFormat = signal<string>(this.stored.dailyFormat);

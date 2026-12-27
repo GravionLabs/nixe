@@ -7,6 +7,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, keymap } from "@codemir
 import type { BaseOrigin, Block, BlockKind, Mark } from "../../core/editor/live-preview-core";
 import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { TableWidget } from "./table-widget";
+import { FrontmatterWarningWidget } from "./frontmatter-warning-widget";
 import {
   BlockWidget,
   clickCursor,
@@ -158,26 +159,6 @@ class PropertiesWidget extends WidgetType {
   /** The inputs of the block handle their events themselves. */
   override ignoreEvent(): boolean {
     return true;
-  }
-}
-
-class FrontmatterWarningWidget extends WidgetType {
-  constructor(private readonly error: string) {
-    super();
-  }
-  override eq(other: FrontmatterWarningWidget): boolean {
-    return other.error === this.error;
-  }
-  override toDOM(): HTMLElement {
-    const el = document.createElement("div");
-    el.className = "cm-live-frontmatter-warning";
-    el.setAttribute("role", "alert");
-    el.textContent = $localize`:@@editor.frontmatter.invalid:Invalid frontmatter: ${this.error}:error:`;
-    // The space around the box is padding of a wrapper, which the editor measures.
-    const space = document.createElement("div");
-    space.className = "cm-live-frontmatter-warning-space";
-    space.append(el);
-    return space;
   }
 }
 
