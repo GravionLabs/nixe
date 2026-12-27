@@ -1,6 +1,6 @@
 // The colors of the collections of the Links view (#681): a fixed palette of theme colors.
 
-/** The palette, in the order the colors are handed out. The core holds the same list (`config.rs`). */
+/** The palette, in the order the colors are handed out. The core holds the same list (`vault/config.rs`). */
 export const COLLECTION_COLORS = [
   "red",
   "orange",

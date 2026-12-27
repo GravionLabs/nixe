@@ -1,9 +1,13 @@
-//! What follows a rename or move inside the vault: the path comparison and the path settings of
-//! `.nixe/config.json`. The roles and the link colors are in the parent module.
+//! What follows a rename or move inside the vault: the path comparison, the paths of the roles and
+//! the path settings of `.nixe/config.json`. The link colors follow in `link_colors`.
+
+use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use super::{note_relative, vault_path};
+use super::link_colors::{follow_link_colors, links_folder_in};
+use super::write::save;
+use super::{load_for_write, note_relative, vault_path, Entry, SOURCE};
 
 /// `path` after `from` became `to`; `None` when `path` is neither `from` nor below it.
 pub(super) fn moved_path(path: &str, from: &str, to: &str) -> Option<String> {
@@ -56,6 +60,55 @@ pub(super) fn follow_path_settings(json: &mut Map<String, Value>, from: &str, to
     changed
 }
 
+/// Follows the rename or move of `from` to `to` (vault-relative): the path of every role in
+/// `folders` and `files` that is `from` or below it becomes the path under `to`, so do the path
+/// settings (`daily.template`, `daily.folder`, `newNotes.folder`, `templates.folder`,
+/// `attachments.folder`), and the keys of `links.colors` follow their folders. Returns how many
+/// were changed; the file is not written when none is.
+pub fn rename_roles(root: &Path, from: &str, to: &str) -> Result<usize, String> {
+    let (Ok(Some(from)), Ok(Some(to))) = (vault_path(from), vault_path(to)) else {
+        return Ok(0);
+    };
+    let mut json = match load_for_write(root) {
+        Ok(json) => json,
+        // Without a readable file there is nothing to follow.
+        Err(_) if !root.join(SOURCE).exists() => return Ok(0),
+        Err(e) => return Err(e),
+    };
+    let links_before = links_folder_in(&json);
+    let mut changed = 0;
+    for section in ["folders", "files"] {
+        let Some(Value::Object(entries)) = json.get_mut(section) else {
+            continue;
+        };
+        for value in entries.values_mut() {
+            let Some(mut entry) = Entry::from_value(value) else {
+                continue;
+            };
+            let Some(current) = vault_path(&entry.path).ok().flatten() else {
+                continue;
+            };
+            if let Some(moved) = moved_path(&current, &from, &to) {
+                entry.path = moved;
+                *value = entry.to_value();
+                changed += 1;
+            }
+        }
+    }
+    changed += follow_path_settings(&mut json, &from, &to);
+    let links_after = links_folder_in(&json);
+    changed += follow_link_colors(
+        &mut json,
+        (&links_before, &links_after),
+        (&from, &to),
+        root.join(&to).is_dir(),
+    );
+    if changed > 0 {
+        save(root, json)?;
+    }
+    Ok(changed)
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -63,6 +116,7 @@ mod tests {
 
     use serde_json::Value;
 
+    use super::super::test_support::keys;
     use super::super::{rename_roles, SOURCE};
     use crate::test_dir::TestDir;
 
@@ -186,5 +240,50 @@ mod tests {
         crate::daily::run(&root, Some("x"), now, &mut out).unwrap();
         let note = fs::read_to_string(root.join("Journal/2026-03-02.md")).unwrap();
         assert!(note.starts_with("from the template\n"), "{note}");
+    }
+
+    #[test]
+    fn a_rename_updates_the_role_of_the_folder() {
+        let root = vault(
+            "rename",
+            Some(
+                r#"{"language":"de","folders":{"inbox":"In","exams":{"path":"Ex","description":"d","color":"red"}}}"#,
+            ),
+        );
+        assert_eq!(rename_roles(&root, "In", "Eingang").unwrap(), 1);
+        let json = read_json(&root);
+        assert_eq!(keys(&json), ["language", "folders"]);
+        assert_eq!(json["folders"]["inbox"], "Eingang");
+        assert_eq!(json["folders"]["exams"]["path"], "Ex");
+        // A folder with a longer name that only starts the same is not touched.
+        assert_eq!(rename_roles(&root, "Ein", "X").unwrap(), 0);
+    }
+
+    #[test]
+    fn a_move_of_a_parent_updates_every_role_below_it() {
+        let root = vault(
+            "parent",
+            Some(
+                r#"{"folders":{"projects":"Work","inbox":"Work/In","exams":"Workshop","archive":"Work/Old/2020"},"files":{"profile":"Work/Me.md"}}"#,
+            ),
+        );
+        assert_eq!(rename_roles(&root, "Work", "Area/Work").unwrap(), 4);
+        let json = read_json(&root);
+        assert_eq!(json["folders"]["projects"], "Area/Work");
+        assert_eq!(json["folders"]["inbox"], "Area/Work/In");
+        assert_eq!(json["folders"]["exams"], "Workshop");
+        assert_eq!(json["folders"]["archive"], "Area/Work/Old/2020");
+        assert_eq!(json["files"]["profile"], "Area/Work/Me.md");
+    }
+
+    #[test]
+    fn a_rename_without_roles_writes_nothing() {
+        let root = vault("none", None);
+        assert_eq!(rename_roles(&root, "A", "B").unwrap(), 0);
+        assert!(!root.join(SOURCE).exists());
+        let text = r#"{"folders":{"inbox":"In"}}"#;
+        fs::write(root.join(SOURCE), text).unwrap();
+        assert_eq!(rename_roles(&root, "A", "B").unwrap(), 0);
+        assert_eq!(fs::read_to_string(root.join(SOURCE)).unwrap(), text);
     }
 }
