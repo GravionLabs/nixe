@@ -112,6 +112,7 @@ function mount(
           zoom: signal(100),
           wrapCode: signal(false),
           autoPair: signal(true),
+          lineNumbers: signal(false),
           formattingToolbox: signal(false),
           propertiesDisplay: signal("visible"),
         },
@@ -240,6 +241,27 @@ describe("EditorComponent auto-pairing", () => {
     expect(paired()).toBe(false);
     setting.set(true);
     expect(paired()).toBe(true);
+    fixture.destroy();
+  });
+});
+
+describe("EditorComponent line numbers", () => {
+  it("are off by default and follow the setting in the open note", async () => {
+    const { fixture, asked, answer } = mount({ path: "/v/Ideas.md" });
+    const el = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await answer(true);
+    await vi.waitFor(() => expect(el.querySelector(".cm-content")).not.toBeNull());
+    const gutter = () => el.querySelector(".cm-lineNumbers");
+    const setting = TestBed.inject(SettingsService).lineNumbers;
+    expect(gutter()).toBeNull();
+    setting.set(true);
+    TestBed.tick();
+    // Left of the fold arrows.
+    expect(gutter()?.nextElementSibling?.classList).toContain("cm-foldGutter");
+    setting.set(false);
+    TestBed.tick();
+    expect(gutter()).toBeNull();
     fixture.destroy();
   });
 });

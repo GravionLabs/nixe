@@ -158,6 +158,12 @@ export function viewCommands(): Command[] {
       run: () => settings.toggleProperties(),
     },
     {
+      id: "toggle-line-numbers",
+      group: "View",
+      title: $localize`:@@command.toggleLineNumbers:Toggle line numbers`,
+      run: () => settings.lineNumbers.update((v) => !v),
+    },
+    {
       id: "toggle-formatting-toolbox",
       group: "View",
       title: $localize`:@@command.toggleFormattingToolbox:Toggle formatting toolbox`,

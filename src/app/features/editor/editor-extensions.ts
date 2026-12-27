@@ -10,8 +10,18 @@ import {
 } from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
 import type { Extension, Range } from "@codemirror/state";
-import type { DecorationSet, ViewUpdate, Command } from "@codemirror/view";
-import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@codemirror/view";
+import type { BlockInfo, DecorationSet, ViewUpdate, Command } from "@codemirror/view";
+import {
+  BlockType,
+  Decoration,
+  EditorView,
+  GutterMarker,
+  ViewPlugin,
+  drawSelection,
+  keymap,
+  lineNumberWidgetMarker,
+  lineNumbers,
+} from "@codemirror/view";
 
 import { autoPair } from "./auto-pair";
 import type { CompletionData } from "./completion";
@@ -106,6 +116,33 @@ export const markdownStyling = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
+class BlockNumber extends GutterMarker {
+  constructor(private readonly line: number) {
+    super();
+  }
+  override eq(other: BlockNumber): boolean {
+    return other.line === this.line;
+  }
+  override toDOM(): Node {
+    return document.createTextNode(String(this.line));
+  }
+}
+
+/**
+ * The gutter with the line numbers of the file (#1988). A block that the live preview draws in place of its
+ * lines shows the number of its first one; a widget that stands beside a line (a warning) shows none.
+ */
+export function lineNumberGutter(): Extension {
+  return [
+    lineNumbers(),
+    lineNumberWidgetMarker.of((view: EditorView, _widget, block: BlockInfo) =>
+      block.type === BlockType.WidgetRange
+        ? new BlockNumber(view.state.doc.lineAt(block.from).number)
+        : null,
+    ),
+  ];
+}
+
 /** Colors come from the app's CSS variables, so the editor follows the theme without a rebuild. */
 export function editorTheme(dark: boolean, zoomPercent: number): Extension {
   const heading = (size: number) => ({ fontSize: `${size}em`, fontWeight: "700" });
@@ -156,17 +193,16 @@ export function editorTheme(dark: boolean, zoomPercent: number): Extension {
       ".cm-md-syntax": { opacity: "0.4" },
       // Widgets sit inside .cm-content, whose lineWrapping preserves white space: reset it, or the
       // newline between </thead> and <tbody> splits the table box and header and body size apart.
+      // The space around a block is padding, never margin: the editor measures the height of a widget
+      // without its margin, and the line numbers after it would be off.
       ".cm-live-block": {
-        margin: "0.4em 0",
+        margin: "0",
+        padding: "0.4em 0",
         overflowX: "auto",
         whiteSpace: "normal",
         wordBreak: "normal",
         overflowWrap: "normal",
       },
-      // No margin: the editor measures the height of a widget without it.
-      ".cm-live-block.cm-live-base": { margin: "0", padding: "0.4em 0" },
-      ".cm-live-block.cm-live-code-block": { margin: "0", padding: "0.4em 0" },
-      // The space around the block is the padding of the widget, which the editor measures.
       ".cm-live-block.cm-live-code-block .code-block > pre": { marginBottom: "0" },
       ".cm-live-bullet": { display: "inline-block", width: "1.1em", textAlign: "center" },
       ".cm-live-task": { margin: "0 0.4em 0 0", verticalAlign: "middle", cursor: "pointer" },
@@ -179,9 +215,10 @@ export function editorTheme(dark: boolean, zoomPercent: number): Extension {
         fontFamily: "var(--nixe-font-mono)",
         fontSize: "0.85em",
       },
-      ".cm-live-properties": { margin: "0.4em 0", whiteSpace: "normal" },
+      // `flow-root`: a margin of the block inside stays inside, so it is measured too.
+      ".cm-live-properties": { display: "flow-root", padding: "0.4em 0", whiteSpace: "normal" },
+      ".cm-live-frontmatter-warning-space": { padding: "0.4em 0" },
       ".cm-live-frontmatter-warning": {
-        margin: "0.4em 0",
         padding: "8px 12px",
         border: "1px solid var(--h-message-error-border-color)",
         borderRadius: "6px",

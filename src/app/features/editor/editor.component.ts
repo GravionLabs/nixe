@@ -70,7 +70,13 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { CompletionData } from "./completion";
 import { FoldStateService } from "../../core/fold/fold-state.service";
-import { editorBehavior, editorTheme, noteName, openFind } from "./editor-extensions";
+import {
+  editorBehavior,
+  editorTheme,
+  lineNumberGutter,
+  noteName,
+  openFind,
+} from "./editor-extensions";
 import { revealCursor } from "./reveal-cursor";
 import { dispatchText } from "./text-change";
 import { BaseBlocks } from "../bases/base-blocks";
@@ -141,6 +147,8 @@ export class EditorComponent implements OnDestroy {
   );
 
   private readonly theme = new Compartment();
+  /** Holds the line number gutter; empty while the setting is off. */
+  private readonly numbers = new Compartment();
   /** Holds the live preview; empty in source mode. */
   private readonly live = new Compartment();
   private readonly markdown = inject(MarkdownService);
@@ -223,6 +231,13 @@ export class EditorComponent implements OnDestroy {
       const dark = this.settings.dark();
       const zoom = this.settings.zoom();
       this.view?.dispatch({ effects: this.theme.reconfigure(editorTheme(dark, zoom)) });
+    });
+
+    effect(() => {
+      const on = this.settings.lineNumbers();
+      untracked(() =>
+        this.view?.dispatch({ effects: this.numbers.reconfigure(this.lineNumbers(on)) }),
+      );
     });
 
     // The room below the text changed: keep a cursor that is being typed at above the toolbox.
@@ -338,6 +353,8 @@ export class EditorComponent implements OnDestroy {
           autoPair: () => this.settings.autoPair(),
         }),
         noteName(fileLabel(current)),
+        // Before the folding: the numbers are left of the fold arrows.
+        this.numbers.of(this.lineNumbers(this.settings.lineNumbers())),
         folding((lines) => {
           if (this.session === session && !this.restoringFolds) this.folds.set(session.path, lines);
         }),
@@ -430,6 +447,10 @@ export class EditorComponent implements OnDestroy {
       },
       change,
     );
+  }
+
+  private lineNumbers(on: boolean): Extension {
+    return on ? lineNumberGutter() : [];
   }
 
   private liveMode(source: boolean): Extension {

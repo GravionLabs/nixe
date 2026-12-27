@@ -172,7 +172,11 @@ class FrontmatterWarningWidget extends WidgetType {
     el.className = "cm-live-frontmatter-warning";
     el.setAttribute("role", "alert");
     el.textContent = $localize`:@@editor.frontmatter.invalid:Invalid frontmatter: ${this.error}:error:`;
-    return el;
+    // The space around the box is padding of a wrapper, which the editor measures.
+    const space = document.createElement("div");
+    space.className = "cm-live-frontmatter-warning-space";
+    space.append(el);
+    return space;
   }
 }
 

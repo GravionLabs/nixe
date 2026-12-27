@@ -44,6 +44,13 @@ export function editorPage(s: SettingsService): HxSettingsPage {
       ["bracket", "quote", "wrap", "selection", "autopair"],
     ),
     toggle(
+      "line-numbers",
+      $localize`:@@settings.editor.lineNumbers.label:Show line numbers`,
+      s.lineNumbers,
+      $localize`:@@settings.editor.lineNumbers.description:Number every line of the file in the editor, in source mode and live preview.`,
+      ["gutter", "line number", "source"],
+    ),
+    toggle(
       "preview-tabs",
       $localize`:@@settings.editor.previewTabs.label:Open notes in a preview tab`,
       s.previewTabs,
