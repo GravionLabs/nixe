@@ -16,7 +16,7 @@ mod names;
 mod roots;
 mod store;
 #[cfg(test)]
-mod test_support;
+mod tests;
 
 use std::path::Path;
 

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::workspace::test_support::{device, temp_dir, NONE};
+use crate::workspace::tests::{device, temp_dir, NONE};
 use crate::workspace::Workspace;
 
 #[test]

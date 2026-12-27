@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::test_dir::TestDir;
 use crate::vault;
-use crate::workspace::test_support::{device, temp_dir, two_roots, write, NONE};
+use crate::workspace::tests::{device, temp_dir, two_roots, write, NONE};
 use crate::workspace::{delete, list, load, save};
 
 fn vault_with_folder() -> (TestDir, PathBuf, PathBuf, Locations) {

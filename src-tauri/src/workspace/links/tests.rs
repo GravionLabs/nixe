@@ -1,5 +1,5 @@
 use super::*;
-use crate::workspace::test_support::{temp_dir, two_roots, write, NONE};
+use crate::workspace::tests::{temp_dir, two_roots, write, NONE};
 use crate::workspace::{load, save, slashes};
 
 #[test]
