@@ -33,4 +33,44 @@ describe("about page", () => {
     (entry as unknown as { run(): void }).run();
     expect(checkUpdates).toHaveBeenCalledOnce();
   });
+
+  const items = (extra: object) =>
+    aboutPage(
+      { version: () => "1.0.0", logFolder: () => "/logs", ...extra } as unknown as SectionSources,
+      { logLevel: () => "info" } as unknown as SettingsService,
+    )
+      .sections()
+      .flatMap((s) => s.items);
+
+  it("offers Show log and Copy log on the phone, and names no log folder (#2013)", () => {
+    const show = vi.fn();
+    const copy = vi.fn();
+    const phone = items({ phoneLog: { active: () => true, show, copy } });
+    expect(phone.map((i) => i.id)).toEqual([
+      "version",
+      "licenses",
+      "show-log",
+      "copy-log",
+      "log-level",
+    ]);
+    expect(phone[2]).toMatchObject({ kind: "action", buttonLabel: "Show log" });
+    expect(phone[3]).toMatchObject({ kind: "action", buttonLabel: "Copy log" });
+
+    (phone[2] as unknown as { run(): void }).run();
+    expect(show).toHaveBeenCalledOnce();
+    expect(copy).not.toHaveBeenCalled();
+    (phone[3] as unknown as { run(): void }).run();
+    expect(copy).toHaveBeenCalledOnce();
+    expect(show).toHaveBeenCalledOnce();
+  });
+
+  it("names the log folder and offers no log action on the desktop (#2013)", () => {
+    const phoneLog = { active: () => false, show: vi.fn(), copy: vi.fn() };
+    expect(items({ phoneLog }).map((i) => i.id)).toEqual([
+      "version",
+      "licenses",
+      "log-folder",
+      "log-level",
+    ]);
+  });
 });

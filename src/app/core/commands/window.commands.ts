@@ -148,6 +148,8 @@ export function windowCommands(): Command[] {
       id: "reveal-log-folder",
       group: "Other",
       title: $localize`:@@command.revealLogFolder:Reveal log folder`,
+      // No file manager of a phone opens the storage of the app (#2013).
+      when: () => !phone(),
       run: () => logActions.reveal(),
     },
   ];

@@ -91,5 +91,5 @@ What you share is saved when a vault is open. Without one it waits.
 | Saved pages with a screenshot, PDF and HTML copy | The text of the page only |
 | The `nixe` command line | Not there |
 | Check for updates | **Settings** → **About** → **Check for updates**, then install the newer APK |
-| A log file for bug reports | None |
+| A log file for bug reports | **Settings** → **About** → **Show log** or **Copy log** (the last 500 lines) |
 | Your own certificate authorities for Git over HTTPS | Only the system certificates of Android |

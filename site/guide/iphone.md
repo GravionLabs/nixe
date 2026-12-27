@@ -85,7 +85,7 @@ The next time Nixe opens, the page becomes a [link note](./web-links) in the ope
 | Saved pages with a screenshot, PDF and HTML copy | The text of the page only |
 | Sync on a timer, also in the background | On the timer only while the app is open, and when you open or leave it |
 | Check for updates | TestFlight offers new versions |
-| A log file for bug reports | None |
+| A log file for bug reports | **Settings** → **About** → **Show log** or **Copy log** (the last 500 lines) |
 
 The version is under **Settings → General → About**.
 
