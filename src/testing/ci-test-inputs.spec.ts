@@ -53,6 +53,7 @@ const skippedReads = (code: string): string[] =>
 /** Sources whose repository paths are data, not files they read; with the reason. */
 const DATA_ONLY: Record<string, string> = {
   "src/testing/ci-changes.spec.ts": "the changed files it hands to the filter of ci.yml",
+  "src/testing/ci-changes-phones.spec.ts": "the changed files it hands to the filter of ci.yml",
   "src/testing/ci-test-inputs.spec.ts": "this guard",
   "src/testing/mobile-workflow-paths.spec.ts":
     "the changed files it matches with the paths filters",

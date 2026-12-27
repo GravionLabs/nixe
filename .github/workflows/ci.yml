@@ -29,6 +29,8 @@ jobs:
   # A pull request that changes no input of the built app or of its start check skips `start-check` (#1950).
   # A pull request whose changed files all lie in a set that neither vitest nor the builds read skips the tests
   # and the build of `frontend` (#1701); `checks` runs for every pull request.
+  # The phone builds (#2052) are the exception: a pull request that changes the phone part runs `ios` or `android`; a
+  # push does not, as ios.yml and android.yml have a push trigger of their own.
   # Every other run (push, manual run, any other file) runs all jobs; an error here also runs them.
   changes:
     name: changes (which jobs run)
@@ -45,6 +47,8 @@ jobs:
       crate: ${{ steps.filter.outputs.crate }}
       tests: ${{ steps.filter.outputs.tests }}
       start: ${{ steps.filter.outputs.start }}
+      ios: ${{ steps.filter.outputs.ios }}
+      android: ${{ steps.filter.outputs.android }}
     steps:
       - id: filter
         env:
@@ -60,6 +64,8 @@ jobs:
           crate=true
           tests=true
           start=true
+          ios=false
+          android=false
           # The inputs of the export and of the platform build; src/app/core/: the folders that
           # core/export/export.service.ts and export-core.ts import, and what those render with.
           pdf_inputs='^(\.github/workflows/ci\.yml|scripts/(pdf-export-e2e|link-archive-e2e|pdf-info)\.mjs'
@@ -78,6 +84,13 @@ jobs:
           start_inputs+="|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|($crate_embeds)$)"
           # [[:space:]] beside [^;{}]: BSD grep (macOS, the test) matches no newline with a negated class.
           platform_cfg='cfg(_attr)?!?[[:space:]]*\(([^;{}]|[[:space:]])*\b(target_os|target_family|windows|unix|mobile|desktop)\b'
+          # The phone part (#2052): its folders, and shared Rust code or a dependency only where the diff shows a
+          # condition for a phone (the changed lines and the three around them). The rest of the crate is compiled for
+          # the phones after the merge. platform_cfg would be too wide: it reads whole files and also takes Windows.
+          ios_inputs='^(src-tauri/gen/apple/|scripts/ios/|src-tauri/tauri\.ios\.conf\.json$|\.github/workflows/ios\.yml$)'
+          android_inputs='^(src-tauri/gen/android/|scripts/android/|src-tauri/tauri\.android\.conf\.json$'
+          android_inputs+='|\.github/workflows/android\.yml$)'
+          phone_cfg='cfg(_attr)?!?[[:space:]]*\([^;{}]*\b(mobile\b|target_os[[:space:]]*=[[:space:]]*"'
           # The files that neither vitest (`pnpm test`) nor the builds read (#1701), as `<status> <path>`: a doc
           # only when edited (docs-map.spec.ts reads the names below docs/), the old name of a rename never.
           # `src/testing/ci-test-inputs.spec.ts` fails when a spec names a path of this set; such a path goes
@@ -88,6 +101,8 @@ jobs:
           tests_keep+='|adr/0016-[^/]*|app-store/|backend/README\.md|skills/vault\.md)|site/(package\.json|pnpm-workspace\.yaml|tests/.*)$'
           tests_keep+='|src-tauri/src/(lib|command_error|native_host|plugins/code|scripts/reason)\.rs$)'
           if [ "$EVENT" = pull_request ]; then
+            ios=true
+            android=true
             # One line per file and one for the old name of a rename: `<status> <path>`, the status `previous`.
             if entries=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | "\(.status) \(.filename)", (.previous_filename // empty | "previous \(.)")') && [ -n "$entries" ]; then
               files=$(printf '%s\n' "$entries" | sed -E 's/^[a-z]+ //')
@@ -106,6 +121,14 @@ jobs:
               if ! grep -qE "$start_inputs" <<< "${files:-}"; then
                 start=false
               fi
+              if patches=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | select(.filename | test("^src-tauri/(src/.*[.]rs|build[.]rs|Cargo[.]toml)$")) | select(.filename | test("/tests/|/tests[.]rs$") | not) | if .changes == 0 then empty else .patch // "cfg(mobile) in a diff that is too long to show" end'); then
+                if ! grep -qE "$ios_inputs" <<< "$files" && ! grep -qE "${phone_cfg}ios\")" <<< "$patches"; then
+                  ios=false
+                fi
+                if ! grep -qE "$android_inputs" <<< "$files" && ! grep -qE "${phone_cfg}android\")" <<< "$patches"; then
+                  android=false
+                fi
+              fi
               if ! printf '%s\n' "$files" | grep -qE "$pdf_inputs"; then
                 pdf=false
                 # A non-test .rs file of the crate with a platform cfg; a file not readable at the head
@@ -123,6 +146,7 @@ jobs:
           fi
           echo "changed files:"; printf '%s\n' "${files:-}"
           printf 'native=%s\nfrontend=%s\npdf=%s\ncrate=%s\ntests=%s\nstart=%s\n' "$native" "$frontend" "$pdf" "$crate" "$tests" "$start" >> "$GITHUB_OUTPUT"
+          printf 'ios=%s\nandroid=%s\n' "$ios" "$android" >> "$GITHUB_OUTPUT"
 
   # The cheap checks of the whole repository, for every pull request (#1701): about a minute.
   checks:
@@ -377,6 +401,19 @@ jobs:
         env:
           WEBKIT_DISABLE_DMABUF_RENDERER: "1"
         run: dbus-run-session -- xvfb-run -a node scripts/start-check-e2e.mjs src-tauri/target/debug/nixe
+
+  # The phone builds of a pull request that changes the phone part (#2052). Advisory: `ci` does not need them.
+  ios:
+    name: phone
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    uses: ./.github/workflows/ios.yml
+
+  android:
+    name: phone
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    uses: ./.github/workflows/android.yml
 
   # The one check to require: red when a needed job failed or was cancelled.
   ci:
