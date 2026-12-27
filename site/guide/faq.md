@@ -91,7 +91,7 @@ On [GitHub Issues](https://github.com/GravionLabs/nixe/issues). Say what you did
 | macOS | `~/Library/Logs/dev.nixe.app` |
 | Linux | `~/.local/share/dev.nixe.app/logs` |
 
-The phone apps write no log file.
+The Android and iPhone apps also write `nixe.log`, in their own storage, but cannot show or copy it yet.
 
 ### A sync failed. What now?
 

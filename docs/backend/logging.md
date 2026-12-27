@@ -1,12 +1,26 @@
 # Log file
 
-The Rust core writes `nixe.log` in the app log directory (`app_log_dir`: `~/.local/share/dev.nixe.app/logs` on
-Linux, `~/Library/Logs/dev.nixe.app` on macOS, `%LOCALAPPDATA%\dev.nixe.app\logs` on Windows). The start logs
-the version, the OS and the config, data and log directories.
+The Rust core writes `nixe.log` in the log directory of the platform (`log_directory` in `logging.rs`). The
+start logs the version, the OS and the config, data and log directories.
 
-- **Facade:** `log` with `tauri-plugin-log` (`logging.rs`, `lib.rs`). A debug build also writes to stderr.
-  Desktop only; mobile builds have no log file.
-- **Rotation:** by size, at 2 MB, and the last 3 files are kept (`nixe_<timestamp>.log`).
+| System | Log directory |
+|---|---|
+| Linux | `~/.local/share/dev.nixe.app/logs` (`app_log_dir`) |
+| macOS | `~/Library/Logs/dev.nixe.app` (`app_log_dir`) |
+| Windows | `%LOCALAPPDATA%\dev.nixe.app\logs` (`app_log_dir`) |
+| Android | `logs` in the data directory of the app (`app_log_dir`) |
+| iPhone, iPad | `Library/Caches/dev.nixe.app/logs` in the app container (`logs` in `app_cache_dir`) |
+
+On a phone the directory is in the storage of the app and outside every vault, so uninstalling removes it, and
+it is in no backup ([android.md](../android.md#log-file), [ios.md](../ios.md#log-file)).
+
+- **Facade:** `log` with `tauri-plugin-log` (`logging.rs`, `lib.rs`). A debug build also writes to stderr
+  (logcat on Android, the system log on iOS).
+- **Lines:** `[date][time][target][LEVEL] message`, in UTC.
+- **Start:** the desktop adds the plugin to the builder. A phone registers it in `setup` (`log_start`),
+  because the directory needs the app: when the directory or the file cannot be created or opened, the app
+  starts without a log, and `log_read` answers an empty text.
+- **Rotation:** by size, at 2 MB, and the last 3 files are kept (`nixe_<timestamp>.log`): at most 8 MB in total.
 - **Levels:** `error`, `warn`, `info`, `debug`; the default is `info`. `NIXE_LOG=debug` raises it, or the
   `logLevel` key of `settings.json` in the app config directory. `NIXE_LOG` wins.
 - **In the app (#412):** the commands *Show log* (the log as a read-only text in a tab, newest lines at the end),
@@ -29,6 +43,8 @@ the version, the OS and the config, data and log directories.
 - **Sign-in (`gh` or device flow):** each step is logged (the strategy used, token taken over, web login started,
   cancelled, stored) and the failure reason.
 - **Never in the log:** a token, a password, the one-time code, the device code or OAuth client id of a sign-in, the text of a note. Tests in `credentials.rs`,
-  `gitprovider.rs` and `logging.rs` capture the log and check this.
+  `gitprovider.rs` and `logging.rs` capture the log and check this. As a second guard, every line is redacted
+  before it is written (`redact`): the login in a URL (`https://***@host/…`, as of a remote that a vault brings
+  along), the value of an `Authorization` header and a GitHub token (`ghp_…`, `github_pat_…`) become `***`.
 - **Not changed:** the CLI (`nixe search`, …), the MCP server and the headless `nixe export` write to
   stdout and stderr as before; they start no logger.
