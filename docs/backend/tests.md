@@ -34,7 +34,7 @@ pnpm tauri build --debug --no-bundle
 node scripts/start-check-e2e.mjs src-tauri/target/debug/nixe
 ```
 
-(on Linux in front of `node`: `dbus-run-session -- xvfb-run -a`). The script keeps `HOME` and the XDG data, config and cache folders of the run in a temporary folder and removes it. On macOS and Windows the web view keeps its own data outside of it, and the log tail may be missing on Windows: the check is made for Linux. It fails, with the reason and the last lines of `nixe.log`, when no report comes within two minutes (it then stops the app), when the app ends without one, or when the report names a CSP violation or something missing.
+(on Linux in front of `node`: `dbus-run-session -- xvfb-run -a`). The script keeps `HOME` and the XDG data, config and cache folders of the run in a temporary folder and removes it. The check is made for Linux: on macOS the web view keeps its own data outside of that folder, and on Windows the app data and the log stay in their usual places. It fails, with the reason and the last lines of `nixe.log`, when no report comes within two minutes (it then stops the app), when the app ends without one, or when the report names a CSP violation or something missing.
 
 With `NIXE_START_E2E=<file>` a debug build runs alone (no single instance, shortcut or tray), injects `src-tauri/src/start_check/page.js` before the scripts of the page, writes the result to the file and quits. The result holds the open vault and note, the text on screen, what is `missing` (also after 60 seconds without a rendered note) and the CSP `violations`. The code is behind `cfg(debug_assertions)`: a release build ignores the variable.
 

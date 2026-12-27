@@ -103,7 +103,7 @@ jobs:
               if ! printf '%s\n' "$files" | grep -qE "^(src-tauri/|\.cargo/|rust-toolchain\.toml$|\.github/workflows/ci\.yml$|($crate_embeds)$)"; then
                 crate=false
               fi
-              if ! printf '%s\n' "$files" | grep -qE "$start_inputs"; then
+              if ! grep -qE "$start_inputs" <<< "${files:-}"; then
                 start=false
               fi
               if ! printf '%s\n' "$files" | grep -qE "$pdf_inputs"; then
