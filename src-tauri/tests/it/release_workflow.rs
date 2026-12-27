@@ -47,7 +47,7 @@ fn a_stable_version_keeps_every_bundle_target() {
 }
 
 /// The parsed workflow (YAML) as a JSON value, so the tests can address keys by path.
-fn parsed_workflow() -> serde_json::Value {
+pub(crate) fn parsed_workflow() -> serde_json::Value {
     serde_yaml_ng::from_str(&workflow()).expect("release.yml is valid YAML")
 }
 
@@ -84,7 +84,7 @@ fn every_job_of_the_release_workflow_has_a_timeout() {
 }
 
 /// The steps of a job.
-fn steps<'a>(workflow: &'a serde_json::Value, job: &str) -> &'a [serde_json::Value] {
+pub(crate) fn steps<'a>(workflow: &'a serde_json::Value, job: &str) -> &'a [serde_json::Value] {
     workflow["jobs"][job]["steps"]
         .as_array()
         .unwrap_or_else(|| panic!("job `{job}` has steps"))
@@ -134,7 +134,7 @@ fn a_release_is_published_only_after_the_urls_of_latest_json_were_checked() {
 }
 
 /// The index of the first step of `job` that `matches`.
-fn step_index(
+pub(crate) fn step_index(
     workflow: &serde_json::Value,
     job: &str,
     matches: impl Fn(&serde_json::Value) -> bool,
@@ -145,13 +145,13 @@ fn step_index(
         .unwrap_or_else(|| panic!("job `{job}` lacks the step"))
 }
 
-fn uses(step: &serde_json::Value, action: &str) -> bool {
+pub(crate) fn uses(step: &serde_json::Value, action: &str) -> bool {
     step["uses"]
         .as_str()
         .is_some_and(|uses| uses.starts_with(action))
 }
 
-fn runs(step: &serde_json::Value, needle: &str) -> bool {
+pub(crate) fn runs(step: &serde_json::Value, needle: &str) -> bool {
     step["run"].as_str().is_some_and(|run| run.contains(needle))
 }
 
@@ -444,88 +444,4 @@ fn the_version_of_the_job_is_the_one_the_condition_reads() {
         workflow.contains("VERSION: ${{ needs.determine-version.outputs.semver }}"),
         "env.VERSION of the build job must be the GitVersion semver"
     );
-}
-
-/// The signing secrets of the APK reach one step (#1606), which runs after the build and calls only
-/// the tools of the SDK.
-#[test]
-fn only_the_signing_step_gets_the_android_signing_secrets() {
-    let workflow = parsed_workflow();
-    let android = steps(&workflow, "android");
-    let holders: Vec<&str> = android
-        .iter()
-        .filter(|step| {
-            // `!= ''` hands a step only whether the secret is set.
-            step.to_string()
-                .split("secrets.ANDROID_")
-                .skip(1)
-                .any(|after| {
-                    !after
-                        .trim_start_matches(|c: char| c.is_ascii_uppercase() || c == '_')
-                        .starts_with(" != ''")
-                })
-        })
-        .map(|step| step["name"].as_str().unwrap_or("unnamed"))
-        .collect();
-    assert_eq!(holders, ["Sign the APK"]);
-    assert!(!workflow["jobs"]["android"]["env"]
-        .to_string()
-        .contains("secrets."));
-
-    let build = step_index(&workflow, "android", |s| runs(s, "tauri android build"));
-    let sign = step_index(&workflow, "android", |s| runs(s, "apksigner\" sign"));
-    assert!(build < sign);
-    let script = android[sign]["run"].as_str().expect("a script");
-    assert!(script.find("zipalign").unwrap() < script.find("apksigner\" sign").unwrap());
-    for dependency_code in ["pnpm", "cargo", "gradle", "node", "GITHUB_ENV"] {
-        assert!(!script.contains(dependency_code), "{dependency_code}");
-    }
-}
-
-/// The JVM unit tests of the Kotlin code (#1952) run on every run that builds the debug APK, and
-/// after the build, which writes the generated Kotlin and Gradle files.
-#[test]
-fn the_android_job_runs_the_kotlin_unit_tests_after_the_build() {
-    let android: serde_json::Value = serde_yaml_ng::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../.github/workflows/android.yml"
-        ))
-        .expect("android.yml is readable"),
-    )
-    .expect("android.yml is valid YAML");
-    let build = step_index(&android, "debug", |s| {
-        runs(s, "tauri android build --debug")
-    });
-    let test = step_index(&android, "debug", |s| {
-        runs(s, "./gradlew :app:testArm64DebugUnitTest")
-    });
-    assert!(build < test);
-    let step = &steps(&android, "debug")[test];
-    assert_eq!(step["working-directory"], "src-tauri/gen/android");
-    // A failing test fails the job, and no condition skips the step.
-    assert!(step.get("if").is_none());
-    assert!(step.get("continue-on-error").is_none());
-}
-
-#[test]
-fn every_job_that_runs_gradle_validates_the_wrapper_first() {
-    let android: serde_json::Value = serde_yaml_ng::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../.github/workflows/android.yml"
-        ))
-        .expect("android.yml is readable"),
-    )
-    .expect("android.yml is valid YAML");
-    for (workflow, job) in [(parsed_workflow(), "android"), (android, "debug")] {
-        let check = step_index(&workflow, job, |s| {
-            uses(s, "gradle/actions/wrapper-validation")
-        });
-        // Both jobs build through the script that repeats after a refusal of a Maven repository (#1933).
-        let build = step_index(&workflow, job, |s| {
-            runs(s, "build-with-retry.mts pnpm tauri android build")
-        });
-        assert!(check < build);
-    }
 }
