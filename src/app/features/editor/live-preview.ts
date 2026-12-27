@@ -9,6 +9,7 @@ import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { TableWidget } from "./table-widget";
 import {
   BlockWidget,
+  clickCursor,
   clickedCodeLine,
   clickedLine,
   enterSkippedBlock,
@@ -452,6 +453,7 @@ const taskToggle = EditorView.domEventHandlers({
 /** A click on a rendered block puts the cursor into it, near the row clicked, so its source shows. */
 const blockClick = EditorView.domEventHandlers({
   mousedown(event, view) {
+    if (event.altKey && event.shiftKey) return false; // a column selection of the editor
     const target = event.target;
     if (event.button !== 0 || !(target instanceof Element) || hasOwnClick(target)) return false;
     const el = target.closest(".cm-live-block");
@@ -467,7 +469,7 @@ const blockClick = EditorView.domEventHandlers({
       start.number + offset,
       view.state.doc.line((block?.end ?? start.number - 1) + 1).number,
     );
-    view.dispatch({ selection: { anchor: view.state.doc.line(lineNo).to }, scrollIntoView: true });
+    clickCursor(view, view.state.doc.line(lineNo).to, event);
     view.focus();
     event.preventDefault();
     return true;

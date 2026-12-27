@@ -343,11 +343,13 @@ describe("the commands of the app by topic", () => {
   it("offers the formatting commands only while the note is edited, and runs the editor", () => {
     let path: string | null = null;
     let editing = false;
+    let multiple = false;
     const ran: string[] = [];
     TestBed.overrideProvider(DocumentService, { useValue: { path: () => path } });
     TestBed.overrideProvider(EditorService, {
       useValue: {
         editing: () => editing,
+        multipleSelections: () => multiple,
         handle: { format: (action: string) => ran.push(action) },
       },
     });
@@ -362,6 +364,12 @@ describe("the commands of the app by topic", () => {
     expect(ran).toEqual(["heading-2"]);
     void commands.find((c) => c.id === "insert-code-block")!.run();
     expect(ran).toEqual(["heading-2", "code-block"]);
+    multiple = true;
+    expect(commands.filter((c) => !c.when?.()).map((c) => c.id)).toEqual([
+      "insert-callout",
+      "insert-table",
+      "insert-code-block",
+    ]);
   });
 
   it("attaches the files of the dialog, nothing on cancel, and reports an error", async () => {

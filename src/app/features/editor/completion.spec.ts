@@ -2,7 +2,7 @@
 import type { CompletionResult } from "@codemirror/autocomplete";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { markdown } from "@codemirror/lang-markdown";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
 
@@ -156,5 +156,30 @@ describe("tagSource", () => {
     expect(await options(source, "a#|")).toBeNull();
     expect(await options(source, "## |")).toBeNull();
     expect(await options(source, "```\n#|\n```")).toBeNull();
+  });
+});
+
+describe("a completion with several cursors", () => {
+  it("is taken by every cursor behind the same typed text", async () => {
+    const state = EditorState.create({
+      doc: "[[ro\n[[ro\nxx",
+      selection: EditorSelection.create(
+        [EditorSelection.cursor(4), EditorSelection.cursor(9), EditorSelection.cursor(12)],
+        0,
+      ),
+      extensions: [markdown(), EditorState.allowMultipleSelections.of(true)],
+    });
+    const view = new EditorView({ state, parent: document.body });
+    const context = new CompletionContext(state, 4, true);
+    const result = (await wikilinkSource(data)(context)) as CompletionResult;
+    const option = result.options[0]!;
+    (option.apply as (v: EditorView, c: unknown, from: number, to: number) => void)(
+      view,
+      option,
+      result.from,
+      4,
+    );
+    expect(view.state.doc.toString()).toBe("[[Roadmap]]\n[[Roadmap]]\nxx");
+    expect(view.state.selection.ranges.map((r) => r.head)).toEqual([11, 23, 26]);
   });
 });

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { activeFormats, applyFormat, belowFrontmatter, type FormatAction } from "./format-core";
+import {
+  activeFormats,
+  applyFormat,
+  applyFormats,
+  belowFrontmatter,
+  type FormatAction,
+} from "./format-core";
 
 /** `«…»` marks the selection, `¦` the cursor. */
 function parse(marked: string): { text: string; from: number; to: number } {
@@ -29,7 +35,7 @@ function run(marked: string, action: FormatAction): string {
 
 const active = (marked: string) => {
   const { text, from, to } = parse(marked);
-  return [...activeFormats(text, from, to)].sort();
+  return [...activeFormats(text, [{ from, to }])].sort();
 };
 
 describe("bold and italic", () => {
@@ -335,4 +341,78 @@ describe("belowFrontmatter", () => {
   ])("%j %i-%i", (text, from, to, change) =>
     expect(belowFrontmatter(text, from, to, "x")).toEqual(change),
   );
+});
+
+describe("several selections", () => {
+  /** `[…]` marks a selection, `|` a cursor; the result is the text with the new ones marked. */
+  const run = (marked: string, action: FormatAction) => {
+    const ranges: { from: number; to: number }[] = [];
+    let text = "";
+    for (const part of marked.split(/(\{[^}]*\}|\|)/)) {
+      if (part === "|") ranges.push({ from: text.length, to: text.length });
+      else if (part.startsWith("{")) {
+        const from = text.length;
+        text += part.slice(1, -1);
+        ranges.push({ from, to: text.length });
+      } else text += part;
+    }
+    const { changes, selections } = applyFormats(text, ranges, action);
+    let out = text;
+    for (const c of [...changes].reverse()) out = out.slice(0, c.from) + c.insert + out.slice(c.to);
+    for (const { from, to } of [...selections].reverse()) {
+      out =
+        from === to
+          ? `${out.slice(0, from)}|${out.slice(from)}`
+          : `${out.slice(0, from)}{${out.slice(from, to)}}${out.slice(to)}`;
+    }
+    return out;
+  };
+
+  it("puts bold on every selection and takes it back when all have it", () => {
+    expect(run("{one} two {three}", "bold")).toBe("**{one}** two **{three}**");
+    expect(run("**{one}** two **{three}**", "bold")).toBe("{one} two {three}");
+    expect(run("wo|rd\n\noth|er", "italic")).toBe("*wo|rd*\n\n*oth|er*");
+  });
+
+  it("gives the format to those without it only", () => {
+    expect(run("**{one}** {two}", "bold")).toBe("**{one}** **{two}**");
+  });
+
+  it("marks a word with two cursors once", () => {
+    expect(run("w|or|d", "bold")).toBe("**w|or|d**");
+    expect(run("**w|or|d**", "bold")).toBe("w|or|d");
+  });
+
+  it("puts one pair around selections of one word that touch", () => {
+    expect(run("{ab}{cd}", "bold")).toBe("**{ab}{cd}**");
+  });
+
+  it("opens an empty pair at every cursor without a word", () => {
+    expect(run("a |\nb |", "bold")).toBe("a **|**\nb **|**");
+  });
+
+  it("changes a line with two cursors once, and several lines together", () => {
+    expect(run("o|n|e\ntwo\nthr|ee", "task")).toBe("- [ ] o|n|e\ntwo\n- [ ] thr|ee");
+    expect(run("> a|\nb\n> c|", "quote")).toBe("a|\nb\nc|");
+  });
+
+  it("puts a wikilink or link around every selection", () => {
+    expect(run("{one} and {two}", "wikilink")).toBe("[[{one}]] and [[{two}]]");
+    expect(run("{one} and {two}", "link")).toBe("[one]({url}) and [two]({url})");
+  });
+
+  it("changes nothing for an insert of whole lines", () => {
+    for (const action of ["callout", "table", "code-block"] as const) {
+      expect(run("{one}\n\n{two}", action)).toBe("{one}\n\n{two}");
+    }
+  });
+
+  it("shows a format only when every selection has it", () => {
+    const both = [
+      { from: 2, to: 2 },
+      { from: 10, to: 10 },
+    ];
+    expect([...activeFormats("**one**\n\n**two**", both)]).toEqual(["bold"]);
+    expect([...activeFormats("**one**\n\ntwo four", both)]).toEqual([]);
+  });
 });

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EditorSelection } from "@codemirror/state";
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -98,6 +99,7 @@ function mount(
         provide: EditorService,
         useValue: {
           blocked: signal(false),
+          multipleSelections: signal(false),
           editing: signal(true),
           source: signal(true),
           unsaved: signal(false),
@@ -222,6 +224,40 @@ describe("EditorComponent name of the text field", () => {
     await open("/v/other/Goals.md", 3); // the same note, renamed
     await vi.waitFor(() => expect(name()).toBe("Note Goals"));
     fixture.destroy();
+  });
+});
+
+describe("EditorComponent with several cursors", () => {
+  it("says so and pastes an attached file at every cursor", async () => {
+    const { fixture, asked, answer } = mount({
+      path: "/v/x.md",
+      workspace: {
+        reloadTree: async () => undefined,
+        vaultFiles: signal(["a.png"]),
+        vaultRoot: signal("/v"),
+      },
+    });
+    const editor = TestBed.inject(EditorService);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await answer(true);
+    const view = await vi.waitFor(() => {
+      const found = editor.handle!.view!();
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    view.dispatch({
+      selection: EditorSelection.create([EditorSelection.cursor(0), EditorSelection.cursor(4)]),
+    });
+    expect(editor.multipleSelections()).toBe(true);
+
+    vi.mocked(invoke).mockResolvedValue({ paths: ["a.png"], warning: null });
+    await editor.handle!.attachPaths(["/tmp/a.png"]);
+    expect(view.state.doc.toString()).toBe("![[a.png]]text![[a.png]]");
+    // The autosave takes the edit like any other.
+    expect(editor.unsaved()).toBe(true);
+
+    fixture.destroy();
+    expect(editor.multipleSelections()).toBe(false);
   });
 });
 

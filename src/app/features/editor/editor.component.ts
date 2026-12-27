@@ -26,7 +26,7 @@ import { detectPlatform } from "../../core/appearance/appearance-core";
 import { CloseCoordinatorService } from "../../core/shell/close-coordinator.service";
 import { isMobileLayout } from "../../core/shell/mobile-layout";
 import { noteBarSpace } from "../../core/shell/note-bar-space";
-import { belowFrontmatter, type FormatAction } from "../../core/editor/format-core";
+import type { FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
   UNDO_RELOAD_MS,
@@ -87,7 +87,7 @@ import { mountLiveBase } from "./live-bases";
 import { mountLiveProperties } from "./live-properties";
 import type { FoldAction } from "./folding";
 import { foldAction, folding, restoreFolds } from "./folding";
-import { headingLineOfCursor, selectionOf } from "./view-queries";
+import { countedText, embedSpec, headingLineOfCursor, selectionOf } from "./view-queries";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Pause after the last change before the counts are recomputed. */
@@ -137,6 +137,7 @@ export class EditorComponent implements OnDestroy {
   /** *Wrap lines in code blocks* holds for the drawn blocks of the live preview too. */
   protected readonly wrapCode = computed(() => this.settings.wrapCode());
   private readonly platform = detectPlatform(navigator.userAgent);
+  protected readonly multipleSelections = this.editor.multipleSelections;
   /** Not in the mobile layout or on iOS (#1211); the reading view has no editor. */
   protected readonly toolboxShown = computed(
     () => this.settings.formattingToolbox() && !isMobileLayout(this.windowWidth(), this.platform),
@@ -256,6 +257,7 @@ export class EditorComponent implements OnDestroy {
   }
 
   private updateFormats(state: EditorState): void {
+    this.editor.multipleSelections.set(state.selection.ranges.length > 1);
     const next = formatsAt(state);
     const current = this.formats();
     if (next.size !== current.size || [...next].some((f) => !current.has(f)))
@@ -271,18 +273,15 @@ export class EditorComponent implements OnDestroy {
   private updateStats(): void {
     const view = this.view;
     if (!view || this.destroyed) return;
-    const { from, to } = view.state.selection.main;
-    this.editor.stats.set(
-      from === to
-        ? countText(view.state.doc.toString())
-        : countText(view.state.sliceDoc(from, to), true),
-    );
+    const { text, selected } = countedText(view.state);
+    this.editor.stats.set(countText(text, selected));
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
     clearTimeout(this.statsTimer);
     this.editor.stats.set(null);
+    this.editor.multipleSelections.set(false);
     this.unlistenClose();
     this.dropUndo();
     this.editor.settling = this.settle();
@@ -670,16 +669,8 @@ export class EditorComponent implements OnDestroy {
     await this.workspace.reloadTree().catch(() => undefined);
     const files = this.workspace.vaultFiles() ?? [];
     const text = relativePaths.map((p) => embedFor(p, files)).join("\n");
-    const { from, to } = view.state.selection.main;
-    const change = skipFrontmatter
-      ? belowFrontmatter(view.state.doc.toString(), from, to, text)
-      : { from, to, insert: text };
-    view.dispatch({
-      changes: change,
-      selection: { anchor: change.from + change.insert.length },
-      scrollIntoView: true,
-      userEvent: "input.paste",
-    });
+    const spec = embedSpec(view.state, text, skipFrontmatter);
+    view.dispatch({ ...spec, scrollIntoView: true, userEvent: "input.paste" });
     view.focus();
   }
 

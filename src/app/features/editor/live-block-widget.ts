@@ -1,4 +1,5 @@
 /** The widget of a rendered block of the live preview, and where a click on it puts the cursor. */
+import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { WidgetType } from "@codemirror/view";
 
@@ -106,6 +107,17 @@ export class BlockWidget extends WidgetType {
   }
 }
 
+/** A click puts the cursor at `pos`; with Alt it adds one to those there are. */
+export function clickCursor(view: EditorView, pos: number, event: MouseEvent): void {
+  const cursor = EditorSelection.cursor(pos);
+  view.dispatch({
+    selection: event.altKey
+      ? view.state.selection.addRange(cursor)
+      : EditorSelection.create([cursor]),
+    scrollIntoView: true,
+  });
+}
+
 /**
  * A vertical cursor move jumps over a block widget. When it would pass one of the `blocks` (line
  * numbers, 1-based), the cursor goes into its first or last line instead; false leaves the key alone.
@@ -117,7 +129,8 @@ export function enterSkippedBlock(
 ): boolean {
   const { doc, selection } = view.state;
   const { main } = selection;
-  if (!main.empty) return false;
+  // With several cursors the arrow keys move them all.
+  if (!main.empty || selection.ranges.length > 1) return false;
   const here = doc.lineAt(main.head);
   const there = doc.lineAt(view.moveVertically(main, forward).head).number;
   const passed = blocks.filter((b) =>

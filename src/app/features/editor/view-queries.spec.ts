@@ -1,7 +1,7 @@
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 
-import { headingLineOfCursor, selectionOf } from "./view-queries";
+import { countedText, headingLineOfCursor, selectionOf } from "./view-queries";
 
 const doc = "intro\n# One\ntext";
 
@@ -21,5 +21,25 @@ describe("headingLineOfCursor", () => {
     const at = (anchor: number) => EditorState.create({ doc, selection: { anchor } });
     expect(headingLineOfCursor(at(doc.length))).toBe(2);
     expect(headingLineOfCursor(at(0))).toBeNull();
+  });
+});
+
+describe("countedText", () => {
+  const stateWith = (...ranges: [number, number][]) =>
+    EditorState.create({
+      doc,
+      selection: EditorSelection.create(ranges.map(([a, h]) => EditorSelection.range(a, h))),
+      extensions: EditorState.allowMultipleSelections.of(true),
+    });
+
+  it("gives all selected parts", () => {
+    expect(countedText(stateWith([0, 5], [8, 11]))).toEqual({
+      text: "intro\nOne",
+      selected: true,
+    });
+  });
+
+  it("gives the whole note with only cursors", () => {
+    expect(countedText(stateWith([0, 0], [8, 8]))).toEqual({ text: doc, selected: false });
   });
 });

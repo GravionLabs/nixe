@@ -70,6 +70,8 @@ export class EditorService {
   );
   /** True while an external change blocks closing the editor; mirrors the open editor's conflict. */
   readonly blocked = signal(false);
+  /** The open editor has more than one selection. */
+  readonly multipleSelections = signal(false);
   /**
    * True while the tab has edits that are not on disk (also while saving is held). Lives with the
    * tab, so the tab bar shows it when the editor of an inactive tab is gone.
