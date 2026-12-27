@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
+use super::batch::{contents_only, indexed_paths, is_ignore_file, moved_files};
 use super::scan::{delete_note, insert_note, reresolve_all, scan, ScanSummary};
 use crate::vault::meta;
 use crate::vault::resolve::{is_markdown_path, Resolver};
@@ -69,58 +70,6 @@ fn stamp_of(path: &Path) -> Option<(i64, i64)> {
         .map(|m| (m.len() as i64, nanos(m.modified()).unwrap_or(0)))
 }
 
-/// The indexed text of the note at `path`; `None` for a file that is no indexed note.
-fn indexed_text(conn: &Connection, path: &str) -> rusqlite::Result<Option<String>> {
-    conn.query_row(
-        "SELECT f.body FROM notes n JOIN notes_fts f ON f.rowid = n.id WHERE n.path = ?1",
-        [path],
-        |r| r.get(0),
-    )
-    .optional()
-}
-
-/// The created files that are a removed one under a new path, as new path to old path. Both come
-/// with their stamps. A file that is gone cannot be read any more, so the index says what it was:
-/// the text of a note, else (an empty file, no note) the modification time, which a move keeps.
-/// A pair counts only when neither side matches another file of the batch.
-fn moved_files(
-    conn: &Connection,
-    root: &Path,
-    removed: &[(String, (i64, i64))],
-    created: &[(String, (i64, i64))],
-) -> rusqlite::Result<HashMap<String, String>> {
-    let mut pairs: Vec<(&str, &str)> = Vec::new();
-    for (new, (size, mtime)) in created {
-        let mut text = None;
-        for (old, (_, old_mtime)) in removed.iter().filter(|(_, (s, _))| s == size) {
-            let same = match indexed_text(conn, old)? {
-                Some(before) if *size > 0 => {
-                    let now = text.get_or_insert_with(|| {
-                        std::fs::read(root.join(new))
-                            .ok()
-                            .map(|b| String::from_utf8_lossy(&b).into_owned())
-                    });
-                    now.as_deref() == Some(before.as_str())
-                }
-                _ => old_mtime == mtime,
-            };
-            if same {
-                pairs.push((new, old));
-            }
-        }
-    }
-    let mut matches: HashMap<(bool, &str), usize> = HashMap::new();
-    for (new, old) in &pairs {
-        *matches.entry((true, new)).or_default() += 1;
-        *matches.entry((false, old)).or_default() += 1;
-    }
-    Ok(pairs
-        .iter()
-        .filter(|(new, old)| matches[&(true, *new)] == 1 && matches[&(false, *old)] == 1)
-        .map(|(new, old)| (new.to_string(), old.to_string()))
-        .collect())
-}
-
 fn files_below(dir: &Path, root: &Path, out: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = entry.path();
@@ -141,7 +90,9 @@ pub fn map_events(
     root: &Path,
     raw: &[PathBuf],
 ) -> rusqlite::Result<Vec<VaultChange>> {
-    let known = stamps(conn)?;
+    let mut known = conn.prepare_cached("SELECT size, mtime_ns FROM files WHERE path = ?1")?;
+    // The paths below the folder `a/` are those from `a/` up to `a0`, the next character.
+    let mut below = conn.prepare_cached("SELECT path FROM files WHERE path >= ?1 AND path < ?2")?;
     let mut paths: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
     let mut push = |p: String, paths: &mut Vec<String>| {
@@ -164,9 +115,9 @@ pub fn map_events(
             }
         } else if !raw_path.exists() {
             // A removed folder takes every indexed file below it along.
-            let prefix = format!("{rel}/");
-            for k in known.keys().filter(|k| k.starts_with(&prefix)) {
-                push(k.clone(), &mut paths);
+            let bounds = [format!("{rel}/"), format!("{rel}0")];
+            for k in below.query_map(bounds, |r| r.get(0))? {
+                push(k?, &mut paths);
             }
             push(rel, &mut paths);
         } else {
@@ -180,10 +131,13 @@ pub fn map_events(
     let mut changes = Vec::new();
     let mut folders: Vec<(String, ChangeKind)> = Vec::new();
     for p in &paths {
-        match (stamp_of(&root.join(p)), known.get(p)) {
+        let indexed: Option<(i64, i64)> = known
+            .query_row([p], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        match (stamp_of(&root.join(p)), indexed) {
             (Some(stamp), None) => created.push((p.clone(), stamp)),
             (Some(_), Some(_)) => changes.push(VaultChange::new(p, ChangeKind::Modify)),
-            (None, Some(stamp)) => removed.push((p.clone(), *stamp)),
+            (None, Some(stamp)) => removed.push((p.clone(), stamp)),
             // A folder without files (new, or gone) changes the tree, not the index.
             (None, None) if root.join(p).is_dir() => folders.push((p.clone(), ChangeKind::Create)),
             (None, None) if !root.join(p).exists() => folders.push((p.clone(), ChangeKind::Remove)),
@@ -220,6 +174,10 @@ pub fn map_events(
 
 /// Applies `changes` to the index: changed notes are re-extracted, removed ones dropped and a
 /// renamed one moves to its new path. Links are re-resolved when the set of files changed.
+///
+/// A batch that only modifies files reads just those: the link targets come from the index. Any
+/// other batch walks the vault, and one that changes a `.gitignore` or `.ignore` file is followed
+/// by a scan, which adds and drops what the rules now say.
 pub fn apply_changes(
     conn: &mut Connection,
     root: &Path,
@@ -228,15 +186,23 @@ pub fn apply_changes(
     if changes.is_empty() {
         return Ok(ScanSummary::default());
     }
-    let files = walk_vault(root);
+    let (changes, files, mut paths) = match contents_only(conn, root, changes)? {
+        Some((apply, _)) if apply.is_empty() => return Ok(ScanSummary::default()),
+        Some((apply, files)) => (apply, files, indexed_paths(conn)?),
+        None => {
+            let files = walk_vault(root);
+            let paths = files.iter().map(|f| f.path.clone()).collect();
+            (changes.iter().collect(), files, paths)
+        }
+    };
     let present: HashMap<&str, &VaultFile> = files.iter().map(|f| (f.path.as_str(), f)).collect();
     // A highlight file is no link target.
-    let paths: Vec<&str> = files
-        .iter()
-        .map(|f| f.path.as_str())
-        .filter(|p| !super::is_highlight(p))
-        .collect();
+    paths.retain(|p| !super::is_highlight(p));
     let resolver = Resolver::new(&paths);
+    // A rules file renamed to another name takes its rules along.
+    let rules_changed = changes
+        .iter()
+        .any(|c| is_ignore_file(&c.path) || c.from.as_deref().is_some_and(is_ignore_file));
 
     let tx = conn.transaction()?;
     let mut summary = ScanSummary::default();
@@ -297,6 +263,11 @@ pub fn apply_changes(
         reresolve_all(&tx, &resolver)?;
     }
     tx.commit()?;
+    if rules_changed {
+        let scanned = scan(conn, root, |_| {})?;
+        summary.extracted += scanned.extracted;
+        summary.removed += scanned.removed;
+    }
     Ok(summary)
 }
 

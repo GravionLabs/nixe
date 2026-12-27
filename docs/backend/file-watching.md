@@ -86,9 +86,31 @@ other editors and `git pull`. One batch goes through three steps:
    `.git/`, `.obsidian/`, `.trash/` and paths outside the vault are dropped.
 2. `watch::apply_changes` updates the index in one transaction: changed notes are
    re-extracted, removed ones deleted, a rename moves the row; links are re-resolved when the
-   set of files changed. It waits for a running scan (`scan_lock`).
+   set of files changed. It waits for a running scan (`scan_lock`). See
+   [How a batch is applied](#how-a-batch-is-applied).
 3. The app emits `vault-changed` with the `VaultChange[]`, so the frontend reads fresh data
    (backlinks, search, tree) after the event.
+
+### How a batch is applied
+
+The disk reads of a batch that only modifies files follow the files it names; building the
+resolver of the link targets still grows with the number of files of the vault (every path of the
+`files` table is read). `map_events` looks up only the named paths in the index (for a removed
+folder, the indexed paths below it). `apply_changes` then takes one of two ways:
+
+- **The set of files stays.** Every change is a `modify` of a file that is still there and not
+  ignored, or names nothing the index holds or takes (an ignored file, an empty folder). Only the
+  named files are read (`vault::vault_file`: the metadata of the file and of the folders above it,
+  and their `.gitignore` and `.ignore` files; no folder is listed). The targets of the links in a
+  changed note come from the paths in the `files` table. No link of another note is looked at, and
+  a batch with nothing to take writes nothing.
+- **Anything else** (a file added, removed or renamed, a `modify` of a file that is gone or ignored
+  by now): the vault is walked (`vault::walk_vault`) for the link targets, and after a change of
+  the set of files every link is resolved again.
+
+A batch that changes a `.gitignore` or `.ignore` file (also one that renames it to another name)
+walks the vault and is followed by a `scan`, so the index drops what is ignored now and takes what is not any more. A change of such a file
+above the vault root is not watched; the next scan follows it.
 
 ### Which removed and created file are a rename
 
