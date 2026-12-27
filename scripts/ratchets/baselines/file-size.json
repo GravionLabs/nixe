@@ -40,7 +40,6 @@
   "src-tauri/src/vault/profile/remote.rs": 1004,
   "src-tauri/src/vault/profile/remote/tests.rs": 895,
   "src-tauri/src/vault/profile/tests.rs": 930,
-  "src-tauri/src/workspace.rs": 1507,
   "src-tauri/src/write.rs": 509,
   "src-tauri/tests/it/cli.rs": 1190,
   "src-tauri/tests/it/mcp.rs": 1066,
