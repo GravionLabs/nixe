@@ -75,7 +75,7 @@
   --helix-panel-gap: 0px;
 }
 
-// The fold arrows of the editor lie in the side padding, so the gutter takes no width from the text (#1401).
+// The fold arrows of the editor lie in the side padding and take no width from the text (#1401); line numbers do.
 :root.nixe-mobile .cm-editor {
   .cm-gutters {
     margin-inline-end: -16px;

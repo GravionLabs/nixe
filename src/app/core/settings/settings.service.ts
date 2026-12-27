@@ -120,13 +120,10 @@ export class SettingsService {
   readonly vaultStates = signal<VaultStates>(this.stored.vaultStates);
   /** Document zoom, as a percentage (100 = actual size). */
   readonly zoom = signal<number>(this.stored.zoom);
-
   /** Vault-relative folders (templates, archive) the vault health report leaves out. */
   readonly healthExclude = signal<string[]>(this.stored.healthExclude);
-
   /** Vault-relative template folder, used when `.nixe/config.json` names none. */
   readonly templateFolder = signal<string>(this.stored.templateFolder);
-
   /** Daily notes: used for each key `.nixe/config.json` does not set. Empty is the default. */
   readonly dailyFolder = signal<string>(this.stored.dailyFolder);
   readonly dailyFormat = signal<string>(this.stored.dailyFormat);
@@ -158,6 +155,7 @@ export class SettingsService {
   /** Long lines of code blocks wrap instead of scrolling sideways (#245). */
   readonly wrapCode = signal<boolean>(this.stored.wrapCode);
   readonly autoPair = signal<boolean>(this.stored.autoPair);
+  readonly lineNumbers = signal<boolean>(this.stored.lineNumbers);
 
   /** A single click opens a note in the preview tab, a double click in its own tab (#416). */
   readonly previewTabs = signal<boolean>(this.stored.previewTabs);
@@ -308,6 +306,7 @@ export class SettingsService {
       extractEmbed: this.extractEmbed(),
       wrapCode: this.wrapCode(),
       autoPair: this.autoPair(),
+      lineNumbers: this.lineNumbers(),
       previewTabs: this.previewTabs(),
       defaultView: this.defaultView(),
       exportPageBreaks: this.exportPageBreaks(),
@@ -391,6 +390,7 @@ export class SettingsService {
     this.extractEmbed.set(s.extractEmbed);
     this.wrapCode.set(s.wrapCode);
     this.autoPair.set(s.autoPair);
+    this.lineNumbers.set(s.lineNumbers);
     this.previewTabs.set(s.previewTabs);
     this.defaultView.set(s.defaultView);
     this.exportPageBreaks.set(s.exportPageBreaks);

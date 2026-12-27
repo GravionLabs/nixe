@@ -459,7 +459,6 @@ describe("the commands of the app by topic", () => {
   it("registers the Git commands", () => {
     expect(ids(gitCommands)).toEqual(["git-sync"]);
   });
-
   it("registers the view commands", () => {
     expect(ids(viewCommands)).toEqual(
       expect.arrayContaining([
@@ -478,6 +477,7 @@ describe("the commands of the app by topic", () => {
         "toggle-outline",
         "show-properties-panel",
         "toggle-properties",
+        "toggle-line-numbers",
         "toggle-formatting-toolbox",
         "toggle-link-preview",
         "toggle-math",

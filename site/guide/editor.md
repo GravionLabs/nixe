@@ -50,6 +50,12 @@ Right-click a cell to add or delete rows and columns, to align a column, or to c
 
 Paste a picture, or drop a file into the note. Nixe copies it into the vault and puts a link like `![[Pasted image 20261209143000.png]]` where the cursor is. A file that is in the vault already is only linked, not copied.
 
+## Line numbers
+
+Turn on **Settings → Editor → Show line numbers**, or run **Toggle line numbers** in the command palette, to number every line of the file in source mode and live preview. The frontmatter counts, so the numbers match those an agent, a compiler or a Git diff names. The setting is off by default.
+
+Where the live preview draws several lines as one block (a table, a code block, a diagram, the properties), only the first line of the block is numbered, and the count goes on after it. Hidden properties show no number; the first line below them still has its number in the file. The reading view has no line numbers.
+
 ## Brackets and quotes
 
 | You type | What happens |

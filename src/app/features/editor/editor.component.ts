@@ -70,7 +70,8 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { CompletionData } from "./completion";
 import { FoldStateService } from "../../core/fold/fold-state.service";
-import { editorBehavior, editorTheme, noteName, openFind } from "./editor-extensions";
+import { editorBehavior, noteName, openFind } from "./editor-extensions";
+import { editorLook } from "./editor-look";
 import { revealCursor } from "./reveal-cursor";
 import { dispatchText } from "./text-change";
 import { BaseBlocks } from "../bases/base-blocks";
@@ -221,9 +222,8 @@ export class EditorComponent implements OnDestroy {
     });
 
     effect(() => {
-      const dark = this.settings.dark();
-      const zoom = this.settings.zoom();
-      this.view?.dispatch({ effects: this.theme.reconfigure(editorTheme(dark, zoom)) });
+      const look = editorLook(this.settings);
+      this.view?.dispatch({ effects: this.theme.reconfigure(look) });
     });
 
     // The room below the text changed: keep a cursor that is being typed at above the toolbox.
@@ -341,7 +341,7 @@ export class EditorComponent implements OnDestroy {
           if (this.session === session && !this.restoringFolds) this.folds.set(session.path, lines);
         }),
         this.live.of(this.liveMode(this.editor.source())),
-        this.theme.of(editorTheme(this.settings.dark(), this.settings.zoom())),
+        this.theme.of(editorLook(this.settings)),
         EditorView.domEventHandlers({
           paste: (event) => this.onPaste(event),
           scroll: () => this.outline.topLine.set(this.topLine()),

@@ -34,4 +34,22 @@ describe("SettingsService editor settings", () => {
     await second.load();
     expect(second.autoPair()).toBe(false);
   });
+
+  it("shows no line numbers by default and keeps them on across a restart (#1988)", async () => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    read.mockResolvedValue(JSON.stringify({}));
+    const first = TestBed.inject(SettingsService);
+    await first.load();
+    expect(first.lineNumbers()).toBe(false);
+    first.lineNumbers.set(true);
+    TestBed.tick();
+    await vi.waitFor(() => expect(write.mock.calls.at(-1)?.[0]).toMatch(/"lineNumbers":\s*true/));
+    read.mockResolvedValue(write.mock.calls.at(-1)![0]);
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    const second = TestBed.inject(SettingsService);
+    await second.load();
+    expect(second.lineNumbers()).toBe(true);
+  });
 });
