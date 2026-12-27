@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { history, undo } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -89,5 +89,56 @@ describe("formatsAt", () => {
 
   it("knows that a code block opened above the blank line", () => {
     expect(at("```\ncode\n\n**no|t bold**\n```")).toEqual([]);
+  });
+});
+
+describe("formatView with several selections", () => {
+  let view: EditorView;
+  const open = (doc: string, ...ranges: [number, number?][]) => {
+    view = new EditorView({
+      state: EditorState.create({
+        doc,
+        selection: EditorSelection.create(
+          ranges.map(([a, h = a]) => EditorSelection.range(a, h)),
+          ranges.length - 1,
+        ),
+        extensions: [history(), markdown(), EditorState.allowMultipleSelections.of(true)],
+      }),
+      parent: document.body,
+    });
+  };
+
+  afterEach(() => view.destroy());
+
+  it("formats every selection, keeps them and their direction, as one undo step", () => {
+    open("one two", [3, 0], [4, 7]);
+    formatView(view, "bold");
+    expect(view.state.doc.toString()).toBe("**one** **two**");
+    expect(view.state.selection.ranges.map((r) => [r.anchor, r.head])).toEqual([
+      [5, 2],
+      [10, 13],
+    ]);
+    expect(view.state.selection.mainIndex).toBe(1);
+    undo(view);
+    expect(view.state.doc.toString()).toBe("one two");
+  });
+
+  it("changes nothing for a table", () => {
+    open("one\ntwo", [0], [4]);
+    formatView(view, "table");
+    expect(view.state.doc.toString()).toBe("one\ntwo");
+    expect(view.state.selection.ranges).toHaveLength(2);
+  });
+
+  it("reads the formats all selections have", () => {
+    open("- [ ] a\n\n- [ ] b\n\nc", [7], [16]);
+    expect([...formatsAt(view.state)]).toEqual(["task"]);
+    view.dispatch({ selection: view.state.selection.addRange(EditorSelection.cursor(19)) });
+    expect([...formatsAt(view.state)]).toEqual([]);
+  });
+
+  it("ignores a selection in the frontmatter for the formats", () => {
+    open("---\na: 1\n---\n> q", [5], [15]);
+    expect([...formatsAt(view.state)]).toEqual(["quote"]);
   });
 });

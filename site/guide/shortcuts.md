@@ -41,6 +41,16 @@ You do not need to learn the list below. Press `Ctrl/Cmd+P` for the **command pa
 
 In the editor, `Ctrl/Cmd+S` saves at once. It also saves a base in its YAML view and the [vault configuration](./vault-config).
 
+Keys and mouse for [several cursors](./editor#several-cursors) in the editor:
+
+| Does | Keys |
+|---|---|
+| Add a cursor | `Alt+click` |
+| Select a column | `Alt+Shift+drag` |
+| Add a cursor above or below | `Ctrl/Cmd+Alt+Up`, `Ctrl/Cmd+Alt+Down` |
+| Add the next occurrence to the selection | `Ctrl/Cmd+D` |
+| Go back to one cursor | `Escape` |
+
 `Tab` indents a list item or the selected lines and `Shift+Tab` outdents them. To leave the editor with the keyboard, press `Escape`, then `Tab`. See [Indent lists](./editor#indent-lists).
 
 ## View

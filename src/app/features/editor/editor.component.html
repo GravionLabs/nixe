@@ -74,6 +74,7 @@
   @if (toolboxShown()) {
     <app-format-toolbox
       [active]="formats()"
+      [multipleSelections]="multipleSelections()"
       (heightChange)="toolboxHeight.set($event)"
       (leave)="focusEditor()"
     />

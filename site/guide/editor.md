@@ -73,6 +73,22 @@ To type every character as it is, turn off **Settings → Editor → Pair bracke
 
 A numbered item that starts a sub-list gets the number 1. Press `Tab` within two seconds after `Escape`; later it indents again. In a table, `Tab` moves between the cells.
 
+## Several cursors
+
+You can edit at several places at once. What you type, delete or paste goes to every cursor, and one undo takes it all back.
+
+| To | Do this |
+|---|---|
+| Add a cursor | `Alt+click`. `Alt+click` on a cursor takes it away again |
+| Select a column of text | `Alt+Shift+drag` |
+| Add a cursor on the line above or below | `Ctrl/Cmd+Alt+Up` or `Ctrl/Cmd+Alt+Down` |
+| Add the next occurrence of the selected text | `Ctrl/Cmd+D`. With nothing selected, the first press selects the word |
+| Go back to one cursor | `Escape` |
+
+`Alt` is `Option` on a Mac. A click with `Alt` opens no link. In live preview every line with a cursor shows its Markdown.
+
+A button or command of the formatting toolbox works on every selection. **Insert callout**, **Insert table** and **Insert code block** need one cursor, and are off while there are several. On some Linux desktops `Alt` and drag moves the window; change that setting of the desktop to use it here.
+
 ## Properties
 
 Properties are facts about a note, such as tags, a status or a date. They stand at the very top of the note, between two `---` lines:

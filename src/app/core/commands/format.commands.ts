@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 
 import { EditorService } from "../editor/editor.service";
 import type { FormatAction, InsertAction } from "../editor/format-core";
+import { needsOneSelection } from "../editor/format-core";
 import { DocumentService } from "../file/document.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import type { Command } from "./command-registry";
@@ -40,8 +41,11 @@ export function formatCommands(): Command[] {
   });
   const command = (action: Exclude<FormatAction, InsertAction>, title: string): Command =>
     edit(`format-${action}`, title, () => editor.handle?.format?.(action));
-  const insert = (action: InsertAction, title: string): Command =>
-    edit(`insert-${action}`, title, () => editor.handle?.format?.(action));
+  const insert = (action: InsertAction, title: string): Command => {
+    const command = edit(`insert-${action}`, title, () => editor.handle?.format?.(action));
+    if (!needsOneSelection(action)) return command;
+    return { ...command, when: () => when() && !editor.multipleSelections() };
+  };
   const attach = () => {
     // The editor of the note the command ran in, whatever is active when the dialog closes.
     const handle = editor.handle;
