@@ -1,4 +1,4 @@
-import type { BaseEditRefusal } from "./base-edit";
+import type { BaseEditRefusal } from "./base-edit-types";
 
 /** What a write of the tab changes in the base. */
 export type Written = "column" | "order" | "sort" | "filter" | "view";

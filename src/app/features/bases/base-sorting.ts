@@ -5,7 +5,7 @@ import type { HxColumn, HxLazyLoadEvent, HxMenu, HxMenuItem } from "@gravionlabs
 import type { BaseResult } from "../../core/file/backend";
 import type { BaseChoice } from "../../core/tabs/tabs.service";
 import type { BaseColumnArrange } from "./base-column-arrange";
-import type { SortEntry } from "./base-edit";
+import type { SortEntry } from "./base-edit-types";
 import type { BaseWriter } from "./base-writer";
 
 /** The column headers of the table: sorting by a click or the header menu. */

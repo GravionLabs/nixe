@@ -35,7 +35,7 @@ import { BaseColumnArrange } from "./base-column-arrange";
 import { BaseColumnPicker } from "./base-column-picker";
 import { BaseCovers } from "./base-covers";
 import { BaseEmbed } from "./base-embed";
-import { baseFilters, baseFormulas, baseSort } from "./base-edit";
+import { baseFilters, baseFormulas, baseSort } from "./base-edit-read";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { BaseFiltering } from "./base-filtering";
 import { BaseNoteNaming } from "./base-note-naming";

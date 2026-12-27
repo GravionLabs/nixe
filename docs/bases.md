@@ -938,6 +938,7 @@ table. What it needs for that lives beside it in `features/bases/`:
 | `base-filtering.ts` | what the filter bar shows and writes |
 | `base-cell-edits.ts`, `base-note-naming.ts` | edited cells, and **New note** |
 | `base-writer.ts`, `base-write-texts.ts` | the edits of the view written to the file, and why one was not |
+| `base-edit.ts`, `base-edit-types.ts`, `base-edit-text.ts`, `base-edit-verify.ts`, `base-edit-read.ts` | the writer of the YAML: the edits, their types, the text helpers, the check of a result, what is read for the view |
 | `base-source-requests.ts` | the commands the tab's YAML source passes on |
 
 The frontend reads the file (also that of an embed), or takes the text of the block, and passes it to the commands

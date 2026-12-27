@@ -4,7 +4,7 @@ import type { BaseSourceService } from "../../core/editor/base-source.service";
 import { backend } from "../../core/file/backend";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { editBase } from "./base-edit";
-import type { BaseEdit, BaseEditRefusal } from "./base-edit";
+import type { BaseEdit, BaseEditRefusal } from "./base-edit-types";
 import { changedOnDisk, notWritten, refusedText } from "./base-write-texts";
 import type { Written } from "./base-write-texts";
 
