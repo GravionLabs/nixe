@@ -1,7 +1,7 @@
 // Renovate keeps npm packages, Cargo crates (src-tauri), GitHub Actions and the Android build (Android Gradle plugin,
 // Kotlin, androidx libraries) current: once a week at most two grouped pull
 // requests against release/next (all non-major, all major), gated by CI, merged by a person (no automerge).
-// See AGENTS.md "Setup".
+// Raising by hand: docs/agents-md-refs/dependencies.md.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   // github>GravionLabs/ci: 7 days minimum release age (security fixes and GravionLabs/ci exempt), actions pinned to
@@ -81,7 +81,7 @@
       enabled: false,
     },
     {
-      // Raised by hand, all three together (#1939, AGENTS.md "Checks"): a new oxfmt formats files differently and a new
+      // Raised by hand, all three together (#1939, docs/agents-md-refs/dependencies.md): a new oxfmt formats files differently and a new
       // oxlint reports other findings, so the grouped pull request fails and holds back every other update and security
       // fix. No group of their own: the preset allows two pull requests (GravionLabs/ci#365).
       matchManagers: ["npm"],

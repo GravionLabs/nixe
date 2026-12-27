@@ -1,15 +1,41 @@
 # Releasing
 
-`.github/workflows/release.yml` builds the bundles on every pull request and manual run (`workflow_dispatch`): unsigned,
-without secrets, and nothing is published. Only a push to `main` signs and notarizes the macOS bundles (aarch64 and
-x86_64), signs the Android APK and creates and publishes the release.
+`.github/workflows/release.yml` builds the installers. Only a push to `main` signs and notarizes the macOS bundles
+(aarch64 and x86_64), signs the Android APK and creates and publishes the release. Every other run builds unsigned,
+without secrets, and publishes nothing.
+
+## When installers are built
+
+An installer costs many runner minutes, and all repositories of the account share the runners (#2051):
+
+| When                                                                | What                                                    |
+| ------------------------------------------------------------------- | ------------------------------------------------------- |
+| A push to `main`, the merge of the release pull request             | all, published                                          |
+| A pull request that changes how the app is packed                   | those it concerns, on each of its pushes                |
+| The label `build:installers` on a pull request                      | all, once, for its present head                         |
+| A run by hand: `gh workflow run release.yml --ref <branch>`         | all, for that branch                                    |
+
+- `scripts/installers.mts` has the list of the files that say how the app is packed, with the installers each one
+  concerns: `src-tauri/windows/**` only Windows, `tauri.conf.json`, `tauri.release.conf.json` and the building jobs of
+  `release.yml` all of them. `paths` of the workflow names the same files; `src/testing/installers.spec.ts` compares them.
+- The release pull request (head `release/next` or `partition/release-*`) holds everything since the last release, so it builds nothing by
+  itself. **Set the label on it before the merge**: a fault that only shows in packaging is otherwise found by the
+  release.
+- `installers-label.yml` starts `release.yml` by hand on the branch, and its jobs show in the checks of the pull request.
+  A later push does not repeat it; remove the label and set it again. It takes the triage role to set a label. The
+  branch has to be in this repository, not in a fork.
+- The files are artifacts of the run (`installers-*`) for 7 days. macOS refuses an unsigned app that was downloaded,
+  until `xattr -dr com.apple.quarantine <app>`, and Android installs no unsigned APK.
+- The job `test` runs on a push to `main` only. `ci.yml` runs the same tests for every pull request and every push to
+  `release/next`.
 
 A pre-release version (GitVersion label, for example `1.1.0-beta004`) builds the Windows installer as NSIS only
 (`--bundles nsis`): WiX accepts only a numeric pre-release identifier up to 65535 for an MSI. A stable version builds
 every target. `src-tauri/tests/it/release_workflow.rs` fails when the workflow loses that condition.
 
 Runs of `release.yml` share a concurrency group per ref. Runs on `main` are queued and never cancelled, so two releases
-cannot push the changelog commit to `main` at once (#1598). A pull request run cancels its older run. GitHub keeps one
+cannot push the changelog commit to `main` at once (#1598). A pull request run cancels its older run; a build that the
+label asked for is a run of the branch, which no push cancels. GitHub keeps one
 pending run per group: a third run queued behind a running one replaces the pending one. Every job has a
 `timeout-minutes` (`release.yml`); `src-tauri/tests/it/release_workflow.rs` fails when one is missing or the concurrency
 group loses its cancel rule.
@@ -157,8 +183,8 @@ The release build also signs the update packages and uploads `latest.json` for t
 Every push to `release/next` is checked once, by the push. The release pull request runs none of these jobs again
 (it cannot read the build caches of `release/next`): its required check `ci` waits for the run of the same commit on
 `release/next` and takes over the result. When that run is red or was cancelled, rerun it and then the `ci` job of the
-pull request. When there is none, start the workflow CI by hand on `release/next` first. The installers of
-`release.yml` are still built for the pull request.
+pull request. When there is none, start the workflow CI by hand on `release/next` first. The installers are built for
+this pull request only [with the label](#when-installers-are-built).
 
 ## When the phone builds run
 
@@ -219,8 +245,8 @@ the Developer ID Application certificate cannot sign iOS. The secrets of that wo
 
 The `android` job of `release.yml` builds the release APK for arm64 (`pnpm tauri android build --apk --target aarch64
 --ci`, JDK 17, NDK 29.0.14206865) with the version of the release, which also sets the version code
-([android.md](android.md#release-build)), and names it `Nixe_<version>_android_arm64.apk`. It has the same `needs` and
-condition as `extension`; `checksums` and `publish-release` wait for it, so the APK is in `SHA256SUMS` and a release
+([android.md](android.md#release-build)), and names it `Nixe_<version>_android_arm64.apk`. It has the same `needs` as
+`extension`; `checksums` and `publish-release` wait for it, so the APK is in `SHA256SUMS` and a release
 is published only with it.
 
 Only a push to `main` signs. The job then fails before the build when one of the secrets `ANDROID_KEYSTORE`,
@@ -229,14 +255,14 @@ Only a push to `main` signs. The job then fails before the build when one of the
 and `apksigner`, and it alone gets the secrets ([android.md](android.md#signing)). After it,
 `apksigner verify --print-certs` (build-tools 36.0.0) must show exactly one signer with the SHA-256 of
 `ANDROID_CERT_SHA256`; only then is the APK uploaded to the draft release.
-Other runs, among them the release pull request, build the APK unsigned, get no secret and upload nothing. The
+Other runs build the APK unsigned, get no secret and keep it as an artifact of the run. The
 secrets, how they are made and why the key cannot be rotated: [Android signing](#android-signing).
 
 ## Browser extension
 
 The `extension` job of `release.yml` builds `extension/` with the version of the app and zips one package per browser:
 `nixe-extension-chromium-<version>.zip` and `nixe-extension-firefox-<version>.zip` (`manifest.json` at the root of the
-archive). A push to `main` attaches them to the release before `SHA256SUMS` is written; other runs only build them.
+archive). A push to `main` attaches them to the release before `SHA256SUMS` is written; other runs keep them as artifacts.
 The manifest holds the numeric version only (`1.2.0` for `1.2.0-rc.1`); Chromium shows the full one as
 `version_name`. The pull request checks (`ci.yml`) build and test the extension too.
 

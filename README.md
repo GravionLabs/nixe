@@ -70,7 +70,7 @@ cargo test --manifest-path src-tauri/Cargo.toml      # Rust tests
 pnpm tauri build                                     # installer for the current platform
 ```
 
-All checks of a pull request are in [AGENTS.md](AGENTS.md#checks). The architecture and the map of the docs are in [docs/README.md](docs/README.md); releases are described in [docs/releasing.md](docs/releasing.md).
+The checks of a pull request are the jobs of [ci.yml](.github/workflows/ci.yml); the commands to run on your machine are in [AGENTS.md](AGENTS.md#checks). The architecture and the map of the docs are in [docs/README.md](docs/README.md); releases are described in [docs/releasing.md](docs/releasing.md).
 
 ## License
 
