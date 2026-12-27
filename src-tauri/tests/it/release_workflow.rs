@@ -1,4 +1,4 @@
-//! The release workflow: the order of the release (draft, check, publish, close) and its build matrix.
+//! The release workflow: the order of the release (draft, build, check, tag and publish, close) and its build matrix.
 //!
 //! The Windows installer of a pre-release version must not be an MSI.
 //! WiX accepts only a numeric pre-release identifier up to 65535 for an MSI, but GitVersion
@@ -47,7 +47,7 @@ fn a_stable_version_keeps_every_bundle_target() {
 }
 
 /// The parsed workflow (YAML) as a JSON value, so the tests can address keys by path.
-fn parsed_workflow() -> serde_json::Value {
+pub(crate) fn parsed_workflow() -> serde_json::Value {
     serde_yaml_ng::from_str(&workflow()).expect("release.yml is valid YAML")
 }
 
@@ -84,7 +84,7 @@ fn every_job_of_the_release_workflow_has_a_timeout() {
 }
 
 /// The steps of a job.
-fn steps<'a>(workflow: &'a serde_json::Value, job: &str) -> &'a [serde_json::Value] {
+pub(crate) fn steps<'a>(workflow: &'a serde_json::Value, job: &str) -> &'a [serde_json::Value] {
     workflow["jobs"][job]["steps"]
         .as_array()
         .unwrap_or_else(|| panic!("job `{job}` has steps"))
@@ -134,7 +134,7 @@ fn a_release_is_published_only_after_the_urls_of_latest_json_were_checked() {
 }
 
 /// The index of the first step of `job` that `matches`.
-fn step_index(
+pub(crate) fn step_index(
     workflow: &serde_json::Value,
     job: &str,
     matches: impl Fn(&serde_json::Value) -> bool,
@@ -145,48 +145,122 @@ fn step_index(
         .unwrap_or_else(|| panic!("job `{job}` lacks the step"))
 }
 
-fn uses(step: &serde_json::Value, action: &str) -> bool {
+pub(crate) fn uses(step: &serde_json::Value, action: &str) -> bool {
     step["uses"]
         .as_str()
         .is_some_and(|uses| uses.starts_with(action))
 }
 
-fn runs(step: &serde_json::Value, needle: &str) -> bool {
+pub(crate) fn runs(step: &serde_json::Value, needle: &str) -> bool {
     step["run"].as_str().is_some_and(|run| run.contains(needle))
 }
 
-/// gh-release creates the release as a draft and closes nothing; the build uploads into that draft (#1600).
+const ON_MAIN: &str = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
+
+/// The jobs that upload into the draft.
+const UPLOADING_JOBS: [&str; 3] = ["build", "extension", "android"];
+
+/// The draft has no tag and nothing is written to the repository before the builds (#2047).
 #[test]
 fn the_release_is_created_as_a_draft_and_found_as_one() {
     let workflow = parsed_workflow();
-    let release = steps(&workflow, "release");
-    let gh_release = release
-        .iter()
-        .find(|step| uses(step, "GravionLabs/ci/versioning/gh-release@"))
-        .expect("the release job runs gh-release");
-    assert_eq!(gh_release["with"]["publish"].as_str(), Some("false"));
-    assert!(
-        gh_release["with"]["close-issues"].is_null(),
-        "gh-release skips closing for a draft; publish-release closes"
+    assert_eq!(needs(&workflow, "draft"), ["determine-version", "test"]);
+    assert_eq!(workflow["jobs"]["draft"]["if"].as_str(), Some(ON_MAIN));
+    let draft = steps(&workflow, "draft");
+    assert_eq!(draft.len(), 1, "the draft job does nothing else: {draft:?}");
+    assert!(uses(&draft[0], "GravionLabs/ci/tauri/draft-release@"));
+    assert_eq!(
+        draft[0]["with"]["version"].as_str(),
+        Some("${{ needs.determine-version.outputs.semver }}")
     );
-    assert!(
-        release
-            .iter()
-            .any(|step| uses(step, "GravionLabs/ci/tauri/draft-release@")),
-        "the release id is looked up among the drafts (draft-release)"
+    assert_eq!(
+        workflow["jobs"]["draft"]["outputs"]["release-id"].as_str(),
+        Some("${{ steps.draft.outputs.release-id }}")
     );
-    let text = workflow["jobs"]["release"].to_string();
-    assert!(
-        !text.contains("releases/tags/"),
-        "releases/tags/<tag> does not find a draft: {text}"
-    );
-    assert!(
-        !text.contains("--draft"),
-        "a published release is never turned back into a draft: {text}"
-    );
+    assert_eq!(draft[0]["id"].as_str(), Some("draft"));
+    for job in UPLOADING_JOBS {
+        assert!(needs(&workflow, job).contains(&"draft"), "{job}");
+        // The commit of the workflow run, not the tip of the branch.
+        let checkout = &steps(&workflow, job)
+            [step_index(&workflow, job, |step| uses(step, "actions/checkout@"))];
+        assert!(checkout["with"]["ref"].is_null(), "{job}");
+    }
 }
 
-/// publish-release checks the assets and then publishes (#1600); closing is left to its own jobs (#1861).
+/// Only the last job writes the changelog commit and the tag, and only for the commit that was built.
+#[test]
+fn only_publish_release_writes_to_the_repository_and_only_for_the_built_commit() {
+    let workflow = parsed_workflow();
+    let jobs = workflow["jobs"].as_object().expect("release.yml has jobs");
+    let writers: Vec<&str> = jobs
+        .iter()
+        .filter(|(_, job)| {
+            job["steps"].as_array().is_some_and(|steps| {
+                steps
+                    .iter()
+                    .any(|step| uses(step, "GravionLabs/ci/versioning/gh-release@"))
+            })
+        })
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(writers, ["publish-release"]);
+    let job = "publish-release";
+    let release = &steps(&workflow, job)[step_index(&workflow, job, |step| {
+        uses(step, "GravionLabs/ci/versioning/gh-release@")
+    })];
+    assert_eq!(
+        release["with"],
+        serde_json::json!({
+            "version": "${{ needs.determine-version.outputs.semver }}",
+            "changelog-file": "CHANGELOG.md",
+            "cliff-config": "cliff.toml",
+            "update-changelog": "true",
+            "expected-commit": "${{ github.sha }}",
+            // checksums attaches it, so that SHA256SUMS lists it.
+            "sbom": "false",
+            // The jobs close-issues and close-milestones do it.
+            "close-issues": "false",
+            "close-milestones": "false",
+            "token": "${{ secrets.GH_PAT }}",
+        }),
+        "publish stays at its default: gh-release publishes the draft"
+    );
+    assert!(release.get("if").is_none());
+    assert!(release.get("continue-on-error").is_none());
+    let text = workflow.to_string();
+    for forbidden in ["draft=false", "git push", "git tag"] {
+        assert!(!text.contains(forbidden), "{forbidden}");
+    }
+}
+
+/// SHA256SUMS and the attestations cover the SBOM, so it is attached before them (#2047).
+#[test]
+fn the_sbom_is_attached_before_the_checksums_are_written() {
+    let workflow = parsed_workflow();
+    let job = "checksums";
+    let generate = step_index(&workflow, job, |step| {
+        uses(step, "GravionLabs/ci/sbom/generate@")
+    });
+    let file = "${{ runner.temp }}/sbom.spdx.json";
+    assert_eq!(
+        steps(&workflow, job)[generate]["with"]["output-file"].as_str(),
+        Some(file)
+    );
+    let upload = step_index(&workflow, job, |step| {
+        runs(
+            step,
+            r#"gh release upload "v$VERSION" "$RUNNER_TEMP/sbom.spdx.json""#,
+        )
+    });
+    let sums = step_index(&workflow, job, |step| {
+        runs(step, "scripts/release-checksums.sh")
+    });
+    assert!(generate < upload && upload < sums);
+    assert!(needs(&workflow, job).contains(&"draft"));
+}
+
+/// publish-release checks the assets of the draft, then runs gh-release, which tags and publishes (#2047);
+/// closing is left to its own jobs (#1861).
 #[test]
 fn publish_release_checks_then_publishes_and_closes_nothing() {
     let workflow = parsed_workflow();
@@ -194,20 +268,34 @@ fn publish_release_checks_then_publishes_and_closes_nothing() {
     let check = step_index(&workflow, job, |step| {
         runs(step, "node scripts/check-release-assets.mts")
     });
-    let publish = step_index(&workflow, job, |step| runs(step, "draft=false"));
-    assert!(check < publish, "the assets are checked before publishing");
+    let publish = step_index(&workflow, job, |step| {
+        uses(step, "GravionLabs/ci/versioning/gh-release@")
+    });
+    assert!(
+        check < publish,
+        "the assets are checked before anything is written"
+    );
     assert!(
         steps(&workflow, job)[check]["run"]
             .as_str()
             .is_some_and(|run| run.contains("set -euo pipefail")),
         "a failed lookup fails the check"
     );
-    for other in ["release", "build", "extension", "android", "checksums"] {
+    for other in [
+        "determine-version",
+        "draft",
+        "build",
+        "extension",
+        "android",
+        "checksums",
+    ] {
         assert!(
             needs(&workflow, job).contains(&other),
             "publish-release must wait for {other}"
         );
     }
+    // Without a status function: a failed or skipped job before it skips this one.
+    assert_eq!(workflow["jobs"][job]["if"].as_str(), Some(ON_MAIN));
     assert!(
         !steps(&workflow, job)
             .iter()
@@ -356,88 +444,4 @@ fn the_version_of_the_job_is_the_one_the_condition_reads() {
         workflow.contains("VERSION: ${{ needs.determine-version.outputs.semver }}"),
         "env.VERSION of the build job must be the GitVersion semver"
     );
-}
-
-/// The signing secrets of the APK reach one step (#1606), which runs after the build and calls only
-/// the tools of the SDK.
-#[test]
-fn only_the_signing_step_gets_the_android_signing_secrets() {
-    let workflow = parsed_workflow();
-    let android = steps(&workflow, "android");
-    let holders: Vec<&str> = android
-        .iter()
-        .filter(|step| {
-            // `!= ''` hands a step only whether the secret is set.
-            step.to_string()
-                .split("secrets.ANDROID_")
-                .skip(1)
-                .any(|after| {
-                    !after
-                        .trim_start_matches(|c: char| c.is_ascii_uppercase() || c == '_')
-                        .starts_with(" != ''")
-                })
-        })
-        .map(|step| step["name"].as_str().unwrap_or("unnamed"))
-        .collect();
-    assert_eq!(holders, ["Sign the APK"]);
-    assert!(!workflow["jobs"]["android"]["env"]
-        .to_string()
-        .contains("secrets."));
-
-    let build = step_index(&workflow, "android", |s| runs(s, "tauri android build"));
-    let sign = step_index(&workflow, "android", |s| runs(s, "apksigner\" sign"));
-    assert!(build < sign);
-    let script = android[sign]["run"].as_str().expect("a script");
-    assert!(script.find("zipalign").unwrap() < script.find("apksigner\" sign").unwrap());
-    for dependency_code in ["pnpm", "cargo", "gradle", "node", "GITHUB_ENV"] {
-        assert!(!script.contains(dependency_code), "{dependency_code}");
-    }
-}
-
-/// The JVM unit tests of the Kotlin code (#1952) run on every run that builds the debug APK, and
-/// after the build, which writes the generated Kotlin and Gradle files.
-#[test]
-fn the_android_job_runs_the_kotlin_unit_tests_after_the_build() {
-    let android: serde_json::Value = serde_yaml_ng::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../.github/workflows/android.yml"
-        ))
-        .expect("android.yml is readable"),
-    )
-    .expect("android.yml is valid YAML");
-    let build = step_index(&android, "debug", |s| {
-        runs(s, "tauri android build --debug")
-    });
-    let test = step_index(&android, "debug", |s| {
-        runs(s, "./gradlew :app:testArm64DebugUnitTest")
-    });
-    assert!(build < test);
-    let step = &steps(&android, "debug")[test];
-    assert_eq!(step["working-directory"], "src-tauri/gen/android");
-    // A failing test fails the job, and no condition skips the step.
-    assert!(step.get("if").is_none());
-    assert!(step.get("continue-on-error").is_none());
-}
-
-#[test]
-fn every_job_that_runs_gradle_validates_the_wrapper_first() {
-    let android: serde_json::Value = serde_yaml_ng::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../.github/workflows/android.yml"
-        ))
-        .expect("android.yml is readable"),
-    )
-    .expect("android.yml is valid YAML");
-    for (workflow, job) in [(parsed_workflow(), "android"), (android, "debug")] {
-        let check = step_index(&workflow, job, |s| {
-            uses(s, "gradle/actions/wrapper-validation")
-        });
-        // Both jobs build through the script that repeats after a refusal of a Maven repository (#1933).
-        let build = step_index(&workflow, job, |s| {
-            runs(s, "build-with-retry.mts pnpm tauri android build")
-        });
-        assert!(check < build);
-    }
 }

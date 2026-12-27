@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-12-20
-- Issues: #1637
+- Issues: #1637, #2047
 - Supersedes: [ADR 0001](0001-release-versioning-automation.md)
 
 ## Context
@@ -18,8 +18,9 @@ actions with `@main`. Nixe was built differently: no tag push starts a build, an
 - GitVersion computes the version (`GitVersion.yml`, `GravionLabs/ci/versioning/determine-version@v1`). The release
   build writes it into `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`; the versions in the
   repository are placeholders.
-- `.github/workflows/release.yml` does the whole release: `gh-release` writes the changelog, tags `v<version>` and
-  creates a draft; the build jobs upload into it; the draft is published only after its assets are checked.
+- `.github/workflows/release.yml` does the whole release and builds first: a draft release without a git tag is
+  created; the build jobs upload into it; after its assets are checked, `gh-release` commits the changelog and tags
+  `v<version>` in one atomic push, only for the commit that was built, and publishes the draft (#2047).
 - Pull requests to `main` and manual runs build unsigned and publish nothing.
 
 The order of the jobs, the assets, the signing and the secrets are described in [releasing.md](../releasing.md), which
@@ -28,7 +29,10 @@ is the reference for the details.
 ## Consequences
 
 - Every merge into `main` releases, also one that is not the release pull request.
-- A failed job leaves a draft release; the tag and the changelog commit are already on `main`.
+- A failed build or check leaves a draft release, visible only with write access, and no commit and no tag.
+- A push to `main` during a build makes that run stop before its first write; the next run takes over the draft when it
+  has the same version. The draft of a version that is given up is deleted by hand
+  ([releasing.md](../releasing.md#a-failed-release-and-a-version-that-is-given-up)).
 
 ## Alternatives
 

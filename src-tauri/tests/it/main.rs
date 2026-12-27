@@ -7,6 +7,7 @@ mod test_dir;
 
 mod android_back;
 mod android_project;
+mod android_workflow;
 mod changelog;
 mod check;
 mod cli;

@@ -109,43 +109,28 @@ jobs:
           save-if: "false"
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
-  # Push to main (the merge of the release PR): git-cliff writes CHANGELOG.md and commits it to main ([skip ci]),
-  # the version is tagged and the GitHub release is created as a draft with the git-cliff notes and the SBOM
-  # (GravionLabs/ci gh-release, publish: "false"). Nothing is public and nothing is closed yet: publish-release
-  # checks the assets and publishes the release; close-issues and close-milestones run after it (#1600, #1861).
-  # GH_PAT pushes the changelog commit past the main ruleset.
-  release:
+  # Push to main (the merge of the release PR): the draft release of the version, without a git tag. The jobs below
+  # build into it; nothing is written to the repository and nothing is public before publish-release (#2047). A draft
+  # of the version that exists is used again, without its files when it was made for another commit.
+  draft:
     needs: [determine-version, test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     outputs:
       release-id: ${{ steps.draft.outputs.release-id }}
     permissions:
-      contents: write # changelog commit, tag, GitHub release
+      contents: write # the draft release
     steps:
-      - name: Create the draft GitHub release
-        uses: GravionLabs/ci/versioning/gh-release@v1
-        with:
-          version: ${{ needs.determine-version.outputs.semver }}
-          changelog-file: CHANGELOG.md
-          cliff-config: cliff.toml
-          update-changelog: "true"
-          # publish-release publishes it; close-issues and close-milestones run afterwards.
-          publish: "false"
-          token: ${{ secrets.GH_PAT }}
-
-      # The installers are uploaded to this release (tauri-action releaseId). `releases/tags/<tag>` does not find a
-      # draft; draft-release looks it up in the release list by tag name and draft.
-      - name: Find the draft release
+      - name: Create or find the draft release
         id: draft
         uses: GravionLabs/ci/tauri/draft-release@v1
         with:
           version: ${{ needs.determine-version.outputs.semver }}
 
   build:
-    needs: [determine-version, test, release]
-    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.platforms != '[]' && needs.release.result == (github.event_name == 'push' && 'success' || 'skipped') }}
+    needs: [determine-version, test, draft]
+    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.platforms != '[]' && needs.draft.result == (github.event_name == 'push' && 'success' || 'skipped') }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -269,9 +254,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ env.PUBLISH == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ env.PUBLISH == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
-          # Only builds from main upload to the draft release created by the release job; PRs and other
+          # Only builds from main upload to the draft release of the draft job; PRs and other
           # branches just build, to validate the matrix. publish-release publishes it once all four are done.
-          releaseId: ${{ env.PUBLISH == 'true' && needs.release.outputs.release-id || '' }}
+          releaseId: ${{ env.PUBLISH == 'true' && needs.draft.outputs.release-id || '' }}
           # Only with releaseId: latest.json then links releases/download/v<version>/<file>, not
           # releases/latest/download/<file>, which stops matching once a newer release is out (#1599).
           tagName: ${{ env.PUBLISH == 'true' && format('v{0}', env.VERSION) || '' }}
@@ -317,8 +302,8 @@ jobs:
   # The browser extension: built and zipped, attached to the draft release on a push to main.
   # The store upload is manual (docs/releasing.md).
   extension:
-    needs: [determine-version, test, release]
-    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.extension == 'true' && needs.release.result == (github.event_name == 'push' && 'success' || 'skipped') }}
+    needs: [determine-version, test, draft]
+    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.extension == 'true' && needs.draft.result == (github.event_name == 'push' && 'success' || 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -364,8 +349,8 @@ jobs:
   # The Android APK (arm64): built, signed and attached to the draft release on a push to main.
   # Other runs build it unsigned, get no secret and upload nothing (docs/releasing.md).
   android:
-    needs: [determine-version, test, release]
-    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.android == 'true' && needs.release.result == (github.event_name == 'push' && 'success' || 'skipped') }}
+    needs: [determine-version, test, draft]
+    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.android == 'true' && needs.draft.result == (github.event_name == 'push' && 'success' || 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # As in `build`.
@@ -528,7 +513,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --clobber
 
   checksums:
-    needs: [determine-version, build, extension, android]
+    needs: [determine-version, draft, build, extension, android]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -540,6 +525,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # Attached here, not by gh-release, so that SHA256SUMS and the attestations below cover it. Its provenance
+      # comes with theirs, so no SBOM attestation of its own.
+      - name: Generate the SBOM
+        uses: GravionLabs/ci/sbom/generate@v1
+        with:
+          output-file: ${{ runner.temp }}/sbom.spdx.json
+          attest: "false"
+      - name: Attach the SBOM to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.determine-version.outputs.semver }}
+        run: gh release upload "v$VERSION" "$RUNNER_TEMP/sbom.spdx.json" --repo "$GITHUB_REPOSITORY" --clobber
       - name: Check latest.json, then write, check and upload SHA256SUMS
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -558,8 +555,8 @@ jobs:
           bash scripts/release-checksums.sh "$RUNNER_TEMP/assets"
           gh release upload "$tag" "$RUNNER_TEMP/assets/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --clobber
       # Build provenance for every file SHA256SUMS lists (installers, update packages, extension zips, APK,
-      # SBOM) and for SHA256SUMS itself (#1602). A failure keeps the release a draft (publish-release needs
-      # this job).
+      # SBOM) and for SHA256SUMS itself (#1602). A failure keeps the release a draft, without a tag
+      # (publish-release needs this job).
       - name: Attest the files listed in SHA256SUMS
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -569,18 +566,21 @@ jobs:
         with:
           subject-path: ${{ runner.temp }}/assets/SHA256SUMS
 
-  # The draft is published only when latest.json has the four desktop platforms and every asset is attached
-  # (scripts/check-release-assets.mts).
+  # Runs only when every job before it is green. It checks that latest.json has the four desktop platforms and every
+  # asset is attached (scripts/check-release-assets.mts), then GravionLabs/ci gh-release writes CHANGELOG.md, pushes
+  # the changelog commit and the tag to main in one atomic push and publishes the draft with the git-cliff notes. It
+  # releases the built commit only: when main has moved, it fails before its first write (#2047).
+  # GH_PAT pushes past the main ruleset.
   publish-release:
-    needs: [determine-version, release, build, extension, android, checksums]
+    needs: [determine-version, draft, build, extension, android, checksums]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
-      contents: write # read the draft, publish it
+      contents: write # read the draft; the changelog commit, the tag and the release
     env:
       VERSION: ${{ needs.determine-version.outputs.semver }}
-      RELEASE_ID: ${{ needs.release.outputs.release-id }}
+      RELEASE_ID: ${{ needs.draft.outputs.release-id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -593,7 +593,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          [ -n "$RELEASE_ID" ] || { echo "::error::the release job found no draft release"; exit 1; }
+          [ -n "$RELEASE_ID" ] || { echo "::error::the draft job found no draft release"; exit 1; }
           # By id: `releases/tags/<tag>` does not find a draft.
           gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[] | [.id, .name] | @tsv' \
             > "$RUNNER_TEMP/assets.tsv"
@@ -606,13 +606,22 @@ jobs:
             : > "$RUNNER_TEMP/latest.json"
           fi
           node scripts/check-release-assets.mts "$VERSION" "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/assets.txt"
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false --silent
+      - name: Tag the built commit and publish the draft
+        uses: GravionLabs/ci/versioning/gh-release@v1
+        with:
+          version: ${{ needs.determine-version.outputs.semver }}
+          changelog-file: CHANGELOG.md
+          cliff-config: cliff.toml
+          update-changelog: "true"
+          expected-commit: ${{ github.sha }}
+          # checksums attached it.
+          sbom: "false"
+          # close-issues and close-milestones run afterwards.
+          close-issues: "false"
+          close-milestones: "false"
+          token: ${{ secrets.GH_PAT }}
 
-  # gh-release closes nothing with publish: "false"; the two jobs below do it, only after the release is public.
+  # gh-release closes nothing above; the two jobs below do it, only after the release is public.
   # Each is a job of its own, so that closing many issues does not keep the milestones open (#1861). Like in
   # gh-release, a failure only warns: the release itself is done. Both actions work with GH_PAT alone, so
   # GITHUB_TOKEN gets no permission.

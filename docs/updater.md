@@ -81,11 +81,12 @@ signed packages (`*.sig`) and `latest.json` with the installers to the release.
 The app reads `releases/latest/download/latest.json`. The package URLs inside it name their own release,
 `releases/download/v<version>/<file>`, so a `latest.json` read earlier keeps matching its signatures after a newer
 release is out. `tauri-action` builds these URLs only when it gets `tagName` besides `releaseId`; without it they point to
-`releases/latest/download/`. The `checksums` job of `release.yml` fails when `latest.json` has no platform or a URL
-elsewhere, and `publish-release` fails when it lacks one of `darwin-aarch64`, `darwin-x86_64`, `linux-x86_64` and
-`windows-x86_64` or a package it names is not attached with its `.sig`; the release then stays a draft
-([releasing.md](releasing.md#order-of-a-release)). The release is a draft from its creation, so the app never reads a
-`latest.json` of a release whose packages are still being built.
+`releases/latest/download/`. The builds upload into a draft release whose tag does not exist yet, so the URLs work only
+once the release is published. The `checksums` job of `release.yml` fails when `latest.json` has no platform or a URL
+elsewhere, and `publish-release` fails, before it tags and publishes, when it lacks one of `darwin-aarch64`,
+`darwin-x86_64`, `linux-x86_64` and `windows-x86_64` or a package it names is not attached with its `.sig`; the release
+then stays a draft without a tag ([releasing.md](releasing.md#order-of-a-release)). The release is a draft until all its
+files are checked, so the app never reads a `latest.json` of a release whose packages are still being built.
 
 ### Rotating the key
 

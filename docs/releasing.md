@@ -1,8 +1,8 @@
 # Releasing
 
 `.github/workflows/release.yml` builds the installers. Only a push to `main` signs and notarizes the macOS bundles
-(aarch64 and x86_64), signs the Android APK and creates and publishes the release. Every other run builds unsigned,
-without secrets, and publishes nothing.
+(aarch64 and x86_64), signs the Android APK and publishes the release ([Order of a release](#order-of-a-release)). Every
+other run builds unsigned, without secrets, and publishes nothing.
 
 ## When installers are built
 
@@ -99,40 +99,63 @@ Releases before #1638 used `Software\nixe\Nixe`. Upgrading from one of them:
 
 ## Order of a release
 
-A push to `main` (the merge of the release pull request) releases in this order (#1600):
+A push to `main` (the merge of the release pull request) builds first and tags and publishes last (#1600, #2047):
 
-1. `release`: `GravionLabs/ci` `gh-release` with `publish: "false"` writes `CHANGELOG.md`, pushes the changelog commit
-   and the tag `v<version>` to `main` and creates the GitHub release as a **draft** with the git-cliff notes (`cliff.toml`:
-   each change once under its version; the `docs: update CHANGELOG.md` commit and the bodies of squash merges are no
-   entries, #1601; `src-tauri/tests/it/changelog.rs` checks the file) and the
-   SBOM (`sbom.spdx.json`). A draft is not public: watchers are not notified, and `releases/latest/download/latest.json`
-   still serves the previous release. Nothing is closed yet. `tauri/draft-release` then looks up the id of the
-   draft in the release list by tag name and draft (`releases/tags/<tag>` does not find a draft).
-2. `build`, `extension`, `android`: upload the installers, the update packages with their `*.sig`, `latest.json`, the
-   extension zips and the APK into the draft.
-3. `checksums`: downloads the draft assets and checks that every URL in `latest.json` points to
-   `releases/download/v<version>/` of this release ([updater.md](updater.md)). It then writes `SHA256SUMS` over the
-   binaries (not `*.sig`, `latest.json`) with `scripts/release-checksums.sh`, checks it and uploads it.
-4. `publish-release`: `scripts/check-release-assets.mts` reads the asset list of the draft (by its id) and its
-   `latest.json` and fails the run when one of these is missing:
-   - `latest.json` entries `darwin-aarch64`, `darwin-x86_64`, `linux-x86_64` and `windows-x86_64`, each with a
-     signature, for this version, pointing at an attached file that has its `.sig` (the four build jobs write into the
-     same `latest.json`, so one can drop the entry of another);
-   - 2 dmg, `Nixe_aarch64.app.tar.gz` and `Nixe_x64.app.tar.gz` with `.sig`, setup.exe with `.sig`, msi with `.sig`
-     (not for a pre-release, which builds NSIS only), AppImage with `.sig`, deb, rpm, the APK, the 2 extension zips,
-     `sbom.spdx.json` and `SHA256SUMS`.
-
-   Only then is the draft published.
+1. `draft` (after `test` and `determine-version`): `GravionLabs/ci` `tauri/draft-release` creates the **draft** release
+   of `v<version>`, without a git tag, or uses the draft of that version that exists. It writes no commit and no tag. A
+   draft is visible only to people with write access: watchers are not notified, and
+   `releases/latest/download/latest.json` still serves the previous release. For a version that is published already
+   the job fails.
+2. `build`, `extension`, `android`: build the commit of the run and upload the installers, the update packages with
+   their `*.sig`, `latest.json`, the extension zips and the APK into the draft.
+3. `checksums`: writes the SBOM (`sbom/generate`, `sbom.spdx.json`) and attaches it to the draft. It then downloads
+   the draft assets and checks that every URL in `latest.json` points to `releases/download/v<version>/` of this
+   release, a tag that does not exist yet ([updater.md](updater.md)), writes `SHA256SUMS` over the binaries and the
+   SBOM (not `*.sig`, `latest.json`) with `scripts/release-checksums.sh`, checks it, uploads it and attests the files.
+4. `publish-release`, only when all jobs before are green:
+   - `scripts/check-release-assets.mts` reads the asset list of the draft (by its id) and its `latest.json` and fails
+     the run when one of these is missing:
+     - `latest.json` entries `darwin-aarch64`, `darwin-x86_64`, `linux-x86_64` and `windows-x86_64`, each with a
+       signature, for this version, pointing at an attached file that has its `.sig` (the four build jobs write into the
+       same `latest.json`, so one can drop the entry of another);
+     - 2 dmg, `Nixe_aarch64.app.tar.gz` and `Nixe_x64.app.tar.gz` with `.sig`, setup.exe with `.sig`, msi with `.sig`
+       (not for a pre-release, which builds NSIS only), AppImage with `.sig`, deb, rpm, the APK, the 2 extension zips,
+       `sbom.spdx.json` and `SHA256SUMS`.
+   - `GravionLabs/ci` `gh-release` with `expected-commit` (the commit that was built) writes `CHANGELOG.md`, pushes the
+     changelog commit and the tag `v<version>` to `main` in **one atomic push**, gives the draft its title and the
+     git-cliff notes (`cliff.toml`: each change once under its version; the `docs: update CHANGELOG.md` commit and the
+     bodies of squash merges are no entries, #1601; `src-tauri/tests/it/changelog.rs` checks the file) and publishes
+     it. When `main` has moved since the build, it fails before its first write and names both commits. It closes
+     nothing and attaches no SBOM.
 5. `close-issues` and `close-milestones` (#1861): run side by side, only after `publish-release` succeeded. The first
    runs `close-release-issues` of `GravionLabs/ci` for the issues delivered by the release pull request, the second
    `close-milestones` for the milestones that shipped. Both work with `GH_PAT`, so their `GITHUB_TOKEN` has no
    permission. A failure only warns: the release is out. Closing the issues can take long; its step stops after
    20 minutes with a warning, and the run stays green.
 
-When a job up to `publish-release` fails, the release stays a draft and nothing is closed. The tag and the changelog
-commit are already on `main`; rerun the failed jobs, or delete the draft and the tag when the version is not shipped.
-`src-tauri/tests/it/release_workflow.rs` fails when `gh-release` loses `publish: "false"`, a close job no longer waits
-for `publish-release` or closing moves back into that job.
+`src-tauri/tests/it/release_workflow.rs` fails when this order is lost.
+
+### A failed release, and a version that is given up
+
+When a job fails before `gh-release` has pushed, there is no changelog commit, no tag, no public release and no closed
+issue for the version; only the draft stays.
+
+- **Rerun the failed jobs** (*Re-run failed jobs*): they use the same draft and its files.
+- **A later push to `main` with the same version** uses the same draft and deletes its old files first, as they were
+  built from another commit. There is never a second draft of a version.
+  Then do not rerun the older run any more: its jobs would upload files of the old commit into that draft.
+- **`main` moved during the build:** `publish-release` fails and a rerun fails again. The run of the newer commit takes
+  over the draft when it has the same version.
+- **A version that is given up** (the next run computes another version, or the release is not wanted): nothing deletes
+  its draft. Delete it by hand; it has no tag:
+
+  ```sh
+  gh release delete v<version> --repo GravionLabs/nixe
+  ```
+
+When `publish-release` fails after the push (the publishing itself failed), `main` has the changelog commit and the tag
+and the release is still a draft: rerun the failed jobs, which completes it without a second commit. To give the version
+up instead, delete the draft and the tag (`--cleanup-tag`) and revert the changelog commit.
 
 ### Repeating the closing by hand
 
@@ -161,7 +184,7 @@ GITHUB_REPOSITORY=GravionLabs/nixe VERSION=<version> bash versioning/close-miles
 The installers, the update packages, the extension zips, the APK, `sbom.spdx.json` and `SHA256SUMS` carry a build
 provenance attestation (#1602): a signed statement that `release.yml` of this repository built or assembled the file
 with exactly this content. `checksums` creates it with `actions/attest-build-provenance`, first for every file that
-`SHA256SUMS` lists, then for `SHA256SUMS` itself; when that fails, the release stays a draft. `*.sig` and `latest.json`
+`SHA256SUMS` lists, then for `SHA256SUMS` itself; when that fails, the release stays a draft without a tag. `*.sig` and `latest.json`
 are not attested. Only `checksums` gets `id-token: write` and `attestations: write`;
 `src-tauri/tests/it/release_workflow.rs` checks it. Releases made before #1602 have no build provenance.
 

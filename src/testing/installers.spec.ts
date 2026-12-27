@@ -187,11 +187,11 @@ describe("release.yml", () => {
     expect(jobs["extension"].if).toContain("outputs.extension == 'true'");
     for (const id of ["build", "android", "extension"]) {
       expect(jobs[id].if).toContain(
-        "needs.release.result == (github.event_name == 'push' && 'success' || 'skipped')",
+        "needs.draft.result == (github.event_name == 'push' && 'success' || 'skipped')",
       );
     }
-    expect(jobs["release"].needs).toContain("test");
-    expect(jobs["release"].if).toBe(ON_MAIN);
+    expect(jobs["draft"].needs).toContain("test");
+    expect(jobs["draft"].if).toBe(ON_MAIN);
     expect(jobs["test"].if).toBe(ON_MAIN);
   });
 
