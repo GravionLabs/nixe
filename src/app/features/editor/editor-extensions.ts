@@ -13,6 +13,7 @@ import type { Extension, Range } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate, Command } from "@codemirror/view";
 import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@codemirror/view";
 
+import { autoPair } from "./auto-pair";
 import type { CompletionData } from "./completion";
 import { completionExtension } from "./completion";
 import { indentLines, outdentLines } from "./indent";
@@ -366,6 +367,8 @@ export interface EditorHooks {
   ): void;
   /** Vault data for the `[[` and `#` completion; without it the editor does not complete. */
   completion?: CompletionData;
+  /** Whether brackets and quotes pair while typing; absent: they do. */
+  autoPair?: () => boolean;
 }
 
 /** The link under the pointer that this click or hover opens, or null. */
@@ -447,6 +450,7 @@ export function editorBehavior(hooks: EditorHooks): Extension[] {
     ]),
     escapeArmsTab,
     markdown(),
+    autoPair(hooks.autoPair),
     drawSelection(),
     search({ top: true }),
     EditorState.phrases.of(searchPhrases()),

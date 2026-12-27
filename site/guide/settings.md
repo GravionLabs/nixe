@@ -50,6 +50,7 @@ Every command with its key. Click a key to change it. See [Keyboard shortcuts](.
 |---|---|
 | **LaTeX math** | Shows `$…$` and `$$…$$` as formulas |
 | **Wrap lines in code blocks** | Wraps long lines instead of scrolling sideways |
+| **Pair brackets and quotes** | Types the closing bracket, quote or backtick for you and wraps a selection. See [Editor](./editor) |
 | **Open notes in a preview tab** | A click opens a note in a preview tab that the next click replaces. Off: every note gets a tab that stays |
 | **Link preview** | Shows a note when you point at a link to it: **Only with ⌘/Ctrl held** or **Always** |
 | **Default view for notes** | **Live preview**, **Source** or **Reading** for a new tab |

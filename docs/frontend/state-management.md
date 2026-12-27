@@ -276,7 +276,8 @@ warning and the window closes anyway. Phones send no close request.
   nixe's two Appearance sections reach helix's page through `appearance.extraSections` of
   `HX_SETTINGS_OPTIONS` (`SettingsService.appearanceSections`). Features and plugins register their
   own pages the same way, in a group that is registered first. Nixe's own pages are added in
-  `builtinSettings()` (`builtin-sections.ts`) with a `page(id, group, title, order, items)` call; the
+  `builtinSettings()` (`builtin-sections.ts`) with a `page(id, group, title, order, items)` call (the
+  `editor` page is `editorPage()` in `editor-page.ts`, the `about` page `aboutPage()`); the
   groups are `SETTINGS_GROUPS` there (`editor`, `vault`, `sync-tools`) or helix's
   `HX_SETTINGS_GROUP_APPEARANCE` and `HX_SETTINGS_GROUP_GENERAL`.
 - **Deep links.** `SettingsPageService.page` and `.collapsed` are the two models of the view, kept in

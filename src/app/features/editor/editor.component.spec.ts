@@ -28,6 +28,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { EditorComponent } from "./editor.component";
+import { EditorView } from "@codemirror/view";
 
 // The bar is checked on the template itself.
 const html = readFileSync(resolve(__dirname, "editor.component.html"), "utf8");
@@ -110,6 +111,7 @@ function mount(
           dark: signal(false),
           zoom: signal(100),
           wrapCode: signal(false),
+          autoPair: signal(true),
           formattingToolbox: signal(false),
           propertiesDisplay: signal("visible"),
         },
@@ -218,6 +220,26 @@ describe("EditorComponent name of the text field", () => {
     await vi.waitFor(() => expect(name()).toBe("Note Plans"));
     await open("/v/other/Goals.md", 3); // the same note, renamed
     await vi.waitFor(() => expect(name()).toBe("Note Goals"));
+    fixture.destroy();
+  });
+});
+
+describe("EditorComponent auto-pairing", () => {
+  it("follows the setting in the open note", async () => {
+    const { fixture, asked, answer } = mount({ path: "/v/Ideas.md" });
+    const el = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await answer(true);
+    await vi.waitFor(() => expect(el.querySelector(".cm-content")).not.toBeNull());
+    const view = EditorView.findFromDOM(el.querySelector<HTMLElement>(".cm-editor")!)!;
+    const paired = () =>
+      view.state.languageDataAt<{ brackets: string[] }>("closeBrackets", 0)[0]!.brackets.length > 0;
+    const setting = TestBed.inject(SettingsService).autoPair;
+    expect(paired()).toBe(true);
+    setting.set(false);
+    expect(paired()).toBe(false);
+    setting.set(true);
+    expect(paired()).toBe(true);
     fixture.destroy();
   });
 });
