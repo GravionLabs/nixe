@@ -87,15 +87,13 @@ impl Queue {
         // DOM for the reader text comes from the same load.
         let rendered_page = renderer.render(&job.url, &rendered, job.reader);
         if let Some(dom) = rendered_page.dom {
-            match dom {
-                Ok(html) => {
-                    if let Err(why) = note::reader_markdown(&html, &job.url)
-                        .and_then(|markdown| add_reader_text(job, &markdown))
-                    {
-                        log::warn!("link archive: {}: no reader text: {why}", job.note);
-                    }
-                }
-                Err(e) => log::warn!("link archive: {}: no reader text: {e}", job.note),
+            let result = dom
+                .map_err(|e| e.to_string())
+                .and_then(fetch::within_page_limit)
+                .and_then(|html| note::reader_markdown(&html, &job.url))
+                .and_then(|markdown| add_reader_text(job, &markdown));
+            if let Err(why) = result {
+                log::warn!("link archive: {}: no reader text: {why}", job.note);
             }
         }
         for (format, result) in rendered_page.files {
