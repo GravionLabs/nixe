@@ -35,6 +35,7 @@ describe("updates of Renovate that can be installed", () => {
   const config = parse(
     readFileSync(".github/renovate.json5", "utf8").replace(/^\s*\/\/.*$/gm, ""),
   ) as {
+    enabledManagers: string[];
     postUpdateOptions?: string[];
     vulnerabilityAlerts: Record<string, unknown>;
     packageRules: { matchManagers?: string[]; matchPackageNames?: string[]; enabled?: boolean }[];
@@ -73,6 +74,12 @@ describe("updates of Renovate that can be installed", () => {
         enabled: false,
       },
     ]);
+  });
+
+  // #1969: without the wrapper command an update kept the old checksum, so the wrapper is raised by hand.
+  it("the Gradle wrapper is not updated, the Android build libraries are", () => {
+    expect(config.enabledManagers).not.toContain("gradle-wrapper");
+    expect(config.enabledManagers).toContain("gradle");
   });
 
   // #1966: the lock file maintenance ignores the rules above, so the manifests hold the minor version.
