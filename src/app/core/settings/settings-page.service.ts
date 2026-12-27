@@ -6,6 +6,7 @@ import {
   getHxPlatformKind,
 } from "@gravionlabs/helix-app";
 
+import { detectAppOs } from "../appearance/app-os";
 import { detectPlatform } from "../appearance/appearance-core";
 import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
@@ -154,6 +155,11 @@ export class SettingsPageService {
           show: () => logActions.show(),
           copy: () => void logActions.copy(),
         },
+        // The iPhone and the iPad only, and only where the web view can share (#2014).
+        shareLog:
+          detectAppOs() === "ios" && typeof navigator.share === "function"
+            ? () => void logActions.share()
+            : undefined,
       },
       () => this.rows(),
     );

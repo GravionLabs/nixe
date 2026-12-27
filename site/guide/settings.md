@@ -141,7 +141,7 @@ See [Git sync](./git-sync) for good values.
 |---|---|---|
 | Language | **Language** | **System**, **English** or **Deutsch**. Applies after a restart; **Restart now** does it at once |
 | About | **Version** | The running version of Nixe |
-| About | **Log folder**, **Log level**; on a phone **Show log** and **Copy log** instead of the folder | Where the log file is and how much it records. Useful for a bug report |
+| About | **Log folder**, **Log level**; on a phone **Show log** and **Copy log** instead of the folder; on the iPhone and iPad also **Share log** | Where the log file is and how much it records. Useful for a bug report |
 
 ## What belongs to the vault
 

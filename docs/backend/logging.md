@@ -33,6 +33,10 @@ it is in no backup ([android.md](../android.md#log-file), [ios.md](../ios.md#log
   actions *Show log* and *Copy log* and no row *Log folder*; *Reveal log folder* is not offered, also not as
   a button of the log, because no file manager shows the storage of the app. The log takes the whole screen; the
   back button, a swipe from the left edge and the system back of Android leave it.
+- **Sharing (#2014):** on the iPhone and the iPad (`detectAppOs()` answers `ios`, in either layout) the same page
+  also has *Share log*, where the web view has `navigator.share`; Android and the desktop have none. It opens the
+  share sheet of the system with the text of *Copy log* (the last 500 lines); the app sends nothing itself.
+  Closing the sheet shows no message, any other failure shows its reason, and an empty log opens no sheet.
 - **Failed commands (#522):** the modules that call the commands (`core/file/backend.ts`,
   `core/terminal/terminal-backend.ts`) import `loggedInvoke` (`core/log/logged-invoke.ts`) instead of `invoke` of
   `@tauri-apps/api/core`. It has the same signature; when a command rejects it sends the name and the error text
