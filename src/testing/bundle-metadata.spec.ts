@@ -81,8 +81,17 @@ describe("bundle metadata", () => {
   it("closes a running app before it removes the MSI, which never restarts Windows", () => {
     const hooks = read(`src-tauri/${bundle.windows.nsis.installerHooks}`);
     const check = hooks.indexOf("!insertmacro CheckIfAppIsRunning");
-    const uninstall = hooks.indexOf('msiexec.exe" /x $1 /passive /norestart');
+    const uninstall = hooks.indexOf('msiexec.exe" /x $NixeOldMsi /passive /norestart');
     expect(check).toBeGreaterThan(hooks.indexOf("IDCANCEL nixe_msi_cancel"));
     expect(uninstall).toBeGreaterThan(check);
+  });
+
+  // Since Tauri 2.13 the macro looks for the full path of the app and writes to $0 to $3.
+  it("looks for the running app in the folder of the MSI and keeps no value in $0 to $3 meanwhile", () => {
+    const hooks = read(`src-tauri/${bundle.windows.nsis.installerHooks}`);
+    expect(hooks).toMatch(/ReadRegStr \$NixeOldMsiApp HKLM ".+\\\$1" "InstallLocation"/);
+    expect(hooks).toContain('!insertmacro CheckIfAppIsRunning "$NixeOldMsiApp"');
+    const after = hooks.slice(hooks.indexOf("!insertmacro CheckIfAppIsRunning"));
+    expect(after.slice(0, after.indexOf("nixe_msi_done:"))).not.toMatch(/\$[0-3]\b/);
   });
 });
