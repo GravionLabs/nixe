@@ -1023,6 +1023,8 @@ pub fn rename_roles(root: &Path, from: &str, to: &str) -> Result<usize, String> 
 }
 
 #[cfg(test)]
+mod format_tests;
+#[cfg(test)]
 mod schema_tests;
 #[cfg(test)]
 mod tests {
