@@ -182,14 +182,13 @@ if (!fs.existsSync("ran")) {
     expect(spawnSync(process.execPath, [script]).status).toBe(2);
   });
 
-  // A change to the script has to run the debug build, on a pull request and on release/next.
+  // A change to the script has to run the debug build on release/next; on a pull request ci.yml has the rule for
+  // scripts/android/ (ci-changes.spec.ts).
   it("is in the path filter of android.yml", () => {
     const file = resolve(__dirname, "../../.github/workflows/android.yml");
     const { on } = parse(readFileSync(file, "utf8")) as {
-      on: Record<"push" | "pull_request", { paths: string[] }>;
+      on: { push: { paths: string[] } };
     };
-    for (const event of [on.push, on.pull_request]) {
-      expect(event.paths).toContain("scripts/android/build-with-retry.mts");
-    }
+    expect(on.push.paths).toContain("scripts/android/build-with-retry.mts");
   });
 });

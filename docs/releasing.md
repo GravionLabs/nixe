@@ -160,6 +160,29 @@ Every push to `release/next` is checked once, by the push. The release pull requ
 pull request. When there is none, start the workflow CI by hand on `release/next` first. The installers of
 `release.yml` are still built for the pull request.
 
+## When the phone builds run
+
+`ios.yml` and `android.yml` compile the app for the phones. They are advisory, and all repositories of the account share
+the runners, so a pull request runs them only when it can break a phone by itself (#2052):
+
+| When                                                                  | What                                              |
+| --------------------------------------------------------------------- | ------------------------------------------------- |
+| A push to `release/next` that changes the crate, `package.json`, the lockfile or the toolchain | both; it saves the caches that pull requests restore |
+| A pull request that changes the phone part                            | the phone it concerns, on each of its pushes      |
+| The label `build:mobile` on a pull request                            | both, once, for its present head                  |
+| By hand: `gh workflow run ios.yml --ref <branch>` (or `android.yml`)  | that one                                          |
+
+- The phone part is `src-tauri/gen/apple/`, `scripts/ios/`, `tauri.ios.conf.json` and `ios.yml` for the iPhone,
+  `src-tauri/gen/android/`, `scripts/android/`, `tauri.android.conf.json` and `android.yml` for Android. Rust code and
+  `Cargo.toml` count when a condition for a phone (`cfg(mobile)`, `target_os = "ios"`, `target_os = "android"`) is in the
+  diff: in the changed lines or the three around them. The rule is in the job `changes` of `ci.yml`.
+- A change deep inside such a block, or of shared code that does not compile for a phone, is found by the run after the
+  merge. **Set the label when in doubt.** To build again after a push, remove it and set it again; that takes the triage
+  role.
+- A red run after the merge turns `release/next` red: partition reads every check of the base, also one that is not
+  required, and GitHub mails the person who merged. The fix is a pull request that changes the phone
+  part or has the label.
+
 ## The start check of the built app
 
 `ci` needs the job `start-check` of `ci.yml`: a debug build of the app on Linux opens `fixtures/vault`, shows its

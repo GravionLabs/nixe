@@ -40,9 +40,16 @@ describe("ci changes filter", () => {
     files: string[] | null;
     /** Files at the head commit; any other path is not found. */
     head?: Record<string, string>;
+    /** The diffs of the changed files, as the API of a pull request shows them. */
+    patches?: { filename: string; changes: number; patch?: string }[];
   }
 
-  const filter = ({ event = "pull_request", files, head = {} }: Run): Record<string, string> => {
+  const filter = ({
+    event = "pull_request",
+    files,
+    head = {},
+    patches = [],
+  }: Run): Record<string, string> => {
     const dir = mkdtempSync(join(tmpdir(), "nixe-ci-changes-"));
     dirs.push(dir);
     const bin = join(dir, "bin");
@@ -57,8 +64,11 @@ describe("ci changes filter", () => {
       mkdirSync(dirname(join(dir, "head", path)), { recursive: true });
       writeFileSync(join(dir, "head", path), content);
     }
+    writeFileSync(join(dir, "patches"), JSON.stringify(patches));
     const gh = [
       "#!/usr/bin/env bash",
+      // The diffs (#2052) go through the jq filter of the workflow, the last argument.
+      `if [[ "$*" == *.patch* ]]; then ${files ? "" : "exit 1; "}exec jq -r "\${@: -1}" '${dir}/patches'; fi`,
       'for a in "$@"; do',
       '  case "$a" in',
       `    repos/*/pulls/*/files) ${files ? `cat '${dir}/files'; exit 0` : "echo 'HTTP 502' >&2; exit 1"} ;;`,
@@ -355,6 +365,8 @@ describe("ci changes filter", () => {
       crate: "true",
       tests: "true",
       start: "true",
+      ios: "true",
+      android: "true",
     });
   });
 
@@ -366,6 +378,9 @@ describe("ci changes filter", () => {
       crate: "true",
       tests: "true",
       start: "true",
+      // ios.yml and android.yml have a push trigger of their own.
+      ios: "false",
+      android: "false",
     });
   });
 
@@ -378,6 +393,8 @@ describe("ci changes filter", () => {
       crate: "false",
       tests: "true",
       start: "false",
+      ios: "false",
+      android: "false",
     });
     const job = /^ {2}pdf-export:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
     expect(job).toContain(
@@ -431,6 +448,72 @@ describe("ci changes filter", () => {
       const job = /^ {2}start-check:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
       expect(job).toContain("    if: needs.changes.outputs.start == 'true'\n");
       expect(ci).toContain("      start: ${{ steps.filter.outputs.start }}\n");
+    });
+  });
+
+  describe("ios and android outputs (#2052): the phone builds of a pull request", () => {
+    const phones = (run: Run): string => {
+      const { ios, android } = filter(run);
+      return [ios === "true" && "ios", android === "true" && "android"].filter(Boolean).join(" ");
+    };
+    const diff = (filename: string, patch?: string, changes = 2): string =>
+      phones({ files: [filename], patches: [{ filename, changes, patch }] });
+
+    it.each([
+      ["src-tauri/gen/apple/project.yml", "ios"],
+      ["scripts/ios/export.sh", "ios"],
+      ["src-tauri/tauri.ios.conf.json", "ios"],
+      [".github/workflows/ios.yml", "ios"],
+      ["src-tauri/gen/android/app/build.gradle.kts", "android"],
+      ["scripts/android/build-with-retry.mts", "android"],
+      ["scripts/android/maven-mirror.init.gradle.kts", "android"],
+      ["src-tauri/tauri.android.conf.json", "android"],
+      [".github/workflows/android.yml", "android"],
+      ["src-tauri/src/gitsync.rs", ""],
+      ["src-tauri/tauri.conf.json", ""],
+      ["package.json", ""],
+      ["pnpm-lock.yaml", ""],
+      ["src-tauri/Cargo.lock", ""],
+      ["src/app/app.ts", ""],
+    ])("runs for %s: %s", (file, expected) => {
+      expect(phones({ files: [file, "docs/README.md"] })).toBe(expected);
+    });
+
+    const at = (condition: string): string =>
+      `@@ -1,3 +1,3 @@ fn a() {\n ${condition}\n-    old();\n+    new();`;
+    it.each([
+      ["#[cfg(mobile)]", "ios android"],
+      ["#[cfg_attr(mobile, tauri::mobile_entry_point)]", "ios android"],
+      ["if cfg!(mobile) {", "ios android"],
+      ['#[cfg(target_os = "ios")]', "ios"],
+      ['#[cfg(any(target_os = "macos", target_os = "ios"))]', "ios"],
+      ['#[cfg(not(any(windows, target_os = "android")))]', "android"],
+      ["#[cfg(desktop)]", ""],
+      ["#[cfg(windows)]", ""],
+      ["let mobile = call(mobile);", ""],
+    ])("reads the condition beside the changed lines: %s runs %s", (condition, expected) => {
+      expect(diff("src-tauri/src/lib.rs", at(condition))).toBe(expected);
+    });
+
+    it("reads the dependencies of a phone in Cargo.toml", () => {
+      const patch = at("[target.'cfg(target_os = \"android\")'.dependencies]");
+      expect(diff("src-tauri/Cargo.toml", patch)).toBe("android");
+      expect(diff("src-tauri/Cargo.toml", at("[dependencies]"))).toBe("");
+    });
+
+    it("leaves out test code, and counts a diff that is too long to show", () => {
+      expect(diff("src-tauri/src/credentials/tests.rs", at("#[cfg(mobile)]"))).toBe("");
+      expect(diff("src-tauri/tests/it/a.rs", at("#[cfg(mobile)]"))).toBe("");
+      expect(diff("src-tauri/src/lib.rs", undefined, 9000)).toBe("ios android");
+      // A file that only moved.
+      expect(diff("src-tauri/src/lib.rs", undefined, 0)).toBe("");
+    });
+
+    it.each(["ios", "android"])("calls %s.yml for its output, not required by ci", (phone) => {
+      const job = new RegExp(`^ {2}${phone}:\\n(?: {3,}.*\\n)*`, "m").exec(ci)![0];
+      expect(job).toContain(`    if: needs.changes.outputs.${phone} == 'true'\n`);
+      expect(job).toContain(`    uses: ./.github/workflows/${phone}.yml\n`);
+      expect(ci).toContain(`      ${phone}: \${{ steps.filter.outputs.${phone} }}\n`);
     });
   });
 

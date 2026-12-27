@@ -319,8 +319,8 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
 
 - Only `release/next` (`android.yml`) saves the cache; pull requests only restore it. `release.yml` saves none
   (#1872, [releasing.md](releasing.md#caches)): a release run on `main` finds no cache of `release/next` and downloads
-  the dependencies. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
-  (#1608), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
+  the dependencies. `android.yml` runs on a push to `release/next` for every change of the app
+  (#1608, [when the phone builds run](releasing.md#when-the-phone-builds-run)), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
   has evicted the cache (unused for 7 days, or over the limit of the repository), start it by hand:
   `gh workflow run android.yml --ref release/next`.
 - The key is a hash of the Gradle files (`*.gradle*`, `gradle-wrapper.properties`), so a change to one
