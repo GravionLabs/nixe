@@ -69,6 +69,7 @@ jobs:
         id: installers
         env:
           EVENT: ${{ github.event_name }}
+        shell: bash # with pipefail: a failed script fails the job, and nothing is released
         run: node scripts/installers.mts | tee -a "$GITHUB_OUTPUT"
 
   # The tests of the merged commit, before anything is released. Any other run leaves them to ci.yml, which runs the same

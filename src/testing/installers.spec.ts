@@ -21,6 +21,7 @@ interface Job {
     uses?: string;
     if?: string;
     run?: string;
+    shell?: string;
     env?: Record<string, string>;
     with?: Record<string, string>;
   }[];
@@ -169,6 +170,12 @@ describe("release.yml", () => {
       expect(jobs[id].needs).toContain("determine-version");
       expect(jobs[id].if).toContain("needs.determine-version.result == 'success'");
     }
+  });
+
+  // The default shell has no pipefail: `| tee` would hide that the script failed.
+  it("fails when the script fails", () => {
+    const step = jobs["determine-version"].steps.find(({ run }) => run?.includes("installers.mts"));
+    expect(step?.shell).toBe("bash");
   });
 
   it("builds what the script chose, on main only after the tests and the draft", () => {
