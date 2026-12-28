@@ -180,6 +180,20 @@ GITHUB_REPOSITORY=GravionLabs/nixe GITHUB_SHA=<merge-commit> VERSION=<version> b
 GITHUB_REPOSITORY=GravionLabs/nixe VERSION=<version> bash versioning/close-milestones/close.sh
 ```
 
+## Roadmap
+
+`pnpm roadmap` writes the milestone tables, the open Objectives and Epics and the status date of
+[roadmap.md](roadmap.md) from GitHub, between its markers. Run it and commit the file:
+
+- after a milestone is created, renumbered or closed,
+- before a release.
+
+`pnpm roadmap --check` writes nothing: it prints the difference and exits with 1 when the file is not up to date. The
+status date does not count. No check of CI runs it, as it needs the GitHub API.
+
+The script needs a signed-in `gh` and network access. A closed milestone without a version in the brackets of its title
+or without a description is named, and the file is not written.
+
 ## Build provenance
 
 The installers, the update packages, the extension zips, the APK, `sbom.spdx.json` and `SHA256SUMS` carry a build
