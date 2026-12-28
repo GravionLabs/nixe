@@ -58,6 +58,8 @@ describe("the commands of the app by topic", () => {
         "daily-next",
         "weekly-note",
         "monthly-note",
+        "weekly-of-note",
+        "monthly-of-note",
         "insert-template",
         "undo-vault-operation",
         "open-settings",

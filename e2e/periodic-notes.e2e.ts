@@ -1,4 +1,5 @@
-// The notes of this week and this month (#2111), on the demo vault.
+// The notes of this week and this month (#2111) and the way from a day to its week and month (#2113),
+// on the demo vault.
 import { test, expect } from "./fixtures";
 import { openNote, openPalette, ready, takeCalls } from "./steps";
 
@@ -28,3 +29,28 @@ for (const [command, name] of [
     expect(await takeCalls(page, "create_file")).toEqual([]);
   });
 }
+
+test("goes from a day to its week, its month and the month before", async ({ page }) => {
+  // A month before the daily note of the demo, whose monthly note is there to go back to.
+  await page.clock.setFixedTime(new Date("2026-10-15T12:00:00"));
+  await ready(page);
+  const run = async (command: string) => {
+    await openPalette(page);
+    await page.getByRole("combobox").fill(command);
+    await page.getByRole("option", { name: command }).click();
+  };
+  const path = page.getByRole("navigation", { name: "Path of the note" });
+  await run("Open this month's note");
+  await expect(path).toContainText("2026-10");
+
+  // The day of the daily note the demo vault has.
+  await page.clock.setFixedTime(new Date("2026-11-21T12:00:00"));
+  await run("Open today's daily note");
+  await expect(path).toContainText("2026-11-21");
+  await run("Open the week of this note");
+  await expect(path).toContainText("2026-W47");
+  await run("Open the month of this note");
+  await expect(path).toContainText(/2026-11(?!-)/);
+  await run("Open previous daily, weekly or monthly note");
+  await expect(path).toContainText("2026-10");
+});
