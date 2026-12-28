@@ -14,12 +14,13 @@ import { SearchService } from "../index/search.service";
 import { OutlineService } from "../outline/outline.service";
 import { ShellService } from "../shell/shell.service";
 import { SwitcherService } from "../switcher/switcher.service";
+import { ReaderTabsService } from "../links/reader-tabs.service";
 import { TabsService } from "../tabs/tabs.service";
 import { TemplateService } from "../templates/template.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { NewLinkService } from "../links/new-link.service";
-import { LinkPasteService } from "../../features/links/link-paste.service";
+import { LinkPasteService } from "../links/link-paste.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { CommandRegistry } from "./command-registry";
 import { PaletteService, parseQuery } from "./palette.service";
@@ -43,7 +44,7 @@ describe("PaletteService", () => {
   let palette: PaletteService;
   const docOpen = vi.fn();
   const newTab = vi.fn();
-  const openPdf = vi.fn();
+  const openReader = vi.fn();
   const scrollToLine = vi.fn();
   const insert = vi.fn();
   const choose = vi.fn();
@@ -61,7 +62,11 @@ describe("PaletteService", () => {
   const vaultRoot = signal<string | null>("/v");
   const paste = vi.fn();
   const openCollection = vi.fn();
-
+  /** A typed text with the pause over. */
+  const type = (text: string) => {
+    palette.setQuery(text);
+    palette.flush();
+  };
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
@@ -79,7 +84,8 @@ describe("PaletteService", () => {
               label: "Alpha",
               isAlias: false,
               score: 0,
-              positions: [],
+              ranges: [],
+              scattered: false,
             },
           ],
       truncated: false,
@@ -95,7 +101,10 @@ describe("PaletteService", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SwitcherService, useValue: { search, load: vi.fn() } },
+        {
+          provide: SwitcherService,
+          useValue: { search, hasNoteNamed: () => false, load: vi.fn() },
+        },
         { provide: OutlineService, useValue: { headings } },
         { provide: TemplateService, useValue: { list: templateList, insert } },
         { provide: RecentPickerService, useValue: { vaults, prune: vi.fn(), choose } },
@@ -104,8 +113,9 @@ describe("PaletteService", () => {
         { provide: NewLinkService, useValue: { openCollection } },
         { provide: DocumentService, useValue: { open: docOpen, pendingLine } },
         { provide: EditorService, useValue: { editing: () => true, handle: { scrollToLine } } },
-        { provide: TabsService, useValue: { openInNewTab: newTab, openPreview: docOpen, openPdf } },
-        { provide: VaultOpsService, useValue: { createNoteForLink: vi.fn() } },
+        { provide: TabsService, useValue: { openInNewTab: newTab, openPreview: docOpen } },
+        { provide: ReaderTabsService, useValue: { open: openReader } },
+        { provide: VaultOpsService, useValue: {} },
         { provide: SearchService, useValue: { setQuery: searchQuery, remember: searchRemember } },
         { provide: ShellService, useValue: { show } },
       ],
@@ -139,7 +149,7 @@ describe("PaletteService", () => {
   it("offers Save as link first for one http(s) URL, only in a vault", async () => {
     palette.open("https://example.com/a");
     expect(kinds()).toEqual(["saveLink"]);
-    palette.setQuery(" https://example.com/a ");
+    type(" https://example.com/a ");
     const item = palette.current()!;
     expect(item).toEqual({ kind: "saveLink", url: "https://example.com/a" });
     await palette.run(item);
@@ -171,7 +181,7 @@ describe("PaletteService", () => {
       "toggle-sidebar",
       "zoom-in",
     ]);
-    palette.setQuery(">tsb");
+    type(">tsb");
     expect(palette.items().map((i) => (i.kind === "command" ? i.command.id : ""))).toEqual([
       "toggle-sidebar",
     ]);
@@ -184,7 +194,7 @@ describe("PaletteService", () => {
     palette.open(">");
     const rows = palette
       .items()
-      .map((i) => (i.kind === "command" ? [i.command.id, i.heading, i.label] : []));
+      .map((i) => (i.kind === "command" ? [i.command.id, i.section, i.label] : []));
     expect(rows).toEqual([
       ["open", "File", undefined],
       ["toggle-sidebar", "View", undefined],
@@ -196,10 +206,10 @@ describe("PaletteService", () => {
 
   it("ranks a query by match and labels the group instead of headings", () => {
     registry.register({ id: "zoom-out", group: "Edit", title: "Zoom out", run: () => {} });
-    palette.setQuery(">zoom");
+    type(">zoom");
     const rows = palette
       .items()
-      .map((i) => (i.kind === "command" ? [i.command.id, i.heading, i.label] : []));
+      .map((i) => (i.kind === "command" ? [i.command.id, i.section, i.label] : []));
     expect(rows).toEqual([
       ["zoom-in", undefined, "View"],
       ["zoom-out", undefined, "Edit"],
@@ -231,7 +241,7 @@ describe("PaletteService", () => {
       "Intro",
       "Details",
     ]);
-    palette.setQuery("@det");
+    type("@det");
     await palette.run(palette.current()!);
     expect(scrollToLine).toHaveBeenCalledWith(5);
     expect(palette.visible()).toBe(false);
@@ -244,7 +254,7 @@ describe("PaletteService", () => {
       "todo",
       "idea",
     ]);
-    palette.setQuery("#ide");
+    type("#ide");
     await palette.run(palette.current()!);
     expect(show).toHaveBeenCalledWith("search");
     expect(searchQuery).toHaveBeenCalledWith("tag:#idea");
@@ -273,7 +283,7 @@ describe("PaletteService", () => {
     await tick();
     expect(palette.items()).toEqual([]);
     expect(palette.notice()).toBe("No template folder.");
-    palette.setQuery("");
+    type("");
     expect(palette.notice()).toBeNull();
   });
 
@@ -297,10 +307,10 @@ describe("PaletteService", () => {
   it("switches the mode when the prefix is deleted, without closing", () => {
     palette.open(">zoom");
     expect(palette.mode()).toBe("commands");
-    palette.setQuery("zoom");
+    type("zoom");
     expect(palette.mode()).toBe("notes");
     expect(palette.visible()).toBe(true);
-    palette.setQuery("@");
+    type("@");
     expect(palette.mode()).toBe("headings");
     expect(palette.visible()).toBe(true);
   });
@@ -322,14 +332,16 @@ describe("PaletteService", () => {
           label: "Doc.PDF",
           isAlias: false,
           score: 0,
-          positions: [],
+          ranges: [],
+          scattered: false,
         },
         {
           entry: { path: "spec.pdf", title: "spec.pdf", aliases: [], root: "W", rootPath: "/w" },
           label: "spec.pdf",
           isAlias: false,
           score: 0,
-          positions: [],
+          ranges: [],
+          scattered: false,
         },
       ],
       truncated: false,
@@ -337,10 +349,10 @@ describe("PaletteService", () => {
     palette.open();
     await palette.run(palette.items()[0]);
     expect(palette.visible()).toBe(false);
-    expect(openPdf).toHaveBeenLastCalledWith("/v/Papers/Doc.PDF");
+    expect(openReader).toHaveBeenLastCalledWith("/v/Papers/Doc.PDF");
     palette.open();
     await palette.run(palette.items()[1], true);
-    expect(openPdf).toHaveBeenLastCalledWith("/w/spec.pdf");
+    expect(openReader).toHaveBeenLastCalledWith("/w/spec.pdf");
     expect(docOpen).not.toHaveBeenCalled();
     expect(newTab).not.toHaveBeenCalled();
   });
@@ -351,7 +363,7 @@ describe("PaletteService", () => {
     expect(palette.selected()).toBe(1);
     palette.move(1);
     expect(palette.selected()).toBe(0);
-    palette.setQuery(">zzzz");
+    type(">zzzz");
     expect(palette.current()).toBeNull();
   });
 
@@ -370,7 +382,7 @@ describe("PaletteService", () => {
         "Alpha",
         "Gamma",
       ]);
-      palette.setQuery("alp");
+      type("alp");
       expect(palette.mode()).toBe("choices");
       expect(palette.items()).toHaveLength(1);
       await palette.run(palette.items()[0]!);

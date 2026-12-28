@@ -16,7 +16,9 @@ import { ShortcutService } from "../../core/commands/shortcut.service";
 import { backend } from "../../core/file/backend";
 import { GitService } from "../../core/git/git.service";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
-import { HX_SETTINGS_OPTIONS } from "../../core/settings/settings.service";
+import { PluginState } from "../../core/plugins/plugin-state";
+import { PluginUnmapped } from "../../core/plugins/plugin-unmapped";
+import { HX_SETTINGS_OPTIONS } from "../../core/settings/settings-options";
 import { MobileShellService } from "../../core/shell/mobile-shell.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { GitTokenSettingComponent } from "./git-token-setting.component";
@@ -24,17 +26,19 @@ import { LocationsSettingComponent } from "./locations-setting.component";
 import { SettingsComponent } from "./settings.component";
 import { ShortcutSettingComponent } from "./shortcut-setting.component";
 import { ToolbarSettingComponent } from "./toolbar-setting.component";
+import { UnmappedSettingComponent } from "./unmapped-setting.component";
 
 const rows = [
   GitTokenSettingComponent,
   LocationsSettingComponent,
   ShortcutSettingComponent,
   ToolbarSettingComponent,
+  UnmappedSettingComponent,
 ];
 // The specs compile with JIT, which does not register signal inputs: declare those of the rows.
 for (const row of rows) Input({ isSignal: true, required: true } as Input)(row.prototype, "item");
 // The same for the signal queries of the host: the templates of the custom rows.
-for (const name of ["shortcutRow", "tokenRow", "locationsRow", "toolbarRow"]) {
+for (const name of ["shortcutRow", "tokenRow", "locationsRow", "toolbarRow", "unmappedRow"]) {
   ViewChild(name, { isSignal: true } as { static: false })(SettingsComponent.prototype, name);
 }
 
@@ -159,6 +163,34 @@ describe("SettingsComponent, the host of hx-settings-view (#730)", () => {
     fixture.nativeElement.remove();
   });
 
+  it("renders the note of a plugin that used unmapped API below its switch (#1985)", async () => {
+    const state = TestBed.inject(PluginState);
+    // The first listing of no vault empties the list: let it pass.
+    TestBed.tick();
+    state.plugins.set([
+      {
+        id: "demo",
+        name: "Demo",
+        version: "1.0.0",
+        error: null,
+        enabled: true,
+        changed: false,
+        sha256: "ab",
+      },
+    ]);
+    const report = TestBed.inject(PluginUnmapped).start("demo");
+    const { el, fixture, open } = await render();
+    await open("plugins");
+    expect(el.querySelector("app-unmapped-setting")).toBeNull();
+    report("app.plugins");
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const row = el.querySelector("app-unmapped-setting")!;
+    expect(row.closest("hx-field")!.textContent).toContain("Missing in Nixe for Demo");
+    expect(row.textContent).toContain("app.plugins");
+    fixture.nativeElement.remove();
+  });
+
   it("finds the token with the search field of the view", async () => {
     const { el, fixture } = await render();
     const search = el.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -213,6 +245,7 @@ describe("SettingsComponent, the host of hx-settings-view (#730)", () => {
       "locations-setting",
       "shortcut-setting",
       "toolbar-setting",
+      "unmapped-setting",
     ]
       .map((name) => readFileSync(`src/app/features/settings/${name}.component.html`, "utf8"))
       .join("");

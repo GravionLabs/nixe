@@ -1,10 +1,6 @@
 import { Injectable, computed, effect, inject, signal } from "@angular/core";
 import type { LanguageSetting } from "../i18n/language";
-import type {
-  HxAppearanceStore,
-  HxSettingsOptions,
-  HxSettingsSection,
-} from "@gravionlabs/helix-app";
+import type { HxAppearanceStore, HxSettingsSection } from "@gravionlabs/helix-app";
 import type { HxDensity } from "@gravionlabs/helix-ui";
 import { HxTheme } from "@gravionlabs/helix-ui";
 
@@ -25,8 +21,8 @@ import type {
   ThemeMode,
   ViewMode,
 } from "./settings-core";
+import { removeLegacy, writeLegacy } from "./legacy-settings";
 import {
-  LEGACY_STORAGE_KEY,
   ZOOM_MAX,
   ZOOM_MIN,
   loadSettings,
@@ -124,13 +120,10 @@ export class SettingsService {
   readonly vaultStates = signal<VaultStates>(this.stored.vaultStates);
   /** Document zoom, as a percentage (100 = actual size). */
   readonly zoom = signal<number>(this.stored.zoom);
-
   /** Vault-relative folders (templates, archive) the vault health report leaves out. */
   readonly healthExclude = signal<string[]>(this.stored.healthExclude);
-
   /** Vault-relative template folder, used when `.nixe/config.json` names none. */
   readonly templateFolder = signal<string>(this.stored.templateFolder);
-
   /** Daily notes: used for each key `.nixe/config.json` does not set. Empty is the default. */
   readonly dailyFolder = signal<string>(this.stored.dailyFolder);
   readonly dailyFormat = signal<string>(this.stored.dailyFormat);
@@ -161,9 +154,13 @@ export class SettingsService {
 
   /** Long lines of code blocks wrap instead of scrolling sideways (#245). */
   readonly wrapCode = signal<boolean>(this.stored.wrapCode);
+  readonly autoPair = signal<boolean>(this.stored.autoPair);
+  readonly lineNumbers = signal<boolean>(this.stored.lineNumbers);
 
   /** A single click opens a note in the preview tab, a double click in its own tab (#416). */
   readonly previewTabs = signal<boolean>(this.stored.previewTabs);
+  /** Written by `ReleaseNotesService` (#1990). */
+  readonly lastSeenVersion = signal<string>(this.stored.lastSeenVersion);
 
   /** The mode a new tab shows its note in: live preview, source or reading view (#377). */
   readonly defaultView = signal<ViewMode>(this.stored.defaultView);
@@ -310,7 +307,10 @@ export class SettingsService {
       bookmarksInVault: this.bookmarksInVault(),
       extractEmbed: this.extractEmbed(),
       wrapCode: this.wrapCode(),
+      autoPair: this.autoPair(),
+      lineNumbers: this.lineNumbers(),
       previewTabs: this.previewTabs(),
+      lastSeenVersion: this.lastSeenVersion(),
       defaultView: this.defaultView(),
       exportPageBreaks: this.exportPageBreaks(),
       exportDark: this.exportDark(),
@@ -392,7 +392,10 @@ export class SettingsService {
     this.bookmarksInVault.set(s.bookmarksInVault);
     this.extractEmbed.set(s.extractEmbed);
     this.wrapCode.set(s.wrapCode);
+    this.autoPair.set(s.autoPair);
+    this.lineNumbers.set(s.lineNumbers);
     this.previewTabs.set(s.previewTabs);
+    this.lastSeenVersion.set(s.lastSeenVersion);
     this.defaultView.set(s.defaultView);
     this.exportPageBreaks.set(s.exportPageBreaks);
     this.exportDark.set(s.exportDark);
@@ -464,24 +467,14 @@ export class SettingsService {
 
   private persist(settings: StoredSettings): void {
     if (!this.fileReady) {
-      try {
-        localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(settings));
-      } catch {
-        // storage unavailable – settings just aren't persisted
-      }
+      writeLegacy(settings);
       return;
     }
     const content = serializeSettings(sanitizeSettings(settings));
     // Writes run one after the other, so the last change is the one that stays.
     this.writing = this.writing
       .then(() => backend.writeAppSettings(content))
-      .then(() => {
-        try {
-          localStorage.removeItem(LEGACY_STORAGE_KEY);
-        } catch {
-          // ignore
-        }
-      })
+      .then(removeLegacy)
       .catch((err) => console.warn("settings not saved", err));
   }
 
@@ -563,19 +556,3 @@ export class SettingsService {
     this.zoom.set(100);
   }
 }
-
-/**
- * The options of `provideHxSettings` with the store of `SettingsService`, so the helix Appearance page reads and
- * writes the settings file and nothing goes to `localStorage`, and with nixe's sections of that page (#730).
- * helix reads `appearance` once while it sets up its settings, in an injection context, so the getter injects the
- * service there.
- */
-export const HX_SETTINGS_OPTIONS: HxSettingsOptions = {
-  get appearance() {
-    const settings = inject(SettingsService);
-    return {
-      store: settings.appearanceStore,
-      extraSections: () => settings.appearanceSections()(),
-    };
-  },
-};

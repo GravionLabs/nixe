@@ -86,7 +86,7 @@ fn with_engine_core(text: &str) -> String {
 /// The golden vaults of `fixtures/vault-profiles/` were made by `Invoke-VaultSetup.ps1`
 /// (`Update-GoldenVaults.ps1`). The engine makes the same folders and files with the same
 /// content, except: the rules go to `AGENTS.md` (the script's `CLAUDE.md` text) with the import
-/// file `CLAUDE.md`; the configuration also has `schemaVersion` (every writer of `config.rs` sets
+/// file `CLAUDE.md`; the configuration also has `schemaVersion` (every writer of `vault::config` sets
 /// it), `profiles`, and the descriptions of own roles (the vault schema requires them).
 #[test]
 fn every_profile_and_language_makes_the_vault_of_the_script() {

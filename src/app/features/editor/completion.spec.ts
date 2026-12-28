@@ -2,12 +2,13 @@
 import type { CompletionResult } from "@codemirror/autocomplete";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { markdown } from "@codemirror/lang-markdown";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
 
 import type { CompletionData } from "./completion";
 import { tagSource, wikilinkSource } from "./completion";
+import { autoPair } from "./auto-pair";
 
 const data: CompletionData = {
   notes: async () => [
@@ -82,6 +83,34 @@ describe("wikilinkSource", () => {
     expect(await choose(source, "a [[road|", "Roadmap")).toBe("a [[Roadmap]]|");
   });
 
+  it("closes a link once when [[ was auto-paired", async () => {
+    const view = new EditorView({
+      state: EditorState.create({ extensions: [markdown(), autoPair()] }),
+      parent: document.body,
+    });
+    for (const char of "[[") {
+      const { head } = view.state.selection.main;
+      const plain = () => view.state.update(view.state.replaceSelection(char));
+      const handled = view.state
+        .facet(EditorView.inputHandler)
+        .some((handler) => handler(view, head, head, char, plain));
+      if (!handled) view.dispatch(plain());
+    }
+    expect(view.state.doc.toString()).toBe("[[]]");
+    const context = new CompletionContext(view.state, view.state.selection.main.head, true);
+    const result = (await source(context)) as CompletionResult;
+    const option = result.options.find((o) => o.label === "Roadmap")!;
+    (option.apply as (v: EditorView, c: unknown, from: number, to: number) => void)(
+      view,
+      option,
+      result.from,
+      context.pos,
+    );
+    expect(view.state.doc.toString()).toBe("[[Roadmap]]");
+    expect(view.state.selection.main.head).toBe("[[Roadmap]]".length);
+    view.destroy();
+  });
+
   it("does not close a link that is closed already", async () => {
     expect(await choose(source, "a [[road|]] b", "Roadmap")).toBe("a [[Roadmap]]| b");
   });
@@ -127,5 +156,30 @@ describe("tagSource", () => {
     expect(await options(source, "a#|")).toBeNull();
     expect(await options(source, "## |")).toBeNull();
     expect(await options(source, "```\n#|\n```")).toBeNull();
+  });
+});
+
+describe("a completion with several cursors", () => {
+  it("is taken by every cursor behind the same typed text", async () => {
+    const state = EditorState.create({
+      doc: "[[ro\n[[ro\nxx",
+      selection: EditorSelection.create(
+        [EditorSelection.cursor(4), EditorSelection.cursor(9), EditorSelection.cursor(12)],
+        0,
+      ),
+      extensions: [markdown(), EditorState.allowMultipleSelections.of(true)],
+    });
+    const view = new EditorView({ state, parent: document.body });
+    const context = new CompletionContext(state, 4, true);
+    const result = (await wikilinkSource(data)(context)) as CompletionResult;
+    const option = result.options[0]!;
+    (option.apply as (v: EditorView, c: unknown, from: number, to: number) => void)(
+      view,
+      option,
+      result.from,
+      4,
+    );
+    expect(view.state.doc.toString()).toBe("[[Roadmap]]\n[[Roadmap]]\nxx");
+    expect(view.state.selection.ranges.map((r) => r.head)).toEqual([11, 23, 26]);
   });
 });

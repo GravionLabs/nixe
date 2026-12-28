@@ -25,6 +25,7 @@ const vault: PaletteItem = { kind: "vault", path: "/home/u/notes" };
 function render(items: PaletteItem[] = [vault], text = "") {
   const palette = {
     query: signal(text),
+    searched: signal(text),
     text: signal(text),
     mode: signal(items.length ? "vaults" : "notes"),
     items: signal(items),
@@ -33,10 +34,10 @@ function render(items: PaletteItem[] = [vault], text = "") {
     title: signal<string | null>(null),
     truncated: signal(false),
     current: () => items[0] ?? null,
+    take: () => items[0] ?? null,
     setQuery: vi.fn(),
     move: vi.fn(),
     run: vi.fn().mockResolvedValue(undefined),
-    createNote: vi.fn().mockResolvedValue(undefined),
     close: vi.fn(),
   };
   TestBed.resetTestingModule();
@@ -112,7 +113,7 @@ describe("PaletteComponent", () => {
     expect(scroll).toHaveBeenLastCalledWith({ block: "nearest" });
     expect(scroll.mock.contexts.at(-1)).toBe(list.querySelectorAll("[role=option]")[1]);
     list.scrollTop = 50;
-    palette.query.set("b");
+    palette.searched.set("b");
     TestBed.tick();
     expect(list.scrollTop).toBe(0);
     list.scrollTop = 50;
@@ -141,11 +142,15 @@ describe("PaletteComponent", () => {
     expect(palette.run).toHaveBeenCalledWith(vault, false);
   });
 
-  it("creates the typed note when nothing matches", () => {
-    const { palette, el, enter } = render([], "New");
+  it("shows the Create note row under its heading, and counts no result for it", () => {
+    const item: PaletteItem = { kind: "createNote", name: "New", section: "Notes" };
+    const { palette, el, enter } = render([item], "New");
+    expect(el.querySelector(".group")?.textContent).toBe("Notes");
+    expect(el.querySelector("[role=option]")?.textContent).toContain("Create “New”");
+    expect(el.querySelector("[role=status]")?.textContent).not.toContain("result");
     enter();
-    el.querySelector<HTMLButtonElement>(".empty button")!.click();
-    expect(palette.createNote).toHaveBeenCalledTimes(2);
+    el.querySelector<HTMLButtonElement>("li button")!.click();
+    expect(palette.run).toHaveBeenCalledTimes(2);
   });
 
   it("saves a URL row with Enter and opens the dialog with Ctrl/Cmd+Enter", () => {

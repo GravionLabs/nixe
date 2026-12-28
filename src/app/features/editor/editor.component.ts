@@ -26,7 +26,7 @@ import { detectPlatform } from "../../core/appearance/appearance-core";
 import { CloseCoordinatorService } from "../../core/shell/close-coordinator.service";
 import { isMobileLayout } from "../../core/shell/mobile-layout";
 import { noteBarSpace } from "../../core/shell/note-bar-space";
-import { belowFrontmatter, type FormatAction } from "../../core/editor/format-core";
+import type { FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
   UNDO_RELOAD_MS,
@@ -45,6 +45,7 @@ import type { Attached } from "../../core/file/backend";
 import { backend } from "../../core/file/backend";
 import type { EditorLink } from "../../core/editor/editor-core";
 import { LinkClickService } from "../../core/links/link-click.service";
+import { ReaderTabsService } from "../../core/links/reader-tabs.service";
 import { classifyHref } from "../../core/markdown/link-resolver";
 import { DocumentService } from "../../core/file/document.service";
 import { collectAttached, embedFor, pastedImageName } from "../../core/editor/attachment-core";
@@ -70,8 +71,10 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { CompletionData } from "./completion";
 import { FoldStateService } from "../../core/fold/fold-state.service";
-import { editorBehavior, editorTheme, noteName, openFind } from "./editor-extensions";
-import { dispatchText } from "./text-change";
+import { editorBehavior, noteName, openFind } from "./editor-extensions";
+import { editorLook } from "./editor-look";
+import { revealCursor } from "./reveal-cursor";
+import { dispatchText } from "../../core/editor/text-change";
 import { BaseBlocks } from "../bases/base-blocks";
 import { ExternalCompareComponent } from "./external-compare.component";
 import type { LivePreviewHooks } from "./live-preview";
@@ -80,7 +83,7 @@ import { mountLiveBase } from "./live-bases";
 import { mountLiveProperties } from "./live-properties";
 import type { FoldAction } from "./folding";
 import { foldAction, folding, restoreFolds } from "./folding";
-import { headingLineOfCursor, selectionOf } from "./view-queries";
+import { countedText, embedSpec, headingLineOfCursor, selectionOf } from "./view-queries";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Pause after the last change before the counts are recomputed. */
@@ -103,6 +106,7 @@ export class EditorComponent implements OnDestroy {
   private readonly ops = inject(VaultOpsService);
   private readonly workspaces = inject(WorkspacesService);
   private readonly links = inject(LinkClickService);
+  private readonly readers = inject(ReaderTabsService);
   private readonly preview = inject(LinkPreviewService);
   private readonly settings = inject(SettingsService);
   private readonly editor = inject(EditorService);
@@ -130,6 +134,7 @@ export class EditorComponent implements OnDestroy {
   /** *Wrap lines in code blocks* holds for the drawn blocks of the live preview too. */
   protected readonly wrapCode = computed(() => this.settings.wrapCode());
   private readonly platform = detectPlatform(navigator.userAgent);
+  protected readonly multipleSelections = this.editor.multipleSelections;
   /** Not in the mobile layout or on iOS (#1211); the reading view has no editor. */
   protected readonly toolboxShown = computed(
     () => this.settings.formattingToolbox() && !isMobileLayout(this.windowWidth(), this.platform),
@@ -219,26 +224,14 @@ export class EditorComponent implements OnDestroy {
     });
 
     effect(() => {
-      const dark = this.settings.dark();
-      const zoom = this.settings.zoom();
-      this.view?.dispatch({ effects: this.theme.reconfigure(editorTheme(dark, zoom)) });
+      const look = editorLook(this.settings);
+      this.view?.dispatch({ effects: this.theme.reconfigure(look) });
     });
 
     // The room below the text changed: keep a cursor that is being typed at above the toolbox.
     effect(() => {
       this.toolboxSpace();
-      untracked(() => this.revealCursor());
-    });
-  }
-
-  private revealCursor(): void {
-    const view = this.view;
-    if (!view) return;
-    view.requestMeasure();
-    // The new padding is in the DOM only after this change detection.
-    requestAnimationFrame(() => {
-      if (this.view !== view || !view.hasFocus) return;
-      view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
+      untracked(() => revealCursor(this.view));
     });
   }
 
@@ -251,6 +244,7 @@ export class EditorComponent implements OnDestroy {
   }
 
   private updateFormats(state: EditorState): void {
+    this.editor.multipleSelections.set(state.selection.ranges.length > 1);
     const next = formatsAt(state);
     const current = this.formats();
     if (next.size !== current.size || [...next].some((f) => !current.has(f)))
@@ -266,18 +260,15 @@ export class EditorComponent implements OnDestroy {
   private updateStats(): void {
     const view = this.view;
     if (!view || this.destroyed) return;
-    const { from, to } = view.state.selection.main;
-    this.editor.stats.set(
-      from === to
-        ? countText(view.state.doc.toString())
-        : countText(view.state.sliceDoc(from, to), true),
-    );
+    const { text, selected } = countedText(view.state);
+    this.editor.stats.set(countText(text, selected));
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
     clearTimeout(this.statsTimer);
     this.editor.stats.set(null);
+    this.editor.multipleSelections.set(false);
     this.unlistenClose();
     this.dropUndo();
     this.editor.settling = this.settle();
@@ -345,13 +336,14 @@ export class EditorComponent implements OnDestroy {
               ? this.preview.hover(targetOf(hover.value), hover.anchor, hover.modifier)
               : this.preview.leave(),
           completion: this.completionData,
+          autoPair: () => this.settings.autoPair(),
         }),
         noteName(fileLabel(current)),
         folding((lines) => {
           if (this.session === session && !this.restoringFolds) this.folds.set(session.path, lines);
         }),
         this.live.of(this.liveMode(this.editor.source())),
-        this.theme.of(editorTheme(this.settings.dark(), this.settings.zoom())),
+        this.theme.of(editorLook(this.settings)),
         EditorView.domEventHandlers({
           paste: (event) => this.onPaste(event),
           scroll: () => this.outline.topLine.set(this.topLine()),
@@ -658,16 +650,8 @@ export class EditorComponent implements OnDestroy {
     await this.workspace.reloadTree().catch(() => undefined);
     const files = this.workspace.vaultFiles() ?? [];
     const text = relativePaths.map((p) => embedFor(p, files)).join("\n");
-    const { from, to } = view.state.selection.main;
-    const change = skipFrontmatter
-      ? belowFrontmatter(view.state.doc.toString(), from, to, text)
-      : { from, to, insert: text };
-    view.dispatch({
-      changes: change,
-      selection: { anchor: change.from + change.insert.length },
-      scrollIntoView: true,
-      userEvent: "input.paste",
-    });
+    const spec = embedSpec(view.state, text, skipFrontmatter);
+    view.dispatch({ ...spec, scrollIntoView: true, userEvent: "input.paste" });
     view.focus();
   }
 
@@ -916,13 +900,7 @@ export class EditorComponent implements OnDestroy {
   /** A PDF opens in the PDF tab, an EPUB book (also one on the web) in the reader tab. */
   private async openReader(path: string, fragment: string | null = null): Promise<void> {
     await this.settle();
-    const highlight = highlightIdOf(fragment);
-    // The URL of a web book may end in `.pdf` (in its query): it stays a book.
-    if (isPdfPath(path) && !isRemoteEpubUrl(path)) {
-      await (highlight ? this.tabs.openPdf(path, { highlight }) : this.tabs.openPdf(path));
-    } else {
-      await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
-    }
+    await this.readers.open(path, highlightIdOf(fragment));
   }
 
   private async openWikilink(value: string, newTab: boolean): Promise<void> {

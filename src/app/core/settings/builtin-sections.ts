@@ -14,8 +14,8 @@ import { PAGE_SIZES, sanitizePageSize } from "../export/export-core";
 import { clampMinutes } from "../git/auto-sync";
 import { BUILTIN_LOCATIONS } from "./locations.service";
 import { type AboutSources, aboutPage } from "./about-page";
+import { editorPage } from "./editor-page";
 import { type PluginsSource, pluginsPage } from "./plugins-page";
-import { sanitizeMode } from "../preview/preview-core";
 import { RUNS_PER_DAY_MAX, RUNS_PER_DAY_MIN, sanitizeRunsPerDay } from "../scripts/triggers-core";
 import { sanitizeSkillAgent } from "../skills/skills-core";
 import type { TemplateRef } from "@angular/core";
@@ -30,18 +30,14 @@ import { HX_SETTINGS_GROUP_APPEARANCE, HX_SETTINGS_GROUP_GENERAL } from "@gravio
 import type {
   GitTokenSetting,
   LocationsSetting,
+  SettingRowTemplates,
   ShortcutSetting,
   ToolbarSetting,
 } from "./setting-rows";
 import type { SettingsService } from "./settings.service";
 import { ZOOM_MAX, ZOOM_MIN } from "./settings.service";
 import { TERMINAL_PRESETS, sanitizeMainAgent } from "../terminal/terminal-presets";
-import {
-  DEFAULT_TOOLBAR_COMMANDS,
-  sanitizeGitSizeLimit,
-  sanitizePropertiesDisplay,
-  sanitizeViewMode,
-} from "./settings-core";
+import { DEFAULT_TOOLBAR_COMMANDS, sanitizeGitSizeLimit } from "./settings-core";
 
 /** What the built-in settings read besides the settings themselves. */
 export interface SectionSources extends AboutSources {
@@ -124,14 +120,6 @@ export function parseGlobList(value: string): string[] {
 /** The shown form of an Obsidian setting that the file does not set; read at the call, after the translation is loaded. */
 export const notSet = (): string => $localize`:@@settings.common.notSet:Not set`;
 
-/** The templates of the rows with a component of their own, declared by the host of the settings view. */
-export interface SettingRowTemplates {
-  shortcut: TemplateRef<unknown>;
-  token: TemplateRef<unknown>;
-  locations: TemplateRef<unknown>;
-  toolbar: TemplateRef<unknown>;
-}
-
 /** A `custom` item with the data its row component takes as `item`. */
 export interface CustomSettingRow<T> extends HxCustomSettingItem {
   readonly row: T;
@@ -157,7 +145,7 @@ export interface BuiltinSettings {
 
 /**
  * The built-in groups, pages and items. `rows` gives the templates of the custom rows (shortcuts, token,
- * locations, toolbar); while it is null, those rows are left out.
+ * locations, toolbar, the unmapped API of a plugin); while it is null, those rows are left out.
  */
 export function builtinSettings(
   src: SectionSources,
@@ -537,74 +525,6 @@ export function builtinSettings(
     ],
   };
 
-  const editor = page("editor", "editor", $localize`:@@settings.groups.editor:Editor`, 10, () => [
-    toggle(
-      "math",
-      $localize`:@@settings.editor.math.label:LaTeX math`,
-      s.math,
-      $localize`:@@settings.editor.math.description:Render $…$ and $$…$$ with KaTeX.`,
-      ["formula", "katex"],
-    ),
-    toggle(
-      "wrap-code",
-      $localize`:@@settings.editor.wrapCode.label:Wrap lines in code blocks`,
-      s.wrapCode,
-      $localize`:@@settings.editor.wrapCode.description:Wrap long lines instead of scrolling sideways.`,
-      ["code", "scroll", "horizontal"],
-    ),
-    toggle(
-      "preview-tabs",
-      $localize`:@@settings.editor.previewTabs.label:Open notes in a preview tab`,
-      s.previewTabs,
-      $localize`:@@settings.editor.previewTabs.description:A click opens a note in the italic preview tab, the next click replaces it; a double click, an edit or a save keeps the tab. Off: every click opens a note in a tab that stays.`,
-      ["tab", "single click", "double click", "pin", "italic"],
-    ),
-    {
-      kind: "select",
-      id: "link-preview",
-      label: $localize`:@@settings.editor.linkPreview.label:Link preview`,
-      description: $localize`:@@settings.editor.linkPreview.description:Preview a note when hovering a link to it.`,
-      keywords: ["hover", "popover"],
-      options: [
-        {
-          value: "modifier",
-          label: $localize`:@@settings.editor.linkPreview.modifier:Only with ⌘/Ctrl held`,
-        },
-        { value: "always", label: $localize`:@@settings.editor.linkPreview.always:Always` },
-      ],
-      get: () => s.linkPreview(),
-      set: (v) => s.linkPreview.set(sanitizeMode(v)),
-    },
-    {
-      kind: "select",
-      id: "default-view",
-      label: $localize`:@@settings.editor.defaultView.label:Default view for notes`,
-      description: $localize`:@@settings.editor.defaultView.description:The mode a new tab opens its note in. Each tab keeps its own mode.`,
-      keywords: ["reading", "source", "live preview", "read only", "mode"],
-      options: [
-        { value: "live", label: $localize`:@@settings.editor.defaultView.live:Live preview` },
-        { value: "source", label: $localize`:@@settings.editor.defaultView.source:Source` },
-        { value: "reading", label: $localize`:@@settings.editor.defaultView.reading:Reading` },
-      ],
-      get: () => s.defaultView(),
-      set: (v) => s.defaultView.set(sanitizeViewMode(v)),
-    },
-    {
-      kind: "select",
-      id: "properties-display",
-      label: $localize`:@@settings.editor.properties.label:Properties in document`,
-      description: $localize`:@@settings.editor.properties.description:How the properties of a note show above its text.`,
-      keywords: ["frontmatter", "fold", "hide", "yaml"],
-      options: [
-        { value: "visible", label: $localize`:@@settings.editor.properties.visible:Visible` },
-        { value: "folded", label: $localize`:@@settings.editor.properties.folded:Folded` },
-        { value: "hidden", label: $localize`:@@settings.editor.properties.hidden:Hidden` },
-      ],
-      get: () => s.propertiesDisplay(),
-      set: (v) => s.propertiesDisplay.set(sanitizePropertiesDisplay(v)),
-    },
-  ]);
-
   const exportPage = page(
     "export",
     "editor",
@@ -697,7 +617,7 @@ export function builtinSettings(
           id: "health-exclude",
           label: $localize`:@@settings.files.healthExclude.label:Leave out of the vault health report`,
           description: $localize`:@@settings.files.healthExclude.description:Folders, separated by commas.`,
-          placeholder: "Templates, Archive",
+          placeholder: $localize`:@@settings.files.healthExclude.placeholder:Templates, Archive`,
           keywords: ["health", "exclude"],
           get: () => s.healthExclude().join(", "),
           set: (v) => s.healthExclude.set(parseList(v)),
@@ -903,7 +823,7 @@ export function builtinSettings(
       ]
     : [];
 
-  const plugins = src.plugins ? [pluginsPage(src.plugins)] : [];
+  const plugins = src.plugins ? [pluginsPage(src.plugins, () => rows()?.unmapped ?? null)] : [];
 
   const git = src.git;
   const sync: HxSettingsPage = {
@@ -1174,7 +1094,7 @@ export function builtinSettings(
     pages: [
       panels,
       shortcuts,
-      editor,
+      editorPage(s),
       exportPage,
       files,
       vault,

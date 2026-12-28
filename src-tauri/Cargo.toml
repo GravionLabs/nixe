@@ -30,13 +30,15 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
+# `~2.13`: another minor version may come with another webview, so the lock file maintenance does not
+# move to one. Raised by hand with the crates below that follow it (`.github/renovate.json5`).
+tauri = { version = "~2.13.1", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-notify = "8"
+notify = "9"
 dunce = "1"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -61,6 +63,8 @@ dom_query = "0.29"
 # Links (#499): the reader text as Markdown for the `## Archive` section of a link note.
 htmd = "0.5.6"
 log = "0.4"
+# The log file (`logging.rs`), on every platform.
+tauri-plugin-log = "2"
 # Links (#930): reads the ZIP of an Omnivore export; nothing is extracted to disk.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Language of the native menu and the tray (#332): the system language, as the frontend reads it.
@@ -88,11 +92,10 @@ tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-global-shortcut = "2"
 # The trash of the system, for a deleted own vault profile (#1242).
 trash = "5.2"
-tauri-plugin-log = "2"
 tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
 # The update commands (#1194); it sets `tauri-plugin-updater` up itself. Same version as `@gravionlabs/helix-tauri`.
-tauri-plugin-helix = { git = "https://github.com/GravionLabs/helix", tag = "v23.17.0" }
+tauri-plugin-helix = { git = "https://github.com/GravionLabs/helix", tag = "v23.19.0" }
 # Agent scripts (#297, ADR 0011): the runner library, embedded; not compiled on mobile (ADR 0004).
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.3.0" }
 
@@ -128,11 +131,12 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std"
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
 # The screenshot and the PDF of a link note (#506) and the PDF export (#599): the same versions as the webview of Tauri.
-webkit2gtk = "=2.0.2"
+# `v2_40`: `evaluate_javascript`, which wry asks for too.
+webkit2gtk = { version = "3", features = ["v2_40"] }
 # Reads the DOM of the rendered page (#928); the version of webkit2gtk.
-javascriptcore-rs = "=1.1"
-gtk = "0.18"
-cairo-rs = { version = "0.18", features = ["png"] }
+javascriptcore-rs = "2"
+gtk = "0.19"
+cairo-rs = { version = "0.22", features = ["png"] }
 
 # The test of the Android certificate bundle (#1487); on Linux `git2` compiles the same vendored OpenSSL.
 [target.'cfg(target_os = "linux")'.dev-dependencies]

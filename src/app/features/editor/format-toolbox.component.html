@@ -12,6 +12,7 @@
       [attr.tabindex]="i === current() ? 0 : -1"
       [attr.aria-label]="button.title"
       [attr.aria-pressed]="button.pressed ?? null"
+      [attr.aria-disabled]="button.disabled || null"
       [attr.aria-haspopup]="button.id === 'heading' ? 'menu' : null"
       [attr.aria-expanded]="button.id === 'heading' ? headingMenu.open() : null"
       [attr.aria-keyshortcuts]="shortcuts.aria(button.id)"

@@ -34,10 +34,11 @@ struct AppState {
     vault_root: Mutex<Option<PathBuf>>,
     open_file: Mutex<Option<PathBuf>>,
     clone_cancel: Arc<AtomicBool>,
+    git_hosts: ConfiguredHosts,
 }
 ```
 
-The state is behind a `Mutex` or an atomic because Tauri commands may run on any thread:
+The state is behind a lock or an atomic because Tauri commands may run on any thread:
 
 - `pending_file` — a path waiting to be picked up by `take_pending_file`, set by the CLI-args
   parser, the file-association handler or a second app instance.
@@ -49,9 +50,11 @@ The state is behind a `Mutex` or an atomic because Tauri commands may run on any
 - `vault_root` — the vault root that `find_vault_root` returned last; notes below it may be written.
 - `open_file` — the note last passed to `watch_file`; it and its siblings may be written.
 - `clone_cancel` — set by `git_clone_cancel`, stops the running clone.
+- `git_hosts` — the hosts that may receive a token and the client id of the Enterprise host, set by
+  `git_set_hosts`. A command takes a copy ([vault-git.md](../vault-git.md#hosts-that-may-receive-the-token)).
 
 A third watcher covers the whole vault and keeps the index current. It is not part of `AppState`
-but of the index state (`index_start`, `index/commands.rs`); see
+but of the index state (`index_start`, `index/vault_watch.rs`); see
 [file-watching.md](file-watching.md).
 
 ## Modules
@@ -61,11 +64,11 @@ but of the index state (`index_start`, `index/commands.rs`); see
 | `main.rs`   | Binary entry point, just calls `nixe_lib::run()`.                            |
 | `lib.rs`    | App setup (`run()`), `AppState`, CLI/file-assoc glue and the registration of the commands. |
 | `commands/` | The `#[tauri::command]` functions by topic: `export.rs` (pending file and export, `nixe export`, site export), `reader.rs` (data URIs, EPUB and PDF, reading positions, highlights), `files.rs` (read, write, create, rename, trash, list, vault root, conflicts), `vault_git.rs` (Git status, history, review, commit, sync), `vault_ops.rs` (relink, extract, merge, replace, folder roles, attachments), `settings.rs` (settings, appearance, folds, bookmarks, menu shortcuts), `workspace.rs` (workspace roots, own locations, links across roots), `watch.rs` (open file and further roots). `mod.rs` holds `command_handler!`, the one list of the commands every build registers. The tests of `mod.rs` compare it with `handlers.debug.txt` and `handlers.release.txt`, check that every `#[tauri::command]` function is registered and that every command `src/app/core/file/backend-*.ts` calls is in the release list. |
-| `menu.rs`   | Builds the native `Menu` (File/Edit/View, +App/Window on macOS) and forwards custom item clicks as a `"menu"` event. |
+| `menu.rs`   | Builds the native `Menu` (File/Edit/View, +App/Window on macOS) and forwards custom item clicks as a `"menu"` event. On macOS the Edit menu holds Cut, Copy, Paste and Select All: the webview gets these keys only through the menu items. Elsewhere it holds Copy and Select All. |
 | `piped.rs`  | Where piped content (`nixe -`) waits for the viewer: a private per-user cache file ([command line](../cli.md#piped-content)). |
 | `tree.rs`   | `list_dir()`: turns a directory into the sidebar's `DirEntry[]`, `.order`-aware. |
 | `bases/`    | Parses `.base` files and answers a table view from the vault index ([bases](../bases.md)). |
-| `git/`      | Git of the vault with libgit2 behind the `GitBackend` trait, one file per topic: `status.rs` (status, `.gitignore` entries), `commit.rs` (commits, author), `lfs.rs` (files of Git LFS, which no commit stores), `operation.rs` (operations, Undo, discard and restore of a note), `history.rs` (note history, deleted and recent notes, vault log), `review.rs` (review branches and their changes). `mod.rs` holds the shared types and re-exports every item, so callers write `crate::git::…`; each file keeps the tests of its code. |
+| `git/`      | Git of the vault with libgit2 behind `Git2Backend`, one file per topic: `status.rs` (status, `.gitignore` entries), `commit.rs` (commits, author), `lfs.rs` (files of Git LFS, which no commit stores), `operation.rs` (operations, Undo, discard and restore of a note), `history.rs` (note history, deleted and recent notes, vault log), `review.rs` (review branches and their changes). `mod.rs` holds the shared types and re-exports every item, so callers write `crate::git::…`; each file keeps the tests of its code. |
 
 Continue with [tauri-commands.md](tauri-commands.md) for the full IPC surface, or
 [file-watching.md](file-watching.md) for how disk changes reach the UI.
@@ -182,7 +185,7 @@ use the folded form. The list shows the spelling that sorts first by bytes (`Wor
 When files appear or vanish, all links are resolved again.
 
 The frontend calls `index_start(root)` after the first note is shown; the scan runs on a
-background thread and emits `index-status` events (`{state, done, total, notes, error}`).
+background thread and emits `index-status` events (`{state, done, total, notes, error, unwatched}`).
 Read commands: `notes`, `note_meta(path)`, `backlinks(path)`, `tags`, `index_status`.
 
 ## Photo conversion (`photo.rs`)

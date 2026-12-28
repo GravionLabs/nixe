@@ -1,0 +1,38 @@
+@let names = item().names;
+<div class="unmapped">
+  <p>
+    <ng-container i18n="@@settings.plugins.unmapped.count">{names.length, plural,
+      =1 {It used 1 part of Obsidian’s plugin API that Nixe does not offer.}
+      other {It used {{ names.length }} parts of Obsidian’s plugin API that Nixe does not offer.}
+    }</ng-container>
+  </p>
+  @if (many()) {
+    <details>
+      <summary i18n="@@settings.plugins.unmapped.show">Show the names</summary>
+      <ul>
+        @for (name of names; track name) {
+          <li>{{ name }}</li>
+        }
+      </ul>
+    </details>
+  } @else {
+    <ul>
+      @for (name of names; track name) {
+        <li>{{ name }}</li>
+      }
+    </ul>
+  }
+  <button hx-button type="button" variant="text" severity="secondary" size="small" (click)="copy()">
+    <ng-container i18n="@@settings.plugins.unmapped.copy">Copy names</ng-container>
+  </button>
+  <!-- Always there, so a screen reader announces what appears in it. -->
+  <p role="status">
+    @if (copied()) {
+      <ng-container i18n="@@settings.plugins.unmapped.copied">Copied</ng-container>
+    } @else if (failed()) {
+      <ng-container i18n="@@settings.plugins.unmapped.copyFailed"
+        >The names could not be copied.</ng-container
+      >
+    }
+  </p>
+</div>

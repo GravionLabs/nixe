@@ -3,7 +3,7 @@ import { HxButton, HxCheckbox, HxInput } from "@gravionlabs/helix-ui";
 import { Component, EventEmitter, Input, Output, ViewChild, signal } from "@angular/core";
 
 import type { PropertyChange } from "../../core/markdown/property-change";
-import { cellText } from "./cell-text";
+import { cellText } from "../../core/bases/cell-text";
 import { addItem, cellItems, removeItem, typedChange, type CellEditor } from "./cell-edit";
 
 /**

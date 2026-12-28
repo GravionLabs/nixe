@@ -62,3 +62,14 @@ for (const height of [800, 500]) {
     expect((await page.getByRole("dialog").boundingBox())!.y).toBe(dialog.y);
   });
 }
+
+test("a command is found without a prefix and runs with Enter", async ({ page }) => {
+  await ready(page);
+  await openPalette(page);
+  const field = page.getByRole("combobox");
+  await field.fill("");
+  await field.pressSequentially("split right");
+  await field.press("Enter");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("tablist")).toHaveCount(2);
+});

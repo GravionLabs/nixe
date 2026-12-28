@@ -1,10 +1,15 @@
-import { inject } from "@angular/core";
+import { Injector, inject } from "@angular/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PaletteService } from "./palette.service";
+import { EpubTabsService } from "../epub/epub-tabs.service";
 import { DocumentService } from "../file/document.service";
+import { PdfTabsService } from "../pdf/pdf-tabs.service";
 import { TabsService } from "../tabs/tabs.service";
+import { reopenClosedTab } from "../tabs/reopen-tab";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { SettingsService } from "../settings/settings.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { ReleaseNotesService } from "../updater/release-notes.service";
 import { detectPlatform } from "../appearance/appearance-core";
 import { isMobileLayout } from "../shell/mobile-layout";
 import { AppActionsService } from "../shell/app-actions.service";
@@ -17,7 +22,9 @@ export function windowCommands(): Command[] {
   const tabs = inject(TabsService);
   const settings = inject(SettingsService);
   const logActions = inject(LogActionsService);
+  const releaseNotes = inject(ReleaseNotesService);
   const actions = inject(AppActionsService);
+  const injector = inject(Injector);
   const run = (action: () => Promise<unknown>) => actions.run(action);
   const noteOpen = () => doc.path() !== null;
   /** The phone shows one note at a time (#1409): no command splits or acts on a split there. */
@@ -61,6 +68,21 @@ export function windowCommands(): Command[] {
       title: $localize`:@@command.closeTab:Close tab`,
       shortcut: "Mod+W",
       run: () => closeTab(),
+    },
+    {
+      id: "reopen-closed-tab",
+      group: "File",
+      title: $localize`:@@command.reopenClosedTab:Reopen closed tab`,
+      shortcut: "Mod+Shift+T",
+      when: () => tabs.closed.any(),
+      run: () =>
+        run(() =>
+          reopenClosedTab(
+            tabs,
+            { epub: injector.get(EpubTabsService), pdf: injector.get(PdfTabsService) },
+            () => injector.get(WorkspaceService).vaultRoot(),
+          ),
+        ),
     },
     {
       id: "close-other-tabs",
@@ -137,7 +159,16 @@ export function windowCommands(): Command[] {
       id: "reveal-log-folder",
       group: "Other",
       title: $localize`:@@command.revealLogFolder:Reveal log folder`,
+      // No file manager of a phone opens the storage of the app (#2013).
+      when: () => !phone(),
       run: () => logActions.reveal(),
+    },
+    {
+      id: "show-release-notes",
+      group: "Other",
+      title: $localize`:@@command.showReleaseNotes:Show release notes`,
+      detail: $localize`:@@command.showReleaseNotes.detail:From GitHub`,
+      run: () => releaseNotes.show(),
     },
   ];
 }

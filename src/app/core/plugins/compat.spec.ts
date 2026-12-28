@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
-import { LinkPasteService } from "../../features/links/link-paste.service";
+import { LinkPasteService } from "../links/link-paste.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";
@@ -121,6 +121,28 @@ describe("Plugin compatibility", () => {
     expect(failures.of("calendar")).toBeNull();
     expect(registry.all().map((c) => c.id).length).toBeGreaterThan(0);
     expect(registry.all().every((c) => c.id.startsWith("calendar:"))).toBe(true);
+  });
+
+  it.each(["number-headings-obsidian", "highlightr", "obsidian-charts"])(
+    "%s touches no API that is not mapped when it loads (#1985)",
+    async (folder) => {
+      const { manifest, mainJs } = load(folder);
+      await enablePlugin(manifest, mainJs);
+      expect(host.unmapped(folder)).toEqual([]);
+    },
+  );
+
+  it("names the API Calendar touches that Nixe lacks, until it is disabled (#1985)", async () => {
+    const { manifest, mainJs } = load("calendar");
+    await enablePlugin(manifest, mainJs);
+    expect(host.unmapped("calendar")).toEqual([
+      "app.plugins",
+      "app.plugins.getPlugin",
+      "app.workspace.layoutReady",
+      "app.workspace.trigger",
+    ]);
+    await host.disable("calendar");
+    expect(host.unmapped("calendar")).toEqual([]);
   });
 
   it("reads the small API that the matrix maps: daily notes, isMobile, normalizePath, recurseChildren, toggleClass", async () => {

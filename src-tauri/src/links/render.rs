@@ -7,8 +7,8 @@
 //! file, so the page has no IPC, and it has its own data store (a private session), so it shares
 //! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView
 //! (macOS) makes the screenshot with `takeSnapshot` and the PDF with the silent print of
-//! `pdf_print`; the rest is not wired yet, a format that a platform cannot render is logged and
-//! skipped.
+//! `pdf_print`; both also give the DOM of the page, for the reader text. The rest is not wired
+//! yet, a format that a platform cannot render is logged and skipped.
 //!
 //! A debug build can render one page from the command line, for `scripts/link-archive-e2e.mjs`
 //! ([`e2e`]).
@@ -81,8 +81,8 @@ impl Format {
 pub enum RenderError {
     /// The platform has no way to make this format (yet).
     #[cfg_attr(
-        all(target_os = "linux", not(test)),
-        expect(dead_code, reason = "WebKitGTK makes both formats and the DOM")
+        all(any(target_os = "linux", target_os = "macos"), not(test)),
+        expect(dead_code, reason = "both web views make both formats and the DOM")
     )]
     Unsupported(String),
     Failed(String),
@@ -275,78 +275,8 @@ fn printed_pdf(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
     bytes.map_err(RenderError::Failed)
 }
 
-/// The render from the command line of a debug build, for the end-to-end check of the screenshot
-/// and the PDF in a real web view (`scripts/link-archive-e2e.mjs`). A release build does not have it.
 #[cfg(debug_assertions)]
-pub mod e2e {
-    use std::ffi::OsString;
-    use std::path::{Path, PathBuf};
-
-    use tauri::AppHandle;
-
-    use super::{AppRenderer, Format, Renderer};
-
-    /// The page to render and the folder for the files.
-    pub const URL_ENV: &str = "NIXE_RENDER_E2E";
-    pub const OUT_ENV: &str = "NIXE_RENDER_E2E_OUT";
-    /// Two renders in one process, as the queue does them: the first must not disturb the second.
-    const FILES: [&str; 2] = ["page", "page-2"];
-    /// The screenshot first: the PDF must not see what it did to the web view. Not on Linux, where
-    /// WebKitGTK makes no snapshot of the hidden window under Xvfb.
-    pub const FORMATS: &[Format] = if cfg!(target_os = "macos") {
-        &[Format::Screenshot, Format::Pdf]
-    } else {
-        &[Format::Pdf]
-    };
-
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    pub struct Request {
-        pub url: String,
-        pub out: PathBuf,
-    }
-
-    impl Request {
-        /// `None` unless both variables are set.
-        pub fn new(url: Option<OsString>, out: Option<OsString>) -> Option<Request> {
-            let url = url?.into_string().ok().filter(|u| !u.is_empty())?;
-            let out = out.filter(|o| !o.is_empty())?.into();
-            Some(Request { url, out })
-        }
-
-        pub fn from_env() -> Option<Request> {
-            Request::new(std::env::var_os(URL_ENV), std::env::var_os(OUT_ENV))
-        }
-    }
-
-    /// Writes the [`FORMATS`] of each render into the folder; an error is the first thing that failed.
-    pub fn write(renderer: &dyn Renderer, url: &str, out: &Path) -> Result<(), String> {
-        std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
-        for name in FILES {
-            for (format, result) in renderer.render(url, FORMATS, false).files {
-                let bytes = result.map_err(|e| format!("{}: {e}", format.name()))?;
-                let file = out.join(format!("{name}.{}", format.extension()));
-                std::fs::write(file, bytes).map_err(|e| e.to_string())?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Renders on a thread of its own (the render blocks) and ends the app with the result.
-    pub fn start(app: &AppHandle, request: Request) {
-        let app = app.clone();
-        std::thread::spawn(move || {
-            let renderer = AppRenderer::new(app.clone());
-            let code = match write(&renderer, &request.url, &request.out) {
-                Ok(()) => 0,
-                Err(e) => {
-                    eprintln!("nixe: render failed: {e}");
-                    1
-                }
-            };
-            app.exit(code);
-        });
-    }
-}
+pub mod e2e;
 
 /// What the New Link dialog asks for; a blank description leaves the one of the page.
 fn link_request(
@@ -412,23 +342,20 @@ mod platform {
 
     /// Runs on the main thread: the HTML of the page as it stands now, after its scripts ran. The
     /// script runs in the page, which has no IPC; the result comes back through WebKit.
-    // `evaluate_javascript` needs the `v2_40` feature of webkit2gtk, which wry does not enable.
-    #[expect(
-        deprecated,
-        reason = "`evaluate_javascript` needs a feature wry does not enable"
-    )]
     pub fn capture_dom(webview: tauri::webview::PlatformWebview, reply: DomReply) {
-        webview.inner().run_javascript(
+        webview.inner().evaluate_javascript(
             "document.documentElement.outerHTML",
+            None,
+            None,
             gtk::gio::Cancellable::NONE,
             move |result| {
                 let _ = reply.send(
                     result
                         .map_err(|e| RenderError::Failed(e.to_string()))
-                        .and_then(|r| {
-                            r.js_value()
-                                .filter(|v| v.is_string())
-                                .map(|v| v.to_str().to_string())
+                        .and_then(|value| {
+                            value
+                                .is_string()
+                                .then(|| value.to_str().to_string())
                                 .ok_or_else(|| RenderError::Failed("the page has no DOM".into()))
                         }),
                 );
@@ -514,36 +441,52 @@ mod platform {
     const HEIGHT_SCRIPT: &str =
         "Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0)";
 
-    pub fn capture_dom(_: tauri::webview::PlatformWebview, reply: DomReply) {
-        let _ = reply.send(Err(RenderError::Unsupported(
-            "the rendered page is not available on this platform yet".into(),
-        )));
+    /// Runs on the main thread: the HTML of the page as it stands now, after its scripts ran.
+    pub fn capture_dom(webview: tauri::webview::PlatformWebview, reply: DomReply) {
+        let html = |value: &AnyObject| value.downcast_ref::<NSString>().map(ToString::to_string);
+        let script = "document.documentElement.outerHTML";
+        run_script(webview, script, html, "the page has no DOM", reply);
     }
 
     /// Runs on the main thread: the height of the page in CSS pixels.
-    #[expect(
-        unsafe_code,
-        reason = "evaluateJavaScript of the WKWebView is Objective-C"
-    )]
     pub fn document_height(
         webview: tauri::webview::PlatformWebview,
         reply: Sender<Result<f64, RenderError>>,
     ) {
+        let height =
+            |value: &AnyObject| value.downcast_ref::<NSNumber>().map(NSNumber::doubleValue);
+        run_script(
+            webview,
+            HEIGHT_SCRIPT,
+            height,
+            "the page has no height",
+            reply,
+        );
+    }
+
+    /// Runs `script` in the page, which has no IPC, on the main thread; `reply` gets what
+    /// `convert` makes of its result, else the error of WebKit or `otherwise`.
+    #[expect(
+        unsafe_code,
+        reason = "evaluateJavaScript of the WKWebView is Objective-C"
+    )]
+    fn run_script<T: 'static>(
+        webview: tauri::webview::PlatformWebview,
+        script: &str,
+        convert: impl Fn(&AnyObject) -> Option<T> + 'static,
+        otherwise: &'static str,
+        reply: Sender<Result<T, RenderError>>,
+    ) {
         let done = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
             // SAFETY: WebKit passes the result and the error, each valid or null, for this call.
             let (value, error) = unsafe { (value.as_ref(), error.as_ref()) };
-            let height = value
-                .and_then(|v| v.downcast_ref::<NSNumber>())
-                .map(NSNumber::doubleValue);
-            let _ = reply.send(height.ok_or_else(|| failed(error, "the page has no height")));
+            let result = value.and_then(&convert);
+            let _ = reply.send(result.ok_or_else(|| failed(error, otherwise)));
         });
         // SAFETY: the pointer is the WKWebView of the live web view, used on the main thread.
         unsafe {
             let view: &WKWebView = &*webview.inner().cast();
-            view.evaluateJavaScript_completionHandler(
-                &NSString::from_str(HEIGHT_SCRIPT),
-                Some(&done),
-            );
+            view.evaluateJavaScript_completionHandler(&NSString::from_str(script), Some(&done));
         }
     }
 
@@ -587,7 +530,7 @@ mod platform {
                 None => Err(failed(error, "WKWebView made no snapshot")),
             });
         });
-        // SAFETY: as in `document_height`.
+        // SAFETY: as in `run_script`.
         unsafe {
             let view: &WKWebView = &*webview.inner().cast();
             let configuration = WKSnapshotConfiguration::new(mtm);
@@ -738,10 +681,11 @@ mod tests {
 
     #[cfg(debug_assertions)]
     impl Renderer for Fixed {
-        fn render(&self, _: &str, formats: &[Format], _: bool) -> Rendered {
+        fn render(&self, _: &str, formats: &[Format], dom: bool) -> Rendered {
+            let html = self.0.clone().map(|_| "<html></html>".to_string());
             Rendered {
                 files: formats.iter().map(|f| (*f, self.0.clone())).collect(),
-                dom: None,
+                dom: dom.then_some(html),
             }
         }
     }
@@ -770,6 +714,8 @@ mod tests {
                 let file = out.join(format!("{name}.{}", format.extension()));
                 assert_eq!(std::fs::read(file).unwrap(), b"%PDF-x");
             }
+            let dom = std::fs::read_to_string(out.join(format!("{name}.html"))).unwrap();
+            assert_eq!(dom, "<html></html>");
         }
         let failed = Fixed(Err(RenderError::Failed("no page".into())));
         let error = e2e::write(&failed, "http://x/", &dir.join("none")).unwrap_err();

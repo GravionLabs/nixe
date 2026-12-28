@@ -8,8 +8,9 @@ import type {
 
 import { BASE_BLOCK_CLASS } from "../../core/markdown/plugins/base-fence.plugin";
 import type { BaseChoice } from "../../core/tabs/tabs.service";
-import { BASE_BLOCK, BaseComponent } from "./base.component";
-import type { BaseBlock, KeptAnswer } from "./base.component";
+import { BASE_BLOCK } from "./base-block";
+import type { BaseBlock, KeptAnswer } from "./base-block";
+import { BaseComponent } from "./base.component";
 import type { BaseOrigin } from "../../core/editor/live-preview-core";
 
 /** What a base of a note keeps while the note stays, also while it is not drawn. */

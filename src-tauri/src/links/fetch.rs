@@ -14,6 +14,18 @@ pub const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20
 /// A page is read only up to here; a larger one is cut off, not refused.
 pub const MAX_PAGE_BYTES: u64 = 5 * 1024 * 1024;
 
+/// The DOM of a rendered page, when it is not larger than [`MAX_PAGE_BYTES`]; `Err` says why it
+/// gives no reader text. A cut DOM is not used, unlike a cut fetch.
+pub fn within_page_limit(html: String) -> Result<String, String> {
+    if html.len() as u64 > MAX_PAGE_BYTES {
+        return Err(format!(
+            "the rendered page is larger than {} MiB",
+            MAX_PAGE_BYTES / (1024 * 1024)
+        ));
+    }
+    Ok(html)
+}
+
 /// A PDF or an image is stored unchanged up to here; a larger file is not stored.
 pub const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
 
@@ -402,6 +414,16 @@ mod tests {
         assert_eq!(file_extension(Some("image/tiff")), None);
         assert_eq!(file_extension(Some("text/html")), None);
         assert_eq!(file_extension(None), None);
+    }
+
+    #[test]
+    fn a_rendered_page_is_read_up_to_the_limit_of_a_page() {
+        let at = "a".repeat(MAX_PAGE_BYTES as usize);
+        assert_eq!(within_page_limit(at.clone()), Ok(at.clone()));
+        assert_eq!(
+            within_page_limit(at + "a"),
+            Err("the rendered page is larger than 5 MiB".into())
+        );
     }
 
     #[test]

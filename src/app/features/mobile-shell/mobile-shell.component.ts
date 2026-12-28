@@ -39,7 +39,7 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
  * (`app-note-bar`, #1404) in the bottom slot, the drawer with `app-mobile-drawer` in it, the note sheet
  * (`app-note-sheet`, #1406) and the tab overview (`app-tab-overview`, #1667). The settings are a
  * full-screen page: the top bar then holds back and their title, and the note bar is left out; their list has a large title, and a swipe from the left edge goes back like
- * the button (#1460). No status bar, activity bar, sidebar, right panel or rail. On Android it also takes
+ * the button (#1460). The log (#2013) is such a page too, and back closes its tab. No status bar, activity bar, sidebar, right panel or rail. On Android it also takes
  * the system back button and gesture ({@link MobileShellComponent.systemBack}, #1531).
  */
 @Component({
@@ -84,13 +84,25 @@ export class MobileShellComponent {
     () => this.tabs.showWorkspace() && this.tabs.activeTab().view() === "settings",
   );
 
+  /** The log, opened from the About page (#2013): a full-screen page with back, as the settings. */
+  private readonly logShown = computed(
+    () => this.tabs.showWorkspace() && this.tabs.activeTab().view() === "log",
+  );
+
+  /** A page with back instead of the menu button, without the note bar. */
+  protected readonly fullPage = computed(() => this.settingsShown() || this.logShown());
+
   /** The settings on their list of pages: it has the large title (#1460). */
   protected readonly settingsList = computed(
     () => this.settingsShown() && this.settingsPage.page() === "",
   );
 
-  /** The name of the open note; in the settings the title of the open page, on their list "Settings". */
+  /**
+   * The name of the open note; in the settings the title of the open page, on their list "Settings"; on the
+   * log "Log".
+   */
   protected readonly title = computed(() => {
+    if (this.logShown()) return $localize`:Title of the log tab@@workspaces.tab.log:Log`;
     if (!this.settingsShown())
       return breadcrumb(this.doc.path(), this.workspace.vaultRoot()).at(-1)?.label ?? "";
     const id = this.settingsPage.page();
@@ -147,11 +159,12 @@ export class MobileShellComponent {
   }
 
   /**
-   * Back in the settings, by the button or a swipe from the left edge: from a page to the list, from the
-   * list out of the settings.
+   * Back in the settings or the log, by the button or a swipe from the left edge: out of the log; from a
+   * settings page to the list, from the list out of the settings.
    */
   protected back(): void {
-    if (this.settingsPage.page() === "") this.closeSettings();
+    if (this.logShown()) this.tabs.closeTab();
+    else if (this.settingsPage.page() === "") this.closeSettings();
     else this.settingsPage.page.set("");
   }
 
@@ -167,7 +180,7 @@ export class MobileShellComponent {
 
   /**
    * The editor and the reading view pad their own end by the height of the note bar; under any other
-   * view (start screen, PDF, book) the shell keeps that room free. The settings page has no note bar.
+   * view (start screen, PDF, book) the shell keeps that room free. The settings and the log have no note bar.
    */
   protected noteShown(): boolean {
     return this.tabs.showWorkspace() && !this.viewShown() && this.doc.path() !== null;

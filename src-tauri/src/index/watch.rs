@@ -4,13 +4,15 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
-use super::scan::{delete_note, insert_note, reresolve_all, ScanSummary};
+use super::batch::{contents_only, indexed_paths, is_ignore_file, moved_files};
+use super::scan::{delete_note, insert_note, reresolve_all, scan, ScanSummary};
 use crate::vault::meta;
 use crate::vault::resolve::{is_markdown_path, Resolver};
-use crate::vault::{walk_vault, VaultFile, SKIPPED_DIRS};
+use crate::vault::{nanos, walk_vault, VaultFile, SKIPPED_DIRS};
+use crate::watcher::Batch;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -60,11 +62,12 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(rel)
 }
 
-fn size_of(path: &Path) -> Option<u64> {
+/// Size and modification time of the file at `path`, as `stamps` holds them; `None` for no file.
+fn stamp_of(path: &Path) -> Option<(i64, i64)> {
     std::fs::metadata(path)
         .ok()
         .filter(|m| m.is_file())
-        .map(|m| m.len())
+        .map(|m| (m.len() as i64, nanos(m.modified()).unwrap_or(0)))
 }
 
 fn files_below(dir: &Path, root: &Path, out: &mut Vec<String>) {
@@ -78,11 +81,18 @@ fn files_below(dir: &Path, root: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// Turns the paths of one debounced batch into changes. `known` maps the indexed paths to their
-/// size. The disk decides the kind: a path that is gone is removed, a new one is created, a
-/// known one is modified. A removed and a created file of the same size, with no other
-/// candidate of that size, are reported as one rename.
-pub fn map_events(root: &Path, raw: &[PathBuf], known: &HashMap<String, u64>) -> Vec<VaultChange> {
+/// Turns the paths of one debounced batch into changes; `conn` is the index as it was before the
+/// batch. The disk decides the kind: a path that is gone is removed, a new one is created, a
+/// known one is modified. A removed and a created file that are the same file (`moved_files`)
+/// are reported as one rename.
+pub fn map_events(
+    conn: &Connection,
+    root: &Path,
+    raw: &[PathBuf],
+) -> rusqlite::Result<Vec<VaultChange>> {
+    let mut known = conn.prepare_cached("SELECT size, mtime_ns FROM files WHERE path = ?1")?;
+    // The paths below the folder `a/` are those from `a/` up to `a0`, the next character.
+    let mut below = conn.prepare_cached("SELECT path FROM files WHERE path >= ?1 AND path < ?2")?;
     let mut paths: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
     let mut push = |p: String, paths: &mut Vec<String>| {
@@ -105,9 +115,9 @@ pub fn map_events(root: &Path, raw: &[PathBuf], known: &HashMap<String, u64>) ->
             }
         } else if !raw_path.exists() {
             // A removed folder takes every indexed file below it along.
-            let prefix = format!("{rel}/");
-            for k in known.keys().filter(|k| k.starts_with(&prefix)) {
-                push(k.clone(), &mut paths);
+            let bounds = [format!("{rel}/"), format!("{rel}0")];
+            for k in below.query_map(bounds, |r| r.get(0))? {
+                push(k?, &mut paths);
             }
             push(rel, &mut paths);
         } else {
@@ -116,33 +126,34 @@ pub fn map_events(root: &Path, raw: &[PathBuf], known: &HashMap<String, u64>) ->
     }
     paths.sort();
 
-    let mut removed: Vec<(String, u64)> = Vec::new();
-    let mut created: Vec<(String, u64)> = Vec::new();
+    let mut removed: Vec<(String, (i64, i64))> = Vec::new();
+    let mut created: Vec<(String, (i64, i64))> = Vec::new();
     let mut changes = Vec::new();
     let mut folders: Vec<(String, ChangeKind)> = Vec::new();
     for p in &paths {
-        match (size_of(&root.join(p)), known.get(p)) {
-            (Some(size), None) => created.push((p.clone(), size)),
+        let indexed: Option<(i64, i64)> = known
+            .query_row([p], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        match (stamp_of(&root.join(p)), indexed) {
+            (Some(stamp), None) => created.push((p.clone(), stamp)),
             (Some(_), Some(_)) => changes.push(VaultChange::new(p, ChangeKind::Modify)),
-            (None, Some(size)) => removed.push((p.clone(), *size)),
+            (None, Some(stamp)) => removed.push((p.clone(), stamp)),
             // A folder without files (new, or gone) changes the tree, not the index.
             (None, None) if root.join(p).is_dir() => folders.push((p.clone(), ChangeKind::Create)),
             (None, None) if !root.join(p).exists() => folders.push((p.clone(), ChangeKind::Remove)),
             (None, None) => {}
         }
     }
-    for (path, size) in &created {
-        let from: Vec<&(String, u64)> = removed.iter().filter(|(_, s)| s == size).collect();
-        let same = created.iter().filter(|(_, s)| s == size).count();
-        if let ([(old, _)], 1) = (from.as_slice(), same) {
-            changes.push(VaultChange {
+    let mut moved = moved_files(conn, root, &removed, &created)?;
+    for (path, _) in &created {
+        changes.push(match moved.remove(path) {
+            Some(old) => VaultChange {
                 path: path.clone(),
                 kind: ChangeKind::Rename,
-                from: Some(old.clone()),
-            });
-        } else {
-            changes.push(VaultChange::new(path, ChangeKind::Create));
-        }
+                from: Some(old),
+            },
+            None => VaultChange::new(path, ChangeKind::Create),
+        });
     }
     let renamed: HashSet<String> = changes.iter().filter_map(|c| c.from.clone()).collect();
     for (path, _) in &removed {
@@ -158,18 +169,15 @@ pub fn map_events(root: &Path, raw: &[PathBuf], known: &HashMap<String, u64>) ->
         }
     }
     changes.sort_by(|a, b| a.path.cmp(&b.path));
-    changes
-}
-
-/// The indexed paths and sizes, as `map_events` needs them.
-pub fn known_files(conn: &Connection) -> rusqlite::Result<HashMap<String, u64>> {
-    let mut stmt = conn.prepare("SELECT path, size FROM files")?;
-    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)))?;
-    rows.collect()
+    Ok(changes)
 }
 
 /// Applies `changes` to the index: changed notes are re-extracted, removed ones dropped and a
 /// renamed one moves to its new path. Links are re-resolved when the set of files changed.
+///
+/// A batch that only modifies files reads just those: the link targets come from the index. Any
+/// other batch walks the vault, and one that changes a `.gitignore` or `.ignore` file is followed
+/// by a scan, which adds and drops what the rules now say.
 pub fn apply_changes(
     conn: &mut Connection,
     root: &Path,
@@ -178,15 +186,23 @@ pub fn apply_changes(
     if changes.is_empty() {
         return Ok(ScanSummary::default());
     }
-    let files = walk_vault(root);
+    let (changes, files, mut paths) = match contents_only(conn, root, changes)? {
+        Some((apply, _)) if apply.is_empty() => return Ok(ScanSummary::default()),
+        Some((apply, files)) => (apply, files, indexed_paths(conn)?),
+        None => {
+            let files = walk_vault(root);
+            let paths = files.iter().map(|f| f.path.clone()).collect();
+            (changes.iter().collect(), files, paths)
+        }
+    };
     let present: HashMap<&str, &VaultFile> = files.iter().map(|f| (f.path.as_str(), f)).collect();
     // A highlight file is no link target.
-    let paths: Vec<&str> = files
-        .iter()
-        .map(|f| f.path.as_str())
-        .filter(|p| !super::is_highlight(p))
-        .collect();
+    paths.retain(|p| !super::is_highlight(p));
     let resolver = Resolver::new(&paths);
+    // A rules file renamed to another name takes its rules along.
+    let rules_changed = changes
+        .iter()
+        .any(|c| is_ignore_file(&c.path) || c.from.as_deref().is_some_and(is_ignore_file));
 
     let tx = conn.transaction()?;
     let mut summary = ScanSummary::default();
@@ -247,5 +263,191 @@ pub fn apply_changes(
         reresolve_all(&tx, &resolver)?;
     }
     tx.commit()?;
+    if rules_changed {
+        let scanned = scan(conn, root, |_| {})?;
+        summary.extracted += scanned.extracted;
+        summary.removed += scanned.removed;
+    }
     Ok(summary)
+}
+
+/// Maps one batch of the watcher to changes and applies them to the index at `db`; `changed` gets
+/// what was applied. `rescan` is called instead when events were lost or the batch could not be
+/// applied, so that the index does not stay behind the disk.
+pub fn follow_batch(
+    db: &Path,
+    root: &Path,
+    batch: &Batch,
+    changed: impl FnOnce(&[VaultChange]),
+    rescan: impl FnOnce(),
+) {
+    if batch.rescan {
+        return rescan();
+    }
+    let applied = super::open(db).and_then(|mut conn| {
+        let changes = map_events(&conn, root, &batch.paths)?;
+        apply_changes(&mut conn, root, &changes)?;
+        Ok(changes)
+    });
+    match applied {
+        Ok(changes) if changes.is_empty() => {}
+        Ok(changes) => changed(&changes),
+        Err(e) => {
+            log::warn!("changes of the vault not applied, scanning it again: {e}");
+            rescan();
+        }
+    }
+}
+
+/// What a scan after lost events found.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Rescanned {
+    /// The files that differ from what the index held; a rename shows as remove and create.
+    pub changes: Vec<VaultChange>,
+    /// The number of notes of the index after the scan.
+    pub notes: usize,
+}
+
+/// The indexed paths with what tells that a file changed.
+fn stamps(conn: &Connection) -> rusqlite::Result<HashMap<String, (i64, i64)>> {
+    let mut stmt = conn.prepare("SELECT path, size, mtime_ns FROM files")?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
+    rows.collect()
+}
+
+/// Brings the index at `db` in line with the vault at `root` and says what differed.
+pub fn rescan(db: &Path, root: &Path) -> rusqlite::Result<Rescanned> {
+    let mut conn = super::open(db)?;
+    let before = stamps(&conn)?;
+    scan(&mut conn, root, |_| {})?;
+    let after = stamps(&conn)?;
+    let mut changes: Vec<VaultChange> = after
+        .iter()
+        .filter_map(|(path, stamp)| match before.get(path) {
+            None => Some(VaultChange::new(path, ChangeKind::Create)),
+            Some(old) if old != stamp => Some(VaultChange::new(path, ChangeKind::Modify)),
+            Some(_) => None,
+        })
+        .chain(
+            before
+                .keys()
+                .filter(|path| !after.contains_key(*path))
+                .map(|path| VaultChange::new(path, ChangeKind::Remove)),
+        )
+        .collect();
+    changes.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(Rescanned {
+        changes,
+        notes: super::read::note_count(&conn)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+    use std::cell::{Cell, RefCell};
+    use std::fs;
+
+    /// A vault with `a.md` and its scanned index; returns the folder, the vault and the index.
+    fn vault() -> (TestDir, PathBuf, PathBuf) {
+        let dir = TestDir::new("nixe-follow-");
+        let root = dir.join("vault");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("a.md"), "a").unwrap();
+        let db = dir.join("index.sqlite");
+        rescan(&db, &root).unwrap();
+        (dir, root, db)
+    }
+
+    fn batch(root: &Path, names: &[&str], rescan: bool) -> Batch {
+        Batch {
+            paths: names.iter().map(|n| root.join(n)).collect(),
+            rescan,
+        }
+    }
+
+    /// Follows `batch` and returns the applied changes and how often a rescan was asked for.
+    fn follow(db: &Path, root: &Path, batch: &Batch) -> (Vec<VaultChange>, usize) {
+        let applied = RefCell::new(Vec::new());
+        let rescans = Cell::new(0);
+        follow_batch(
+            db,
+            root,
+            batch,
+            |changes| applied.borrow_mut().extend_from_slice(changes),
+            || rescans.set(rescans.get() + 1),
+        );
+        (applied.into_inner(), rescans.get())
+    }
+
+    #[test]
+    fn an_applied_batch_needs_no_rescan() {
+        let (_dir, root, db) = vault();
+        fs::write(root.join("b.md"), "b").unwrap();
+        let (applied, rescans) = follow(&db, &root, &batch(&root, &["b.md"], false));
+        assert_eq!(applied, [VaultChange::new("b.md", ChangeKind::Create)]);
+        assert_eq!(rescans, 0);
+    }
+
+    #[test]
+    fn a_batch_with_lost_events_is_followed_by_a_scan_only() {
+        let (_dir, root, db) = vault();
+        fs::write(root.join("b.md"), "b").unwrap();
+        assert_eq!(
+            follow(&db, &root, &batch(&root, &["b.md"], true)),
+            (Vec::new(), 1)
+        );
+    }
+
+    #[test]
+    fn a_batch_that_cannot_be_applied_is_followed_by_a_scan_that_catches_up() {
+        let (_dir, root, db) = vault();
+        let conn = crate::index::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER fail BEFORE INSERT ON notes BEGIN SELECT RAISE(ABORT, 'no'); END",
+        )
+        .unwrap();
+        fs::write(root.join("b.md"), "b").unwrap();
+        assert_eq!(
+            follow(&db, &root, &batch(&root, &["b.md"], false)),
+            (Vec::new(), 1)
+        );
+        // The failure was a passing one.
+        conn.execute_batch("DROP TRIGGER fail").unwrap();
+        let scanned = rescan(&db, &root).unwrap();
+        assert_eq!(
+            scanned.changes,
+            [VaultChange::new("b.md", ChangeKind::Create)]
+        );
+        assert_eq!(scanned.notes, 2);
+    }
+
+    #[test]
+    fn an_index_that_cannot_be_opened_asks_for_a_scan() {
+        let (dir, root, _db) = vault();
+        // A folder is no database.
+        let (applied, rescans) = follow(&dir, &root, &batch(&root, &["a.md"], false));
+        assert!(applied.is_empty());
+        assert_eq!(rescans, 1);
+    }
+
+    #[test]
+    fn a_rescan_says_what_was_created_modified_and_removed() {
+        let (_dir, root, db) = vault();
+        fs::write(root.join("gone.md"), "g").unwrap();
+        rescan(&db, &root).unwrap();
+        fs::remove_file(root.join("gone.md")).unwrap();
+        fs::write(root.join("a.md"), "longer").unwrap();
+        fs::write(root.join("new.md"), "n").unwrap();
+        assert_eq!(
+            rescan(&db, &root).unwrap().changes,
+            [
+                VaultChange::new("a.md", ChangeKind::Modify),
+                VaultChange::new("gone.md", ChangeKind::Remove),
+                VaultChange::new("new.md", ChangeKind::Create),
+            ]
+        );
+        assert_eq!(rescan(&db, &root).unwrap().changes, []);
+    }
 }

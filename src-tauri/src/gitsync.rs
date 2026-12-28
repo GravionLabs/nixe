@@ -4,6 +4,7 @@
 pub(crate) mod checkout;
 #[cfg(test)]
 mod probe;
+pub mod proxy;
 pub mod repair;
 mod replay;
 
@@ -11,28 +12,24 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 use crate::command_error::{CommandError, ErrorCode};
-use crate::credentials::{self, TokenStore};
+use crate::credentials;
+use crate::gitprovider::{Hosts, Tokens};
 use checkout::{commit_open_changes, move_branch};
 use git2::{Cred, FetchOptions, PushOptions, RemoteCallbacks, Repository};
 use replay::replay;
 
-/// True for plain `https://<allowed host>/...` URLs (github.com or a configured GitHub
-/// Enterprise host) without user info, whitespace or control characters. Only such URLs may
-/// ever receive the token.
-pub fn is_github_https(url: &str) -> bool {
-    crate::gitprovider::is_allowed_https(url)
-}
-
-/// The token of one remote operation and whether the server rejected it.
+/// The token of one remote operation, the hosts it may go to and whether the server rejected it.
 pub struct Auth {
     token: String,
+    hosts: Hosts,
     rejected: Cell<bool>,
 }
 
 impl Auth {
-    pub fn new(token: String) -> Self {
+    pub fn new(token: String, hosts: Hosts) -> Self {
         Self {
             token,
+            hosts,
             rejected: Cell::new(false),
         }
     }
@@ -40,26 +37,32 @@ impl Auth {
     pub fn rejected(&self) -> bool {
         self.rejected.get()
     }
+
+    /// The token for a request to `url`; refused for a host that is not allowed.
+    fn credential(&self, url: &str) -> Result<Cred, git2::Error> {
+        if !self.hosts.is_allowed_https(url) {
+            return Err(git2::Error::from_str(
+                "refusing to send credentials to a host that is not configured",
+            ));
+        }
+        // GitHub accepts a personal access token as the password of any user name.
+        Cred::userpass_plaintext("x-access-token", &self.token)
+    }
 }
 
 pub fn callbacks(auth: Option<&Auth>) -> RemoteCallbacks<'_> {
     let mut cb = RemoteCallbacks::new();
     if let Some(auth) = auth {
         let mut offered = false;
-        // GitHub accepts a personal access token as the password of any user name.
         cb.credentials(move |url, _, _| {
-            if !is_github_https(url) {
-                return Err(git2::Error::from_str(
-                    "refusing to send credentials to a host that is not configured",
-                ));
-            }
+            let credential = auth.credential(url)?;
             // libgit2 asks again after a rejected credential: fail instead of looping.
             if offered {
                 auth.rejected.set(true);
                 return Err(git2::Error::from_str("authentication failed"));
             }
             offered = true;
-            Cred::userpass_plaintext("x-access-token", &auth.token)
+            Ok(credential)
         });
     }
     cb
@@ -178,7 +181,10 @@ fn fetch_branch(
     let mut remote = repo.find_remote("origin")?;
     let mut fo = FetchOptions::new();
     fo.remote_callbacks(callbacks(auth));
-    remote.fetch(&[branch], Some(&mut fo), None)?;
+    fo.proxy_options(proxy::options());
+    remote
+        .fetch(&[branch], Some(&mut fo), None)
+        .map_err(|e| proxy::explain_remote(e, repo, &remote, remote.url().ok()))?;
     let wanted = format!("refs/heads/{branch}");
     let tip = remote
         .list()?
@@ -255,7 +261,7 @@ pub fn push(dir: &Path, auth: Option<&Auth>) -> Result<(), git2::Error> {
     let branch = branch_name(&repo)?;
     let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
     let mut remote = repo.find_remote("origin")?;
-    push_refspecs(&mut remote, &[spec], auth)
+    push_refspecs(&repo, &mut remote, &[spec], auth)
 }
 
 /// The start of the error of a ref the server refused: `push-rejected:<ref>: <server message>`.
@@ -265,6 +271,7 @@ pub const PUSH_REJECTED: &str = "push-rejected:";
 /// pre-receive hook, locked ref). libgit2 returns `Ok` then and reports the refusal only through
 /// `push_update_reference`; it also leaves the remote-tracking ref of a refused ref as it was.
 pub fn push_refspecs(
+    repo: &Repository,
     remote: &mut git2::Remote<'_>,
     specs: &[String],
     auth: Option<&Auth>,
@@ -282,7 +289,11 @@ pub fn push_refspecs(
         });
         let mut po = PushOptions::new();
         po.remote_callbacks(cb);
-        remote.push(specs, Some(&mut po))?;
+        po.proxy_options(proxy::options());
+        remote.push(specs, Some(&mut po)).map_err(|e| {
+            let url = remote.pushurl().ok().flatten().or(remote.url().ok());
+            proxy::explain_remote(e, repo, remote, url)
+        })?;
     }
     match refused.into_inner() {
         Some(message) => Err(git2::Error::from_str(&message)),
@@ -292,20 +303,24 @@ pub fn push_refspecs(
 
 /// Runs a remote operation with the token stored for the host of `url`.
 ///
-/// A GitHub url without a stored token gives `auth-required:<host>` without touching the
-/// network; a token the server rejects gives `auth-failed:<host>`. The frontend asks for a
-/// (new) token on both. Other urls (a local path) need no token.
+/// An allowed url (`Hosts::is_allowed_https`) without a stored token gives `auth-required:<host>`
+/// without touching the network; a token the server rejects gives `auth-failed:<host>`. The
+/// frontend asks for a (new) token on both. The operation of any other url (a local path, a host
+/// that is not allowed) runs without a token.
 pub fn with_auth<T>(
     url: &str,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
     op: impl FnOnce(Option<&Auth>) -> Result<T, git2::Error>,
 ) -> Result<T, CommandError> {
     let host = match credentials::host_of(url) {
-        Some(host) if is_github_https(url) => host,
+        Some(host) if tokens.hosts.is_allowed_https(url) => host,
         _ => return op(None).map_err(err),
     };
     // The error of the keychain is foreign text.
-    let token = store.get(&host).map_err(|e| CommandError::classify(&e))?;
+    let token = tokens
+        .store
+        .get(&host)
+        .map_err(|e| CommandError::classify(&e))?;
     let Some(token) = token else {
         return Err(auth_error(
             ErrorCode::AuthRequired,
@@ -313,7 +328,7 @@ pub fn with_auth<T>(
             &host,
         ));
     };
-    let auth = Auth::new(token);
+    let auth = Auth::new(token, tokens.hosts.clone());
     match op(Some(&auth)) {
         Ok(value) => Ok(value),
         Err(_) if auth.rejected() => Err(auth_error(
@@ -391,17 +406,17 @@ pub struct SyncReport {
 pub fn sync_vault(
     dir: &Path,
     fallback: Option<&crate::git::Identity>,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
 ) -> Result<SyncReport, CommandError> {
-    crate::git::lock::locked(dir, || sync_locked(dir, fallback, store))
+    crate::git::lock::locked(dir, || sync_locked(dir, fallback, tokens))
 }
 
 fn sync_locked(
     dir: &Path,
     fallback: Option<&crate::git::Identity>,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
 ) -> Result<SyncReport, CommandError> {
-    use crate::git::{Git2Backend, GitBackend};
+    use crate::git::Git2Backend;
     let Ok(repo) = Repository::open(dir) else {
         return Err(crate::git::not_a_repository());
     };
@@ -432,7 +447,7 @@ fn sync_locked(
         .ok()
         .and_then(|r| r.head().ok().and_then(|h| h.target()))
         .map(|id| id.to_string());
-    let (pulled, conflicts) = with_auth(&url, store, |auth| {
+    let (pulled, conflicts) = with_auth(&url, tokens, |auth| {
         pull_rebase_keeping_both(dir, auth, &stamp)
     })?;
     report.pulled = matches!(pulled, Pulled::FastForward | Pulled::Rebased);
@@ -442,7 +457,7 @@ fn sync_locked(
     report.conflicts.extend(conflicts);
     // Decided from the branch on the remote, not from `ahead`: a new vault has no upstream yet.
     if pulled == Pulled::NoRemoteBranch || !remote_has_head(dir).map_err(err)? {
-        with_auth(&url, store, |auth| push(dir, auth))?;
+        with_auth(&url, tokens, |auth| push(dir, auth))?;
         report.pushed = true;
     }
     set_missing_upstream(dir).map_err(err)?;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { cursorCharRight } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
@@ -425,5 +425,49 @@ describe("links in a rendered block", () => {
     view?.destroy();
     document.body.innerHTML = "";
     expect(click(mountCallout(), "a.wikilink").defaultPrevented).toBe(false);
+  });
+});
+
+describe("livePreview with several cursors", () => {
+  const two = (doc: string, a: number, b: number) => {
+    const v = mount(doc, a);
+    v.setState(
+      EditorState.create({
+        doc,
+        selection: EditorSelection.create([EditorSelection.cursor(a), EditorSelection.cursor(b)]),
+        extensions: [
+          EditorState.allowMultipleSelections.of(true),
+          livePreview({ render: (el) => (el.textContent = "rendered") }),
+        ],
+      }),
+    );
+    return v;
+  };
+  const lines = (v: EditorView) =>
+    [...v.dom.querySelectorAll(".cm-line")].map((l) => l.textContent);
+
+  it("shows the marks of every line that holds a cursor", () => {
+    const doc = "**a**\n\n**b**\n\n**c**";
+    const v = two(doc, 2, doc.indexOf("b"));
+    expect(lines(v)).toEqual(["**a**", "", "**b**", "", "c"]);
+  });
+
+  it("adds a cursor on Alt+click on a rendered block", () => {
+    const v = mount("text\n\n> [!note] head\n> body", 0);
+    v.setState(
+      EditorState.create({
+        doc: v.state.doc,
+        extensions: [
+          EditorState.allowMultipleSelections.of(true),
+          livePreview({ render: (el) => (el.textContent = "rendered") }),
+        ],
+      }),
+    );
+    v.dom
+      .querySelector(".cm-live-block")!
+      .dispatchEvent(
+        new MouseEvent("mousedown", { button: 0, altKey: true, bubbles: true, cancelable: true }),
+      );
+    expect(v.state.selection.ranges).toHaveLength(2);
   });
 });

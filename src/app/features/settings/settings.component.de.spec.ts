@@ -14,23 +14,25 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { parseTranslations } from "../../core/i18n/language";
 import { backend } from "../../core/file/backend";
-import { HX_SETTINGS_OPTIONS } from "../../core/settings/settings.service";
+import { HX_SETTINGS_OPTIONS } from "../../core/settings/settings-options";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { GitTokenSettingComponent } from "./git-token-setting.component";
 import { LocationsSettingComponent } from "./locations-setting.component";
 import { SettingsComponent } from "./settings.component";
 import { ShortcutSettingComponent } from "./shortcut-setting.component";
 import { ToolbarSettingComponent } from "./toolbar-setting.component";
+import { UnmappedSettingComponent } from "./unmapped-setting.component";
 
 const rows = [
   GitTokenSettingComponent,
   LocationsSettingComponent,
   ShortcutSettingComponent,
   ToolbarSettingComponent,
+  UnmappedSettingComponent,
 ];
 // The specs compile with JIT, which does not register signal inputs and queries (settings.component.spec.ts).
 for (const row of rows) Input({ isSignal: true, required: true } as Input)(row.prototype, "item");
-for (const name of ["shortcutRow", "tokenRow", "locationsRow", "toolbarRow"]) {
+for (const name of ["shortcutRow", "tokenRow", "locationsRow", "toolbarRow", "unmappedRow"]) {
   ViewChild(name, { isSignal: true } as { static: false })(SettingsComponent.prototype, name);
 }
 
@@ -120,6 +122,20 @@ describe("SettingsComponent in German", () => {
     const own = helix.map((s) => s.textContent).join(" ");
     expect(own).not.toMatch(/\b(Theme|Light|Dark|Density|Comfortable|Compact|Fonts|UI font)\b/);
     fixture.nativeElement.remove();
+  });
+
+  it("shows the example of a variable name in German (#1997)", () => {
+    const fixture = TestBed.createComponent(LocationsSettingComponent);
+    fixture.componentRef.setInput("item", {
+      id: "location-variables",
+      variables: () => [],
+      reserved: [],
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('input[aria-label="Variablenname"]')!.getAttribute("placeholder")).toBe(
+      "Bücher",
+    );
   });
 
   it("finds the pages by their German names with the search of the view", async () => {

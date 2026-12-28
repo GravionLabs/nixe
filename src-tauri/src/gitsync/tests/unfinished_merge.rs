@@ -2,7 +2,7 @@
 //! refused and changes nothing.
 
 use super::*;
-use crate::git::{Git2Backend, GitBackend};
+use crate::git::Git2Backend;
 use git2::{BranchType, Oid, RepositoryState};
 
 /// `b` with `main` and the branch `other`, which changed the same line of `a.md`.
@@ -74,7 +74,7 @@ fn state(dirs: &[TestDir], b: &Path) -> State {
 
 fn assert_refused(dirs: &[TestDir], b: &Path) {
     let before = state(dirs, b);
-    let error = sync_vault(b, Some(&ident()), &credentials::MemoryStore::default()).unwrap_err();
+    let error = sync_vault(b, Some(&ident()), Tokens::none()).unwrap_err();
     assert_eq!(error.code, ErrorCode::UnfinishedMerge, "{error}");
     assert_eq!(state(dirs, b), before);
 }

@@ -1,7 +1,9 @@
+import { hxFuzzyMatch, hxFuzzyRank } from "@gravionlabs/helix-ui";
+
 import type { LinkFormat } from "../file/backend";
 import { dirname } from "../markdown/paths";
 import type { SwitcherEntry } from "../switcher/fuzzy";
-import { fuzzyScore, rank } from "../switcher/fuzzy";
+import { bestMatch, rank, withoutChance } from "../switcher/fuzzy";
 
 /** Pure parts of the `[[` and `#` autocomplete: where a completion starts, and what it offers. */
 
@@ -174,12 +176,9 @@ export interface PlainOption {
 
 export function headingOptions(headings: readonly HeadingRef[], query: string): PlainOption[] {
   const q = query.trim();
-  return headings
-    .map((h) => ({ h, score: q ? fuzzyScore(q, h.text) : 0 }))
-    .filter((x): x is { h: HeadingRef; score: number } => x.score !== null)
-    .sort((a, b) => b.score - a.score)
+  return hxFuzzyRank(headings, q, (h) => h.text)
     .slice(0, MAX_OPTIONS)
-    .map(({ h }) => ({
+    .map(({ item: h }) => ({
       label: h.text,
       detail: "#".repeat(h.level),
       insert: headingLinkText(h.text),
@@ -188,13 +187,12 @@ export function headingOptions(headings: readonly HeadingRef[], query: string): 
 
 export function blockOptions(blocks: readonly BlockRef[], query: string): PlainOption[] {
   const q = query.trim();
-  return blocks
-    .map((b) => ({
-      b,
-      score: q ? Math.max(fuzzyScore(q, b.id) ?? -Infinity, fuzzyScore(q, b.text) ?? -Infinity) : 0,
-    }))
-    .filter((x) => x.score > -Infinity)
-    .sort((a, b) => b.score - a.score)
+  const found = blocks.flatMap((b) => {
+    const match = bestMatch(q, [b.id, b.text]);
+    return match ? [{ b, match }] : [];
+  });
+  return withoutChance(found, (x) => x.match.kind === "scattered")
+    .sort((a, b) => b.match.score - a.match.score)
     .slice(0, MAX_OPTIONS)
     .map(({ b }) => ({ label: b.id, detail: b.text.slice(0, 80), insert: b.id }));
 }
@@ -205,8 +203,12 @@ export function tagOptions(
   query: string,
 ): PlainOption[] {
   const q = query.trim();
-  return tags
-    .filter((t) => !q || fuzzyScore(q, t.tag) !== null)
+  const found = tags.flatMap((t) => {
+    const match = hxFuzzyMatch(q, t.tag);
+    return match ? [{ t, match }] : [];
+  });
+  return withoutChance(found, (x) => x.match.kind === "scattered")
+    .map((x) => x.t)
     .slice(0, MAX_OPTIONS)
     .map((t) => ({ label: t.tag, detail: String(t.count), insert: t.tag }));
 }

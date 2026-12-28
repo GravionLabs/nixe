@@ -33,8 +33,11 @@ The runner and `baseline.mts` come from the installed `ratchet` skill; the check
   attributes; `alert`, `ask`, `confirm`, `message`, `notify`, `prompt`.
 
 The lists are in `scripts/ratchets/check-i18n-unmarked-ratchet.mts`. It is a heuristic: a text that
-reaches the user another way (a function's return value) is not counted, and a false positive
-(a product name, a font list) stays in the baseline.
+reaches the user another way (a function's return value) is not counted. A text that must not be
+translated is not marked: a rule of `NOT_TRANSLATABLE` in the script leaves it out and names why
+(product names, the letter sample "Aa", CSS font-family lists, file names and paths, YAML that the
+app writes). The baseline is empty, so every new unmarked text fails. A new false positive gets a
+rule, not a baseline entry.
 
 - A new file or a higher count fails: remove the violation. A baseline that grew against the base
   branch fails too; only the owner merges an intended growth.

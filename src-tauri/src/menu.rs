@@ -37,6 +37,11 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("new-tab", "New Tab", "Neuer Tab"),
     ("close-tab", "Close Tab", "Tab schließen"),
     (
+        "reopen-closed-tab",
+        "Reopen Closed Tab",
+        "Geschlossenen Tab wieder öffnen",
+    ),
+    (
         "split-right",
         "Split Tab to the Right",
         "Tab nach rechts teilen",
@@ -124,6 +129,27 @@ pub fn label(id: &str, lang: Language) -> String {
     )
 }
 
+/// A predefined item of the Edit menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EditItem {
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
+
+/// The items of the Edit menu. On macOS the webview gets ⌘X, ⌘C, ⌘V and ⌘A only through them
+/// (#2061). Elsewhere the webview handles cut and paste itself, and an accelerator of the menu
+/// would take Ctrl+V from the terminal.
+fn edit_items(macos: bool) -> &'static [EditItem] {
+    use EditItem::{Copy, Cut, Paste, SelectAll};
+    if macos {
+        &[Cut, Copy, Paste, SelectAll]
+    } else {
+        &[Copy, SelectAll]
+    }
+}
+
 pub fn build<R: Runtime>(app: &AppHandle<R>, lang: Language) -> tauri::Result<Menu<R>> {
     let item = |id: &str, accelerator: Option<&str>| {
         let builder = MenuItemBuilder::with_id(id, label(id, lang));
@@ -148,6 +174,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, lang: Language) -> tauri::Result<Me
         .item(&item("new-tab", Some("CmdOrCtrl+T"))?)
         // Closes the tab; the frontend closes the window when only an empty tab is left.
         .item(&item("close-tab", Some("CmdOrCtrl+W"))?)
+        .item(&item("reopen-closed-tab", Some("CmdOrCtrl+Shift+T"))?)
         .item(&item("split-right", None)?);
     if !cfg!(target_os = "macos") {
         file = file
@@ -156,10 +183,16 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, lang: Language) -> tauri::Result<Me
             .quit();
     }
 
-    let edit = SubmenuBuilder::new(app, label("edit", lang))
-        .copy()
-        .select_all()
-        .build()?;
+    let mut edit = SubmenuBuilder::new(app, label("edit", lang));
+    for entry in edit_items(cfg!(target_os = "macos")) {
+        edit = match entry {
+            EditItem::Cut => edit.cut(),
+            EditItem::Copy => edit.copy(),
+            EditItem::Paste => edit.paste(),
+            EditItem::SelectAll => edit.select_all(),
+        };
+    }
+    let edit = edit.build()?;
 
     let view = SubmenuBuilder::new(app, label("view", lang))
         .item(&item("back", Some("CmdOrCtrl+["))?)
@@ -314,6 +347,21 @@ mod tests {
             assert_eq!(label(id, Language::En), *en);
             assert_eq!(label(id, Language::De), *de);
         }
+    }
+
+    #[test]
+    fn the_edit_menu_of_macos_cuts_and_pastes() {
+        // #2061: without these items ⌘X and ⌘V never reach the webview.
+        assert_eq!(
+            edit_items(true),
+            [
+                EditItem::Cut,
+                EditItem::Copy,
+                EditItem::Paste,
+                EditItem::SelectAll
+            ]
+        );
+        assert_eq!(edit_items(false), [EditItem::Copy, EditItem::SelectAll]);
     }
 
     #[test]

@@ -1,0 +1,18 @@
+{
+  "cases": [
+    { "query": "vault index", "expected": "Index.md", "comment": "title" },
+    { "query": "every property type", "expected": "Frontmatter.md", "comment": "title" },
+    { "query": "keeping notes as plain files", "expected": "Links/Example Article.md", "comment": "words of the text" },
+    { "query": "sibling note", "expected": "folder/Note.md", "comment": "heading" },
+    { "query": "invalid yaml", "expected": "Broken.md", "comment": "words of the text, any order" },
+    { "query": "single alias", "expected": "Frontmatter.md", "comment": "alias" },
+    { "query": "too deep", "expected": "L4.md", "comment": "words of the text" },
+    { "query": "bookmark to read later", "expected": "Links/Unread Page.md", "comment": "synonym" },
+    { "query": "damaged metadata", "expected": "Broken.md", "comment": "synonym" },
+    { "query": "Notizen als einfache Textdateien", "expected": "Links/Example Article.md", "comment": "German" },
+    { "query": "Geschwisternotiz", "expected": "folder/Note.md", "comment": "German" },
+    { "query": "why store my writing in ordinary documents", "expected": "Links/Example Article.md", "comment": "paraphrase" },
+    { "query": "pictures inside a grid", "expected": "Table.md", "comment": "paraphrase" },
+    { "query": "notes that include each other forever", "expected": "Loop A.md", "comment": "paraphrase" }
+  ]
+}

@@ -97,8 +97,10 @@ note; a refused asset stays a link in the HTML copy.
 
 Every entry point (`nixe clip`, `nixe import-links`, the New Link dialog `clip_link`, the capture
 window `capture_save_link`, the browser host `clip` and the MCP tool `clip_link`) saves a link
-through `links::clip_with` (`src-tauri/src/links/mod.rs`), which runs four stages, each a function
-with its own tests:
+through `links::clip_with` (`src-tauri/src/links/clip_impl/run.rs`), which runs four stages, each a
+function with its own tests. `resolve` and `source` are in `clip_impl/stages.rs`, the note stage
+`compose` in `links/mod.rs` and `archive_page` in `clip_impl/archive_files.rs`; the clip of the app
+(`save_link`) is in `clip_impl/save.rs`:
 
 1. **resolve** (`resolve`): the URL must be `http` or `https`; normalized, it is looked up in
    `KnownUrls`, the link notes of the vault read from the index once (one open, one scan). A match
@@ -200,7 +202,10 @@ that does not load within 30 s or a file that cannot be written is logged and be
 The New Link dialog (`clip_link`) and the capture window (`capture_save_link`) return as soon as
 the note is written (the stages resolve, source and note of [clip stages](#clip-stages)). The
 formats of `links.archive` of a page go into the archive queue of the app
-(`src-tauri/src/links/queue.rs`): one worker, one link at a time, started with the app.
+(`src-tauri/src/links/queue.rs`): one worker, one link at a time, started with the app. In
+`links/queue/`: `jobs.rs` holds what is queued and in which order, `worker.rs` makes the copies of
+one note, `state.rs` reads and writes the state file and sends the event, `copies.rs` handles the
+files in `.archive/` and the change of the note.
 
 - The worker writes each file to `.archive/` (a temp file and a rename) and only then adds its name
   to `archive` of the note. Only that key changes, as with Pin; `## Notes` and every other byte of
@@ -211,11 +216,12 @@ formats of `links.archive` of a page go into the archive queue of the app
   name, and no dialog: its formats are `unavailable`.
 - A page whose fetched HTML gives no reader text (its article is made by scripts) gets it from the
   rendered page: the worker reads `document.documentElement.outerHTML` in the same webview load as
-  screenshot and PDF (Linux; also without a format in `links.archive`), makes the reader text from
-  it and writes it into `## Archive` only while that section is empty or missing. A failure is
-  logged and leaves the note as it is. `nixe clip` has no webview and behaves as before. The read
-  runs in the render window, which has no IPC and a private session. The request does not survive
-  a restart of the app.
+  screenshot and PDF (Linux and macOS; also without a format in `links.archive`), makes the reader
+  text from it and writes it into `## Archive` only while that section is empty or missing. A
+  rendered document of more than 5 MiB, the limit of the fetched page, gives no reader text. A
+  failure is logged and leaves the note as it is. `nixe clip` has no webview and behaves as before.
+  The read runs in the render window, which has no IPC and a private session. The request does not
+  survive a restart of the app.
 - The HTML copy uses the page of the clip; after a restart the page is fetched again, and when that
   fails no format is made (the webview would render the error page). The webview of screenshot and
   PDF waits at most 30 s for the page.

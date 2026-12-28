@@ -16,14 +16,41 @@ The integration tests are one binary, `it`: `src-tauri/tests/it/main.rs` declare
 
 Debug and test builds keep line tables only for the crate and no debuginfo for dependencies (`[profile.dev]` in `src-tauri/Cargo.toml`): a backtrace names file and line of the crate, a debugger shows no variables. For one session with full debuginfo set `CARGO_PROFILE_DEV_DEBUG=true`.
 
+## What belongs in `tests/it/`
+
+A rule is tested once, at the cheapest layer that owns it: usually a unit test next to the function in `src/`. A test belongs in `tests/it/` when it shows something a unit test cannot:
+
+- the protocol of `nixe mcp` (the listed tools, their annotations, their arguments and results),
+- flags and how the command line reads its arguments (one search with a leading minus shows that the term is not read as an option),
+- exit codes (`CliError::Usage`, `CliError::Failed`, the process of `nixe mcp`) and output formats,
+- that a tool or a command calls its guard: one refusal per writing MCP tool through the server, which leaves the vault unchanged. The list of bad paths or values is in the unit test of the guard,
+- the parts working together (a write, then a search that finds it), or a check of the whole crate or repository.
+
+A rule that can only be reached through the process becomes a function with its own unit test first.
+
 ## End to end in a real web view
 
 The unit tests use a fake renderer. The web views are checked with a built app by the `pdf-export` job of `ci.yml` (`pnpm tauri build --debug --no-bundle`, then `node scripts/pdf-export-e2e.mjs src-tauri/target/debug/nixe [folder for the PDFs]`; on Linux with `dbus-run-session -- xvfb-run -a`: on the user bus of a CI runner every app start waits 25 s for `xdg-desktop-portal`, #1704). On a pull request the job runs only when the `changes` job sets `pdf=true` (#1700): a changed input of the export or of the platform build (`ci.yml`, these scripts, `Cargo.toml`/`Cargo.lock`/`build.rs`/`tauri*.json`/`capabilities/`, the toolchain, `package.json`/`pnpm-lock.yaml`/`patches/`/`angular.json`/`tsconfig*.json`, the export path of the crate and `links/`, the core folders the frontend export imports, the top-level `src/*` files), a changed non-test `.rs` file below `src-tauri/src/` with a platform `cfg` (it is the only job that builds the app on macOS and Windows), or an error while listing the files. A new import of `core/export/` from another core folder fails `src/testing/ci-changes.spec.ts` until the folder is in the list of `ci.yml`. Pushes and manual runs always run it.
 
 - `scripts/pdf-export-e2e.mjs`: the silent PDF of `nixe export`, on Linux, macOS and Windows.
-- `scripts/link-archive-e2e.mjs`, run by the former: the PDF of a saved link on Linux and macOS and its screenshot on macOS (`AppRenderer` of `links/render.rs`). It serves a page 3000 CSS pixels high on `127.0.0.1` and checks that each PDF has at least two pages and that each PNG is at least twice as high as wide and holds the colored block of the bottom of the page.
+- `scripts/link-archive-e2e.mjs`, run by the former: the PDF and the DOM of a saved link on Linux and macOS and its screenshot on macOS (`AppRenderer` of `links/render.rs`). It serves a page 3000 CSS pixels high on `127.0.0.1` and checks that each DOM holds the text that the script of the page wrote, that each PDF has at least two pages and that each PNG is at least twice as high as wide and holds the colored block of the bottom of the page.
 
 A debug build renders from the command line for it: with `NIXE_RENDER_E2E=<url>` and `NIXE_RENDER_E2E_OUT=<folder>` it starts without its main window, renders the page twice in one process (`page.pdf`, `page-2.pdf`, on macOS also `page.png`, `page-2.png`) and ends, with exit code 1 and the reason on stderr when a render failed. The code is behind `cfg(debug_assertions)`: a release build ignores both variables.
+
+## Start check of the built app
+
+The `start-check` job of `ci.yml` checks on Linux that the built app starts at all (#1950, after the white window of #520): it opens a copy of `fixtures/vault` and has to show the text of its `Index.md`, without a CSP violation since the start. The dev app and the demo build have no CSP, so only this check and a packaged app see one. It does not cover the release bundle, macOS, Windows or the phone apps, and it clicks nothing. Run it locally with
+
+```sh
+pnpm tauri build --debug --no-bundle
+node scripts/start-check-e2e.mjs src-tauri/target/debug/nixe
+```
+
+(on Linux in front of `node`: `dbus-run-session -- xvfb-run -a`). The script keeps `HOME` and the XDG data, config and cache folders of the run in a temporary folder and removes it. The check is made for Linux: on macOS the web view keeps its own data outside of that folder, and on Windows the app data and the log stay in their usual places. It fails, with the reason and the last lines of `nixe.log`, when no report comes within two minutes (it then stops the app), when the app ends without one, or when the report names a CSP violation or something missing.
+
+With `NIXE_START_E2E=<file>` a debug build runs alone (no single instance, shortcut or tray), injects `src-tauri/src/start_check/page.js` before the scripts of the page, writes the result to the file and quits. The result holds the open vault and note, the text on screen, what is `missing` (also after 60 seconds without a rendered note) and the CSP `violations`. The code is behind `cfg(debug_assertions)`: a release build ignores the variable.
+
+On a pull request the job runs when the `changes` job sets `start=true`: a change of `src/`, `src-tauri/`, the lock files and build configuration (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/`, `angular.json`, `tsconfig*.json`, `.cargo/`, `rust-toolchain.toml`, `.github/actions/pnpm-cache/`), a file the crate embeds, `fixtures/vault/`, the script or `ci.yml`, or an error while listing the files. Pushes and manual runs always run it.
 
 ## Frontend tests on a crate change
 

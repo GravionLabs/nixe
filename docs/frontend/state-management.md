@@ -108,6 +108,13 @@ its back/forward history, scroll position and mode (viewer or editor) belong to 
 is created with that injector (`WorkspaceComponent` uses `ngComponentOutlet`), so the viewer and the
 editor inside need no knowledge of tabs.
 
+`TabsService` knows no reader. `EpubTabsService` (`core/epub/`) and `PdfTabsService` (`core/pdf/`) read
+a book or a PDF and then ask `TabsService` for its tab; `PdfTabsService` also owns the document until
+the tab closes ([pdf.md](pdf.md#who-owns-what)). `ReaderTabsService` (`core/links/`) picks one of them
+by the path. The general open functions (`openPreview`, `openInNewTab`, `openPinned`) hand a PDF to
+the token `PDF_OPENER` (`core/tabs/pdf-opener.ts`), which `app.config.ts` provides with
+`PdfTabsService`, so nothing in `core/tabs/` imports `core/epub/` or `core/pdf/` except types.
+
 The app-wide `DocumentService`, `EditorService` and `OutlineService` (`ACTIVE_TAB_PROVIDERS` in
 `app.config.ts`) are stand-ins that forward to the shown tab of the focused pane. Everything outside
 the panes (backlinks, outline, commands, the toolbar, the vault operations) therefore follows the
@@ -116,7 +123,9 @@ focus without change. A click or focus inside a pane focuses it.
 External changes reach every tab of a note, shown or hidden, in either pane (#1594). Two sources
 report them: the file watcher of the note of the focused pane (`file-changed`, to
 `TabsService.onExternalChange`) and the vault watcher (`vault-changed`): `AppEventsService` hands its
-batches with the vault root to `TabsService.onVaultChanged`, which takes the `modify` entries. They
+batches with the vault root to `TabsService.onVaultChanged`, which takes the `modify` entries. After
+a scan that follows lost events (`vault-rescanned`) `reloadVaultTabs` reads every tab of a file
+in the vault again. They
 cover the app's own vault-wide writes too (relink after a rename, replace, undo, a pulled version), not
 only the tabs' own saves. Each tab's `DocumentService.onExternalChange` reads the disk text: a tab
 without an open editor (hidden, or in the reading view) takes it as its content; an open editor
@@ -187,9 +196,16 @@ Focusing the other pane of a split does not write the unfocused pane's editor (f
   keeps its edits in the view). `ShownOrder` (`core/tabs/tab-limit.ts`) marks the shown tab on every
   `watch`; a tab restored with the layout and never shown counts as the oldest, in its order. Only when no
   tab qualifies does the open fail as on the desktop.
+- Closed tabs (#1989): `TabsService.closed` (`core/tabs/closed-tabs.ts`) keeps the last
+  `CLOSED_TABS_LIMIT` (50) tabs that `closeTab`, *Close others*, *Close to the right* and *Close all*
+  closed, as plain data (never the tab or its text); empty tabs and compare views are not kept. `reset`
+  (another folder) clears it, nothing is stored. `reopenClosedTab` (`core/tabs/reopen-tab.ts`) puts the
+  last one back into its pane (or the focused one) at its place, with its editor mode and line (PDF: page
+  and zoom; base: chosen view, sort and YAML mode), after the write of its unsaved text; an entry whose
+  file is gone is dropped.
 - Commands: `new-tab` (⌘/Ctrl+T), `close-tab` (⌘/Ctrl+W; closes the window when only an empty tab is
-  left), `close-other-tabs`, `close-tabs-right` and `close-all-tabs` (for the shown tab of the focused
-  pane; they never close the window), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`,
+  left), `reopen-closed-tab` (⌘/Ctrl+⇧T), `close-other-tabs`, `close-tabs-right` and `close-all-tabs`
+  (for the shown tab of the focused pane; they never close the window), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`,
   `unsplit`, `focus-other-pane`.
   ⌘/Ctrl+click on a link, a tree entry or a backlink opens the note in a new tab.
 - Shell layout (#896): `AppComponent` only composes the shell. `AppCommandsService` (`core/commands/app-commands.service.ts`)
@@ -274,7 +290,8 @@ warning and the window closes anyway. Phones send no close request.
   nixe's two Appearance sections reach helix's page through `appearance.extraSections` of
   `HX_SETTINGS_OPTIONS` (`SettingsService.appearanceSections`). Features and plugins register their
   own pages the same way, in a group that is registered first. Nixe's own pages are added in
-  `builtinSettings()` (`builtin-sections.ts`) with a `page(id, group, title, order, items)` call; the
+  `builtinSettings()` (`builtin-sections.ts`) with a `page(id, group, title, order, items)` call (the
+  `editor` page is `editorPage()` in `editor-page.ts`, the `about` page `aboutPage()`); the
   groups are `SETTINGS_GROUPS` there (`editor`, `vault`, `sync-tools`) or helix's
   `HX_SETTINGS_GROUP_APPEARANCE` and `HX_SETTINGS_GROUP_GENERAL`.
 - **Deep links.** `SettingsPageService.page` and `.collapsed` are the two models of the view, kept in
@@ -288,6 +305,8 @@ warning and the window closes anyway. Phones send no close request.
   component takes its row (the item's `row`, typed in `setting-rows.ts`) as the input `item` and keeps
   its own state (token field, location form) as long as the row is shown; a shortcut row cancels its
   recording and drops its unsaved shortcut when it goes.
+  The toolbar row and the note of a plugin that used unmapped API
+  ([plugins.md](../plugins.md#what-a-plugin-misses)) are `custom` items of the same kind.
 - **Obsidian settings** (new-note folder, attachment folder, link format, templates, daily notes) are
   read from `.nixe/config.json` (else their default) by `obsidian_settings` and shown read-only with their source file.
 - **Apply at once.** Items read and write the `SettingsService` signals with the same sanitizers as
@@ -348,3 +367,27 @@ shows as active. The state is not stored: after a restart the field is hidden. T
 narrows the tree to the notes and folders whose name contains the text, case-insensitive. Matching
 parts are highlighted, the folders of the matches are expanded (`WorkspaceService.setTreeFilter`
 loads the folders from the vault file list) and Escape clears the filter, hides the field and returns the focus to the tree.
+
+## Faking the backend in a spec
+
+`src/testing/fake-backend.ts` replaces the methods of `backend` with spies, so no spec needs the
+command names. An answer is given by method name and typed by `typeof backend`; `useFiles` answers
+the file commands from files in memory (`replaceTextFile` over a changed text fails as in the core).
+A method without an answer rejects with its name, and `verify()` names it even when the code caught
+the rejection.
+
+```ts
+beforeEach(() => {
+  fake = fakeBackend({ findWikiRoot: async () => "/v", watchFile: async () => undefined });
+  files = fake.useFiles({ "/v/a.md": "# A" });
+});
+afterEach(() => fake.verify());
+
+it("writes the note", async () => {
+  await doc.write("/v/a.md", "new");
+  expect(files.get("/v/a.md")).toBe("new");
+  expect(backend.writeTextFile).toHaveBeenCalledWith("/v/a.md", "new");
+});
+```
+
+The fake of `src/demo/kit/` is another thing: it answers commands by their Tauri name, in the browser.

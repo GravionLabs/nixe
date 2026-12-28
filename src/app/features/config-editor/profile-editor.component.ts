@@ -44,7 +44,7 @@ export class ProfileEditorComponent implements OnDestroy {
       this.view = createJsonEditor({
         parent,
         text: this.draft.text() ?? "",
-        ariaLabel: "JSON of profile.json",
+        ariaLabel: $localize`:@@vaultProfiles.edit.json.aria:JSON of profile.json`,
         theme: this.theme,
         initialTheme: jsonTheme(this.settings.dark(), this.settings.zoom()),
         changed: (text) => this.draft.edit(text),

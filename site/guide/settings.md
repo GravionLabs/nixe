@@ -50,6 +50,8 @@ Every command with its key. Click a key to change it. See [Keyboard shortcuts](.
 |---|---|
 | **LaTeX math** | Shows `$…$` and `$$…$$` as formulas |
 | **Wrap lines in code blocks** | Wraps long lines instead of scrolling sideways |
+| **Pair brackets and quotes** | Types the closing bracket, quote or backtick for you and wraps a selection. See [Editor](./editor) |
+| **Show line numbers** | Numbers every line of the file in the editor, in source mode and live preview. Off by default. See [Editor](./editor#line-numbers) |
 | **Open notes in a preview tab** | A click opens a note in a preview tab that the next click replaces. Off: every note gets a tab that stays |
 | **Link preview** | Shows a note when you point at a link to it: **Only with ⌘/Ctrl held** or **Always** |
 | **Default view for notes** | **Live preview**, **Source** or **Reading** for a new tab |
@@ -139,7 +141,8 @@ See [Git sync](./git-sync) for good values.
 |---|---|---|
 | Language | **Language** | **System**, **English** or **Deutsch**. Applies after a restart; **Restart now** does it at once |
 | About | **Version** | The running version of Nixe |
-| About | **Log folder**, **Log level** | Where the log file is and how much it records. Useful for a bug report |
+| About | **Release notes** | What each version changed. **Show release notes**, also a command of the palette, reads them from GitHub when you open them; without a network it links to the releases page. After an update Nixe says once that it was updated and offers **What's new**: the changes since the version you had. The notes are English |
+| About | **Log folder**, **Log level**; on a phone **Show log** and **Copy log** instead of the folder; on the iPhone and iPad also **Share log** | Where the log file is and how much it records. Useful for a bug report |
 
 ## What belongs to the vault
 

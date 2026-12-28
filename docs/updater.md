@@ -1,7 +1,7 @@
 # Auto update
 
 Nixe updates itself from the latest GitHub release on the desktop. On [Android](#android) it only tells about a newer
-release; the other sections are desktop only.
+release. [Release notes](#release-notes) are on every platform; the other sections are desktop only.
 
 | Part | What it does |
 | --- | --- |
@@ -18,7 +18,7 @@ version; raise them together (`src-tauri/tests/it/updater.rs` fails otherwise).
 - **Nixe → Check for Updates…** (macOS) or **Help → Check for Updates…**, the command palette, or the update item
   at the right of the status bar (it shows the running version next to it).
 - A check runs **only** when you ask for it (Nixe never calls `HxUpdateService.start()`). Nixe makes no other network call to look for updates, not at startup and
-  not on a timer.
+  not on a timer. [Release notes](#release-notes) are read only when you open them.
 - If a newer version exists, the update item shows `Update <version>`; its popover has the release notes and **Install and restart**. The package is
   downloaded and its signature is verified against `plugins.updater.pubkey` before it is installed. Unsaved text of
   the editor is written to disk before the installer starts, and the install is refused when it could not be saved (Windows quits the app when the installer runs).
@@ -43,6 +43,23 @@ command palette. Never at startup and never on a timer.
   `Nixe_<version>_android_arm64.apk` in the browser), else *Nixe is up to date*, or why the check failed. The phone has
   no status bar.
 - Nixe downloads and installs nothing; [install the APK](android.md#update) yourself.
+
+## Release notes
+
+*What's new* and the release notes (#1990), on every platform.
+
+- At the first start with a newer version than the one stored in `lastSeenVersion` of `settings.json`, a notice names
+  the new version and offers **What's new (from GitHub)**. It shows once per update. A first install, and the first
+  start of a version with this feature, stores the version and shows nothing; so does a downgrade. A headless
+  `nixe export` neither shows it nor stores the version (`ReleaseNotesService`, `core/updater/`).
+- **What's new** opens a read-only dialog with the notes of every release after the version seen before, newest first.
+- The command **Show release notes** (from GitHub), also a button under Settings → General → About, opens the same dialog
+  with the recent releases.
+- No request is made before the dialog is opened. Then the command `release_notes` reads the newest 30 releases from
+  `https://api.github.com/repos/GravionLabs/nixe/releases?per_page=30`, without drafts and pre-releases; older ones are
+  on the releases page, which the dialog links to. Without a network the dialog says so.
+- The notes are the release bodies git-cliff wrote, so `chore` entries are left out, as in `CHANGELOG.md`. They are
+  rendered by the sanitizing Markdown renderer, their links open in the system browser, and they stay English.
 
 ## Configuration
 
@@ -81,11 +98,12 @@ signed packages (`*.sig`) and `latest.json` with the installers to the release.
 The app reads `releases/latest/download/latest.json`. The package URLs inside it name their own release,
 `releases/download/v<version>/<file>`, so a `latest.json` read earlier keeps matching its signatures after a newer
 release is out. `tauri-action` builds these URLs only when it gets `tagName` besides `releaseId`; without it they point to
-`releases/latest/download/`. The `checksums` job of `release.yml` fails when `latest.json` has no platform or a URL
-elsewhere, and `publish-release` fails when it lacks one of `darwin-aarch64`, `darwin-x86_64`, `linux-x86_64` and
-`windows-x86_64` or a package it names is not attached with its `.sig`; the release then stays a draft
-([releasing.md](releasing.md#order-of-a-release)). The release is a draft from its creation, so the app never reads a
-`latest.json` of a release whose packages are still being built.
+`releases/latest/download/`. The builds upload into a draft release whose tag does not exist yet, so the URLs work only
+once the release is published. The `checksums` job of `release.yml` fails when `latest.json` has no platform or a URL
+elsewhere, and `publish-release` fails, before it tags and publishes, when it lacks one of `darwin-aarch64`,
+`darwin-x86_64`, `linux-x86_64` and `windows-x86_64` or a package it names is not attached with its `.sig`; the release
+then stays a draft without a tag ([releasing.md](releasing.md#order-of-a-release)). The release is a draft until all its
+files are checked, so the app never reads a `latest.json` of a release whose packages are still being built.
 
 ### Rotating the key
 

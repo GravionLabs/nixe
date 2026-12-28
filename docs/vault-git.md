@@ -218,6 +218,19 @@ toast says that it is no longer the last operation (`not-last-operation`; a sync
 commit does not count, it is matched by its `Nixe-Operation-Id`). The command "Undo the last vault
 operation" takes back the last recorded one, whichever it is.
 
+## Hosts that may receive the token
+
+Only a plain `https://` URL of an allowed host gets the token (`gitprovider/hosts.rs`,
+`Hosts::is_allowed_https`): github.com and the GitHub Enterprise host of the settings. The sync, the
+clone, the delete of a review branch on the remote, a
+[profile repository](backend/vault-profiles.md#profiles-from-a-git-repository-1246) and the sign-in
+get these hosts as a value, and no check reads global state. libgit2 asks for the token during the
+transfer; that request is checked against the same hosts (`gitsync::Auth`).
+
+- A change of the setting (`git_set_hosts`) takes effect for the next operation, without a restart.
+- A running operation keeps the hosts it started with.
+- Code without a running app uses the default: github.com only.
+
 ## A server that does not answer
 
 A server can accept the connection and then stay silent (network change, standby, captive portal).
@@ -238,6 +251,37 @@ the sync committed stays, and the next sync sends it.
 read these limits. A connection takes up to 60 s, a server that sends no answer is given up after
 about 90 s (the default of WinHTTP, also `network`), and a transfer that stops in the middle of an
 answer is not limited: restart the app then.
+
+## A proxy
+
+Clone, fetch, push and the fetch of a [profile repository](backend/vault-profiles.md#profiles-from-a-git-repository-1246)
+go through a proxy without a setting in Nixe (`gitsync::proxy`, libgit2's automatic proxy). The first of
+these that is set counts, and an empty value means no proxy:
+
+1. `remote.<name>.proxy` of the repository.
+2. `http.<url>.proxy`, from the whole URL of the remote up to its host.
+3. `http.proxy` (`git config --global http.proxy http://proxy.example:8080`).
+4. The environment variable `https_proxy` or `HTTPS_PROXY`, unless `no_proxy` / `NO_PROXY` names
+   the host (a comma-separated list of hosts and `.domain` entries, or `*`).
+
+A proxy that refuses the connection, answers it with an error or asks for a login ends the
+operation with the error code `proxy-failed` (param `proxy`: its address without a login). WinHTTP
+(Windows) reports a tunnel the proxy refused like an answer of the server, for example status 403;
+Nixe then asks the proxy for the tunnel once more to tell which of the two it was.
+
+**The sign-in** with the device flow (`gitprovider/device.rs`) and the redirect check of a profile
+repository use `ureq`: they take the same proxy, and where Git has none, `ureq` reads `ALL_PROXY`,
+`HTTPS_PROXY` and `HTTP_PROXY` itself. A proxy that fails a sign-in shows as `network`.
+
+**Not supported:**
+
+- A proxy that needs a login.
+- The proxy of the system settings (macOS, GNOME, *Windows Settings*) and a PAC file. On Windows,
+  where Git goes through WinHTTP, the machine-wide proxy of `netsh winhttp` still applies when
+  nothing above is set, and a failure of it shows as `network`.
+- A SOCKS proxy.
+- An app started from the Dock, the Start menu or a launcher does not see variables that only a
+  shell sets: use `git config --global http.proxy` then. iOS and Android have neither.
 
 ## A push the server refuses
 

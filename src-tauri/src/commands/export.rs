@@ -1,6 +1,11 @@
 //! Commands of the export: `nixe export` and the export of a note, a folder or a site.
 
 use crate::command_error::CommandError;
+#[cfg(desktop)]
+use crate::{cli_export, pdf_print};
+use crate::{site, vault, AppState};
+#[cfg(desktop)]
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 #[cfg(desktop)]
@@ -8,7 +13,6 @@ use tauri::Manager;
 use tauri::State;
 
 use crate::access::Access;
-use crate::*;
 
 #[tauri::command]
 pub(crate) fn take_pending_file(state: State<'_, AppState>) -> Option<String> {

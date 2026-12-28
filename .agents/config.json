@@ -4,6 +4,7 @@
   "checks": [
     { "name": "temp-dirs", "command": "pnpm check:temp-dirs", "fast": true },
     { "name": "i18n", "command": "pnpm i18n:check" },
+    { "name": "agents-md", "command": "pnpm check:agents-md", "fast": true },
     {
       "name": "ratchets",
       "command": "node .agents/skills/ratchet/scripts/run-ratchets.mts",

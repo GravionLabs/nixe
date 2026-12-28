@@ -14,7 +14,8 @@ import { HxButton, HxMenu, HxToolbar, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
-import type { FormatAction, HeadingLevel } from "../../core/editor/format-core";
+import type { FormatAction, HeadingLevel, InsertAction } from "../../core/editor/format-core";
+import { needsOneSelection } from "../../core/editor/format-core";
 
 /** The distance of the toolbox to the bottom edge of the editor, as in `format-toolbox.component.css`. */
 export const TOOLBOX_OFFSET = 16;
@@ -58,6 +59,8 @@ interface ToolboxButton {
   icon: string;
   /** Undefined for a button without a state. */
   pressed: boolean | undefined;
+  /** The command does not work with several selections; the button keeps its place and focus. */
+  disabled: boolean;
 }
 
 /**
@@ -83,6 +86,9 @@ export class FormatToolboxComponent implements OnInit, OnDestroy {
   @Input() set active(value: ReadonlySet<FormatAction>) {
     this.formats.set(value);
   }
+  @Input() set multipleSelections(value: boolean) {
+    this.multiple.set(value);
+  }
   /** The height in px, again when the buttons wrap into more or fewer rows. */
   @Output() readonly heightChange = new EventEmitter<number>();
   /** Escape: back to the editor. */
@@ -96,23 +102,26 @@ export class FormatToolboxComponent implements OnInit, OnDestroy {
   protected readonly label = $localize`:Accessible name of the formatting buttons at the bottom of the editor@@editor.toolbox.label:Formatting`;
   protected readonly menuLabel = $localize`:@@editor.toolbox.heading:Heading`;
   private readonly formats = signal<ReadonlySet<FormatAction>>(new Set<FormatAction>());
+  private readonly multiple = signal(false);
   /** The button that takes the one tab stop. */
   protected readonly current = signal(0);
   protected readonly menuItems = signal<HxMenuItem[]>([]);
 
   protected readonly buttons = computed<ToolboxButton[]>(() => {
     const formats = this.formats();
+    const multiple = this.multiple();
     const byId = new Map(this.commands.all().map((command) => [command.id, command]));
     return TOOLBOX_BUTTONS.flatMap((id): ToolboxButton[] => {
       if (id === HEADING) {
         const pressed = LEVELS.some((level) => formats.has(`heading-${level}`));
-        return [{ id, title: this.menuLabel, icon: HEADING_ICON, pressed }];
+        return [{ id, title: this.menuLabel, icon: HEADING_ICON, pressed, disabled: false }];
       }
       const command = byId.get(id);
       if (!command) return [];
       const format = TOGGLES[id];
       const pressed = format ? formats.has(format) : undefined;
-      return [{ id, title: command.title, icon: command.icon ?? "", pressed }];
+      const disabled = multiple && needsOneSelection(id.slice("insert-".length) as InsertAction);
+      return [{ id, title: command.title, icon: command.icon ?? "", pressed, disabled }];
     });
   });
 

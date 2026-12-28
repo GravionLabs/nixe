@@ -50,6 +50,51 @@ Right-click a cell to add or delete rows and columns, to align a column, or to c
 
 Paste a picture, or drop a file into the note. Nixe copies it into the vault and puts a link like `![[Pasted image 20261209143000.png]]` where the cursor is. A file that is in the vault already is only linked, not copied.
 
+## Line numbers
+
+Turn on **Settings → Editor → Show line numbers**, or run **Toggle line numbers** in the command palette, to number every line of the file in source mode and live preview. The frontmatter counts, so the numbers match those an agent, a compiler or a Git diff names. The setting is off by default.
+
+Where the live preview draws several lines as one block (a table, a code block, a diagram, the properties), only the first line of the block is numbered, and the count goes on after it. Hidden properties show no number; the first line below them still has its number in the file. The reading view has no line numbers.
+
+## Brackets and quotes
+
+| You type | What happens |
+|---|---|
+| `(`, `[`, `{`, `"` or a backtick | The closing one is added and the cursor stays between the two |
+| The closing one, where it was added | The cursor moves past it |
+| `Backspace` between an empty pair | Both are removed |
+| One of these, or `*`, `_`, `=`, `~`, `$`, with text selected | It goes around the text, which stays selected. Type `=` twice for `==highlighted==` |
+
+A bracket gets its partner only at the end of a line or before a space or a mark such as `)` or `:`. A quote or backtick gets none next to a letter or digit. In code, only `(`, `[`, `{` and `"` are paired or go around a selection. In the cells of a table in live preview nothing is paired.
+
+To type every character as it is, turn off **Settings → Editor → Pair brackets and quotes**.
+
+## Indent lists
+
+| Key | Does |
+|---|---|
+| `Tab` | Indents the line by one level: a bullet, task or numbered item becomes a sub-item. With several lines selected, all of them move |
+| `Shift+Tab` | Outdents the line or the selected lines |
+| `Escape`, then `Tab` | Leaves the editor: the focus moves on. `Escape`, then `Shift+Tab` moves it back |
+
+A numbered item that starts a sub-list gets the number 1. Press `Tab` within two seconds after `Escape`; later it indents again. In a table, `Tab` moves between the cells.
+
+## Several cursors
+
+You can edit at several places at once. What you type, delete or paste goes to every cursor, and one undo takes it all back.
+
+| To | Do this |
+|---|---|
+| Add a cursor | `Alt+click`. `Alt+click` on a cursor takes it away again |
+| Select a column of text | `Alt+Shift+drag` |
+| Add a cursor on the line above or below | `Ctrl/Cmd+Alt+Up` or `Ctrl/Cmd+Alt+Down` |
+| Add the next occurrence of the selected text | `Ctrl/Cmd+D`. With nothing selected, the first press selects the word |
+| Go back to one cursor | `Escape` |
+
+`Alt` is `Option` on a Mac. A click with `Alt` opens no link. In live preview every line with a cursor shows its Markdown.
+
+A button or command of the formatting toolbox works on every selection. **Insert callout**, **Insert table** and **Insert code block** need one cursor, and are off while there are several. On some Linux desktops `Alt` and drag moves the window; change that setting of the desktop to use it here.
+
 ## Properties
 
 Properties are facts about a note, such as tags, a status or a date. They stand at the very top of the note, between two `---` lines:

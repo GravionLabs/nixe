@@ -3,6 +3,7 @@
 //! vault when missing or when `SCHEMA_VERSION` changes, and nothing is ever written into the vault.
 
 pub mod base_commands;
+mod batch;
 pub mod commands;
 pub mod graph;
 pub mod health;
@@ -13,8 +14,10 @@ pub mod read;
 mod reader;
 mod scan;
 pub mod search;
+mod status;
 pub mod tags;
 pub mod tasks;
+mod vault_watch;
 pub mod watch;
 
 use std::path::{Path, PathBuf};
@@ -252,6 +255,10 @@ mod schema_tests;
 #[cfg(test)]
 mod snippet_tests;
 #[cfg(test)]
+mod task_filter_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod title_search_tests;
+#[cfg(test)]
+mod watch_tests;

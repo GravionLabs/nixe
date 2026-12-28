@@ -221,6 +221,31 @@ describe("MobileShellComponent", () => {
     expect(el.querySelector("app-note-bar")).not.toBeNull();
   });
 
+  it("shows the log as a full-screen page that back leaves (#2013)", () => {
+    const { el, fixture, view, page, closeTab } = render();
+    view.set("log");
+    fixture.detectChanges();
+    const header = el.querySelector("header")!;
+    expect(header.querySelector(".title")!.textContent!.trim()).toBe("Log");
+    expect(header.querySelector(".hx-mobile-shell-menu")).toBeNull();
+    expect(el.querySelector("app-note-bar")).toBeNull();
+    expect(el.querySelector(".main")!.classList.contains("note-bar-room")).toBe(false);
+    // A page of the settings stays as it was: back leaves the log, not that page.
+    page.set("about");
+    header.querySelector<HTMLElement>("button.settings-back")!.click();
+    expect(closeTab).toHaveBeenCalledOnce();
+    expect(page()).toBe("about");
+  });
+
+  it("closes the log on the system back of Android (#2013)", () => {
+    const { press, fixture, view, closeTab, docBack } = renderOn(ANDROID);
+    view.set("log");
+    fixture.detectChanges();
+    press();
+    expect(closeTab).toHaveBeenCalledOnce();
+    expect(docBack).not.toHaveBeenCalled();
+  });
+
   it("starts the settings with their list, whatever page was open before (#1442)", () => {
     const { el, fixture, view, page } = render();
     expect(page()).toBe("");

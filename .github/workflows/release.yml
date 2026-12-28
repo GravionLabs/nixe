@@ -3,9 +3,18 @@ name: Build & Release
 on:
   push:
     branches: [main]
-  # only the release pull request builds the installer matrix; other pull requests run ci.yml
+  # A change of how the app is packed: the files of scripts/installers.mts, which says what each one builds. The release
+  # pull request holds everything since the last release, so it builds nothing here (`if` of determine-version).
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
+    paths:
+      - .github/workflows/release.yml
+      - src-tauri/tauri.conf.json
+      - src-tauri/tauri.release.conf.json
+      - src-tauri/icons/**
+      - src-tauri/windows/**
+      - src-tauri/tauri.android.conf.json
+  # Builds all installers of a branch, unsigned. The label `build:installers` starts it too (installers-label.yml).
   workflow_dispatch:
 
 # No default token permissions: every job names its own.
@@ -30,12 +39,17 @@ concurrency:
 
 jobs:
   determine-version:
+    # The release pull request, from release/next or from the branch partition cuts for it.
+    if: ${{ !(github.head_ref == 'release/next' || startsWith(github.head_ref, 'partition/release-')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
     outputs:
       semver: ${{ steps.version.outputs.semver }}
+      platforms: ${{ steps.installers.outputs.platforms }}
+      android: ${{ steps.installers.outputs.android }}
+      extension: ${{ steps.installers.outputs.extension }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -48,7 +62,20 @@ jobs:
         with:
           gitversion-config-file: GitVersion.yml
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Choose the installers
+        id: installers
+        env:
+          EVENT: ${{ github.event_name }}
+        shell: bash # with pipefail: a failed script fails the job, and nothing is released
+        run: node scripts/installers.mts | tee -a "$GITHUB_OUTPUT"
+
+  # The tests of the merged commit, before anything is released. Any other run leaves them to ci.yml, which runs the same
+  # ones (`frontend`, `rust`) for every pull request and every push to release/next.
   test:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -82,56 +109,76 @@ jobs:
           save-if: "false"
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
-  # Push to main (the merge of the release PR): git-cliff writes CHANGELOG.md and commits it to main ([skip ci]),
-  # the version is tagged and the GitHub release is created as a draft with the git-cliff notes and the SBOM
-  # (GravionLabs/ci gh-release, publish: "false"). Nothing is public and nothing is closed yet: publish-release
-  # checks the assets and publishes the release; close-issues and close-milestones run after it (#1600, #1861).
-  # GH_PAT pushes the changelog commit past the main ruleset.
-  release:
-    needs: [determine-version, test]
+  # All browser tests of the merged commit in both themes, before anything is released (#2063): ci.yml runs in `dark`
+  # only the tests tagged @theme (playwright.config.ts). Two shards, each well below `globalTimeout`.
+  e2e:
+    name: e2e (both themes ${{ matrix.shard }}/2)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/pnpm-cache
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install chromium
+      - id: e2e
+        run: pnpm e2e --project=light --project=dark --shard="$SHARD/2"
+        env:
+          E2E_DARK_ALL: "1"
+          SHARD: ${{ matrix.shard }}
+      - name: Name the tests that passed only on the retry
+        if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
+        run: node scripts/report-flaky-e2e.mts
+      - name: Upload report and traces
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report-both-themes-${{ matrix.shard }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  # Push to main (the merge of the release PR): the draft release of the version, without a git tag. The jobs below
+  # build into it; nothing is written to the repository and nothing is public before publish-release (#2047). A draft
+  # of the version that exists is used again, without its files when it was made for another commit.
+  draft:
+    needs: [determine-version, test, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     outputs:
       release-id: ${{ steps.draft.outputs.release-id }}
     permissions:
-      contents: write # changelog commit, tag, GitHub release
+      contents: write # the draft release
     steps:
-      - name: Create the draft GitHub release
-        uses: GravionLabs/ci/versioning/gh-release@v1
-        with:
-          version: ${{ needs.determine-version.outputs.semver }}
-          changelog-file: CHANGELOG.md
-          cliff-config: cliff.toml
-          update-changelog: "true"
-          # publish-release publishes it; close-issues and close-milestones run afterwards.
-          publish: "false"
-          token: ${{ secrets.GH_PAT }}
-
-      # The installers are uploaded to this release (tauri-action releaseId). `releases/tags/<tag>` does not find a
-      # draft; draft-release looks it up in the release list by tag name and draft.
-      - name: Find the draft release
+      - name: Create or find the draft release
         id: draft
         uses: GravionLabs/ci/tauri/draft-release@v1
         with:
           version: ${{ needs.determine-version.outputs.semver }}
 
   build:
-    needs: [determine-version, test, release]
-    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) }}
+    needs: [determine-version, test, draft]
+    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.platforms != '[]' && needs.draft.result == (github.event_name == 'push' && 'success' || 'skipped') }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos-latest
-            args: --target aarch64-apple-darwin
-          - platform: macos-latest
-            args: --target x86_64-apple-darwin
-          - platform: ubuntu-24.04
-            args: ""
-          - platform: windows-latest
-            args: ""
+        # The rows (platform, args) of scripts/installers.mts: all four, or those a pull request concerns.
+        include: ${{ fromJSON(needs.determine-version.outputs.platforms) }}
     runs-on: ${{ matrix.platform }}
     # The signing keys are secrets of this environment, which admits main and release/next only (docs/releasing.md
     # "Signing environment"). Any other run names no environment: its ref is not admitted and the job would be refused.
@@ -243,14 +290,15 @@ jobs:
           printf '%s' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/AuthKey.p8"
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Uploads to the draft; the code of a pull request gets no token that writes.
+          GITHUB_TOKEN: ${{ env.PUBLISH == 'true' && secrets.GITHUB_TOKEN || '' }}
           # Signs the update packages (updater key pair, docs/updater.md); only a publish gets the key.
           TAURI_SIGNING_PRIVATE_KEY: ${{ env.PUBLISH == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ env.PUBLISH == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
-          # Only builds from main upload to the draft release created by the release job; PRs and other
+          # Only builds from main upload to the draft release of the draft job; PRs and other
           # branches just build, to validate the matrix. publish-release publishes it once all four are done.
-          releaseId: ${{ env.PUBLISH == 'true' && needs.release.outputs.release-id || '' }}
+          releaseId: ${{ env.PUBLISH == 'true' && needs.draft.outputs.release-id || '' }}
           # Only with releaseId: latest.json then links releases/download/v<version>/<file>, not
           # releases/latest/download/<file>, which stops matching once a newer release is out (#1599).
           tagName: ${{ env.PUBLISH == 'true' && format('v{0}', env.VERSION) || '' }}
@@ -258,6 +306,21 @@ jobs:
           # the Windows installer as NSIS only; stable versions keep every bundle target.
           # createUpdaterArtifacts is set only by the release config, so local builds and PR builds need no key.
           args: ${{ matrix.args }}${{ env.PUBLISH == 'true' && ' --config src-tauri/tauri.release.conf.json' || '' }}${{ matrix.platform == 'windows-latest' && contains(env.VERSION, '-') && ' --bundles nsis' || '' }}
+      # A run that publishes nothing leaves the installers in the run, to try them.
+      - name: Keep the installers
+        if: env.PUBLISH != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installers-${{ matrix.platform }}${{ contains(matrix.args, 'x86_64') && '-x64' || '' }}
+          path: |
+            src-tauri/target/*/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify signature and notarization
         if: env.SIGN_MACOS == 'true'
         shell: bash
@@ -278,11 +341,11 @@ jobs:
         shell: bash
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
 
-  # The browser extension: built and zipped on every run, attached to the draft release on a push to main.
+  # The browser extension: built and zipped, attached to the draft release on a push to main.
   # The store upload is manual (docs/releasing.md).
   extension:
-    needs: [determine-version, test, release]
-    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) }}
+    needs: [determine-version, test, draft]
+    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.extension == 'true' && needs.draft.result == (github.event_name == 'push' && 'success' || 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -307,6 +370,14 @@ jobs:
             # manifest.json is at the root of the archive, as both stores expect.
             (cd "extension/dist/$browser" && zip -qr "$RUNNER_TEMP/nixe-extension-$browser-$VERSION.zip" .)
           done
+      - name: Keep the packages
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installers-extension
+          path: ${{ runner.temp }}/nixe-extension-*.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Attach the packages to the release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -317,11 +388,11 @@ jobs:
             "$RUNNER_TEMP/nixe-extension-firefox-$VERSION.zip" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
-  # The Android APK (arm64): built on every run, signed and attached to the draft release on a push to main.
-  # Other runs (the release PR) build it unsigned, get no secret and upload nothing (docs/releasing.md).
+  # The Android APK (arm64): built, signed and attached to the draft release on a push to main.
+  # Other runs build it unsigned, get no secret and upload nothing (docs/releasing.md).
   android:
-    needs: [determine-version, test, release]
-    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) }}
+    needs: [determine-version, test, draft]
+    if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.android == 'true' && needs.draft.result == (github.event_name == 'push' && 'success' || 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # As in `build`.
@@ -429,6 +500,15 @@ jobs:
           apk=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
           [ -f "$apk" ] || { echo "::error::$apk was not built"; ls -R src-tauri/gen/android/app/build/outputs/apk || true; exit 1; }
           mv "$apk" "$RUNNER_TEMP/unsigned.apk"
+      # Android installs no unsigned APK; it is there to look at or to sign by hand.
+      - name: Keep the unsigned APK
+        if: env.SIGN_ANDROID != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installers-android-unsigned
+          path: ${{ runner.temp }}/unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
       # The only step with the signing secrets; it runs no code of a dependency, only the tools of the SDK
       # (docs/android.md).
       - name: Sign the APK
@@ -475,7 +555,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --clobber
 
   checksums:
-    needs: [determine-version, build, extension, android]
+    needs: [determine-version, draft, build, extension, android]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -487,6 +567,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # Attached here, not by gh-release, so that SHA256SUMS and the attestations below cover it. Its provenance
+      # comes with theirs, so no SBOM attestation of its own.
+      - name: Generate the SBOM
+        uses: GravionLabs/ci/sbom/generate@v1
+        with:
+          output-file: ${{ runner.temp }}/sbom.spdx.json
+          attest: "false"
+      - name: Attach the SBOM to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.determine-version.outputs.semver }}
+        run: gh release upload "v$VERSION" "$RUNNER_TEMP/sbom.spdx.json" --repo "$GITHUB_REPOSITORY" --clobber
       - name: Check latest.json, then write, check and upload SHA256SUMS
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -505,8 +597,8 @@ jobs:
           bash scripts/release-checksums.sh "$RUNNER_TEMP/assets"
           gh release upload "$tag" "$RUNNER_TEMP/assets/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --clobber
       # Build provenance for every file SHA256SUMS lists (installers, update packages, extension zips, APK,
-      # SBOM) and for SHA256SUMS itself (#1602). A failure keeps the release a draft (publish-release needs
-      # this job).
+      # SBOM) and for SHA256SUMS itself (#1602). A failure keeps the release a draft, without a tag
+      # (publish-release needs this job).
       - name: Attest the files listed in SHA256SUMS
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -516,18 +608,21 @@ jobs:
         with:
           subject-path: ${{ runner.temp }}/assets/SHA256SUMS
 
-  # The draft is published only when latest.json has the four desktop platforms and every asset is attached
-  # (scripts/check-release-assets.mts).
+  # Runs only when every job before it is green. It checks that latest.json has the four desktop platforms and every
+  # asset is attached (scripts/check-release-assets.mts), then GravionLabs/ci gh-release writes CHANGELOG.md, pushes
+  # the changelog commit and the tag to main in one atomic push and publishes the draft with the git-cliff notes. It
+  # releases the built commit only: when main has moved, it fails before its first write (#2047).
+  # GH_PAT pushes past the main ruleset.
   publish-release:
-    needs: [determine-version, release, build, extension, android, checksums]
+    needs: [determine-version, draft, build, extension, android, checksums]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
-      contents: write # read the draft, publish it
+      contents: write # read the draft; the changelog commit, the tag and the release
     env:
       VERSION: ${{ needs.determine-version.outputs.semver }}
-      RELEASE_ID: ${{ needs.release.outputs.release-id }}
+      RELEASE_ID: ${{ needs.draft.outputs.release-id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -540,7 +635,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          [ -n "$RELEASE_ID" ] || { echo "::error::the release job found no draft release"; exit 1; }
+          [ -n "$RELEASE_ID" ] || { echo "::error::the draft job found no draft release"; exit 1; }
           # By id: `releases/tags/<tag>` does not find a draft.
           gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[] | [.id, .name] | @tsv' \
             > "$RUNNER_TEMP/assets.tsv"
@@ -553,13 +648,22 @@ jobs:
             : > "$RUNNER_TEMP/latest.json"
           fi
           node scripts/check-release-assets.mts "$VERSION" "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/assets.txt"
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false --silent
+      - name: Tag the built commit and publish the draft
+        uses: GravionLabs/ci/versioning/gh-release@v1
+        with:
+          version: ${{ needs.determine-version.outputs.semver }}
+          changelog-file: CHANGELOG.md
+          cliff-config: cliff.toml
+          update-changelog: "true"
+          expected-commit: ${{ github.sha }}
+          # checksums attached it.
+          sbom: "false"
+          # close-issues and close-milestones run afterwards.
+          close-issues: "false"
+          close-milestones: "false"
+          token: ${{ secrets.GH_PAT }}
 
-  # gh-release closes nothing with publish: "false"; the two jobs below do it, only after the release is public.
+  # gh-release closes nothing above; the two jobs below do it, only after the release is public.
   # Each is a job of its own, so that closing many issues does not keep the milestones open (#1861). Like in
   # gh-release, a failure only warns: the release itself is done. Both actions work with GH_PAT alone, so
   # GITHUB_TOKEN gets no permission.

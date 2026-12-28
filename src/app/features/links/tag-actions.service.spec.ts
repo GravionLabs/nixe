@@ -17,8 +17,8 @@ import { NoteEditService } from "../../core/file/note-edit.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultUndoService } from "../../core/workspace/vault-undo.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import type { LinkItem } from "./link-list";
-import { LinksViewService } from "./links-view.service";
+import type { LinkItem } from "../../core/links/link-list";
+import { LinksViewService } from "../../core/links/links-view.service";
 import { TagActionsService, tagChange, tagName } from "./tag-actions.service";
 import { tagMenu } from "./tag-menu";
 

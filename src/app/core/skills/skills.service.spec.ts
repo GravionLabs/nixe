@@ -205,6 +205,16 @@ describe("SkillsService", () => {
     expect(invoke).toHaveBeenCalledWith("skills_list");
   });
 
+  it("reads again after a rescan of the vault (#1972)", async () => {
+    const service = create();
+    await settle();
+    invoke.mockClear();
+    const before = service.revision();
+    await service.onVaultRescanned();
+    expect(service.revision()).toBe(before + 1);
+    expect(invoke).toHaveBeenCalledWith("skills_list");
+  });
+
   it("opens the SKILL.md of a skill in a tab", async () => {
     const service = create();
     await service.open(".agents/skills/vault-clip/SKILL.md");

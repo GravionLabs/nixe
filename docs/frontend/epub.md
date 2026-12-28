@@ -8,7 +8,7 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 | --- | --- |
 | `core/epub/epub.service.ts` | `load(path)` reads the bytes with the Rust command `read_epub` (vault or open roots only) and parses them with foliate-js `makeBook`. It also keeps the reading mode (`paginated` or `scrolled`) in `localStorage` and the reading position (see below). |
 | `core/epub/epub.ts` | The book type, the title of a book and the table of contents as a tree (`tocTree`, `visibleToc`, `tocPath`). |
-| `TabsService.openEpub(path)` | Reads the book first (a book that cannot be read opens no tab), then opens a tab with the view `epub`; the tab that shows the book already is focused. The tab title is the book title. The tab is not stored with the layout. |
+| `EpubTabsService.open(path)` (`core/epub/epub-tabs.service.ts`) | Reads the book first (a book that cannot be read opens no tab), then opens a tab with the view `epub`; the tab that shows the book already is focused. The tab title is the book title. The tab is not stored with the layout. |
 | `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>`, the turn zones, the progress line and the highlights (see below). |
 
 ## Header
@@ -47,13 +47,13 @@ The viewer and the editor do the same. A book that does not exist shows `File no
 
 ## Books from the web
 
-A link to `https://…/book.epub` (a Markdown link or a plain URL; the path must end in `.epub`, `isRemoteEpubUrl`) opens the reader as well, in the viewer and the editor. `TabsService.openEpub` hands the URL to the Rust command `download_epub` (`epub.rs`, `ureq`), which saves the book in `books/` of the app data directory and returns that path; the tab then shows the local file. The CSP `connect-src` stays closed: the WebView never fetches the book.
+A link to `https://…/book.epub` (a Markdown link or a plain URL; the path must end in `.epub`, `isRemoteEpubUrl`) opens the reader as well, in the viewer and the editor. `EpubTabsService.open` hands the URL to the Rust command `download_epub` (`epub.rs`, `ureq`), which saves the book in `books/` of the app data directory and returns that path; the tab then shows the local file. The CSP `connect-src` stays closed: the WebView never fetches the book.
 
 - **Where:** `books/` of the app data directory, never a vault or a git folder. The file is `<name>-<hash of the URL>.epub`, so a URL maps to one file. `read_epub` accepts this folder as a further root.
 - **Reuse:** a book that is there is opened without a request, so the second open does not download. Delete the file to fetch it again.
 - **Limits:** only `https` (redirects too, `https_only`), 60 s in total, 50 MB (`Content-Length` and the bytes read). A response that is no EPUB (a ZIP whose first entry is not the stored `mimetype` `application/epub+zip`) is refused. The file is written under a temporary name and renamed, so a failed download leaves nothing. A refusal shows its message like any book error and opens no tab.
 - **Position:** a downloaded book is outside every root, so its reading position is not saved.
-- Tests: `epub.rs` (a local test server), `core/tabs/tabs.service.spec.ts`, `features/epub/epub-links.spec.ts`. The demo build answers `download_epub` with the sample book.
+- Tests: `epub.rs` (a local test server), `core/epub/epub-tabs.service.spec.ts`, `features/epub/epub-links.spec.ts`. The demo build answers `download_epub` with the sample book.
 
 ## Reading position
 
@@ -87,9 +87,13 @@ Fonts, sizes and weights of the book stay. The rules weigh as much as an id (`:n
 
 In paged mode foliate-js paints the margins around the frame itself, with the background a chapter had when it loaded; the CSS sets `--theme-bg-color`, which foliate-js takes instead.
 
+In the browser tests, `dark` runs only the two tests of the book colors (a custom theme and the accent
+color, the text color of the theme; tag `@theme`, in `e2e/theme-epub.e2e.ts`); the tests of
+`e2e/epub.e2e.ts` run in `light` and `webkit`, and in `dark` only before a release ([demo.md](demo.md)).
+
 **Restyle.** An effect on `SettingsService.dark()` and `zoom()` and a `MutationObserver` on the document head (the `<style>` elements of theme, snippets and settings) and on the attributes of `<html>` (`.app-dark`) build the CSS again. Only a CSS that differs is set; then the reader goes back to the last position (`goTo` with the CFI of the visible text), so it stays on the text it read although the pages reflow.
 
-The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets of a book stay blocked (no `blob:` in `style-src`). Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts` (with `fixtures/books/colors.epub`); the picture is `epub-reader` of `pnpm screenshots`.
+The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets of a book stay blocked (no `blob:` in `style-src`). Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/theme-epub.e2e.ts` (with `fixtures/books/colors.epub`); the picture is `epub-reader` of `pnpm screenshots`.
 
 ## Layout
 
@@ -149,12 +153,16 @@ click hits a highlight when it lies in a client rect of its range.
 
 | Engine | Right click, click | Header button |
 |---|---|---|
-| Chromium, WebView2 | works (`e2e/epub.e2e.ts`, project `light`/`dark`) | works |
-| WebKit (WebKitGTK, macOS) | none: the frame without `allow-scripts` delivers no events (bug 218086), and `allow-scripts` is never added | works |
+| Chromium, WebView2 | works (`e2e/epub.e2e.ts`, project `light`; `dark` before a release) | works |
+| WebKit (WebKitGTK, macOS; Playwright 1.65.1, build 2388) | none: the frame without `allow-scripts` delivers no events (bug 218086), and `allow-scripts` is never added | works |
+| Playwright's WebKit of 1.66.1 (build 2413) | a click on a highlight opens the menu, as in Chromium | works |
 
-A parent-side listener was not tried on WebKit; the header menu is the way there. The WebKit
-behavior is not checked on a real WebKitGTK by hand yet. The picture is `epub-highlight-menu` of
-`pnpm screenshots`.
+Where no events arrive, the header menu is the way. Both Playwright builds report WebKit 27.2, so
+the version number does not tell which WebKitGTK or macOS WebKit delivers events; the WebKit
+behavior is not checked on either by hand yet. The first click on a highlight opens the menu at the
+pointer: a second click without a pause (a driver's double click) lands on the menu while it opens
+and selects nothing, so `e2e/epub.e2e.ts` holds each of the two clicks for 100 ms there.
+The picture is `epub-highlight-menu` of `pnpm screenshots`.
 
 ## Keys
 

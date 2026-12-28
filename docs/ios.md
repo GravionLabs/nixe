@@ -93,6 +93,19 @@ returns to the list; back on the list closes the settings and the note shows aga
 open page
 ([frontend/README.md](frontend/README.md#phone-layout)).
 
+## Log file
+
+Nixe writes `nixe.log` to `Library/Caches/dev.nixe.app/logs` in the app container, with the levels,
+the rotation (at most 8 MB) and the content rules of the desktop ([logging.md](backend/logging.md)).
+It is not in the `Documents` folder, so the Files app does not show it and it is in no vault.
+iOS leaves `Library/Caches` out of its backups and may empty it when the device runs out of space;
+uninstalling the app removes it. Settings → General → About shows it and copies its end. A debug build also writes the
+lines to the system log. On the simulator read the file with
+
+```sh
+cat "$(xcrun simctl get_app_container booted dev.nixe.app data)/Library/Caches/dev.nixe.app/logs/nixe.log"
+```
+
 ## Photos
 
 *Photo to inbox*, the camera of the top bar, takes a photo or picks several from the library and writes them into
@@ -311,7 +324,7 @@ own. The iOS 27 SDK of Xcode 27.2 meets the upload rule of App Store Connect (no
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)
 - `cargo check --target aarch64-apple-ios-sim` (iOS compiles)
-- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `xcode-27` with the pinned Xcode 27.2 and `llvm-tools` (cargo cache key `xcode-27.2`; `testflight.yml` has no cargo cache), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, on a push to `release/next` with the same paths (it saves the cargo cache that those pull requests restore, #1608), and by hand. It is advisory (not a required check) and uses no secret.
+- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `xcode-27` with the pinned Xcode 27.2 and `llvm-tools` (cargo cache key `xcode-27.2`; `testflight.yml` has no cargo cache), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs after the merge, on a pull request only for a change of the iPhone part or with the label `build:mobile`, and by hand ([when the phone builds run](releasing.md#when-the-phone-builds-run)). It is advisory (not a required check) and uses no secret.
 
 ## Measurements
 

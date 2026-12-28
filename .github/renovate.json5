@@ -1,7 +1,7 @@
-// Renovate keeps npm packages, Cargo crates (src-tauri), GitHub Actions and the Android build (Gradle wrapper, Android
-// Gradle plugin, Kotlin, androidx libraries) current: once a week at most two grouped pull
+// Renovate keeps npm packages, Cargo crates (src-tauri), GitHub Actions and the Android build (Android Gradle plugin,
+// Kotlin, androidx libraries) current: once a week at most two grouped pull
 // requests against release/next (all non-major, all major), gated by CI, merged by a person (no automerge).
-// See AGENTS.md "Setup".
+// Raising by hand: docs/agents-md-refs/dependencies.md.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   // github>GravionLabs/ci: 7 days minimum release age (security fixes and GravionLabs/ci exempt), actions pinned to
@@ -31,11 +31,14 @@
   postUpdateOptions: ["pnpmDedupe"],
   automerge: false,
   labels: ["dependencies"],
-  enabledManagers: ["npm", "cargo", "github-actions", "gradle", "gradle-wrapper"],
+  // No "gradle-wrapper" (#1969): it has to run the wrapper command, which .github/workflows/renovate.yml does not allow
+  // (no allowedUnsafeExecutions), so it raised `distributionUrl` and kept the old checksum. A person raises the Gradle
+  // wrapper by hand (docs/android.md, "Gradle wrapper").
+  enabledManagers: ["npm", "cargo", "github-actions", "gradle"],
   ignorePaths: ["**/node_modules/**", "**/target/**"],
   // A known vulnerability gets a pull request at once, outside the schedule (it joins the group of the preset).
   // No `enabled: true` here (it is on by default): Renovate forces these settings on a security fix, so it would
-  // override the `enabled: false` of the rule below for the crates that follow Tauri.
+  // override the `enabled: false` of the rules below for Tauri and what follows it.
   vulnerabilityAlerts: { labels: ["security"], schedule: ["at any time"] },
   osvVulnerabilityAlerts: true,
   packageRules: [
@@ -45,15 +48,19 @@
       addLabels: ["major"],
     },
     {
-      // These crates follow Tauri (#1836): no update and no security fix of their own, a new version comes with a
-      // Tauri update. An update by itself makes Cargo stop or splits the types, and the grouped pull request fails.
-      // Linux: wry fixes webkit2gtk "=2.0.2" and javascriptcore-rs "=1.1.2"; gtk 0.18 (Tauri, wry, tao) and
-      // cairo-rs 0.18 are of the same gtk-rs release, another one links the native library gdk-3 twice.
-      // Apple and Windows: Tauri, wry and tao fix objc2 0.6, block2 0.6, objc2-* 0.3, webview2-com 0.39 and
-      // windows-core 0.62 (Cargo.lock of 2026-12-23: tauri 2.12.0, wry 0.57.0, tao 0.37.1). Nixe gets the webview
-      // as their types (src-tauri/Cargo.toml), so another version does not fit them.
+      // Tauri, wry, tao and the crates that follow them are raised by hand, all together (#1836, #1966): no update and
+      // no security fix of their own. Renovate cannot tell which versions of the followers a Tauri release asks for, so
+      // Tauri by itself makes Cargo stop or splits the types, and the grouped pull request fails.
+      // Linux: Tauri 2.13, wry 0.58 and tao 0.38 use webkit2gtk 3, javascriptcore-rs 2 and gtk 0.19 (with cairo-rs 0.22
+      // of the same gtk-rs release); another gtk links the native library gdk-3 twice.
+      // Apple and Windows: they use objc2 0.6, block2 0.6, objc2-* 0.3, webview2-com 0.39 and windows-core 0.62.
+      // Nixe gets the webview as their types (src-tauri/Cargo.toml), so another version does not fit them.
+      // `tauri` is `~2.13` there, so the lock file maintenance does not move it to another minor either.
       matchManagers: ["cargo"],
       matchPackageNames: [
+        "tauri",
+        "wry",
+        "tao",
         "webkit2gtk",
         "javascriptcore-rs",
         "gtk",
@@ -64,6 +71,21 @@
         "webview2-com",
         "windows-core",
       ],
+      enabled: false,
+    },
+    {
+      // They have the minor version of the crate `tauri` (#1966): `tauri build` stops on mismatched Tauri packages.
+      // Raised by hand with it; package.json allows patch releases only.
+      matchManagers: ["npm"],
+      matchPackageNames: ["@tauri-apps/api", "@tauri-apps/cli"],
+      enabled: false,
+    },
+    {
+      // Raised by hand, all three together (#1939, docs/agents-md-refs/dependencies.md): a new oxfmt formats files differently and a new
+      // oxlint reports other findings, so the grouped pull request fails and holds back every other update and security
+      // fix. No group of their own: the preset allows two pull requests (GravionLabs/ci#365).
+      matchManagers: ["npm"],
+      matchPackageNames: ["oxfmt", "oxlint", "oxlint-tsgolint"],
       enabled: false,
     },
   ],

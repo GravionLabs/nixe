@@ -10,6 +10,7 @@ const record = (what: string): Promise<void> => {
   return Promise.resolve();
 };
 
-export const openUrl = (url: string): Promise<void> => record(url);
+export const openUrl = (url: string | URL, _openWith?: string): Promise<void> =>
+  record(String(url));
 export const openPath = (path: string): Promise<void> => record(path);
 export const revealItemInDir = (path: string): Promise<void> => record(path);

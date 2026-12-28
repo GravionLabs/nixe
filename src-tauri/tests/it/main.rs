@@ -7,15 +7,17 @@ mod test_dir;
 
 mod android_back;
 mod android_project;
+mod android_workflow;
 mod changelog;
 mod check;
 mod cli;
+mod cli_eval;
 mod cli_search;
+mod cli_tasks;
 mod clip_crates;
 mod csp;
 mod ios_bundle;
 mod mcp;
-mod mcp_search;
 mod obsidian_reads;
 mod release_workflow;
 mod test_modules;

@@ -8,19 +8,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
 
-use base64::{engine::general_purpose::STANDARD, Engine as _};
-use git2::{
-    DiffOptions, ErrorClass, FetchOptions, ObjectType, Oid, Patch, RemoteRedirect, Repository,
-    RepositoryInitOptions, Tree,
-};
+use git2::{DiffOptions, ObjectType, Oid, Patch, Repository, RepositoryInitOptions, Tree};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use transport::{refuse_redirect, transfer};
+
 use super::{core_block, parse, validator, Fault, Fetched, Profile, Texts, OWN_HEADING, SKILLS};
-use crate::credentials::{host_of, TokenStore};
-use crate::gitsync::{callbacks, is_github_https, with_auth};
+use crate::gitprovider::{Hosts, Tokens};
+use crate::gitsync::{proxy, with_auth};
 
 /// The folder of the clones below the app data folder, and the file there that lists them.
 const FOLDER: &str = "profile-repos";
@@ -151,8 +148,8 @@ fn git(e: git2::Error) -> String {
 
 /// The id of the repository at `url`, which must be a plain https URL of an allowed host. This is
 /// the only gate before the network.
-fn repository_of(url: &str) -> Result<String, String> {
-    if is_github_https(url) {
+fn repository_of(url: &str, hosts: &Hosts) -> Result<String, String> {
+    if hosts.is_allowed_https(url) {
         if let Some(id) = id_of(url) {
             return Ok(id);
         }
@@ -696,93 +693,17 @@ fn open_or_init(folder: &Path) -> Result<Repository, String> {
     Repository::init_opts(folder, &options).map_err(git)
 }
 
-/// Refuses a URL whose server answers with a redirect or shows no repository. libgit2 follows a
-/// redirect on the same host whatever it is told, for example to the new owner of a renamed
-/// repository. The token goes to the host of `url` only, as for the fetch.
-fn refuse_redirect(url: &str, store: &dyn TokenStore) -> Result<(), String> {
-    if !url.starts_with("http") {
-        return Ok(());
-    }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(30)))
-        .build()
-        .into();
-    let mut request = agent.get(format!(
-        "{}/info/refs?service=git-upload-pack",
-        url.trim_end_matches('/')
-    ));
-    if let Some(host) = host_of(url).filter(|_| is_github_https(url)) {
-        if let Some(token) = store.get(&host)? {
-            let basic = STANDARD.encode(format!("x-access-token:{token}"));
-            request = request.header("Authorization", format!("Basic {basic}"));
-        }
-    }
-    let answer = request.call().map_err(|e| format!("network: {e}"))?;
-    let status = answer.status();
-    if status.is_redirection() {
-        return Err(
-            "the server answers with a redirect, which is not followed; the repository was moved or renamed"
-                .into(),
-        );
-    }
-    match status.as_u16() {
-        // 401: the fetch says whether it is the token.
-        200..=299 | 401 => Ok(()),
-        403 | 404 | 410 | 451 => Err(REPOSITORY_MISSING.into()),
-        code => Err(format!("network: the server answered with status {code}")),
-    }
-}
-
-/// An error of a transfer in words the app has a message for.
-fn worded(e: git2::Error) -> git2::Error {
-    match e.class() {
-        ErrorClass::Net | ErrorClass::Http | ErrorClass::Ssl => {
-            git2::Error::from_str(&format!("network: {}", e.message()))
-        }
-        _ => e,
-    }
-}
-
 /// Fetches the default branch of `url` into [`CANDIDATE`] and returns its commit. Redirects are not
 /// followed, and the transfer stops at `limit` bytes.
-fn fetch(
-    repo: &Repository,
-    url: &str,
-    store: &dyn TokenStore,
-    limit: usize,
-) -> Result<String, String> {
+fn fetch(repo: &Repository, url: &str, tokens: Tokens<'_>, limit: usize) -> Result<String, String> {
     if let Ok(mut old) = repo.find_reference(CANDIDATE) {
         old.delete().map_err(git)?;
     }
     let too_large = Cell::new(false);
-    let fetched = with_auth(url, store, |auth| {
-        refuse_redirect(url, store).map_err(|e| git2::Error::from_str(&e))?;
-        // Not a named one: nothing about it is written to the configuration of the clone.
-        let mut remote = repo.remote_anonymous(url)?;
-        if remote.url().unwrap_or_default() != url {
-            return Err(git2::Error::from_str(
-                "the Git configuration of this computer replaces the URL (insteadOf)",
-            ));
-        }
-        let mut cb = callbacks(auth);
-        cb.transfer_progress(|p| {
-            let over = p.received_bytes() > limit;
-            too_large.set(too_large.get() || over);
-            !over
-        });
-        let mut options = FetchOptions::new();
-        options
-            .remote_callbacks(cb)
-            .follow_redirects(RemoteRedirect::None)
-            .download_tags(git2::AutotagOption::None)
-            .update_fetchhead(false);
-        let spec = format!("+HEAD:{CANDIDATE}");
-        remote
-            .fetch(&[spec], Some(&mut options), None)
-            .map_err(worded)
+    let fetched = with_auth(url, tokens, |auth| {
+        let route = proxy::detect(Some(repo), None, url);
+        refuse_redirect(url, tokens, &route).map_err(|e| git2::Error::from_str(&e))?;
+        transfer(repo, url, auth, limit, &too_large)
     });
     if too_large.get() {
         return Err(format!(
@@ -800,21 +721,21 @@ fn candidate(repo: &Repository) -> Option<String> {
 }
 
 /// Fetches the repository at `url`, to be confirmed. Nothing of it is offered yet.
-pub fn add(app_data: Option<&Path>, url: &str, store: &dyn TokenStore) -> Result<Review, String> {
+pub fn add(app_data: Option<&Path>, url: &str, tokens: Tokens<'_>) -> Result<Review, String> {
     let url = url.trim();
-    let id = repository_of(url)?;
-    add_from(&base_of(app_data)?, &id, url, store)
+    let id = repository_of(url, tokens.hosts)?;
+    add_from(&base_of(app_data)?, &id, url, tokens)
 }
 
 /// [`add`] below the check of the URL.
-fn add_from(base: &Path, id: &str, url: &str, store: &dyn TokenStore) -> Result<Review, String> {
+fn add_from(base: &Path, id: &str, url: &str, tokens: Tokens<'_>) -> Result<Review, String> {
     check_room(&read_index(base)?, id)?;
     fs::create_dir_all(base).map_err(|e| format!("{}: {e}", base.display()))?;
     let folder = clone_of(base, id)?;
     remove_clone(&folder)?;
     let review = (|| {
         let repo = open_or_init(&folder)?;
-        let commit = fetch(&repo, url, store, DOWNLOAD_LIMIT)?;
+        let commit = fetch(&repo, url, tokens, DOWNLOAD_LIMIT)?;
         let contents = read_commit(&repo, id, &commit)?;
         if contents.profiles.is_empty() && contents.faults.is_empty() {
             return Err("the repository has no profile".to_string());
@@ -869,20 +790,20 @@ fn entry_of(index: &Index, id: &str) -> Result<Entry, String> {
 
 /// Fetches the repository `id` again and returns what its newest commit changes. The confirmed
 /// commit stays in use.
-pub fn update(app_data: Option<&Path>, id: &str, store: &dyn TokenStore) -> Result<Review, String> {
+pub fn update(app_data: Option<&Path>, id: &str, tokens: Tokens<'_>) -> Result<Review, String> {
     let base = base_of(app_data)?;
-    repository_of(&entry_of(&read_index(&base)?, id)?.url)?;
-    update_from(&base, id, store)
+    repository_of(&entry_of(&read_index(&base)?, id)?.url, tokens.hosts)?;
+    update_from(&base, id, tokens)
 }
 
 /// [`update`] below the check of the URL.
-fn update_from(base: &Path, id: &str, store: &dyn TokenStore) -> Result<Review, String> {
+fn update_from(base: &Path, id: &str, tokens: Tokens<'_>) -> Result<Review, String> {
     let entry = entry_of(&read_index(base)?, id)?;
     let confirmed = entry
         .commit
         .ok_or_else(|| format!("unknown repository: {id}"))?;
     let repo = open_or_init(&clone_of(base, id)?)?;
-    let commit = fetch(&repo, &entry.url, store, DOWNLOAD_LIMIT)?;
+    let commit = fetch(&repo, &entry.url, tokens, DOWNLOAD_LIMIT)?;
     let new = read_commit(&repo, id, &commit)?;
     // A clone that was lost has no old side: everything is shown as new.
     let old = read_commit(&repo, id, &confirmed).unwrap_or_default();
@@ -1075,3 +996,4 @@ fn review(
 
 #[cfg(test)]
 mod tests;
+mod transport;

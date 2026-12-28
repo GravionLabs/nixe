@@ -1,12 +1,14 @@
 //! Commands that watch the open file and the further roots of the workspace.
 
 use crate::command_error::CommandError;
+use crate::{watcher, AppState, FILE_CHANGED_EVENT, ROOTS_CHANGED_EVENT};
+use notify::RecursiveMode;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, State};
 
 use crate::access::Access;
-use crate::*;
 
 /// True when a change at `path` below one of the watched `roots` shows in the file tree: not
 /// inside a hidden or skipped folder (judged by the part below the root).
@@ -43,8 +45,9 @@ pub(crate) fn watch_roots(
         &existing,
         RecursiveMode::Recursive,
         Duration::from_millis(250),
-        move |changed| {
-            if changed.iter().any(|p| shows_in_tree(&watched, p)) {
+        move |batch| {
+            // With lost events anything may have appeared or gone.
+            if batch.rescan || batch.paths.iter().any(|p| shows_in_tree(&watched, p)) {
                 let _ = app.emit(ROOTS_CHANGED_EVENT, ());
             }
         },
@@ -76,10 +79,13 @@ pub(crate) fn watch_file(
         &[dir],
         RecursiveMode::NonRecursive,
         Duration::from_millis(250),
-        move |paths| {
-            if paths
-                .iter()
-                .any(|p| p.file_name().map(|n| n.to_os_string()) == file_name)
+        move |batch| {
+            // With lost events the file may have changed; reading it again tells.
+            if batch.rescan
+                || batch
+                    .paths
+                    .iter()
+                    .any(|p| p.file_name().map(|n| n.to_os_string()) == file_name)
             {
                 let _ = app.emit(FILE_CHANGED_EVENT, &path);
             }

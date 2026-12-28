@@ -71,8 +71,6 @@ export function tabsMock() {
     openInNewTab: vi.fn(),
     openPreview: vi.fn(),
     openPinned: vi.fn(),
-    openEpub: vi.fn(),
-    openPdf: vi.fn(),
     openBase: vi.fn(),
     openNewBase: vi.fn(),
   };

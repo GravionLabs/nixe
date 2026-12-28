@@ -1,3 +1,5 @@
+import { type HxFuzzyMatch, hxFuzzyMatch } from "@gravionlabs/helix-ui";
+
 export interface SwitcherEntry {
   /** Vault-relative path. */
   path: string;
@@ -15,14 +17,16 @@ export interface SwitcherMatch {
   label: string;
   isAlias: boolean;
   score: number;
-  /** Indices in `label` of the matched characters; empty without a query. */
-  positions: readonly number[];
+  /** The matched runs of `label`; empty without a query. */
+  ranges: readonly TextRange[];
+  /** The letters are spread over the label: the match is mostly chance. */
+  scattered: boolean;
 }
 
-export interface FuzzyMatch {
-  score: number;
-  /** Indices in the text of the matched characters, ascending. */
-  positions: number[];
+/** A run of matched characters: from `start` up to, not including, `end`. */
+export interface TextRange {
+  start: number;
+  end: number;
 }
 
 /** A run of text of a label, matched or not. */
@@ -31,77 +35,36 @@ export interface LabelPart {
   matched: boolean;
 }
 
-/** Splits `label` into runs of matched and unmatched characters at `positions`. */
-export function highlightParts(label: string, positions: readonly number[]): LabelPart[] {
-  const hit = new Set(positions);
+/** Splits `label` into runs of matched and unmatched characters at `ranges` (ascending). */
+export function highlightParts(label: string, ranges: readonly TextRange[]): LabelPart[] {
   const parts: LabelPart[] = [];
-  for (const [i, ch] of [...label].entries()) {
-    const matched = hit.has(i);
-    const last = parts[parts.length - 1];
-    if (last && last.matched === matched) last.text += ch;
-    else parts.push({ text: ch, matched });
+  let at = 0;
+  for (const { start, end } of ranges) {
+    if (start > at) parts.push({ text: label.slice(at, start), matched: false });
+    parts.push({ text: label.slice(start, end), matched: true });
+    at = end;
   }
+  if (at < label.length) parts.push({ text: label.slice(at), matched: false });
   return parts;
 }
 
-const SEPARATORS = /[\s\-_./\\]/u;
-
-/**
- * Fuzzy score of `query` against `text`: every query character must occur in order
- * (case-insensitive). Higher is better; null means no match. Rewards a prefix, matches at
- * word starts and consecutive runs, and penalises gaps and long texts.
- */
-export function fuzzyScore(query: string, text: string): number | null {
-  return fuzzyMatch(query, text)?.score ?? null;
-}
-
-/** Like `fuzzyScore`, and also returns the positions of the matched characters. */
-export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
-  const q = query.toLowerCase();
-  const t = text.toLowerCase();
-  if (!q) return { score: 0, positions: [] };
-  if (q.length > t.length) return null;
-
-  const positions: number[] = [];
-  let score = 0;
-  let from = 0;
-  let previous = -2;
-  for (const [index, ch] of [...q].entries()) {
-    // Prefer a word start over the first occurrence when both are possible.
-    let at = t.indexOf(ch, from);
-    if (at < 0) return null;
-    if (at !== previous + 1 && !isWordStart(t, at)) {
-      for (let next = t.indexOf(ch, at + 1); next >= 0; next = t.indexOf(ch, next + 1)) {
-        // Only jump when the rest of the query still fits behind the word start.
-        if (isWordStart(t, next) && isSubsequence(q.slice(index + 1), t, next + 1)) {
-          at = next;
-          break;
-        }
-      }
-    }
-    if (at === previous + 1) score += 8;
-    else score -= Math.min(at - previous - 1, 5);
-    if (isWordStart(t, at)) score += 6;
-    if (at === 0) score += 4;
-    positions.push(at);
-    previous = at;
-    from = at + 1;
+/** The best match of `query` over several texts, with the index of that text; the first on a tie. */
+export function bestMatch(
+  query: string,
+  texts: readonly string[],
+): (HxFuzzyMatch & { index: number }) | null {
+  let best: (HxFuzzyMatch & { index: number }) | null = null;
+  for (const [index, text] of texts.entries()) {
+    const found = hxFuzzyMatch(query, text);
+    if (found && (!best || found.score > best.score)) best = { ...found, index };
   }
-  if (t === q) score += 100;
-  else if (t.startsWith(q)) score += 20;
-  return { score: score - t.length * 0.1, positions };
+  return best;
 }
 
-function isSubsequence(query: string, text: string, from: number): boolean {
-  for (const ch of query) {
-    from = text.indexOf(ch, from) + 1;
-    if (from === 0) return false;
-  }
-  return true;
-}
-
-function isWordStart(text: string, at: number): boolean {
-  return at === 0 || SEPARATORS.test(text[at - 1]!);
+/** As `hxFuzzyRank` does: scattered matches are listed only when nothing matches better. */
+export function withoutChance<T>(matches: readonly T[], scattered: (match: T) => boolean): T[] {
+  const better = matches.filter((m) => !scattered(m));
+  return better.length ? better : [...matches];
 }
 
 /** File name without directory and `.md` extension. */
@@ -111,9 +74,9 @@ export function fileLabel(path: string): string {
 }
 
 /**
- * Ranks entries by their best fuzzy match over file name and aliases. Ties go to the more
- * recently opened note (`recent` lists vault-relative paths, newest first). Without a query
- * the recent notes come first, then the rest alphabetically.
+ * Ranks entries by their best fuzzy match (`hxFuzzyMatch`) over file name and aliases. Ties go to
+ * the more recently opened note (`recent` lists vault-relative paths, newest first). Without a
+ * query the recent notes come first, then the rest alphabetically.
  */
 export function rank(
   entries: readonly SwitcherEntry[],
@@ -122,29 +85,23 @@ export function rank(
 ): SwitcherMatch[] {
   const order = new Map(recent.map((path, i) => [path, i]));
   const recency = (path: string) => order.get(path) ?? Number.POSITIVE_INFINITY;
-  const q = query.trim();
 
   const matches: SwitcherMatch[] = [];
   for (const entry of entries) {
-    const name = fileLabel(entry.path);
-    if (!q) {
-      matches.push({ entry, label: name, isAlias: false, score: 0, positions: [] });
-      continue;
-    }
-    let best: SwitcherMatch | null = null;
-    for (const [label, isAlias] of [
-      [name, false],
-      ...entry.aliases.map((a) => [a, true] as const),
-    ] as const) {
-      const found = fuzzyMatch(q, label);
-      if (found && (!best || found.score > best.score)) {
-        best = { entry, label, isAlias, score: found.score, positions: found.positions };
-      }
-    }
-    if (best) matches.push(best);
+    const labels = [fileLabel(entry.path), ...entry.aliases];
+    const found = bestMatch(query, labels);
+    if (!found) continue;
+    matches.push({
+      entry,
+      label: labels[found.index]!,
+      isAlias: found.index > 0,
+      score: found.score,
+      ranges: found.ranges,
+      scattered: found.kind === "scattered",
+    });
   }
 
-  return matches.sort(
+  return withoutChance(matches, (m) => m.scattered).sort(
     (a, b) =>
       b.score - a.score ||
       recency(a.entry.path) - recency(b.entry.path) ||

@@ -4,39 +4,33 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import type { DocumentService } from "../../core/file/document.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "../../core/tabs/tabs.service";
 import { ViewerComponent } from "./viewer.component";
 
-let disk: string;
+let files: Map<string, string>;
+let fake: FakeBackend;
+const disk = () => files.get("/v/a.md");
 
 beforeAll(() => {
   TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
 
+afterEach(() => fake.verify());
+
 beforeEach(() => {
-  disk = "- [ ] one\n- [ ] two";
-  invoke.mockReset();
-  invoke.mockImplementation(
-    async (cmd: string, args: { path: string; content?: string; expected?: string }) => {
-      if (cmd === "read_text_file") return args.path === "/v/a.md" ? disk : "# B";
-      if (cmd === "write_text_file") disk = args.content!;
-      if (cmd === "replace_text_file") {
-        if (args.expected !== disk)
-          throw `${args.path}: the note changed on disk; nothing was written`;
-        disk = args.content!;
-      }
-      if (cmd === "find_wiki_root") return "/v";
-      if (cmd === "path_exists") return true;
-      return undefined;
-    },
-  );
+  fake = fakeBackend({
+    findWikiRoot: async () => "/v",
+    watchFile: async () => undefined,
+    unwatchFile: async () => undefined,
+  });
+  files = fake.useFiles({ "/v/a.md": "- [ ] one\n- [ ] two", "/v/b.md": "# B" });
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [...ACTIVE_TAB_PROVIDERS] });
 });
@@ -66,12 +60,12 @@ it("keeps a change made on disk while the note is shown, and shows it", async ()
   const doc = tabs.activeTab().doc;
   await doc.open("/v/a.md");
   // No watcher event yet: the shown text is the old one.
-  disk = "- [ ] one\n- [ ] two\n- [ ] added elsewhere";
+  files.set("/v/a.md", "- [ ] one\n- [ ] two\n- [ ] added elsewhere");
 
   const { box, notices } = await check(doc, 1);
 
-  expect(disk).toBe("- [ ] one\n- [ ] two\n- [ ] added elsewhere");
-  expect(doc.content()).toBe(disk);
+  expect(disk()).toBe("- [ ] one\n- [ ] two\n- [ ] added elsewhere");
+  expect(doc.content()).toBe(disk());
   expect(box.checked).toBe(false);
   expect(notices).toEqual([
     "The note changed on disk, so the change was not written. The note shows the new version; make the change again.",
@@ -84,7 +78,7 @@ it("writes the toggle when the disk still holds the shown text", async () => {
 
   const { notices } = await check(doc, 0);
 
-  expect(disk).toBe("- [x] one\n- [ ] two");
+  expect(disk()).toBe("- [x] one\n- [ ] two");
   expect(notices).toEqual([]);
 });
 
@@ -93,11 +87,11 @@ it("keeps the external change when a task is toggled after the tab is shown agai
   const first = tabs.activeTab();
   await first.doc.open("/v/a.md");
   await tabs.openInNewTab("/v/b.md");
-  disk = "- [ ] one\n- [ ] two\n- [ ] added elsewhere";
+  files.set("/v/a.md", "- [ ] one\n- [ ] two\n- [ ] added elsewhere");
   await tabs.onVaultChanged("/v", [{ path: "a.md", kind: "modify" }]);
   tabs.activate(tabs.panes()[0].id, first.id);
 
   await check(first.doc, 1);
 
-  expect(disk).toBe("- [ ] one\n- [x] two\n- [ ] added elsewhere");
+  expect(disk()).toBe("- [ ] one\n- [x] two\n- [ ] added elsewhere");
 });

@@ -14,6 +14,7 @@ import {
   ROOTS_CHANGED_EVENT,
   SHARE_SAVED_EVENT,
   VAULT_CHANGED_EVENT,
+  VAULT_RESCANNED_EVENT,
   type VaultChange,
 } from "../file/backend";
 import { IndexService } from "../index/index.service";
@@ -21,12 +22,14 @@ import { missingMessage, RecentPickerService } from "../workspace/recent-picker.
 import { ScriptsService } from "../scripts/scripts.service";
 import { SkillsService } from "../skills/skills.service";
 import { SettingsService } from "../settings/settings.service";
+import { reloadVaultTabs } from "../tabs/rescan-tabs";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppActionsService } from "./app-actions.service";
 import { CloseCoordinatorService } from "./close-coordinator.service";
 import { FocusService } from "./focus.service";
+import { ReleaseNotesService } from "../updater/release-notes.service";
 
 const sharedSaved = (count: number): string =>
   count === 1
@@ -51,6 +54,7 @@ export class AppEventsService {
   private readonly editor = inject(EditorService);
   private readonly settings = inject(SettingsService);
   private readonly recent = inject(RecentPickerService);
+  private readonly releaseNotes = inject(ReleaseNotesService);
 
   readonly windowWidth = signal(window.innerWidth);
 
@@ -86,6 +90,13 @@ export class AppEventsService {
         void this.scripts.onVaultChanged(e.payload ?? []);
         void this.skills.onVaultChanged(e.payload ?? []);
       });
+      await listen(VAULT_RESCANNED_EVENT, () => {
+        const root = this.workspace.vaultRoot();
+        if (root) void reloadVaultTabs(this.tabs, root);
+        void this.workspace.queueTreeReload();
+        void this.scripts.refresh();
+        void this.skills.onVaultRescanned();
+      });
       await this.index.init();
       await this.bookmarks.init();
       await this.workspaces.refreshSaved();
@@ -111,6 +122,8 @@ export class AppEventsService {
 
     // A headless `nixe export` shows no window and needs nothing else to start.
     if ((await actions.runPendingExport())?.headless) return;
+    // After the headless export, which nobody sees: the notice would count as shown.
+    this.releaseNotes.announce();
 
     // A file or folder passed on the command line may already be waiting;
     // otherwise the last opened folder is restored.

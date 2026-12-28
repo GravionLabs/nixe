@@ -29,22 +29,21 @@ import type { CustomSettingRow, SectionSources } from "./builtin-sections";
 import { builtinSettings, parseList } from "./builtin-sections";
 import { LocationsService } from "./locations.service";
 import type { ToolbarSetting } from "./setting-rows";
+import type { SettingRowTemplates } from "./setting-rows";
 import { SettingsPageService } from "./settings-page.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
 import { SkillsService } from "../skills/skills.service";
 import type { SkillAgentInfo } from "../file/backend";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import type { LocationsSetting } from "./setting-rows";
-import { HX_SETTINGS_OPTIONS, SettingsService } from "./settings.service";
+import { SettingsService } from "./settings.service";
+import { HX_SETTINGS_OPTIONS } from "./settings-options";
 import { DEFAULT_TOOLBAR_COMMANDS } from "./toolbar-core";
 
 const template = (name: string) => ({ name }) as unknown as TemplateRef<unknown>;
-const ROWS = {
-  shortcut: template("shortcut"),
-  token: template("token"),
-  locations: template("locations"),
-  toolbar: template("toolbar"),
-};
+const ROWS = Object.fromEntries(
+  ["shortcut", "token", "locations", "toolbar", "unmapped"].map((n) => [n, template(n)]),
+) as unknown as SettingRowTemplates;
 
 const agent = (
   id: string,
@@ -211,15 +210,7 @@ describe("settings page", () => {
       "outline",
       "formatting-toolbox",
     ]);
-    expect(items("editor").map((i) => i.id)).toEqual([
-      "math",
-      "wrap-code",
-      "preview-tabs",
-      "link-preview",
-      "default-view",
-      "properties-display",
-    ]);
-    expect(items("about").map((i) => i.id)).toEqual(["version", "licenses", "log-level"]);
+    expect(items("about").map((i) => i.id)).toContain("release-notes");
   });
 
   it("opens the Sync page with select and maps the old id general to About (#730)", () => {
@@ -637,7 +628,7 @@ describe("settings page", () => {
     logs.folder.set("/home/me/.local/share/dev.nixe.app/logs");
     const folder = item("log-folder");
     if (folder.kind !== "readonly") throw new Error("readonly expected");
-    expect(items("about")[2].id).toBe("log-folder");
+    expect(items("about")[3].id).toBe("log-folder");
     expect(folder.value()).toBe("/home/me/.local/share/dev.nixe.app/logs");
   });
 

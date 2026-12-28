@@ -75,7 +75,7 @@
   --helix-panel-gap: 0px;
 }
 
-// The fold arrows of the editor lie in the side padding, so the gutter takes no width from the text (#1401).
+// The fold arrows of the editor lie in the side padding and take no width from the text (#1401); line numbers do.
 :root.nixe-mobile .cm-editor {
   .cm-gutters {
     margin-inline-end: -16px;
@@ -241,7 +241,7 @@ body {
 
 :root.app-dark {
   @include meta.load-css("github-markdown-css/github-markdown-dark.css");
-  @include meta.load-css("highlight.js/styles/github-dark.css");
+  @include meta.load-css("highlight-dark");
 }
 
 // github-markdown-css gives `.markdown-body` its own canvas colour and `font-size: 16px`, and the table

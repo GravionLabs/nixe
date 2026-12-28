@@ -56,7 +56,7 @@ fn a_branch_delete_the_remote_refuses_keeps_the_branch_and_its_tracking_ref() {
     // A lock file makes the remote refuse the delete of this ref.
     fs::write(bare.join("refs/heads/claude/x.lock"), "").unwrap();
 
-    let refused = push_delete(&repo, "origin", "claude/x", &MemoryStore::default()).unwrap_err();
+    let refused = push_delete(&repo, "origin", "claude/x", Tokens::none()).unwrap_err();
     assert_eq!(
         crate::command_error::CommandError::classify(&refused).code,
         crate::command_error::ErrorCode::PushRejected,

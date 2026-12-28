@@ -7,13 +7,16 @@ import type { LogLevel } from "./log-level";
 import { commandErrorMessage } from "../i18n/command-error";
 import { pluralForm } from "../i18n/ui-locale";
 
-/** The log commands (#412): show the log in a tab, copy its end, open its folder, set its level. */
+/** The log commands (#412): show the log in a tab, copy or share its end, open its folder, set its level. */
 @Injectable({ providedIn: "root" })
 export class LogActionsService {
   private readonly tabs = inject(TabsService);
 
   /** The folder of `nixe.log`; empty until known or without a log file. */
   readonly folder = signal("");
+
+  /** A share is under way: a second sheet cannot open, `navigator.share` would reject it. */
+  private sharing = false;
 
   /** Opens `nixe.log` as a read-only text in a tab. */
   show(): void {
@@ -42,6 +45,31 @@ export class LogActionsService {
     }
   }
 
+  /**
+   * Hands the last lines of the log to the share sheet of the system (#2014), which the user sends from or
+   * closes. Without `navigator.share` nothing happens: the About page offers no action there.
+   */
+  async share(): Promise<void> {
+    if (this.sharing || typeof navigator.share !== "function") return;
+    this.sharing = true;
+    try {
+      const text = await backend.logRead(COPY_LOG_LINES);
+      if (text === "") {
+        this.tabs.notice.set($localize`:@@log.empty:The log is empty.`);
+        return;
+      }
+      await navigator.share({ text });
+    } catch (err) {
+      // The user closed the sheet without a target.
+      if ((err as { name?: unknown } | null)?.name === "AbortError") return;
+      this.tabs.notice.set(
+        $localize`:@@log.shareFailed:Sharing failed: ${commandErrorMessage(err)}:detail:`,
+      );
+    } finally {
+      this.sharing = false;
+    }
+  }
+
   /** Shows `nixe.log` in the file manager. */
   async reveal(): Promise<void> {
     try {
@@ -58,7 +86,7 @@ export class LogActionsService {
     try {
       this.folder.set(folderOf(await backend.logPath()));
     } catch {
-      // No log file (a browser, a mobile build): the settings page names none.
+      // No log file (a browser): the settings page names none.
     }
   }
 

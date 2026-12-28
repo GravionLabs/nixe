@@ -1,0 +1,134 @@
+:host {
+  display: contents;
+}
+
+.cards-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.group {
+  text-align: left;
+}
+
+.count {
+  margin-left: var(--h-space-1);
+  color: var(--h-text-muted-color);
+  font-weight: 400;
+}
+
+.message {
+  margin: var(--h-space-2) var(--h-space-3);
+  color: var(--h-text-muted-color);
+}
+
+.cards {
+  display: grid;
+  /* A card is never wider than the pane. */
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--card-size), 100%), 1fr));
+  align-items: start;
+  gap: var(--h-space-3);
+  padding: var(--h-space-3);
+}
+
+.cards > .group,
+.cards > .message {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: inherit;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 8px;
+  background: var(--h-content-background);
+  overflow-wrap: anywhere;
+}
+
+.card:hover {
+  border-color: var(--h-primary-color);
+}
+
+/* The image is out of the flow, so it never changes the shape of the cover. */
+.cover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  overflow: hidden;
+  background: var(--h-surface-frame);
+  border-bottom: 1px solid var(--h-content-border-color);
+}
+
+.cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.placeholder {
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+}
+
+.card-title {
+  justify-content: flex-start;
+  /* The overlay below reaches past the box of the title. */
+  position: static;
+  overflow: visible;
+  text-align: left;
+}
+
+/* The whole card opens the note; the links of its values lie above. */
+.card-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.card dl {
+  margin: 0;
+  padding: 0 10px 10px;
+}
+
+.card dl > div + div {
+  margin-top: 6px;
+}
+
+.card dt {
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-xs);
+}
+
+.card dd {
+  margin: 0;
+}
+
+/* A base in a note: see `base.component.css`. */
+:host-context(app-base.embedded) .cards-scroll {
+  flex: none;
+  max-height: 70vh;
+}
+
+:host-context(app-base.embedded) h3.group {
+  margin: 0;
+  border: 0;
+}
+
+:host-context(app-base.embedded) dt {
+  padding: 0;
+  font-style: normal;
+  font-weight: 400;
+}
+
+:host-context(app-base.embedded) .card dd {
+  padding: 0;
+}

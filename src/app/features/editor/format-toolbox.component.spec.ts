@@ -129,6 +129,16 @@ describe("FormatToolboxComponent", () => {
     expect(execute.mock.calls).toEqual([["insert-table"], ["insert-template"]]);
   });
 
+  it("disables the inserts of whole lines with several selections", () => {
+    const { fixture, button } = render();
+    fixture.componentRef.setInput("multipleSelections", true);
+    fixture.detectChanges();
+    for (const name of ["Insert callout", "Insert table", "Insert code block"])
+      expect(button(name).getAttribute("aria-disabled")).toBe("true");
+    for (const name of ["Bold", "Insert link", "Insert wikilink", "Insert template"])
+      expect(button(name).hasAttribute("aria-disabled")).toBe(false);
+  });
+
   it("offers the heading levels and normal text in a menu", async () => {
     const { fixture, button, execute } = render(["heading-3"]);
     button("Heading").click();

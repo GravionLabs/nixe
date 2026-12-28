@@ -1,19 +1,17 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 
 import { isUrl } from "../capture/capture-core";
-import { LinkPasteService } from "../../features/links/link-paste.service";
+import { LinkPasteService } from "../links/link-paste.service";
 import { NewLinkService } from "../links/new-link.service";
 import { DocumentService } from "../file/document.service";
 import { EditorService } from "../editor/editor.service";
 import type { TagCount } from "../file/backend";
 import { backend } from "../file/backend";
 import { SearchService } from "../index/search.service";
+import { ReaderTabsService } from "../links/reader-tabs.service";
 import { isPdfPath, joinPath } from "../markdown/paths";
-import type { OutlineHeading } from "../outline/outline-core";
 import { OutlineService } from "../outline/outline.service";
 import { ShellService } from "../shell/shell.service";
-import type { SwitcherMatch } from "../switcher/fuzzy";
-import { fuzzyMatch } from "../switcher/fuzzy";
 import { SwitcherService } from "../switcher/switcher.service";
 import { TabsService } from "../tabs/tabs.service";
 import type { TemplateEntry } from "../templates/template.service";
@@ -21,15 +19,18 @@ import { TemplateService } from "../templates/template.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import type { Command } from "./command-registry";
 import {
   COMMAND_GROUPS,
   type CommandGroup,
   CommandRegistry,
   commandGroupLabel,
 } from "./command-registry";
+import type { PaletteChoice, PaletteItem } from "./palette-search";
+import { filterBy, firstChoice, searchCommands, searchItems } from "./palette-search";
 
-/** What the input searches: notes without a prefix, the others after their prefix character. */
+export type { PaletteChoice, PaletteItem };
+
+/** What the input searches: notes and commands without a prefix (`notes`), the others after their prefix character. */
 export type PaletteMode =
   | "notes"
   | "commands"
@@ -38,14 +39,6 @@ export type PaletteMode =
   | "templates"
   | "vaults"
   | "choices";
-
-/** One entry of a second step of a command (`PaletteService.choose`). */
-export interface PaletteChoice {
-  label: string;
-  /** The entry that is the state now: listed, not offered. */
-  current?: boolean;
-  run: () => unknown;
-}
 
 /** The prefix character of each mode; notes and the choices of a command have none. */
 export const MODE_PREFIX: Readonly<Record<Exclude<PaletteMode, "notes" | "choices">, string>> = {
@@ -92,16 +85,6 @@ export function parseQuery(raw: string): { mode: PaletteMode; text: string } {
   return { mode: "notes", text: raw };
 }
 
-export type PaletteItem =
-  | { kind: "saveLink"; url: string }
-  | { kind: "note"; match: SwitcherMatch }
-  | { kind: "command"; command: Command; heading?: string; label?: string }
-  | { kind: "heading"; heading: OutlineHeading }
-  | { kind: "tag"; tag: TagCount }
-  | { kind: "template"; entry: TemplateEntry }
-  | { kind: "vault"; path: string }
-  | { kind: "choice"; choice: PaletteChoice };
-
 const MAX_RECENT_USED = 20;
 
 /** Moves `recent` entries to the front in their order, then the rest as they come. */
@@ -113,15 +96,8 @@ function recentFirst<T>(items: readonly T[], key: (item: T) => string, recent: r
     .map((x) => x.item);
 }
 
-/** Filters by fuzzy match on `label`, best first; no text keeps the order. */
-function filterBy<T>(items: readonly T[], text: string, label: (item: T) => string): T[] {
-  if (!text) return [...items];
-  return items
-    .map((item, i) => ({ item, i, score: fuzzyMatch(text, label(item))?.score ?? null }))
-    .filter((m): m is { item: T; i: number; score: number } => m.score !== null)
-    .sort((a, b) => b.score - a.score || a.i - b.i)
-    .map((m) => m.item);
-}
+/** The list follows the input this long after the last key. */
+export const SEARCH_PAUSE_MS = 100;
 
 /**
  * The one overlay: quick switcher, command palette, headings, tags, templates and recent vaults.
@@ -139,6 +115,7 @@ export class PaletteService {
   private readonly doc = inject(DocumentService);
   private readonly editor = inject(EditorService);
   private readonly tabs = inject(TabsService);
+  private readonly readers = inject(ReaderTabsService);
   private readonly ops = inject(VaultOpsService);
   private readonly search = inject(SearchService);
   private readonly shell = inject(ShellService);
@@ -148,7 +125,13 @@ export class PaletteService {
   readonly visible = signal(false);
   /** The text of the input, prefix included. */
   readonly query = signal("");
-  readonly selected = signal(0);
+  /** The text the list is made of: `query` after the pause. */
+  readonly searched = signal("");
+  private pause: ReturnType<typeof setTimeout> | undefined;
+  /** The mode that was loaded last; null before the first one of an opening. */
+  private prepared: PaletteMode | null = null;
+  /** The row chosen with the arrow keys; null for the first choice of the list. */
+  private readonly picked = signal<number | null>(null);
   /** Bumped on open so that `when` conditions are evaluated again. */
   private readonly opened = signal(0);
   private readonly tagList = signal<TagCount[]>([]);
@@ -166,10 +149,10 @@ export class PaletteService {
   readonly title = signal<string | null>(null);
 
   readonly mode = computed<PaletteMode>(() =>
-    this.choices() ? "choices" : parseQuery(this.query()).mode,
+    this.choices() ? "choices" : parseQuery(this.searched()).mode,
   );
   readonly text = computed(() =>
-    this.choices() ? this.query().trim() : parseQuery(this.query()).text,
+    this.choices() ? this.searched().trim() : parseQuery(this.searched()).text,
   );
 
   private readonly noteSearch = computed(() =>
@@ -190,21 +173,18 @@ export class PaletteService {
     this.opened();
     const text = this.text();
     switch (this.mode()) {
-      case "notes": {
-        const notes = this.noteSearch().matches.map((match) => ({ kind: "note" as const, match }));
-        const url = this.linkUrl();
-        return url ? [{ kind: "saveLink" as const, url }, ...notes] : notes;
-      }
+      case "notes":
+        return searchItems({
+          text,
+          notes: this.noteSearch().matches,
+          named: this.switcher.hasNoteNamed(text),
+          commands: this.commands(),
+          url: this.linkUrl(),
+        });
       case "commands": {
-        const all = this.registry.available().sort((a, b) => a.title.localeCompare(b.title));
-        if (text) {
-          // Ranked by match; the group is a label at the end of the row.
-          return filterBy(all, text, (c) => c.title).map((command) => ({
-            kind: "command",
-            command,
-            label: commandGroupLabel(command.group),
-          }));
-        }
+        const all = this.commands();
+        // Ranked by match; the group is a label at the end of the row.
+        if (text) return searchCommands(all, text);
         // Recently run commands lead under "Recent", the rest follows by group.
         const recentIds = this.usedCommands();
         const ordered = recentFirst(all, (c) => c.id, recentIds);
@@ -217,14 +197,14 @@ export class PaletteService {
           ...recent.map((command) => ({ command, group: "Recent" })),
           ...rest.map((command) => ({ command, group: command.group as string })),
         ].map(({ command, group }) => {
-          const heading =
+          const section =
             group === last
               ? undefined
               : group === "Recent"
                 ? $localize`:@@command.group.recent:Recent`
                 : commandGroupLabel(group as CommandGroup);
           last = group;
-          return { kind: "command", command, heading };
+          return { kind: "command", command, section };
         });
       }
       case "headings":
@@ -257,13 +237,20 @@ export class PaletteService {
     }
   });
 
+  readonly selected = computed(() => this.picked() ?? firstChoice(this.items()));
+
+  private commands() {
+    return this.registry.available().sort((a, b) => a.title.localeCompare(b.title));
+  }
+
   /** Opens the overlay with `query` in the input: "" for notes, ">" for commands. */
   open(query = ""): void {
     this.choices.set(null);
     this.title.set(null);
-    this.selected.set(0);
     this.opened.update((n) => n + 1);
-    this.setQuery(query);
+    this.prepared = null;
+    this.query.set(query);
+    this.apply();
     this.visible.set(true);
   }
 
@@ -285,16 +272,35 @@ export class PaletteService {
   }
 
   close(): void {
+    this.dropPause();
     this.visible.set(false);
     this.choices.set(null);
   }
 
+  /** A typed text: the input shows it at once, the list after the pause. */
   setQuery(query: string): void {
-    const before = this.visible() ? this.mode() : null;
     this.query.set(query);
-    this.selected.set(0);
+    this.dropPause();
+    this.pause = setTimeout(() => this.apply(), SEARCH_PAUSE_MS);
+  }
+
+  /** Brings the list up to the input now; a key that acts on the list calls this first. */
+  flush(): void {
+    if (this.pause !== undefined) this.apply();
+  }
+
+  private dropPause(): void {
+    clearTimeout(this.pause);
+    this.pause = undefined;
+  }
+
+  private apply(): void {
+    this.dropPause();
+    this.searched.set(this.query());
+    this.picked.set(null);
     const mode = this.mode();
-    if (mode === before) return;
+    if (mode === this.prepared) return;
+    this.prepared = mode;
     this.notice.set(null);
     void this.prepare(mode);
   }
@@ -325,11 +331,18 @@ export class PaletteService {
 
   /** Moves the selection, wrapping around. */
   move(delta: number): void {
+    this.flush();
     const n = this.items().length;
-    if (n) this.selected.update((i) => (i + delta + n) % n);
+    if (n) this.picked.set((this.selected() + delta + n) % n);
   }
 
-  /** The item Enter would run; null when nothing matches. */
+  /** What Enter runs: the selected row of the list of the text as it is typed now. */
+  take(): PaletteItem | null {
+    this.flush();
+    return this.current();
+  }
+
+  /** The selected item; null when nothing matches. */
   current(): PaletteItem | null {
     return this.items()[this.selected()] ?? null;
   }
@@ -350,11 +363,15 @@ export class PaletteService {
         if (!root) return;
         this.close();
         const path = joinPath(root, item.match.entry.path);
-        if (isPdfPath(path)) await this.tabs.openPdf(path);
+        if (isPdfPath(path)) await this.readers.open(path);
         else if (newTab) await this.tabs.openInNewTab(path);
         else await this.tabs.openPreview(path);
         return;
       }
+      case "createNote":
+        this.close();
+        await this.ops.createNoteForLink(item.name);
+        return;
       case "command": {
         this.close();
         this.usedCommands.update((u) =>
@@ -395,13 +412,5 @@ export class PaletteService {
         await item.choice.run();
         return;
     }
-  }
-
-  /** Notes mode with text and no match: the text becomes a new note. */
-  async createNote(): Promise<void> {
-    const text = this.text();
-    if (this.mode() !== "notes" || !text.trim()) return;
-    this.close();
-    await this.ops.createNoteForLink(text);
   }
 }

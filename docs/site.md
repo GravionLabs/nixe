@@ -16,6 +16,7 @@
 | `site/src/route-data.ts` | The canonical address of a page |
 | `site/src/components/` | `<Screenshot>`, `<Downloads>`, and the overrides of `MarkdownContent` (puts them into a page) and `Hero` (the logo) |
 | `site/public/screenshots/` | The pictures, written by `pnpm screenshots` |
+| `site/public/social-preview.png` | The picture of a shared link, a copy of `.github/social-preview.png` (source: `.github/social-preview.svg`) |
 | `site/tests/` | Tests of the download resolution, the sidebar, the skill catalog, the Markdown plugin, the pictures the pages name, and of a built site the `og:image`, the canonical addresses and the sitemap |
 
 ## Screenshots
@@ -62,7 +63,7 @@ The addresses have no `.html` and no trailing slash (`build.format: "preserve"`)
 
 ## Shared links and search engines
 
-Every page names `logo.png` as its `og:image`. Its canonical link and `og:url` are its published address: `site/src/route-data.ts` sets them, because Starlight would take the built file (`download.html/`). Starlight writes `sitemap-index.xml` because `site` is set. There is no `robots.txt`: crawlers read it at the host root only, which a project site does not own, so the sitemap (<https://gravionlabs.github.io/nixe/sitemap-index.xml>) is submitted in Google Search Console instead.
+Every page names `social-preview.png` as its `og:image` and `twitter:image`: the name, the pitch and a screenshot of the editor with its backlinks, 1280 × 640 px. The source is `.github/social-preview.svg`; after a change export it (`rsvg-convert -w 1280 -h 640 .github/social-preview.svg -o .github/social-preview.png`), copy the PNG to `site/public/social-preview.png` (no check compares the two) and upload it under Settings > General > Social preview of the repository, which has no API. Its canonical link and `og:url` are its published address: `site/src/route-data.ts` sets them, because Starlight would take the built file (`download.html/`). Starlight writes `sitemap-index.xml` because `site` is set. There is no `robots.txt`: crawlers read it at the host root only, which a project site does not own, so the sitemap (<https://gravionlabs.github.io/nixe/sitemap-index.xml>) is submitted in Google Search Console instead.
 
 ## Deployment
 

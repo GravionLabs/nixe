@@ -1,7 +1,12 @@
-import { ChangeSet, type EditorState, type TransactionSpec } from "@codemirror/state";
+import {
+  ChangeSet,
+  EditorSelection,
+  type EditorState,
+  type TransactionSpec,
+} from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
-import { textChange } from "../../features/editor/text-change";
+import { textChange } from "../editor/text-change";
 
 /** A position as Obsidian names it: 0-based line and character. */
 export interface EditorPosition {
@@ -117,8 +122,19 @@ export class EditorFacade implements ObsidianEditor {
     return state.sliceDoc(from, to);
   }
 
+  /** Replaces the main selection, the one `getSelection` returns; the other cursors stay. */
   replaceSelection(text: string): void {
-    this.apply(this.state().replaceSelection(text));
+    const state = this.state();
+    const { main, mainIndex, ranges } = state.selection;
+    const changes = state.changes({ from: main.from, to: main.to, insert: state.toText(text) });
+    const cursor = EditorSelection.cursor(changes.mapPos(main.to, 1));
+    this.apply({
+      changes,
+      selection: EditorSelection.create(
+        ranges.map((r, i) => (i === mainIndex ? cursor : r.map(changes))),
+        mainIndex,
+      ),
+    });
   }
 
   replaceRange(text: string, from: EditorPosition, to: EditorPosition = from): void {

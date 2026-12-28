@@ -52,6 +52,12 @@ describe("sanitizeSettings", () => {
     expect(s.wrapCode).toBe(false);
     expect(sanitizeSettings({ wrapCode: true }).wrapCode).toBe(true);
     expect(sanitizeSettings({ wrapCode: "yes" }).wrapCode).toBe(false);
+    expect(s.autoPair).toBe(true);
+    expect(sanitizeSettings({ autoPair: false }).autoPair).toBe(false);
+    expect(sanitizeSettings({ autoPair: "no" }).autoPair).toBe(true);
+    expect(s.lineNumbers).toBe(false);
+    expect(sanitizeSettings({ lineNumbers: true }).lineNumbers).toBe(true);
+    expect(sanitizeSettings({ lineNumbers: "yes" }).lineNumbers).toBe(false);
     expect(s.previewTabs).toBe(true);
     expect(sanitizeSettings({ previewTabs: false }).previewTabs).toBe(false);
     expect(sanitizeSettings({ previewTabs: "no" }).previewTabs).toBe(true);

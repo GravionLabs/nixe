@@ -11,9 +11,12 @@ on:
   push:
     branches: ["release/**"]
 
+# A pull request cancels its older run. A push to release/next cancels nothing (#2060): one run goes to its end and one
+# waits, the newest (GitHub drops an older waiting one). Nothing goes untested, as a push runs every job, so the newest
+# run covers the commits in between. That holds only as long as `changes` selects nothing for a push.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release/next' }}
 
 permissions:
   contents: read
@@ -26,8 +29,11 @@ jobs:
   # `src-tauri/src/` whose head content has a platform `cfg` runs it too. `src/testing/ci-changes.spec.ts` runs
   # this script.
   # A pull request that changes nothing of the crate skips `rust-platform` (#1605).
+  # A pull request that changes no input of the built app or of its start check skips `start-check` (#1950).
   # A pull request whose changed files all lie in a set that neither vitest nor the builds read skips the tests
   # and the build of `frontend` (#1701); `checks` runs for every pull request.
+  # The phone builds (#2052) are the exception: a pull request that changes the phone part runs `ios` or `android`; a
+  # push does not, as ios.yml and android.yml have a push trigger of their own.
   # Every other run (push, manual run, any other file) runs all jobs; an error here also runs them.
   changes:
     name: changes (which jobs run)
@@ -43,6 +49,9 @@ jobs:
       pdf: ${{ steps.filter.outputs.pdf }}
       crate: ${{ steps.filter.outputs.crate }}
       tests: ${{ steps.filter.outputs.tests }}
+      start: ${{ steps.filter.outputs.start }}
+      ios: ${{ steps.filter.outputs.ios }}
+      android: ${{ steps.filter.outputs.android }}
     steps:
       - id: filter
         env:
@@ -57,6 +66,9 @@ jobs:
           pdf=true
           crate=true
           tests=true
+          start=true
+          ios=false
+          android=false
           # The inputs of the export and of the platform build; src/app/core/: the folders that
           # core/export/export.service.ts and export-core.ts import, and what those render with.
           pdf_inputs='^(\.github/workflows/ci\.yml|scripts/(pdf-export-e2e|link-archive-e2e|pdf-info)\.mjs'
@@ -69,8 +81,19 @@ jobs:
           crate_embeds='src/app/core/export/export-core\.ts|src/app/features/links/links-base\.json'
           crate_embeds+='|docs/backend/tauri-commands\.md|docs/vault-git\.md|schemas/vault-(profile|config)\.schema\.json'
           crate_embeds+='|skills/vault/vault-setup/assets/standard-roles\.json'
+          # The inputs of the built app, the vault that its start check opens and the script (#1950).
+          start_inputs='^(\.github/workflows/ci\.yml|\.github/actions/pnpm-cache/|scripts/start-check-e2e\.mjs|fixtures/vault/'
+          start_inputs+='|src/|src-tauri/|\.cargo/|patches/|rust-toolchain\.toml$|angular\.json|tsconfig[^/]*\.json'
+          start_inputs+="|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|($crate_embeds)$)"
           # [[:space:]] beside [^;{}]: BSD grep (macOS, the test) matches no newline with a negated class.
           platform_cfg='cfg(_attr)?!?[[:space:]]*\(([^;{}]|[[:space:]])*\b(target_os|target_family|windows|unix|mobile|desktop)\b'
+          # The phone part (#2052): its folders, and shared Rust code or a dependency only where the diff shows a
+          # condition for a phone (the changed lines and the three around them). The rest of the crate is compiled for
+          # the phones after the merge. platform_cfg would be too wide: it reads whole files and also takes Windows.
+          ios_inputs='^(src-tauri/gen/apple/|scripts/ios/|src-tauri/tauri\.ios\.conf\.json$|\.github/workflows/ios\.yml$)'
+          android_inputs='^(src-tauri/gen/android/|scripts/android/|src-tauri/tauri\.android\.conf\.json$'
+          android_inputs+='|\.github/workflows/android\.yml$)'
+          phone_cfg='cfg(_attr)?!?[[:space:]]*\([^;{}]*\b(mobile\b|target_os[[:space:]]*=[[:space:]]*"'
           # The files that neither vitest (`pnpm test`) nor the builds read (#1701), as `<status> <path>`: a doc
           # only when edited (docs-map.spec.ts reads the names below docs/), the old name of a rename never.
           # `src/testing/ci-test-inputs.spec.ts` fails when a spec names a path of this set; such a path goes
@@ -81,6 +104,8 @@ jobs:
           tests_keep+='|adr/0016-[^/]*|app-store/|backend/README\.md|skills/vault\.md)|site/(package\.json|pnpm-workspace\.yaml|tests/.*)$'
           tests_keep+='|src-tauri/src/(lib|command_error|native_host|plugins/code|scripts/reason)\.rs$)'
           if [ "$EVENT" = pull_request ]; then
+            ios=true
+            android=true
             # One line per file and one for the old name of a rename: `<status> <path>`, the status `previous`.
             if entries=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | "\(.status) \(.filename)", (.previous_filename // empty | "previous \(.)")') && [ -n "$entries" ]; then
               files=$(printf '%s\n' "$entries" | sed -E 's/^[a-z]+ //')
@@ -95,6 +120,17 @@ jobs:
               fi
               if ! printf '%s\n' "$files" | grep -qE "^(src-tauri/|\.cargo/|rust-toolchain\.toml$|\.github/workflows/ci\.yml$|($crate_embeds)$)"; then
                 crate=false
+              fi
+              if ! grep -qE "$start_inputs" <<< "${files:-}"; then
+                start=false
+              fi
+              if patches=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | select(.filename | test("^src-tauri/(src/.*[.]rs|build[.]rs|Cargo[.]toml)$")) | select(.filename | test("/tests/|/tests[.]rs$") | not) | if .changes == 0 then empty else .patch // "cfg(mobile) in a diff that is too long to show" end'); then
+                if ! grep -qE "$ios_inputs" <<< "$files" && ! grep -qE "${phone_cfg}ios\")" <<< "$patches"; then
+                  ios=false
+                fi
+                if ! grep -qE "$android_inputs" <<< "$files" && ! grep -qE "${phone_cfg}android\")" <<< "$patches"; then
+                  android=false
+                fi
               fi
               if ! printf '%s\n' "$files" | grep -qE "$pdf_inputs"; then
                 pdf=false
@@ -112,7 +148,8 @@ jobs:
             fi
           fi
           echo "changed files:"; printf '%s\n' "${files:-}"
-          printf 'native=%s\nfrontend=%s\npdf=%s\ncrate=%s\ntests=%s\n' "$native" "$frontend" "$pdf" "$crate" "$tests" >> "$GITHUB_OUTPUT"
+          printf 'native=%s\nfrontend=%s\npdf=%s\ncrate=%s\ntests=%s\nstart=%s\n' "$native" "$frontend" "$pdf" "$crate" "$tests" "$start" >> "$GITHUB_OUTPUT"
+          printf 'ios=%s\nandroid=%s\n' "$ios" "$android" >> "$GITHUB_OUTPUT"
 
   # The cheap checks of the whole repository, for every pull request (#1701): about a minute.
   checks:
@@ -137,6 +174,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm check:temp-dirs
+      - run: pnpm check:agents-md
       - run: node .agents/skills/ratchet/scripts/run-ratchets.mts
       # Fails (exit 1) when a text has no German translation or messages.json is out of date (#920).
       - run: pnpm i18n:check
@@ -330,17 +368,68 @@ jobs:
           path: pdf-export/
           retention-days: 7
 
+  # The built app opens the fixture vault and shows its `Index.md` without a CSP violation (#1950), on Linux.
+  start-check:
+    name: start check (Linux)
+    needs: changes
+    if: needs.changes.outputs.start == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: 0
+      # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/pnpm-cache
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb fonts-dejavu
+      # Reads the pinned toolchain of rust-toolchain.toml.
+      - uses: GravionLabs/ci/rust/setup@v1
+        with:
+          workspaces: src-tauri
+          cache-save: ${{ github.ref == 'refs/heads/release/next' }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --debug --no-bundle
+      # A session bus of its own, as for the PDF export (#1704).
+      - name: Start the app with the fixture vault
+        env:
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+        run: dbus-run-session -- xvfb-run -a node scripts/start-check-e2e.mjs src-tauri/target/debug/nixe
+
+  # The phone builds of a pull request that changes the phone part (#2052). Advisory: `ci` does not need them.
+  ios:
+    name: phone
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    uses: ./.github/workflows/ios.yml
+
+  android:
+    name: phone
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    uses: ./.github/workflows/android.yml
+
   # The one check to require: red when a needed job failed or was cancelled.
   ci:
     name: ci
     if: always()
-    needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export]
+    needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export, start-check]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 105
     permissions:
       actions: read
     steps:
       # The release pull request (#1203): the result of the run of this commit on release/next (push or manual run).
+      # It waits 90 minutes, as that run may first wait for an older one (#2060).
       - name: Wait for the run on release/next
         if: github.head_ref == 'release/next'
         env:
@@ -348,7 +437,7 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          for i in $(seq 100); do
+          for i in $(seq 180); do
             run=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA" --jq '[.workflow_runs[] | select(.event != "pull_request" and .head_branch == "release/next")][0] // empty | "\(.status) \(.conclusion) \(.html_url)"') || run=unknown
             echo "run of $SHA: ${run:-none}"
             case "$run" in

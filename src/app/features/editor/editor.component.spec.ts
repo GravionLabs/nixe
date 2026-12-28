@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EditorSelection } from "@codemirror/state";
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -28,6 +29,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { EditorComponent } from "./editor.component";
+import { EditorView } from "@codemirror/view";
 
 // The bar is checked on the template itself.
 const html = readFileSync(resolve(__dirname, "editor.component.html"), "utf8");
@@ -97,6 +99,7 @@ function mount(
         provide: EditorService,
         useValue: {
           blocked: signal(false),
+          multipleSelections: signal(false),
           editing: signal(true),
           source: signal(true),
           unsaved: signal(false),
@@ -110,6 +113,8 @@ function mount(
           dark: signal(false),
           zoom: signal(100),
           wrapCode: signal(false),
+          autoPair: signal(true),
+          lineNumbers: signal(false),
           formattingToolbox: signal(false),
           propertiesDisplay: signal("visible"),
         },
@@ -218,6 +223,81 @@ describe("EditorComponent name of the text field", () => {
     await vi.waitFor(() => expect(name()).toBe("Note Plans"));
     await open("/v/other/Goals.md", 3); // the same note, renamed
     await vi.waitFor(() => expect(name()).toBe("Note Goals"));
+    fixture.destroy();
+  });
+});
+
+describe("EditorComponent with several cursors", () => {
+  it("says so and pastes an attached file at every cursor", async () => {
+    const { fixture, asked, answer } = mount({
+      path: "/v/x.md",
+      workspace: {
+        reloadTree: async () => undefined,
+        vaultFiles: signal(["a.png"]),
+        vaultRoot: signal("/v"),
+      },
+    });
+    const editor = TestBed.inject(EditorService);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await answer(true);
+    const view = await vi.waitFor(() => {
+      const found = editor.handle!.view!();
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    view.dispatch({
+      selection: EditorSelection.create([EditorSelection.cursor(0), EditorSelection.cursor(4)]),
+    });
+    expect(editor.multipleSelections()).toBe(true);
+
+    vi.mocked(invoke).mockResolvedValue({ paths: ["a.png"], warning: null });
+    await editor.handle!.attachPaths(["/tmp/a.png"]);
+    expect(view.state.doc.toString()).toBe("![[a.png]]text![[a.png]]");
+    // The autosave takes the edit like any other.
+    expect(editor.unsaved()).toBe(true);
+
+    fixture.destroy();
+    expect(editor.multipleSelections()).toBe(false);
+  });
+});
+
+describe("EditorComponent auto-pairing", () => {
+  it("follows the setting in the open note", async () => {
+    const { fixture, asked, answer } = mount({ path: "/v/Ideas.md" });
+    const el = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await answer(true);
+    await vi.waitFor(() => expect(el.querySelector(".cm-content")).not.toBeNull());
+    const view = EditorView.findFromDOM(el.querySelector<HTMLElement>(".cm-editor")!)!;
+    const paired = () =>
+      view.state.languageDataAt<{ brackets: string[] }>("closeBrackets", 0)[0]!.brackets.length > 0;
+    const setting = TestBed.inject(SettingsService).autoPair;
+    expect(paired()).toBe(true);
+    setting.set(false);
+    expect(paired()).toBe(false);
+    setting.set(true);
+    expect(paired()).toBe(true);
+    fixture.destroy();
+  });
+});
+
+describe("EditorComponent line numbers", () => {
+  it("are off by default and follow the setting in the open note", async () => {
+    const { fixture, asked, answer } = mount({ path: "/v/Ideas.md" });
+    const el = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await answer(true);
+    await vi.waitFor(() => expect(el.querySelector(".cm-content")).not.toBeNull());
+    const gutter = () => el.querySelector(".cm-lineNumbers");
+    const setting = TestBed.inject(SettingsService).lineNumbers;
+    expect(gutter()).toBeNull();
+    setting.set(true);
+    TestBed.tick();
+    // Left of the fold arrows.
+    expect(gutter()?.nextElementSibling?.classList).toContain("cm-foldGutter");
+    setting.set(false);
+    TestBed.tick();
+    expect(gutter()).toBeNull();
     fixture.destroy();
   });
 });

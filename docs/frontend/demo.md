@@ -85,7 +85,10 @@ await expect
 
 `pnpm e2e` runs `playwright test` (`playwright.config.ts`) against the demo dev server (it starts
 `pnpm start:demo` or reuses a running one) in Chromium, in a light and a dark project, with reduced
-motion. `e2e/epub.e2e.ts` and `e2e/pdf.e2e.ts` also run in a `webkit` project (the engine of the app
+motion. The light project runs every test. The dark project runs only the tests tagged `@theme`, those
+whose result depends on the theme (the comment in `playwright.config.ts` says when a test gets the tag);
+with `E2E_DARK_ALL=1` it runs every test. Only the release sets it: `release.yml` runs all tests of both
+themes on a push to `main`, and nothing is published when they fail ([releasing.md](../releasing.md#order-of-a-release)). `e2e/epub.e2e.ts` and `e2e/pdf.e2e.ts` also run in a `webkit` project (the engine of the app
 on Linux and macOS, see [epub.md](epub.md) "Keys" and [pdf.md](pdf.md) "Tests"). The first run needs
 `pnpm exec playwright install chromium webkit`. CI runs the tests in three
 parallel `e2e` jobs (Chromium 1/2, Chromium 2/2, WebKit; a matrix in `.github/workflows/ci.yml`), so that
@@ -135,11 +138,21 @@ screens of the demo build:
 | `history` | The note history with the version list and the diff of a version. |
 | `terminal` | The terminal panel below a note. axe does not read the text the terminal itself draws. |
 | `script-trust` | The dialog that asks to trust a script. |
+| `code-block` | A note with a code block of each kind of the highlight theme: keyword, name, string, comment, an added line of a diff and a section heading of an ini block. The spec takes the scripted backend (`?backend=fake`) for it. |
 | `phone-note` | A note on a phone (390 px). |
 | `phone-drawer` | The drawer on a phone (390 px). |
+| `tasks` | The Tasks view with the open tasks of the vault. |
+| `base-table` | A base as a table. The spec adds two books and their base to the demo vault. |
+| `base-cards` | The same base as cards. |
+| `vault-health` | The vault health tab. The demo vault has no problems, so the spec takes the scripted backend (`?backend=fake`) with a report that fills the broken links, missing headings, orphans, duplicates and unused attachments. Dead links are not checked. |
+| `bookmarks` | The Bookmarks view with a bookmarked note. |
+| `pdf` | The PDF tab with the sample PDF. |
+| `epub` | The EPUB reader with the sample book. |
+| `mind-map` | The mind map tab of a note. |
+| `phone-tab-overview` | The tab overview on a phone (390 px). The note behind it has no code block: axe reads the dimmed page as well. |
 
 The project `light` runs all rules of these tags. The project `dark` runs `color-contrast` alone, as
-only the colors differ; its key in the baseline ends in ` (dark)` (`"editor (dark)"`). A violation of
+only the colors differ; the scans are tagged `@theme`, so it scans every screen also outside of a release; its key in the baseline ends in ` (dark)` (`"editor (dark)"`). A violation of
 impact `serious` or `critical` fails the run. The helper is `e2e/a11y.ts`.
 
 The violations that already exist are in `e2e/a11y-baseline.json`, a list of rule ids per screen. It
@@ -151,8 +164,22 @@ To scan a new screen, add it to `SCREENS` of the spec and to the table above.
 
 | Entry | Reason |
 | --- | --- |
-| `nested-interactive` (all screens that list it) | `hx-tab-bar` of Helix puts the close button inside `role="tab"` ([helix#1752](https://github.com/GravionLabs/helix/issues/1752)). |
-| `color-contrast` of `script-trust` | The text of a warning `hx-message` of Helix has 2.8:1 in the light theme ([helix#1751](https://github.com/GravionLabs/helix/issues/1751)). |
+| `nested-interactive` of `command-palette` | The palette of Nixe (`palette.component.html`) puts a button (`tabindex="-1"`) inside each `role="option"` of its list. |
+
+A dependency update can remove a violation, mostly one of Helix. Its entry is then stale and the
+scan fails, although the update is good. Finish the update in its own pull request: run
+`pnpm e2e e2e/a11y.e2e.ts` on its branch, remove the entries it reports as stale from the baseline
+and from the table above, and commit that to the same pull request. The baseline cannot be pruned
+before: on the base branch the violations still occur. For the Renovate pull request this is a commit
+on its branch. The helix crate moves with the npm packages ([updater.md](../updater.md)).
+
+### The built app
+
+The tests here run the frontend in a browser, without the core and without the CSP of the app. Whether the built app
+starts, opens a vault and renders a note is checked by the `start-check` job of `ci.yml`
+(`scripts/start-check-e2e.mjs`, [backend/tests.md](../backend/tests.md#start-check-of-the-built-app)). To run it locally:
+`pnpm tauri build --debug --no-bundle`, then `node scripts/start-check-e2e.mjs src-tauri/target/debug/nixe` (on Linux
+under `dbus-run-session -- xvfb-run -a`).
 
 ## Screenshots
 

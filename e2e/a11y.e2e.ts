@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import { compareWithBaseline, scan, type Baseline } from "./a11y";
 import baselineJson from "./a11y-baseline.json" with { type: "json" };
+import { CODE_NOTE, FAKE_VAULT } from "./fake-vault";
 import { test, expect } from "./fixtures";
 import { HOME_TITLE, openNote, openPalette, openSearch, ready, toggleBacklinks } from "./steps";
 
@@ -24,6 +25,52 @@ const phoneNote = async (page: Page): Promise<void> => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator("app-mobile-shell")).toBeVisible();
   await expect(page.locator("app-note-bar")).toBeVisible();
+};
+
+/** Two books and their base with a table and a cards view; the demo vault has no base. */
+const BOOKS: Record<string, string> = {
+  "Books.base": `filters: type == "book"
+views:
+  - type: table
+    name: All books
+    order: [file.name, author]
+  - type: cards
+    name: Shelf
+    image: note.cover
+    order: [file.name, author]
+`,
+  "Books/Emma.md": `---\ntype: book\nauthor: Jane Austen\ncover: "#7a5c99"\n---\n\n# Emma\n`,
+  "Books/Walden.md": `---\ntype: book\nauthor: Henry David Thoreau\ncover: "#8a8f3c"\n---\n\n# Walden\n`,
+};
+
+/** Starts the demo vault again with the books and opens their base from the Bases view. */
+const openBase = async (page: Page): Promise<void> => {
+  await page.addInitScript((notes) => (window.__demoNotes = notes), BOOKS);
+  await ready(page);
+  await openView(page, "bases");
+  await page.getByRole("list", { name: "Bases" }).getByRole("button", { name: "Books" }).click();
+  const table = page.getByRole("table", { name: "Books.base" });
+  await expect(table.getByRole("button", { name: "Emma", exact: true })).toBeVisible();
+};
+
+/** Opens a file of the demo vault through the hook of the dev build (`app.config.ts`). */
+const openFile = (page: Page, hook: "openPdf" | "openEpub", path: string): Promise<void> =>
+  page.evaluate(
+    ([name, file]) =>
+      (window as unknown as { __nixeDev: Record<string, (p: string) => Promise<void>> }).__nixeDev[
+        name!
+      ]!(file!),
+    [hook, path],
+  );
+
+/** The demo vault has no problems; this report gives every list of the health tab a row. */
+const HEALTH = {
+  brokenLinks: [{ source: "Home.md", line: 3, context: "See [[Missing]]." }],
+  missingAnchors: [{ source: "Home.md", line: 5, context: "See [[Ideas#Gone]]." }],
+  orphans: [{ path: "Orphan.md", title: "Orphan" }],
+  duplicates: [{ name: "Note", paths: ["Note.md", "Projects/Note.md"] }],
+  unusedAttachments: ["assets/unused.png"],
+  largeAttachments: [],
 };
 
 // Each screen ends on content that arrives late, so that the scan sees the finished screen.
@@ -101,6 +148,14 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     const dialog = page.getByRole("dialog", { name: /Trust the script summarize/ });
     await expect(dialog.getByRole("button", { name: "Trust and run" })).toBeVisible();
   },
+  // The colors of highlighted code in both themes (#2025): a keyword, a name, a string, a comment and
+  // an added line of a diff.
+  "code-block": async (page) => {
+    await ready(page, { fake: true, script: { ...FAKE_VAULT, read_text_file: CODE_NOTE } });
+    await openNote(page, "Home.md");
+    await expect(page.locator(".cm-live-code-block")).toHaveCount(4);
+    await expect(page.locator(".hljs-addition")).toBeVisible();
+  },
   "phone-note": phoneNote,
   "phone-drawer": async (page) => {
     await phoneNote(page);
@@ -109,21 +164,101 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     await expect(drawer.getByRole("button", { name: "Sync" })).toBeVisible();
     await expect(drawer.getByRole("treeitem").first()).toBeVisible();
   },
+  tasks: async (page) => {
+    await openView(page, "tasks");
+    await expect(page.getByRole("checkbox", { name: "A graph of the notes" })).toBeVisible();
+  },
+  "base-table": openBase,
+  "base-cards": async (page) => {
+    await openBase(page);
+    await page.getByText("Shelf", { exact: true }).click();
+    const cards = page.getByRole("region", { name: "Books.base" });
+    await expect(cards.getByRole("article")).toHaveCount(2);
+  },
+  "vault-health": async (page) => {
+    await ready(page, { fake: true, script: { ...FAKE_VAULT, vault_health: HEALTH } });
+    await runCommand(page, "Vault health");
+    for (const name of [
+      "Broken links",
+      "Missing headings and blocks",
+      "Orphan notes",
+      "Unused attachments",
+    ]) {
+      await expect(page.getByRole("region", { name }).getByRole("button")).toBeVisible();
+    }
+    const duplicates = page.getByRole("region", { name: "Duplicate basenames" });
+    await expect(duplicates.getByRole("button")).toHaveCount(2);
+  },
+  bookmarks: async (page) => {
+    await openNote(page, "Ideas.md");
+    const star = page.getByRole("button", { name: "Bookmark the note (or remove it)" });
+    await star.click();
+    await expect(star).toHaveAttribute("aria-pressed", "true");
+    await openView(page, "bookmarks");
+    const tree = page.getByRole("tree", { name: "Bookmarks" });
+    await expect(tree.getByRole("button", { name: /Ideas/ })).toBeVisible();
+  },
+  pdf: async (page) => {
+    await openFile(page, "openPdf", "/demo/Notes/assets/doc.pdf");
+    const first = page.locator('app-pdf .page[data-page-number="1"][data-loaded="true"]');
+    await expect(first.locator(".textLayer")).toContainText("sample PDF");
+  },
+  epub: async (page) => {
+    await openFile(page, "openEpub", "/demo/Notes/Books/sample.epub");
+    const toc = page.getByRole("navigation", { name: "Table of contents" });
+    await expect(toc.getByRole("button", { name: "Chapter 1" })).toBeVisible();
+    // The text of the book arrives later than its table of contents, in frames of its own.
+    await expect
+      .poll(async () => {
+        const texts = await Promise.all(
+          page.frames().map((frame) =>
+            frame
+              .locator("body")
+              .textContent()
+              .catch(() => ""),
+          ),
+        );
+        return texts.join(" ");
+      })
+      .toContain("This is chapter 1");
+  },
+  "mind-map": async (page) => {
+    await openNote(page, "Ideas.md");
+    await expect(page.locator(".cm-content")).toContainText("A graph of the notes");
+    await runCommand(page, "Create mind map of this note");
+    const map = page.getByRole("tree", { name: "Mind map" });
+    await expect(map.getByRole("treeitem", { name: /Writing/ }).first()).toBeVisible();
+  },
+  "phone-tab-overview": async (page) => {
+    await openNote(page, "Projects");
+    // A double click keeps the tab; a single click would reuse it for the next note.
+    await page.getByRole("treeitem").filter({ hasText: "Nixe" }).first().dblclick();
+    // The note behind the overview is one without code: axe reads the dimmed page as well.
+    await openNote(page, "Helix.md");
+    await expect(page.locator(".cm-content")).toContainText("The design system of Nixe");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("app-note-bar .tabs").click();
+    const tabs = page.locator(".tab-overview [hx-list-row]");
+    await expect(tabs.filter({ hasText: "Nixe" })).toBeVisible();
+    await expect(tabs.filter({ hasText: "Helix" })).toBeVisible();
+  },
 };
 
 const DARK = " (dark)";
 
 for (const [name, open] of Object.entries(SCREENS)) {
-  test(`the ${name} screen has no new serious accessibility violation`, async ({
-    page,
-  }, testInfo) => {
-    await ready(page);
-    await open(page);
-    // Only the colors differ between the themes, so `dark` checks the contrast alone.
-    const dark = testInfo.project.name === "dark";
-    const violations = await scan(page, dark ? ["color-contrast"] : undefined);
-    expect(compareWithBaseline(dark ? name + DARK : name, violations, baseline)).toEqual([]);
-  });
+  test(
+    `the ${name} screen has no new serious accessibility violation`,
+    { tag: "@theme" },
+    async ({ page }, testInfo) => {
+      await ready(page);
+      await open(page);
+      // Only the colors differ between the themes, so `dark` checks the contrast alone.
+      const dark = testInfo.project.name === "dark";
+      const violations = await scan(page, dark ? ["color-contrast"] : undefined);
+      expect(compareWithBaseline(dark ? name + DARK : name, violations, baseline)).toEqual([]);
+    },
+  );
 }
 
 test("the baseline names only scanned screens", () => {
@@ -153,13 +288,17 @@ test("a baselined violation passes and one that is gone fails as stale", async (
   ]);
 });
 
-test("the contrast scan sees the color theme of the project", async ({ page }, testInfo) => {
-  // Readable in the light theme, gray on near black in the dark one.
-  await page.setContent(
-    fixturePage(
-      "<style>body{background:#fff;color:#000}@media (prefers-color-scheme:dark){body{background:#111;color:#333}}</style><p>Text</p>",
-    ),
-  );
-  const rules = (await scan(page, ["color-contrast"])).map((v) => v.rule);
-  expect(rules).toEqual(testInfo.project.name === "dark" ? ["color-contrast"] : []);
-});
+test(
+  "the contrast scan sees the color theme of the project",
+  { tag: "@theme" },
+  async ({ page }, testInfo) => {
+    // Readable in the light theme, gray on near black in the dark one.
+    await page.setContent(
+      fixturePage(
+        "<style>body{background:#fff;color:#000}@media (prefers-color-scheme:dark){body{background:#111;color:#333}}</style><p>Text</p>",
+      ),
+    );
+    const rules = (await scan(page, ["color-contrast"])).map((v) => v.rule);
+    expect(rules).toEqual(testInfo.project.name === "dark" ? ["color-contrast"] : []);
+  },
+);

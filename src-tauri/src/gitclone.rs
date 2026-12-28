@@ -10,8 +10,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::command_error::{CommandError, ErrorCode};
-use crate::credentials::{TokenStore, PLATFORM_STORE};
-use crate::gitsync::{callbacks, is_github_https, with_auth};
+use crate::gitprovider::{hosts_of, Tokens};
+use crate::gitsync::{callbacks, proxy, with_auth};
 
 /// Event with the progress of the running clone (payload: `CloneProgress`).
 pub const CLONE_PROGRESS_EVENT: &str = "git-clone-progress";
@@ -60,7 +60,7 @@ pub fn target_folder(
 pub fn clone_vault(
     url: &str,
     parent: &Path,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(CloneProgress),
 ) -> Result<PathBuf, CommandError> {
@@ -83,7 +83,7 @@ pub fn clone_vault(
             CommandError::io(&dest, &e, ErrorCode::WriteFailed)
         }
     })?;
-    let result = with_auth(url, store, |auth| {
+    let result = with_auth(url, tokens, |auth| {
         let mut cb = callbacks(auth);
         cb.transfer_progress(|p| {
             progress(CloneProgress {
@@ -94,10 +94,12 @@ pub fn clone_vault(
         });
         let mut fo = FetchOptions::new();
         fo.remote_callbacks(cb);
+        fo.proxy_options(proxy::options());
         RepoBuilder::new()
             .fetch_options(fo)
             .clone(url, &dest)
             .map(|_| ())
+            .map_err(|e| proxy::explain(e, None, None, url))
     });
     match result {
         Ok(()) if !cancel.load(Ordering::SeqCst) => Ok(dest),
@@ -126,7 +128,8 @@ pub async fn git_clone_vault(
     parent: Option<String>,
 ) -> Result<String, crate::command_error::CommandError> {
     let url = url.trim().to_owned();
-    if !is_github_https(&url) {
+    let hosts = hosts_of(&app);
+    if !hosts.is_allowed_https(&url) {
         return Err("only https urls of github.com or a configured host, without credentials, are supported".into());
     }
     let parent = target_folder(cfg!(mobile), parent, app.path().document_dir().ok())?;
@@ -143,7 +146,7 @@ pub async fn git_clone_vault(
                 let _ = app.emit(CLONE_PROGRESS_EVENT, p);
             }
         };
-        let dest = clone_vault(&url, &parent, &PLATFORM_STORE, &cancel, &mut emit)?;
+        let dest = clone_vault(&url, &parent, hosts.platform_tokens(), &cancel, &mut emit)?;
         Ok::<_, CommandError>(crate::path_to_string(&dest))
     })
     .await
@@ -158,7 +161,6 @@ pub fn git_clone_cancel(state: State<'_, crate::AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::credentials::MemoryStore;
     use crate::test_dir::TestDir;
     use std::fs;
 
@@ -229,7 +231,7 @@ mod tests {
         let dest = clone_vault(
             &url,
             &parent,
-            &MemoryStore::default(),
+            Tokens::none(),
             &AtomicBool::new(false),
             &mut |p| seen.push(p),
         )
@@ -247,7 +249,7 @@ mod tests {
         let parent = tmp("cancel-parent");
         let cancel = AtomicBool::new(false);
         // Cancel as soon as the first progress arrives.
-        let err = clone_vault(&url, &parent, &MemoryStore::default(), &cancel, &mut |_| {
+        let err = clone_vault(&url, &parent, Tokens::none(), &cancel, &mut |_| {
             cancel.store(true, Ordering::SeqCst)
         })
         .unwrap_err();
@@ -266,7 +268,7 @@ mod tests {
         let err = clone_vault(
             &url,
             &parent,
-            &MemoryStore::default(),
+            Tokens::none(),
             &AtomicBool::new(false),
             &mut |_| {},
         );
@@ -284,7 +286,7 @@ mod tests {
         let err = clone_vault(
             &url,
             &parent,
-            &MemoryStore::default(),
+            Tokens::none(),
             &AtomicBool::new(false),
             &mut |_| {},
         )
@@ -295,7 +297,7 @@ mod tests {
         assert!(clone_vault(
             &url,
             &parent.join("nope"),
-            &MemoryStore::default(),
+            Tokens::none(),
             &AtomicBool::new(false),
             &mut |_| {}
         )
@@ -308,7 +310,7 @@ mod tests {
         let err = clone_vault(
             "https://github.com/a/private.git",
             &parent,
-            &MemoryStore::default(),
+            Tokens::none(),
             &AtomicBool::new(false),
             &mut |_| {},
         )

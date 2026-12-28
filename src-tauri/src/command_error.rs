@@ -18,6 +18,8 @@ use serde::Serialize;
 
 use crate::gitprovider::device;
 
+mod file_errors;
+
 /// The codes of `CommandError`. The frontend has one message per code; a spec reads the names
 /// below and fails when one has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -29,6 +31,8 @@ pub enum ErrorCode {
     AuthFailed,
     PushRejected,
     Network,
+    /// The proxy of Git refused or did not answer (param `proxy`), see `gitsync::proxy`.
+    ProxyFailed,
     Conflict,
     /// A merge, cherry-pick or revert is unfinished: nothing is committed or synced.
     UnfinishedMerge,
@@ -69,7 +73,7 @@ pub enum ErrorCode {
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 34] = [
+    pub const ALL: [ErrorCode; 35] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -77,6 +81,7 @@ impl ErrorCode {
         ErrorCode::AuthFailed,
         ErrorCode::PushRejected,
         ErrorCode::Network,
+        ErrorCode::ProxyFailed,
         ErrorCode::Conflict,
         ErrorCode::UnfinishedMerge,
         ErrorCode::NothingToSave,
@@ -116,6 +121,7 @@ impl ErrorCode {
             ErrorCode::AuthFailed => "auth-failed",
             ErrorCode::PushRejected => "push-rejected",
             ErrorCode::Network => "network",
+            ErrorCode::ProxyFailed => "proxy-failed",
             ErrorCode::Conflict => "conflict",
             ErrorCode::UnfinishedMerge => "unfinished-merge",
             ErrorCode::NotLastOperation => "not-last-operation",
@@ -228,6 +234,12 @@ impl CommandError {
     /// text the user has to see.
     pub fn git(error: &git2::Error) -> Self {
         use git2::{ErrorClass as Class, ErrorCode as Git};
+        if let Some(rest) = error
+            .message()
+            .strip_prefix(crate::gitsync::proxy::PROXY_FAILED)
+        {
+            return Self::proxy_failed(error.message(), rest);
+        }
         let code = match (error.class(), error.code()) {
             (Class::Net, _) | (_, Git::Timeout) => ErrorCode::Network,
             (Class::Os, _)
@@ -261,61 +273,6 @@ impl CommandError {
         }
     }
 
-    /// The file errors of the modules that still return a sentence (`write`, `attachments`, the
-    /// export, #334): a prefix of their own sentences, or the `std::io` text after the last
-    /// `": "` (a path stands before it).
-    fn classify_file(lower: &str) -> Option<ErrorCode> {
-        let starts = |prefixes: &[&str]| prefixes.iter().any(|p| lower.starts_with(p));
-        if starts(&["outside the vault:", "not a path of the vault:"]) {
-            return Some(ErrorCode::OutsideVault);
-        }
-        if starts(&["not allowed to write:"]) {
-            return Some(ErrorCode::NoPermission);
-        }
-        if starts(&[
-            "not a file name:",
-            "not a file path:",
-            "not a note file:",
-            "invalid note name:",
-        ]) || lower.ends_with(": not a path in the vault")
-            || lower.ends_with(": not a note file (.md)")
-        {
-            return Some(ErrorCode::InvalidName);
-        }
-        let io = lower.rsplit(": ").next().unwrap_or(lower);
-        let has = |words: &[&str]| words.iter().any(|w| io.contains(w));
-        if has(&["permission denied", "(os error 13)", "access is denied"]) {
-            Some(ErrorCode::NoPermission)
-        } else if has(&[
-            "no such file or directory",
-            // `fileops`, when a module hands its error on as text (`vault::ops`).
-            "no such file or folder",
-            "(os error 2)",
-            "cannot find the file",
-            "cannot find the path",
-        ]) {
-            Some(ErrorCode::NotFound)
-        } else {
-            None
-        }
-    }
-
-    /// The last resort for the file errors: an I/O error or a size limit that no other code
-    /// claimed (a network error with an OS error text is `network`, so this runs after it).
-    /// Only the sentence before the first `": "` or the text after the last one is read, where
-    /// the modules put their own words; a path stands between them.
-    fn is_file_io(lower: &str) -> bool {
-        let head = lower.split(": ").next().unwrap_or(lower);
-        let tail = lower.rsplit(": ").next().unwrap_or(lower);
-        tail.contains("(os error")
-            || [head, tail].iter().any(|part| {
-                part.starts_with("not a regular file")
-                    || part.ends_with(" too large")
-                    || *part == "too large"
-                    || part.contains(" too large (limit ")
-            })
-    }
-
     /// `classify` for a command that reads: an I/O error that is no other code is `read-failed`.
     pub fn read(raw: impl Into<String>) -> Self {
         let mut e = Self::classify(&raw.into());
@@ -345,6 +302,10 @@ impl CommandError {
         // server's and may hold words of another code.
         if let Some(rest) = text.strip_prefix(crate::gitsync::PUSH_REJECTED) {
             return Self::push_rejected(raw, rest);
+        }
+        // `proxy-failed:<proxy>: <message>` (`gitsync::proxy`); the message is a library's.
+        if let Some(rest) = text.strip_prefix(crate::gitsync::proxy::PROXY_FAILED) {
+            return Self::proxy_failed(raw, rest);
         }
         // `vault-busy: …` (`git::lock`): another Git writer held the vault past the timeout.
         if text.starts_with(crate::git::lock::VAULT_BUSY) {
@@ -422,6 +383,12 @@ impl CommandError {
             ErrorCode::Unknown
         };
         Self::new(code, raw)
+    }
+
+    /// `proxy-failed:<proxy>: <message>`; `rest` is the text after the prefix.
+    fn proxy_failed(raw: &str, rest: &str) -> Self {
+        let proxy = rest.split_once(": ").map_or(rest, |(proxy, _)| proxy);
+        Self::new(ErrorCode::ProxyFailed, raw).with("proxy", proxy.trim())
     }
 
     /// `push-rejected:<ref>: <server message>`; `rest` is the text after the prefix.

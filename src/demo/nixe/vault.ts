@@ -3,7 +3,7 @@
 import { parse } from "yaml";
 
 import { isImagePath } from "../../app/core/markdown/paths";
-import { cellText } from "../../app/features/bases/cell-text";
+import { cellText } from "../../app/core/bases/cell-text";
 import type {
   Backlink,
   BaseCell,

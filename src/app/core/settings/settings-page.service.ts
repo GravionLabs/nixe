@@ -6,6 +6,7 @@ import {
   getHxPlatformKind,
 } from "@gravionlabs/helix-app";
 
+import { detectAppOs } from "../appearance/app-os";
 import { detectPlatform } from "../appearance/appearance-core";
 import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
@@ -17,15 +18,18 @@ import { SkillsService } from "../skills/skills.service";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { MobileShellService } from "../shell/mobile-shell.service";
 import { PluginFailures } from "../plugins/plugin-failures";
 import { PluginState } from "../plugins/plugin-state";
+import { PluginUnmapped } from "../plugins/plugin-unmapped";
 import { scriptsSupported } from "../scripts/scripts-platform";
 import { TerminalService } from "../terminal/terminal.service";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { HxUpdateService } from "@gravionlabs/helix-app";
 import { LicensesService } from "./licenses.service";
+import { ReleaseNotesService } from "../updater/release-notes.service";
 import { LocationsService } from "./locations.service";
-import type { SettingRowTemplates } from "./builtin-sections";
+import type { SettingRowTemplates } from "./setting-rows";
 import { RETIRED_PAGES, builtinSettings } from "./builtin-sections";
 import { helixGroups, localizedAppearancePage } from "./helix-texts";
 import { SettingsService } from "./settings.service";
@@ -41,6 +45,7 @@ export class SettingsPageService {
   private readonly workspace = inject(WorkspaceService);
   private readonly locations: LocationsService;
   private readonly plugins = inject(PluginState);
+  private readonly pluginUnmapped = inject(PluginUnmapped);
   private readonly pluginFailures = inject(PluginFailures);
   private readonly terminal = inject(TerminalService);
 
@@ -59,12 +64,14 @@ export class SettingsPageService {
     const git = inject(GitService);
     const terminal = this.terminal;
     const logActions = inject(LogActionsService);
+    const mobileShell = inject(MobileShellService);
     const folderRoles = inject(FolderRolesService);
     const vaultSkills = inject(VaultSkillsService);
     const skills = inject(SkillsService);
     const locations = inject(LocationsService);
     this.locations = locations;
     const licenses = inject(LicensesService);
+    const releaseNotes = inject(ReleaseNotesService);
     const settings = inject(SettingsService);
     const addPlugin = {
       available: () => this.plugins.vault() !== null,
@@ -106,6 +113,7 @@ export class SettingsPageService {
           list: () => this.plugins.plugins(),
           error: () => this.plugins.error(),
           failure: (id) => this.pluginFailures.of(id),
+          unmapped: (id) => this.pluginUnmapped.of(id),
           setEnabled: (id, on) => this.plugins.setEnabled(id, on),
           // Read with the page, not once.
           get add() {
@@ -143,7 +151,18 @@ export class SettingsPageService {
             ? () => void updater.check({ manual: true })
             : undefined,
         licenses: () => licenses.visible.set(true),
+        releaseNotes: () => void releaseNotes.show(),
         logFolder: () => logActions.folder(),
+        phoneLog: {
+          active: () => mobileShell.active(),
+          show: () => logActions.show(),
+          copy: () => void logActions.copy(),
+        },
+        // The iPhone and the iPad only, and only where the web view can share (#2014).
+        shareLog:
+          detectAppOs() === "ios" && typeof navigator.share === "function"
+            ? () => void logActions.share()
+            : undefined,
       },
       () => this.rows(),
     );

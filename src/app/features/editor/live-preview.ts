@@ -7,8 +7,10 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, keymap } from "@codemir
 import type { BaseOrigin, Block, BlockKind, Mark } from "../../core/editor/live-preview-core";
 import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { TableWidget } from "./table-widget";
+import { FrontmatterWarningWidget } from "./frontmatter-warning-widget";
 import {
   BlockWidget,
+  clickCursor,
   clickedCodeLine,
   clickedLine,
   enterSkippedBlock,
@@ -160,22 +162,6 @@ class PropertiesWidget extends WidgetType {
   }
 }
 
-class FrontmatterWarningWidget extends WidgetType {
-  constructor(private readonly error: string) {
-    super();
-  }
-  override eq(other: FrontmatterWarningWidget): boolean {
-    return other.error === this.error;
-  }
-  override toDOM(): HTMLElement {
-    const el = document.createElement("div");
-    el.className = "cm-live-frontmatter-warning";
-    el.setAttribute("role", "alert");
-    el.textContent = $localize`:@@editor.frontmatter.invalid:Invalid frontmatter: ${this.error}:error:`;
-    return el;
-  }
-}
-
 class BulletWidget extends WidgetType {
   override eq(): boolean {
     return true;
@@ -218,8 +204,9 @@ class CheckboxWidget extends WidgetType {
     box.setAttribute("aria-label", this.text || $localize`:@@editor.task.label:Task`);
     return box;
   }
-  override ignoreEvent(): boolean {
-    return false;
+  /** Tab on the checkbox moves the focus on; the editor would indent the line of its cursor. */
+  override ignoreEvent(event: Event): boolean {
+    return event instanceof KeyboardEvent && event.key === "Tab";
   }
 }
 
@@ -447,6 +434,7 @@ const taskToggle = EditorView.domEventHandlers({
 /** A click on a rendered block puts the cursor into it, near the row clicked, so its source shows. */
 const blockClick = EditorView.domEventHandlers({
   mousedown(event, view) {
+    if (event.altKey && event.shiftKey) return false; // a column selection of the editor
     const target = event.target;
     if (event.button !== 0 || !(target instanceof Element) || hasOwnClick(target)) return false;
     const el = target.closest(".cm-live-block");
@@ -462,7 +450,7 @@ const blockClick = EditorView.domEventHandlers({
       start.number + offset,
       view.state.doc.line((block?.end ?? start.number - 1) + 1).number,
     );
-    view.dispatch({ selection: { anchor: view.state.doc.line(lineNo).to }, scrollIntoView: true });
+    clickCursor(view, view.state.doc.line(lineNo).to, event);
     view.focus();
     event.preventDefault();
     return true;

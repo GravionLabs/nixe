@@ -1,99 +1,15 @@
-import { execFileSync } from "node:child_process";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { ci, filter, type Run } from "../../test/helpers/ci-changes";
 
 /**
  * #1700: the `changes` job of ci.yml decides with its `filter` step which jobs a pull request runs.
  * `pdf-export` is the only job that builds the app on macOS and Windows, so `pdf` must stay `true`
- * for every input of the export and of the platform build; `crate` decides `rust-platform` (#1605). The script runs here as CI runs it, with a
- * stub `gh` that answers the file list of the pull request and the content of a file at the head.
+ * for every input of the export and of the platform build; `crate` decides `rust-platform` (#1605).
+ * `test/helpers/ci-changes.ts` runs the script; the phone builds are in `ci-changes-phones.spec.ts`.
  */
 describe("ci changes filter", () => {
-  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
-  const script = (() => {
-    const step = /^ {6}- id: filter\n(?: {8}.*\n|\n)*/m.exec(ci)![0];
-    const run = /^ {8}run: \|\n((?: {10}.*\n|\n)*)/m.exec(step)![1];
-    return run.replace(/^ {10}/gm, "");
-  })();
-
-  const dirs: string[] = [];
-  afterEach(() => {
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-  });
-
-  interface Run {
-    event?: string;
-    /**
-     * The changed files as `<status> <path>`, the old name of a rename as `previous <path>`; a bare path
-     * is an edited file (`modified`). `null`: `gh` fails.
-     */
-    files: string[] | null;
-    /** Files at the head commit; any other path is not found. */
-    head?: Record<string, string>;
-  }
-
-  const filter = ({ event = "pull_request", files, head = {} }: Run): Record<string, string> => {
-    const dir = mkdtempSync(join(tmpdir(), "nixe-ci-changes-"));
-    dirs.push(dir);
-    const bin = join(dir, "bin");
-    mkdirSync(bin);
-    const lines = files?.map((line) =>
-      /^(added|modified|changed|removed|renamed|copied|previous) /.test(line)
-        ? line
-        : `modified ${line}`,
-    );
-    writeFileSync(join(dir, "files"), lines ? `${lines.join("\n")}\n` : "");
-    for (const [path, content] of Object.entries(head)) {
-      mkdirSync(dirname(join(dir, "head", path)), { recursive: true });
-      writeFileSync(join(dir, "head", path), content);
-    }
-    const gh = [
-      "#!/usr/bin/env bash",
-      'for a in "$@"; do',
-      '  case "$a" in',
-      `    repos/*/pulls/*/files) ${files ? `cat '${dir}/files'; exit 0` : "echo 'HTTP 502' >&2; exit 1"} ;;`,
-      '    repos/*/contents/*) p="${a#repos/*/contents/}"; p="${p%%\\?ref=*}"',
-      `      [ "\${a##*?ref=}" = head-sha ] && [ -f '${dir}/head/'"$p" ] && exec cat '${dir}/head/'"$p"`,
-      "      echo 'HTTP 404: Not Found' >&2; exit 1 ;;",
-      "  esac",
-      "done",
-      'echo "unexpected gh call: $*" >&2; exit 2',
-    ].join("\n");
-    writeFileSync(join(bin, "gh"), gh);
-    chmodSync(join(bin, "gh"), 0o755);
-    writeFileSync(join(dir, "filter.sh"), script);
-    const output = join(dir, "output");
-    writeFileSync(output, "");
-    execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", join(dir, "filter.sh")], {
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env["PATH"]}`,
-        EVENT: event,
-        REPO: "GravionLabs/nixe",
-        PR: "1700",
-        HEAD_SHA: "head-sha",
-        GH_TOKEN: "token",
-        GITHUB_OUTPUT: output,
-      },
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    return Object.fromEntries(
-      readFileSync(output, "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => line.split("=") as [string, string]),
-    );
-  };
   const pdf = (run: Run): string => filter(run)["pdf"]!;
 
   const noCfg = "pub fn sync() -> Result<(), String> {\n    Ok(())\n}\n";
@@ -354,6 +270,9 @@ describe("ci changes filter", () => {
       pdf: "true",
       crate: "true",
       tests: "true",
+      start: "true",
+      ios: "true",
+      android: "true",
     });
   });
 
@@ -364,6 +283,10 @@ describe("ci changes filter", () => {
       pdf: "true",
       crate: "true",
       tests: "true",
+      start: "true",
+      // ios.yml and android.yml have a push trigger of their own.
+      ios: "false",
+      android: "false",
     });
   });
 
@@ -375,6 +298,9 @@ describe("ci changes filter", () => {
       pdf: "false",
       crate: "false",
       tests: "true",
+      start: "false",
+      ios: "false",
+      android: "false",
     });
     const job = /^ {2}pdf-export:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
     expect(job).toContain(
@@ -383,9 +309,52 @@ describe("ci changes filter", () => {
     expect(ci).toContain("      pdf: ${{ steps.filter.outputs.pdf }}\n");
     const gate = /^ {2}ci:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
     expect(gate).toContain(
-      "needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export]",
+      "needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export, start-check]",
     );
     expect(gate).toContain("success|skipped) ;;");
+  });
+
+  describe("start output (#1950): the start check of the built app", () => {
+    const start = (file: string): string => filter({ files: [file, "docs/README.md"] })["start"]!;
+
+    it.each([
+      "src/app/app.ts",
+      "src/styles.scss",
+      "src-tauri/src/epub.rs",
+      "src-tauri/Cargo.lock",
+      "src-tauri/tauri.conf.json",
+      "pnpm-lock.yaml",
+      "package.json",
+      "angular.json",
+      "tsconfig.app.json",
+      "rust-toolchain.toml",
+      ".cargo/config.toml",
+      "patches/x.patch",
+      "docs/vault-git.md",
+      "fixtures/vault/Index.md",
+      "scripts/start-check-e2e.mjs",
+      ".github/workflows/ci.yml",
+      ".github/actions/pnpm-cache/action.yml",
+    ])("runs it for %s", (file) => {
+      expect(start(file)).toBe("true");
+    });
+
+    it.each([
+      "docs/releasing.md",
+      "site/download.md",
+      "e2e/smoke.e2e.ts",
+      "fixtures/other/x.md",
+      "scripts/pdf-export-e2e.mjs",
+      ".github/workflows/release.yml",
+    ])("skips it for %s", (file) => {
+      expect(start(file)).toBe("false");
+    });
+
+    it("runs the job only for that output, required by the ci job", () => {
+      const job = /^ {2}start-check:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
+      expect(job).toContain("    if: needs.changes.outputs.start == 'true'\n");
+      expect(ci).toContain("      start: ${{ steps.filter.outputs.start }}\n");
+    });
   });
 
   describe("checks and frontend (#1701)", () => {
@@ -401,6 +370,7 @@ describe("ci changes filter", () => {
         "pnpm lint",
         "pnpm test",
         "pnpm check:temp-dirs",
+        "pnpm check:agents-md",
         "node .agents/skills/ratchet/scripts/run-ratchets.mts",
         "pnpm i18n:check",
         "pnpm build",
@@ -408,7 +378,6 @@ describe("ci changes filter", () => {
       ];
       const checks = runs("checks");
       const frontend = runs("frontend");
-      // Both install; every other command runs once.
       const shared = ["pnpm install --frozen-lockfile"];
       expect(checks.filter((c) => frontend.includes(c))).toEqual(shared);
       expect(new Set([...checks, ...frontend])).toEqual(new Set(former));

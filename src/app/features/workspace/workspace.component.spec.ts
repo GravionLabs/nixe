@@ -5,13 +5,13 @@ import { join } from "node:path";
 import { ElementRef, Input, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import { clampRatio, MAX_RATIO, MIN_RATIO } from "../../core/tabs/layout";
 import { SettingsService } from "../../core/settings/settings.service";
 import { SkillsService } from "../../core/skills/skills.service";
@@ -53,7 +53,24 @@ function tab(id: number, path: string, unsaved: boolean) {
   } as unknown as Tab;
 }
 
+/** Every note of `/v` holds the same heading; set by the cases that open notes. */
+let fake: FakeBackend | undefined;
+function notesOnDisk(): void {
+  fake = fakeBackend({
+    readTextFile: async () => "# A",
+    pathExists: async () => true,
+    findWikiRoot: async () => "/v",
+    watchFile: async () => undefined,
+    unwatchFile: async () => undefined,
+  });
+}
+
 describe("WorkspaceComponent", () => {
+  afterEach(() => {
+    fake?.verify();
+    fake = undefined;
+  });
+
   beforeAll(() => {
     try {
       TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -114,7 +131,7 @@ describe("WorkspaceComponent", () => {
 
     /** A workspace with the notes a, b and c open in one pane. */
     async function three() {
-      invoke.mockImplementation(async (cmd: string) => (cmd === "read_text_file" ? "# A" : "/v"));
+      notesOnDisk();
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
@@ -189,7 +206,7 @@ describe("WorkspaceComponent", () => {
   });
 
   it("shows a preview tab in italics with a text alternative, and no mark while previews are off", async () => {
-    invoke.mockImplementation(async (cmd: string) => (cmd === "read_text_file" ? "# A" : "/v"));
+    notesOnDisk();
     const settings = { previewTabs: signal(true) };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -229,7 +246,7 @@ describe("WorkspaceComponent", () => {
   });
 
   it("passes the missing state of a tab to the tab bar", async () => {
-    invoke.mockImplementation(async (cmd: string) => (cmd === "read_text_file" ? "# A" : "/v"));
+    notesOnDisk();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -336,7 +353,7 @@ describe("WorkspaceComponent", () => {
   describe("on the phone, one note at a time (#1409)", () => {
     /** The rendered workspace with the real tabs; the panes themselves are not rendered. */
     async function render() {
-      invoke.mockImplementation(async (cmd: string) => (cmd === "read_text_file" ? "# A" : "/v"));
+      notesOnDisk();
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [

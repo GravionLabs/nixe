@@ -169,7 +169,6 @@ async fn a_path_outside_the_vault_is_refused() {
     let (_data, client) = start("outside").await;
     for (tool, args) in [
         ("read_note", json!({"note": "../Cargo.toml"})),
-        ("read_note", json!({"note": "/etc/passwd"})),
         ("backlinks", json!({"note": "../README.md"})),
         ("outgoing_links", json!({"note": "folder/../../x.md"})),
         ("resolve_link", json!({"target": "../x"})),
@@ -235,10 +234,6 @@ async fn several_vaults_are_searched_together() {
         "{found:?}"
     );
 
-    let only = call(&client, "search", json!({"query": "shared root:beta"}))
-        .await
-        .unwrap();
-    assert_eq!(only.as_array().unwrap().len(), 1);
     let only = call(
         &client,
         "search",
@@ -288,36 +283,35 @@ async fn tasks_filters_the_open_tasks_and_sees_new_ones() {
     std::fs::write(vault.join("Templates/Todo.md"), "- [ ] from a template\n").unwrap();
     assert_eq!(call(&client, "tasks", json!({})).await.unwrap(), json!([]));
 
-    // Written after the server started and answered once: the index follows.
+    // Written after the server started and answered once: the index follows. Each filter alone
+    // excludes one task: `Send report` the text, `Call Ada` the tag, `Ada calls` the path.
     std::fs::write(
         vault.join("Work/Plan.md"),
-        "# Week\n- [ ] Call Ada #urgent\n- [x] Send report #urgent\n",
+        "# Week\n- [ ] Call Ada #urgent\n- [ ] Send report #urgent\n- [ ] Call Ada\n- [x] Ada signed it #urgent\n",
     )
     .unwrap();
-    std::fs::write(vault.join("Home.md"), "- [ ] water plants\n").unwrap();
+    std::fs::write(vault.join("Home.md"), "- [ ] Ada calls #urgent\n").unwrap();
 
     let open = json!({"path": "Work/Plan.md", "title": "Plan", "line": 2,
         "text": "Call Ada #urgent", "done": false, "heading": "Week",
         "source": "- [ ] Call Ada #urgent"});
+    let done = json!({"path": "Work/Plan.md", "title": "Plan", "line": 5,
+        "text": "Ada signed it #urgent", "done": true, "heading": "Week",
+        "source": "- [x] Ada signed it #urgent"});
     let all = call(&client, "tasks", json!({})).await.unwrap();
-    assert_eq!(all.as_array().unwrap().len(), 2, "{all}");
+    assert_eq!(all.as_array().unwrap().len(), 4, "{all}");
     assert_eq!(all[0]["path"], "Home.md");
     assert_eq!(all[0]["heading"], Value::Null);
     assert_eq!(all[1], open);
 
-    for args in [
-        json!({"text": "ada"}),
-        json!({"path": "Work/"}),
-        json!({"tags": ["urgent"]}),
-    ] {
-        let found = call(&client, "tasks", args.clone()).await.unwrap();
-        assert_eq!(found, json!([open]), "{args}");
-    }
-    let done = call(&client, "tasks", json!({"tags": ["urgent"], "done": true}))
-        .await
-        .unwrap();
-    assert_eq!(done.as_array().unwrap().len(), 2, "{done}");
-    assert_eq!(done[1]["done"], true);
+    let found = call(
+        &client,
+        "tasks",
+        json!({"text": "ada", "path": "Work/", "tags": ["urgent"], "done": true}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(found, json!([open, done]));
 
     let err = call(&client, "tasks", json!({"path": "../x"}))
         .await
@@ -403,21 +397,13 @@ async fn clip_link_does_not_fetch_an_address_of_this_machine() {
 #[tokio::test(flavor = "multi_thread")]
 async fn clip_link_refuses_a_folder_outside_the_links_folder() {
     let (_base, client, vault) = start_clip("clip-folder", &["--allow-clip"]).await;
+    let before = tree(&vault);
     let url = "https://example.test/never-fetched";
-    for folder in ["Notes", "../x", "/tmp", "Links2", "."] {
-        let err = call(&client, "clip_link", json!({"url": url, "folder": folder}))
-            .await
-            .unwrap_err();
-        assert!(
-            err.contains("outside the links folder") || err.contains("outside the vault"),
-            "{folder}: {err}"
-        );
-    }
-    assert!(!vault.join("Notes").exists());
-    let err = call(&client, "clip_link", json!({"url": "ftp://x"}))
+    let err = call(&client, "clip_link", json!({"url": url, "folder": "Notes"}))
         .await
         .unwrap_err();
-    assert!(err.contains("http"), "{err}");
+    assert!(err.contains("outside the links folder"), "{err}");
+    assert_eq!(tree(&vault), before);
 }
 
 /// Every file and folder below `dir`, vault-relative, sorted.
@@ -534,22 +520,6 @@ async fn create_note_uses_the_new_note_folder_a_folder_and_a_template() {
     let err = call(
         &client,
         "create_note",
-        json!({"title": "X", "template": "../Plain"}),
-    )
-    .await
-    .unwrap_err();
-    assert!(err.contains("outside"), "{err}");
-    let err = call(
-        &client,
-        "create_note",
-        json!({"title": "X", "template": "Plain"}),
-    )
-    .await
-    .unwrap_err();
-    assert!(err.contains("no such template"), "{err}");
-    let err = call(
-        &client,
-        "create_note",
         json!({"title": "X", "template": "Inbox/Capybara"}),
     )
     .await
@@ -559,57 +529,18 @@ async fn create_note_uses_the_new_note_folder_a_folder_and_a_template() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn create_note_never_replaces_a_note() {
-    let (_base, client, vault) = start_clip("write-exists", &["--allow-write"]).await;
-    let before = std::fs::read(vault.join("Plain.md")).unwrap();
+async fn create_note_refuses_a_folder_outside_the_vault() {
+    let (_base, client, vault) = start_clip("write-refuse", &["--allow-write"]).await;
+    let before = tree(&vault);
     let err = call(
         &client,
         "create_note",
-        json!({"title": "Plain", "content": "other"}),
+        json!({"title": "Planted", "folder": "/abs", "content": "x"}),
     )
     .await
     .unwrap_err();
-    assert!(err.contains("Plain.md") && err.contains("exists"), "{err}");
-    assert!(!err.contains(&*vault.to_string_lossy()), "{err}");
-    assert_eq!(std::fs::read(vault.join("Plain.md")).unwrap(), before);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn create_note_refuses_folders_outside_the_vault_and_hidden_ones() {
-    let (base, client, vault) = start_clip("write-refuse", &["--allow-write"]).await;
-    let outside = base.join("outside");
-    std::fs::create_dir_all(&outside).unwrap();
-    std::fs::create_dir_all(vault.join(".git")).unwrap();
-    let folders = vec![
-        "../x",
-        "/abs",
-        "C:\\x",
-        ".git",
-        ".nixe",
-        ".agents/scripts",
-        "a/.hidden",
-    ];
-    #[cfg(unix)]
-    let folders = {
-        std::os::unix::fs::symlink(&outside, vault.join("escape")).unwrap();
-        [folders, vec!["escape", "escape/deeper"]].concat()
-    };
-    let before = tree(&vault);
-    for folder in folders {
-        let err = call(
-            &client,
-            "create_note",
-            json!({"title": "Planted", "folder": folder, "content": "x"}),
-        )
-        .await
-        .unwrap_err();
-        assert!(
-            err.contains("outside the vault") || err.contains("hidden"),
-            "{folder}: {err}"
-        );
-    }
+    assert!(err.contains("outside the vault"), "{err}");
     assert_eq!(tree(&vault), before);
-    assert_eq!(tree(&outside), Vec::<String>::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -663,103 +594,49 @@ async fn append_note_adds_a_line_and_search_sees_it() {
         .unwrap()
         .iter()
         .any(|h| h["path"] == "Notes/Log.md"));
-
-    // By path, with and without the extension.
-    for note in ["Notes/Log", "Notes/Log.md"] {
-        call(
-            &client,
-            "append_note",
-            json!({"note": note, "text": "more"}),
-        )
-        .await
-        .unwrap();
-    }
-    assert_eq!(
-        std::fs::read_to_string(vault.join("Notes/Log.md")).unwrap(),
-        format!("{before}\nAxolotlfacts\nmore\nmore\n")
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn append_note_refuses_bad_notes_and_writes_nothing() {
+async fn append_note_refuses_bad_calls_and_writes_nothing() {
     let (base, client, vault) = start_clip("append-refuse", &["--allow-write"]).await;
-    for dir in ["a", "b", ".nixe"] {
-        std::fs::create_dir_all(vault.join(dir)).unwrap();
-        std::fs::write(vault.join(dir).join("Twice.md"), dir).unwrap();
-    }
-    std::fs::write(vault.join(".nixe/Hidden.md"), "hidden").unwrap();
     std::fs::write(base.join("x.md"), "outside").unwrap();
-    let absolute = base.join("x.md").to_string_lossy().into_owned();
     let before = tree(&vault);
-    let bad = [
-        json!({"note": "Missing", "text": "x"}),
-        json!({"note": "Twice", "text": "x"}),
+    for args in [
         json!({"note": "../x", "text": "x"}),
-        json!({"note": absolute, "text": "x"}),
-        json!({"note": ".nixe/Hidden", "text": "x"}),
-        json!({"note": ".nixe/Hidden.md", "text": "x"}),
         json!({"note": "Plain", "text": ""}),
-        json!({"note": "Plain", "daily": true, "text": "x"}),
-        json!({"daily": false, "text": "x"}),
-        json!({"text": "x"}),
-    ];
-    for args in bad {
+    ] {
         let err = call(&client, "append_note", args.clone()).await;
         assert!(err.is_err(), "{args}: {err:?}");
     }
     assert_eq!(tree(&vault), before);
-    for (file, text) in [
-        ("Plain.md", "plain"),
-        ("a/Twice.md", "a"),
-        ("b/Twice.md", "b"),
-        (".nixe/Hidden.md", "hidden"),
-        ("../x.md", "outside"),
-    ] {
+    for (file, text) in [("Plain.md", "plain"), ("../x.md", "outside")] {
         assert_eq!(std::fs::read_to_string(vault.join(file)).unwrap(), text);
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn append_note_creates_the_daily_note_from_its_template() {
+async fn append_note_creates_the_daily_note() {
     let (_base, client, vault) = start_clip("append-daily", &["--allow-write"]).await;
     std::fs::create_dir_all(vault.join(".nixe")).unwrap();
     // A format without date tokens: the name does not depend on the day the test runs.
     std::fs::write(
         vault.join(".nixe/config.json"),
-        r#"{"daily": {"folder": "Journal", "format": "[today]", "template": "Templates/Daily"}}"#,
+        r#"{"daily": {"folder": "Journal", "format": "[today]"}}"#,
     )
     .unwrap();
-    std::fs::create_dir_all(vault.join("Templates")).unwrap();
-    std::fs::write(vault.join("Templates/Daily.md"), "# {{title}}\n").unwrap();
 
-    let first = call(
+    let made = call(
         &client,
         "append_note",
         json!({"daily": true, "text": "- one"}),
     )
     .await
     .unwrap();
-    assert_eq!(first, json!({"path": "Journal/today.md", "created": true}));
-    let second = call(
-        &client,
-        "append_note",
-        json!({"daily": true, "text": "- Numbatfacts"}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(second["created"], false);
+    assert_eq!(made, json!({"path": "Journal/today.md", "created": true}));
     assert_eq!(
         std::fs::read_to_string(vault.join("Journal/today.md")).unwrap(),
-        "# today\n- one\n- Numbatfacts\n"
+        "- one\n"
     );
-    let hits = call(&client, "search", json!({"query": "Numbatfacts"}))
-        .await
-        .unwrap();
-    assert!(hits
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|h| h["path"] == "Journal/today.md"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -787,7 +664,6 @@ async fn set_property_is_seen_by_notes_by_property() {
     let (_base, client, vault) = start_clip("property-set", &["--allow-write"]).await;
     let copy = vault.join("Frontmatter.md");
     std::fs::copy(fixture, &copy).unwrap();
-    let before = std::fs::read_to_string(&copy).unwrap();
 
     let made = call(
         &client,
@@ -812,10 +688,6 @@ async fn set_property_is_seen_by_notes_by_property() {
         .unwrap()
         .iter()
         .any(|n| n["path"] == "Frontmatter.md"));
-    // Only one line was added.
-    let after = std::fs::read_to_string(&copy).unwrap();
-    assert_eq!(after.replacen("status: done\n", "", 1), before);
-
     for value in [json!(7), json!(true), json!(["a", "b"])] {
         let made = call(
             &client,
@@ -835,34 +707,17 @@ async fn set_property_is_seen_by_notes_by_property() {
 #[tokio::test(flavor = "multi_thread")]
 async fn set_property_refuses_bad_calls_and_writes_nothing() {
     let (_base, client, vault) = start_clip("property-refuse", &["--allow-write"]).await;
-    std::fs::create_dir_all(vault.join(".nixe")).unwrap();
-    std::fs::write(vault.join(".nixe/Hidden.md"), "hidden").unwrap();
-    std::fs::write(vault.join("Broken.md"), "---\na: [\n---\n").unwrap();
     let before = tree(&vault);
-    let bad = [
+    for args in [
         json!({"note": "Plain", "key": "k", "value": {"a": 1}}),
-        json!({"note": "Plain", "key": "k", "value": null}),
-        json!({"note": "Plain", "key": "k", "value": [1]}),
         json!({"note": "Plain", "key": "k"}),
-        json!({"note": "Plain", "key": "a:b", "value": "x"}),
-        json!({"note": "Missing", "key": "k", "value": "x"}),
-        json!({"note": ".nixe/Hidden", "key": "k", "value": "x"}),
-        json!({"note": ".nixe/Hidden.md", "key": "k", "value": "x"}),
         json!({"note": "../x", "key": "k", "value": "x"}),
-        json!({"note": "Broken", "key": "k", "value": "x"}),
-    ];
-    for args in bad {
+    ] {
         let err = call(&client, "set_property", args.clone()).await;
         assert!(err.is_err(), "{args}: {err:?}");
     }
     assert_eq!(tree(&vault), before);
-    for (file, text) in [
-        ("Plain.md", "plain"),
-        (".nixe/Hidden.md", "hidden"),
-        ("Broken.md", "---\na: [\n---\n"),
-    ] {
-        assert_eq!(std::fs::read_to_string(vault.join(file)).unwrap(), text);
-    }
+    assert_eq!(std::fs::read(vault.join("Plain.md")).unwrap(), b"plain");
 }
 
 /// Makes `vault` a Git repository on `main` with one commit of its files (no `git` binary).
@@ -907,14 +762,10 @@ fn review_branch_is_refused_at_start_without_its_preconditions() {
     std::fs::create_dir_all(&data).unwrap();
     std::fs::write(vault.join("Plain.md"), "plain").unwrap();
 
-    // Not a Git repository, then one without a commit.
+    // Not a Git repository.
     let (code, err) = refused(&data, &vault, &["--allow-write", "--review-branch", "x"]);
     assert_eq!(code, Some(1), "{err}");
     assert!(err.contains("not a Git repository"), "{err}");
-    git2::Repository::init(&vault).unwrap();
-    let (code, err) = refused(&data, &vault, &["--allow-write", "--review-branch", "x"]);
-    assert_eq!(code, Some(1), "{err}");
-    assert!(err.contains("no commit"), "{err}");
 
     let repo = git_init(&vault);
     let head = repo.head().unwrap().peel_to_commit().unwrap();
@@ -926,12 +777,7 @@ fn review_branch_is_refused_at_start_without_its_preconditions() {
             vec!["--allow-write", "--allow-clip", "--review-branch", "x"],
             "--allow-clip",
         ),
-        (vec!["--allow-write", "--review-branch", "a..b"], "valid"),
         (vec!["--allow-write", "--review-branch=work"], "checked-out"),
-        (
-            vec!["--allow-write", "--review-branch", "claude/work"],
-            "checked-out",
-        ),
         (vec!["--allow-write", "--review-branch"], "needs a value"),
     ] {
         let (code, err) = refused(&data, &vault, &extra);

@@ -13,9 +13,12 @@ import type { Extension, Range } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate, Command } from "@codemirror/view";
 import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@codemirror/view";
 
+import { autoPair } from "./auto-pair";
 import type { CompletionData } from "./completion";
 import { completionExtension } from "./completion";
-import { detectPlatform } from "../../core/appearance/appearance-core";
+import { indentLines, outdentLines } from "./indent";
+import { severalCursors } from "./multi-cursor";
+import { caretAboveKeyboard, escapeArmsTab } from "./view-plugins";
 import type { EditorLink } from "../../core/editor/editor-core";
 import { classifyHref } from "../../core/markdown/link-resolver";
 import { inlineTokens, linkAt, nodeClass, tokenAt } from "../../core/editor/editor-core";
@@ -154,17 +157,16 @@ export function editorTheme(dark: boolean, zoomPercent: number): Extension {
       ".cm-md-syntax": { opacity: "0.4" },
       // Widgets sit inside .cm-content, whose lineWrapping preserves white space: reset it, or the
       // newline between </thead> and <tbody> splits the table box and header and body size apart.
+      // The space around a block is padding, never margin: the editor measures the height of a widget
+      // without its margin, and the line numbers after it would be off.
       ".cm-live-block": {
-        margin: "0.4em 0",
+        margin: "0",
+        padding: "0.4em 0",
         overflowX: "auto",
         whiteSpace: "normal",
         wordBreak: "normal",
         overflowWrap: "normal",
       },
-      // No margin: the editor measures the height of a widget without it.
-      ".cm-live-block.cm-live-base": { margin: "0", padding: "0.4em 0" },
-      ".cm-live-block.cm-live-code-block": { margin: "0", padding: "0.4em 0" },
-      // The space around the block is the padding of the widget, which the editor measures.
       ".cm-live-block.cm-live-code-block .code-block > pre": { marginBottom: "0" },
       ".cm-live-bullet": { display: "inline-block", width: "1.1em", textAlign: "center" },
       ".cm-live-task": { margin: "0 0.4em 0 0", verticalAlign: "middle", cursor: "pointer" },
@@ -177,9 +179,10 @@ export function editorTheme(dark: boolean, zoomPercent: number): Extension {
         fontFamily: "var(--nixe-font-mono)",
         fontSize: "0.85em",
       },
-      ".cm-live-properties": { margin: "0.4em 0", whiteSpace: "normal" },
+      // `flow-root`: a margin of the block inside stays inside, so it is measured too.
+      ".cm-live-properties": { display: "flow-root", padding: "0.4em 0", whiteSpace: "normal" },
+      ".cm-live-frontmatter-warning-space": { padding: "0.4em 0" },
       ".cm-live-frontmatter-warning": {
-        margin: "0.4em 0",
         padding: "8px 12px",
         border: "1px solid var(--h-message-error-border-color)",
         borderRadius: "6px",
@@ -365,6 +368,8 @@ export interface EditorHooks {
   ): void;
   /** Vault data for the `[[` and `#` completion; without it the editor does not complete. */
   completion?: CompletionData;
+  /** Whether brackets and quotes pair while typing; absent: they do. */
+  autoPair?: () => boolean;
 }
 
 /** The link under the pointer that this click or hover opens, or null. */
@@ -375,6 +380,8 @@ function clickableLink(
   hooks: EditorHooks,
   event: MouseEvent,
 ): EditorLink | null {
+  // Alt places a cursor: it opens no link.
+  if (event.altKey) return null;
   const modifier = event.metaKey || event.ctrlKey;
   if (!modifier && !hooks.opensOnPlainClick?.(state, pos)) return null;
   if (inCode(state, pos)) return null;
@@ -386,23 +393,6 @@ function clickableLink(
   }
   return link;
 }
-
-/**
- * On Android the keyboard makes the window lower (#1532) and nothing scrolls the caret along: the editor
- * with the focus does.
- */
-const caretAboveKeyboard = ViewPlugin.define((view) => {
-  if (detectPlatform(navigator.userAgent) !== "android") return {};
-  let height = window.innerHeight;
-  const onResize = () => {
-    const lower = window.innerHeight < height;
-    height = window.innerHeight;
-    if (!lower || !view.hasFocus) return;
-    view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
-  };
-  window.addEventListener("resize", onResize);
-  return { destroy: () => window.removeEventListener("resize", onResize) };
-});
 
 /** The accessible name of the text field, so a screen reader says which note it holds. */
 export function noteName(title: string): Extension {
@@ -426,12 +416,16 @@ export function editorBehavior(hooks: EditorHooks): Extension[] {
       },
       { key: "Mod-f", run: findCommand, preventDefault: true },
       { key: "Mod-Alt-f", run: replaceCommand, preventDefault: true },
+      { key: "Tab", run: indentLines, shift: outdentLines },
       ...searchKeymap,
       ...defaultKeymap,
       ...historyKeymap,
     ]),
+    escapeArmsTab,
     markdown(),
+    autoPair(hooks.autoPair),
     drawSelection(),
+    severalCursors,
     search({ top: true }),
     EditorState.phrases.of(searchPhrases()),
     matchCounter,

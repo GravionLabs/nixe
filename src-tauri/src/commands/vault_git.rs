@@ -1,10 +1,10 @@
 //! Commands of the Git state of the vault: status, history, review, commit and sync.
 
+use crate::{git, gitsync, review, AppState};
 use tauri::State;
 
 use super::files::vault_root_of;
 use crate::command_error::{blocking, blocking_coded, CommandError};
-use crate::*;
 
 /// Git state of the vault; `None` when the vault is no Git repository.
 #[tauri::command]
@@ -141,6 +141,7 @@ pub(crate) async fn git_review_finish(
         (Some(name), Some(email)) => Some(git::Identity { name, email }),
         _ => None,
     };
+    let hosts = state.git_hosts.current();
     blocking(move || {
         review::review_finish(
             &root,
@@ -149,7 +150,7 @@ pub(crate) async fn git_review_finish(
             &decisions,
             delete_branch,
             fallback.as_ref(),
-            &credentials::PLATFORM_STORE,
+            hosts.platform_tokens(),
         )
     })
     .await
@@ -312,10 +313,9 @@ pub(crate) async fn git_vault_sync(
         (Some(name), Some(email)) => Some(git::Identity { name, email }),
         _ => None,
     };
-    blocking_coded(move || {
-        gitsync::sync_vault(&root, fallback.as_ref(), &credentials::PLATFORM_STORE)
-    })
-    .await
+    let hosts = state.git_hosts.current();
+    blocking_coded(move || gitsync::sync_vault(&root, fallback.as_ref(), hosts.platform_tokens()))
+        .await
 }
 
 /// The Git author of the settings, when both parts are set.

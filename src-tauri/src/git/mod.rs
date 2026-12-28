@@ -1,5 +1,5 @@
-//! Git status and commit of the vault (#73). `GitBackend` is the seam the commands use;
-//! `Git2Backend` implements it with libgit2 (no Git CLI needed, also on iOS).
+//! Git status and commit of the vault (#73). `Git2Backend` does them with libgit2 (no Git CLI
+//! needed, also on iOS).
 //!
 //! One file per topic (#748); every item that callers use is re-exported here, so the paths
 //! `crate::git::…` do not depend on the file:
@@ -114,26 +114,6 @@ pub struct Identity {
     pub email: String,
 }
 
-pub trait GitBackend {
-    fn status(&self) -> Result<GitStatus, CommandError>;
-    /// Stages all changes and commits; returns the id of the commit. A change of an LFS file is
-    /// left out (`lfs`).
-    /// `message` defaults to `vault backup: <timestamp>`.
-    fn commit(
-        &self,
-        message: Option<&str>,
-        fallback: Option<&Identity>,
-    ) -> Result<String, CommandError>;
-    /// Commits only the given paths (vault-relative; a changed, new or deleted note); every other
-    /// change stays in the working tree. Anything staged before is left out and stays staged.
-    fn commit_paths(
-        &self,
-        paths: &[String],
-        message: Option<&str>,
-        fallback: Option<&Identity>,
-    ) -> Result<String, CommandError>;
-}
-
 pub struct Git2Backend {
     repo: Repository,
 }
@@ -204,29 +184,6 @@ fn write_failed(path: &Path) -> impl FnOnce(std::io::Error) -> CommandError + '_
 /// A libgit2 error with its code (`CommandError::git`).
 fn e(err: git2::Error) -> CommandError {
     CommandError::git(&err)
-}
-
-impl GitBackend for Git2Backend {
-    fn status(&self) -> Result<GitStatus, CommandError> {
-        self.read_status()
-    }
-
-    fn commit(
-        &self,
-        message: Option<&str>,
-        fallback: Option<&Identity>,
-    ) -> Result<String, CommandError> {
-        self.commit_all(message, fallback)
-    }
-
-    fn commit_paths(
-        &self,
-        paths: &[String],
-        message: Option<&str>,
-        fallback: Option<&Identity>,
-    ) -> Result<String, CommandError> {
-        self.commit_selected(paths, message, fallback)
-    }
 }
 
 /// What the tests of the topic files share.

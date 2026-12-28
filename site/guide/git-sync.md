@@ -61,11 +61,23 @@ The `.gitignore` of the vault says what stays on your computer, such as the tras
 
 Git keeps every version of a file forever. Keep large videos and originals outside the vault.
 
+## Behind a proxy
+
+In a company or school network, Nixe finds the proxy by itself from:
+
+- your Git configuration (`http.proxy`), for example after `git config --global http.proxy http://proxy.example:8080`
+- the environment variable `HTTPS_PROXY`; `NO_PROXY` names hosts that are reached directly
+
+There is no setting for it in Nixe. An app started from the Dock or the Start menu may not see environment variables, so the Git configuration is the safer choice.
+
+Not supported: a proxy that needs a login, a SOCKS proxy, a PAC file and the proxy set in your system settings. The [sign-in](#sign-in) also reads `ALL_PROXY` and `HTTP_PROXY` when the two sources above name no proxy.
+
 ## When something goes wrong
 
 | What you see | What to do |
 |---|---|
 | "No access token stored yet" | [Sign in](#sign-in) |
+| "The proxy … did not let the connection through" | Check the proxy address in your Git configuration or `HTTPS_PROXY`, see [Behind a proxy](#behind-a-proxy) |
 | The token is rejected | It has expired or lacks access to this repository. Make a new one |
 | **Sync now** is disabled | The vault has no remote: [connect one](#put-a-new-vault-on-github) |
 | There is no Git view | The folder is no Git repository. Run `git init` in it |

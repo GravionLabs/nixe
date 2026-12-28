@@ -66,6 +66,17 @@ push before uninstalling or changing phones; on a new phone, clone the vault and
 - From Android 12 on, `allowBackup` does not stop a device-to-device transfer on every device, so
   `res/xml/data_extraction_rules.xml` excludes every domain from both.
 
+## Log file
+
+Nixe writes `nixe.log` to `logs` in its data directory, private to the app, with the levels, the
+rotation (at most 8 MB) and the content rules of the desktop ([logging.md](backend/logging.md)). It is
+in no backup ([Backup](#backup)), and uninstalling the app removes it. Settings → General → About shows it
+and copies its end. A debug build also writes the lines to logcat; on the emulator read the file with
+
+```sh
+adb shell run-as dev.nixe.app cat logs/nixe.log
+```
+
 ## Share to Nixe
 
 *Share → Nixe* in another app takes `text/plain` and `image/*`, one item or several (#1536). The
@@ -308,8 +319,8 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
 
 - Only `release/next` (`android.yml`) saves the cache; pull requests only restore it. `release.yml` saves none
   (#1872, [releasing.md](releasing.md#caches)): a release run on `main` finds no cache of `release/next` and downloads
-  the dependencies. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
-  (#1608), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
+  the dependencies. `android.yml` runs on a push to `release/next` for every change of the app
+  (#1608, [when the phone builds run](releasing.md#when-the-phone-builds-run)), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
   has evicted the cache (unused for 7 days, or over the limit of the repository), start it by hand:
   `gh workflow run android.yml --ref release/next`.
 - The key is a hash of the Gradle files (`*.gradle*`, `gradle-wrapper.properties`), so a change to one
@@ -343,8 +354,15 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
   download with another checksum.
 - Both jobs run `gradle/actions/wrapper-validation`, which fails on a `gradle-wrapper.jar` that Gradle did
   not publish.
-- Renovate updates the wrapper (with its checksum), the Android Gradle plugin, Kotlin and the androidx
-  libraries (`gradle` and `gradle-wrapper` in `.github/renovate.json5`).
+- Renovate updates the Android Gradle plugin, Kotlin and the androidx libraries (`gradle` in
+  `.github/renovate.json5`), not the wrapper: it is not allowed to run the wrapper command, without which an
+  update keeps the old checksum (#1969).
+- A person raises the wrapper by hand, and has to notice a new Gradle release, a security fix included. In
+  `src-tauri/gen/android/gradle/wrapper/`:
+  - Change `distributionUrl` and `distributionSha256Sum` of `gradle-wrapper.properties` together. The
+    checksum is the one of the `-bin.zip` of that version on
+    [gradle.org/release-checksums](https://gradle.org/release-checksums/).
+  - Replace `gradle-wrapper.jar` when Gradle publishes a new one.
 
 ## Debug build
 

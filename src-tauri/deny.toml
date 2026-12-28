@@ -14,11 +14,11 @@ version = 2
 # expiry the advisory is reported again.
 ignore = [
   { id = "RUSTSEC-2026-0543", reason = "`chrono` is unmaintained and has no safe upgrade; the app and `rmcp` (through `schemars`) use it, replacing it is work of its own", expiry = "2027-03-31" },
-  { id = "RUSTSEC-2024-0370", reason = "`proc-macro-error`: a macro of the GTK 3 crates that Tauri and `webkit2gtk` use on Linux, build time only; no safe upgrade", expiry = "2027-03-31" },
   { id = "RUSTSEC-2024-0449", reason = "`unsafe-libyaml`: comes with `serde_yaml_ng`, which has no newer release; the app and `agent-scripts` use it for YAML", expiry = "2027-03-31" },
   { id = "RUSTSEC-2026-0370", reason = "`zvariant`: comes with `zbus` 5 of the Tauri opener and single-instance plugins (Linux); no safe upgrade in that line", expiry = "2027-03-31" },
   { id = "RUSTSEC-2026-0371", reason = "`zbus_names`: comes with `zbus` 5 of the Tauri opener and single-instance plugins (Linux); no safe upgrade in that line", expiry = "2027-03-31" },
   { id = "RUSTSEC-2026-0372", reason = "`zvariant_derive`: comes with `zbus` 5 of the Tauri opener and single-instance plugins (Linux); no safe upgrade in that line", expiry = "2027-03-31" },
+  { id = "RUSTSEC-2026-0724", reason = "`zbus` 5 of the Tauri opener and single-instance plugins (Linux): another program can cut the app off from D-Bus; fixed in `zbus` 6.9, which `tauri-plugin-opener` 2.7.3, the newest stable release, does not accept", expiry = "2027-01-31" },
 ]
 
 [licenses]

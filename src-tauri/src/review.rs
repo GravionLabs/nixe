@@ -13,8 +13,8 @@ use std::path::Path;
 use git2::{BranchType, DiffOptions, IndexEntry, Patch, Repository};
 use serde::{Deserialize, Serialize};
 
-use crate::credentials::TokenStore;
 use crate::git::{notes_changed, review_range, signature, ChangeKind, Identity};
+use crate::gitprovider::Tokens;
 use crate::gitsync;
 
 mod apply;
@@ -291,10 +291,10 @@ pub fn review_finish(
     decisions: &[NoteDecision],
     delete_branch: bool,
     fallback: Option<&Identity>,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
 ) -> Result<ReviewOutcome, String> {
     crate::git::lock::locked(root, || {
-        finish_locked(root, name, tip, decisions, delete_branch, fallback, store)
+        finish_locked(root, name, tip, decisions, delete_branch, fallback, tokens)
     })
 }
 
@@ -305,7 +305,7 @@ fn finish_locked(
     decisions: &[NoteDecision],
     delete_branch: bool,
     fallback: Option<&Identity>,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
 ) -> Result<ReviewOutcome, String> {
     let repo = Repository::open(root).map_err(|_| "the vault is not a Git repository")?;
     crate::git::ensure_finished(&repo)?;
@@ -424,7 +424,7 @@ fn finish_locked(
         outcome.applied = actions.iter().map(|(path, _)| path.clone()).collect();
     }
     if delete_branch {
-        delete_review_branch(&repo, name, store, &mut outcome)?;
+        delete_review_branch(&repo, name, tokens, &mut outcome)?;
     }
     clear_state(&repo, name);
     Ok(outcome)
@@ -433,7 +433,7 @@ fn finish_locked(
 fn delete_review_branch(
     repo: &Repository,
     name: &str,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
     outcome: &mut ReviewOutcome,
 ) -> Result<(), String> {
     if let Ok(mut local) = repo.find_branch(name, BranchType::Local) {
@@ -451,7 +451,7 @@ fn delete_review_branch(
         }
     }
     for remote in remotes {
-        match push_delete(repo, &remote, name, store) {
+        match push_delete(repo, &remote, name, tokens) {
             Ok(()) => {
                 if let Ok(mut tracking) =
                     repo.find_branch(&format!("{remote}/{name}"), BranchType::Remote)
@@ -472,7 +472,7 @@ fn push_delete(
     repo: &Repository,
     remote: &str,
     name: &str,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
 ) -> Result<(), String> {
     let url = repo
         .find_remote(remote)
@@ -480,8 +480,9 @@ fn push_delete(
         .url()
         .unwrap_or_default()
         .to_owned();
-    gitsync::with_auth(&url, store, |auth| {
+    gitsync::with_auth(&url, tokens, |auth| {
         gitsync::push_refspecs(
+            repo,
             &mut repo.find_remote(remote)?,
             &[format!(":refs/heads/{name}")],
             auth,

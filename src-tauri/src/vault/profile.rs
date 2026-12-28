@@ -1,10 +1,8 @@
-//! Vault profiles (ADR 0019, #1086): the built-in profiles of `src-tauri/profiles/`, embedded in
-//! the binary, the user's own ones of `<app data>/profiles/` (#1241), those of confirmed Git
-//! repositories (#1246, `remote`), and `apply`, which sets one up in a folder. A profile adds what the vault lacks and
-//! never replaces or deletes anything: an existing folder, file, configuration entry or rules
-//! section is kept. `.nixe/config.json` is written once, last, through the writer of `config.rs`.
-//! The module starts no process and uses nothing desktop-only, so it is part of the iOS build.
-//! Installing the skills of a profile is the caller's step.
+//! Vault profiles (ADR 0019, #1086): the built-in ones of `src-tauri/profiles/` (embedded), own ones
+//! of `<app data>/profiles/` (#1241) and of confirmed Git repositories (#1246, `remote`), and `apply`,
+//! which sets one up in a folder. It adds what the vault lacks and never replaces or deletes a folder,
+//! file, configuration entry or rules section; `vault::config` writes `.nixe/config.json`, once, last.
+//! No process and nothing desktop-only (iOS builds it); installing the skills is the caller's step.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +17,7 @@ use serde_json::{Map, Value};
 use super::config::{self, Entry, STANDARD_FOLDER_ROLES};
 
 mod copy;
+mod create;
 mod edit;
 mod from_vault;
 mod remote;
@@ -30,6 +29,7 @@ mod remote;
     )
 )]
 pub use self::copy::{copy, delete, own, Own};
+pub use self::create::create_from_profiles;
 pub use self::edit::{read, validate, write};
 pub use self::from_vault::{contents, save, Contents};
 pub use self::remote::{

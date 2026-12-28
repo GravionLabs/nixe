@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
-import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-const invokeMock = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => undefined) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn(), openUrl: vi.fn() }));
@@ -19,9 +16,7 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import { BaseCellComponent } from "./base-cell.component";
-import { BaseFilterBarComponent } from "./base-filter-bar.component";
-import { BaseSourceComponent } from "./base-source.component";
+import { fakeBackend, overrideBaseComponents } from "./base.testing";
 import { BaseComponent } from "./base.component";
 
 describe("BaseComponent destroy", () => {
@@ -34,27 +29,24 @@ describe("BaseComponent destroy", () => {
   });
 
   it("cancels a running column drag: the release after it moves nothing", async () => {
-    invokeMock.mockImplementation(async (command: string) => {
-      if (command === "is_utf8_file") return true;
-      if (command === "read_text_file") {
-        return "views:\n  - type: table\n    order: [file.name, count]\n";
-      }
-      if (command === "base_views") return [{ name: "All", type: "table" }];
-      if (command === "base_query") {
-        return {
-          view: "All",
-          columns: [
-            { id: "file.name", label: "file.name" },
-            { id: "count", label: "count" },
-          ],
-          rows: [],
-          grouping: null,
-          cards: null,
-          unsupported: [],
-        };
-      }
-      return undefined;
-    });
+    fakeBackend(
+      async () => ({
+        view: "All",
+        columns: [
+          { id: "file.name", label: "file.name" },
+          { id: "count", label: "count" },
+        ],
+        rows: [],
+        grouping: null,
+        cards: null,
+        unsupported: [],
+      }),
+      undefined,
+      {
+        isUtf8File: async () => true,
+        readTextFile: async () => "views:\n  - type: table\n    order: [file.name, count]\n",
+      },
+    );
     TestBed.configureTestingModule({
       providers: [
         {
@@ -80,20 +72,7 @@ describe("BaseComponent destroy", () => {
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
       ],
     });
-    for (const [component, name] of [
-      [BaseComponent, "base"],
-      [BaseCellComponent, "base-cell"],
-      [BaseFilterBarComponent, "base-filter-bar"],
-      [BaseSourceComponent, "base-source"],
-    ] as const) {
-      TestBed.overrideComponent(component, {
-        set: {
-          templateUrl: undefined,
-          styleUrl: undefined,
-          template: readFileSync(`src/app/features/bases/${name}.component.html`, "utf8"),
-        },
-      });
-    }
+    overrideBaseComponents();
     const fixture = TestBed.createComponent(BaseComponent);
     const headers = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll("thead th")];
     await vi.waitFor(() => {

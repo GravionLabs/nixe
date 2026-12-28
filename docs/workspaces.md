@@ -82,7 +82,7 @@ the root; shown in the sidebar; case-insensitive):
 
 The prefix is only used when it names a root; otherwise the colon belongs to the note name
 (`[[Re: plan]]`). Root names are unique in a workspace (`notes`, `notes (2)`). The rule is
-implemented by `WorkspaceLinks` in `src-tauri/src/workspace.rs`.
+implemented by `WorkspaceLinks` in `src-tauri/src/workspace/links.rs`.
 
 ### Own root names
 
@@ -93,7 +93,7 @@ root** in the context menu of a further root; Enter saves, Escape cancels. **Sav
 the new name. A name is refused when another root has it (case-insensitive) or when it is no valid
 link prefix: empty, longer than 100 characters, or containing one of `:` `[` `]` `|` `#` `^`. The
 renamed root resolves `[[NewName:note]]` and no longer `[[OldName:note]]`; links under the old name
-are not rewritten. The rule is `Workspace::rename_root` in `src-tauri/src/workspace.rs` (Tauri
+are not rewritten. The rule is `Workspace::rename_root` in `src-tauri/src/workspace/roots.rs` (Tauri
 command `workspace_rename_root`).
 
 ## Search and quick switcher

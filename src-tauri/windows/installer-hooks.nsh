@@ -24,6 +24,9 @@
 ; `/passive` shows its progress and needs no click, `/norestart` keeps it from restarting Windows.
 ; A running app is closed first: the template checks that only later, and a cancel there would leave
 ; no installation at all.
+; The macros of the template write to $0 to $3, so what is used after one is in a variable of its own.
+Var NixeOldMsi ; product code, the name of the uninstall key
+Var NixeOldMsiApp
 !macro NIXE_REMOVE_OLD_MSI
   Push $0
   Push $1
@@ -42,12 +45,15 @@
     ${StrCase} $R1 $R0 "L"
     ${StrLoc} $R2 $R1 "msiexec" ">"
     StrCmp $R2 0 0 nixe_msi_loop
+    StrCpy $NixeOldMsi $1
+    ReadRegStr $NixeOldMsiApp HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "InstallLocation"
 
   ${IfThen} $PassiveMode != 1 ${|} MessageBox MB_OKCANCEL|MB_ICONINFORMATION "An earlier MSI installation of Nixe was found. It is uninstalled first." IDCANCEL nixe_msi_cancel ${|}
-  ; Overwrites $R0 to $R3; $1 keeps the product code, the name of the uninstall key.
-  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  ; Finds processes by the full path. The location ends with a backslash, GetFullPathName drops the second one.
+  GetFullPathName $NixeOldMsiApp "$NixeOldMsiApp\${MAINBINARYNAME}.exe"
+  !insertmacro CheckIfAppIsRunning "$NixeOldMsiApp" "${PRODUCTNAME}"
   ClearErrors
-  ExecWait '"$SYSDIR\msiexec.exe" /x $1 /passive /norestart' $R1
+  ExecWait '"$SYSDIR\msiexec.exe" /x $NixeOldMsi /passive /norestart' $R1
   ${If} ${Errors}
     Goto nixe_msi_failed
   ${EndIf}
@@ -56,8 +62,8 @@
   ${AndIf} $R1 <> 3010
     Goto nixe_msi_failed
   ${EndIf}
-  ; Creates the shortcuts that went with the MSI.
-  StrCpy $WixMode 1
+  ; Has the template create the shortcuts that went with the MSI, also with `/NS`.
+  StrCpy $WixUninstallKey "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$NixeOldMsi"
   Goto nixe_msi_done
 
   nixe_msi_failed:

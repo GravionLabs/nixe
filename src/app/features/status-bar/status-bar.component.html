@@ -73,6 +73,21 @@
       </ng-container>
     }
 
+    @if (index.status().unwatched) {
+      <hx-status-item
+        slot="end"
+        kind="button"
+        class="unwatched"
+        tone="error"
+        [announce]="true"
+        hx-tooltip="Changes made outside the app do not show. Click to read the vault again."
+        i18n-hx-tooltip="@@statusbar.unwatched.tooltip"
+        (click)="commands.execute('reload')"
+      >
+        <ng-container i18n="@@statusbar.unwatched.text">Vault not watched</ng-container>
+      </hx-status-item>
+    }
+
     @for (run of scripts.running(); track run.id) {
       <hx-status-item
         slot="end"

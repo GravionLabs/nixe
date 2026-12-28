@@ -9,14 +9,20 @@ the frontend, so a JSON editor and a form cannot drift from what the core accept
 |---|---|
 | `schemas/vault-config.schema.json` | the JSON Schema (draft 2020-12): titles and descriptions of every key, the standard folder roles as known keys of `folders`, an own role as any other key with `path` and a non-empty `description`, the role name pattern (letters, digits, `-`, `_`). Unknown keys are allowed, as the core keeps them. |
 | `schemas/fixtures/vault-config/` | the fixtures both sides run: `valid/` (schema accepts, core reads without loss), `invalid/` (schema rejects), `faults/` (schema accepts, the core rejects). |
-| `src-tauri/src/vault/config.rs` | `KNOWN_KEYS`, `validate`, `validate_vault` and the agreement tests. |
-| `src-tauri/src/vault/config/roles.rs` | `STANDARD_FOLDER_ROLES`. |
+| `src-tauri/src/vault/config.rs` | `KNOWN_KEYS`, `LINK_COLORS`, the reading of the keys and the public interface of the module. |
+| `src-tauri/src/vault/config/entry.rs`, `path.rs` | a `folders` or `files` entry and the layout; the path rules. |
+| `src-tauri/src/vault/config/faults.rs` | `validate`, `validate_vault` and the checks of a written text. |
+| `src-tauri/src/vault/config/write.rs` | `SCHEMA_VERSION`, the writer, the text the editor reads and writes, `inbox.convert`. |
+| `src-tauri/src/vault/config/roles.rs` | `STANDARD_FOLDER_ROLES`, setting and removing a folder role. |
+| `src-tauri/src/vault/config/link_colors.rs` | `links.colors`. |
+| `src-tauri/src/vault/config/follow.rs` | what follows a rename or move. |
+| `src-tauri/src/vault/config/schema_tests.rs` | the agreement tests. |
 | `src/app/core/workspace/vault-config-schema.ts` | the Zod schema and `ConfigFault`. |
 
 ## The agreement of core and schema
 
 The Rust side reads the file per key from a JSON map (unknown keys must survive a write), so there
-is no single Rust type the schema could be derived from. The tests in `config.rs` hold both together:
+is no single Rust type the schema could be derived from. The tests in `config/schema_tests.rs` hold both together:
 
 - the keys of the schema are exactly `KNOWN_KEYS`, the keys of `folders` exactly
   `STANDARD_FOLDER_ROLES`: a key added to the core only fails the test until the schema has it;
@@ -31,7 +37,7 @@ When a key is added: the reading code, `KNOWN_KEYS`, the schema, the Zod schema 
 
 ## Versions
 
-`schemaVersion` is the version of the file; `SCHEMA_VERSION` in `config.rs` is the one this Nixe
+`schemaVersion` is the version of the file; `SCHEMA_VERSION` in `config/write.rs` is the one this Nixe
 writes, and a writer refuses a file with a newer one. A writer sets it on a file without one.
 
 - **1**: `language`, `folders`, `files`, `newNotes.folder`, `templates`, `daily`, `links`, `inbox`.

@@ -140,7 +140,7 @@ The plugin list shows it; the plugin can still be switched.
 | `Plugin.register`, `registerEvent`, `registerDomEvent`, `registerInterval` | undone when the plugin is disabled. `registerEvent` takes what `on` of `app.vault` and `app.metadataCache` returns; the stub's answer of any other event source does nothing |
 | `Plugin.addCommand` with `callback` or `checkCallback` | a command `<plugin id>:<id>` in the `CommandRegistry`, titled `<plugin name>: <name>`, group Other. `checkCallback(true)` decides whether the palette shows it; a check that throws hides it |
 | `Plugin.addCommand` with `editorCallback` or `editorCheckCallback` | the same command, but only available while an editor holds the open note; the palette hides it otherwise. The callbacks get the `Editor` and the `MarkdownView` |
-| `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange`, `getRange`, `lastLine`, `transaction` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note; the changes of one `transaction` all refer to the text before it. Everything one command changes (of any of the four callbacks, also through `MarkdownView.editor`) is applied as one transaction: one undo step. A call outside a command (a timer, or after an `await` of an async callback) is a step of its own |
+| `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange`, `getRange`, `lastLine`, `transaction` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note; the changes of one `transaction` all refer to the text before it. Everything one command changes (of any of the four callbacks, also through `MarkdownView.editor`) is applied as one transaction: one undo step. A call outside a command (a timer, or after an `await` of an async callback) is a step of its own. With several cursors `getCursor`, `getSelection` and `replaceSelection` mean the main selection |
 | `Plugin.registerMarkdownCodeBlockProcessor(language, handler, sortOrder)` | `PluginMarkdown` (`plugin-markdown.ts`): the preview replaces each ```` ```language ```` block by an element `el` that `handler(source, el, ctx)` fills. A handler of another plugin for the same language is not asked; the first by `sortOrder` wins |
 | `Plugin.registerMarkdownPostProcessor(processor, sortOrder)` | runs once for each rendered note in the preview, after embeds and diagrams, with an element of the whole note (not one section as in Obsidian) |
 | `MarkdownPostProcessorContext` | `sourcePath`, relative to the vault, absolute only for a note outside it (for a code block of an embedded note the path of that note); `addChild(child)` loads a `MarkdownRenderChild` (or any object with `load` and `unload`) that unloads when the note renders again or the plugin is disabled; `getSectionInfo(el)` gives `{ text, lineStart, lineEnd }` of the top-level block that holds `el`, or `null` (also for an element inside an embedded note) |
@@ -175,12 +175,27 @@ a note before it renders it again and when it closes. While a processor is regis
 `await`) goes with that render.
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
-added to `PluginHost.unmapped(id)`. `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
+added to `PluginHost.unmapped(id)` ([what the list shows](#what-a-plugin-misses)). `MarkdownView.editor` is the
+`Editor` while an editor shows the note, else `undefined`.
 
 The settings tab is built by `plugin-settings.ts`: the tab runs `display()` once, when its page is first shown, and
 the items live on until the plugin is disabled. Helix has no tooltip for the name of a row: the settings tab puts it
 on the label of the page of the plugin (`plugin-tooltips.ts`), not in search results. `Setting` controls beyond the
 list above, `SuggestModal` and `FuzzySuggestModal` are not mapped.
+
+## What a plugin misses
+
+Below the switch of an enabled plugin that used an unmapped member, the plugin list says how many it used and names
+them (#1985), for example `app.workspace.trigger` or `obsidian.setIcon`; more than five names are folded away.
+**Copy names** puts them on the clipboard, one per line, for a bug report. A plugin that used none, and a disabled
+one, has no note. A plugin whose `onload` failed keeps it: it is still enabled.
+
+`PluginUnmapped` (`plugin-unmapped.ts`) keeps the names of the current run as a signal, apart from the host like
+`PluginFailures`, so the list follows the plugin: a name it touches later, for example in a command, appears without
+a restart. The readers learn of it in a microtask, because a plugin can touch the API while Angular computes or
+renders. Disabling the plugin or reloading it forgets the names. They are not stored.
+
+The names are what the plugin *read*, not what broke: a plugin that only checks whether a member exists lists it too.
 
 ## Views
 

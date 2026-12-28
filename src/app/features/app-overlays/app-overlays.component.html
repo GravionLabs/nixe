@@ -61,6 +61,12 @@
   }
 }
 
+@if (releaseNotes.view()) {
+  @defer (on immediate) {
+    <app-release-notes-dialog />
+  }
+}
+
 @if (palette.visible()) {
   <app-palette (failed)="actions.showError($event)" />
 }

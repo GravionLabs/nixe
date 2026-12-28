@@ -6,10 +6,10 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import type { EditorHandle } from "../../core/editor/editor.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
 import { SkillsService } from "../../core/skills/skills.service";
@@ -24,6 +24,7 @@ describe("TabOverviewComponent (#1667)", () => {
   let tabs: TabsService;
   let overview: TabOverviewService;
   const showToast = vi.fn();
+  let fake: FakeBackend;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -31,12 +32,12 @@ describe("TabOverviewComponent (#1667)", () => {
 
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
-    invoke.mockReset().mockImplementation(async (cmd: string, args: { path: string }) => {
-      if (cmd === "path_exists") return args.path in FILES;
-      if (cmd === "read_text_file") return FILES[args.path];
-      if (cmd === "find_wiki_root") return "/v";
-      return undefined;
+    fake = fakeBackend({
+      findWikiRoot: async () => "/v",
+      watchFile: async () => undefined,
+      unwatchFile: async () => undefined,
     });
+    fake.useFiles(FILES);
     showToast.mockReset();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -57,7 +58,10 @@ describe("TabOverviewComponent (#1667)", () => {
     overview = TestBed.inject(TabOverviewService);
   });
 
-  afterEach(() => document.body.replaceChildren());
+  afterEach(() => {
+    document.body.replaceChildren();
+    fake.verify();
+  });
 
   /** The overview, open, over the notes Alpha and Beta and the settings; the settings are shown. */
   async function render() {
@@ -90,7 +94,11 @@ describe("TabOverviewComponent (#1667)", () => {
     const flush = vi.fn(async () => {
       if (!fails) dirty = false;
     });
-    tab.editor.handle = { flush, dirty: () => dirty } as unknown as EditorHandle;
+    tab.editor.handle = {
+      flush,
+      dirty: () => dirty,
+      topLine: () => null,
+    } as unknown as EditorHandle;
     return flush;
   }
 
