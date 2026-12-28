@@ -1,8 +1,8 @@
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 
-import type { PaletteChoice } from "../../core/commands/palette.service";
+import type { PaletteChoice } from "../commands/palette.service";
 import type { LinkActionsService } from "./link-actions.service";
-import { basename } from "../../core/markdown/paths";
+import { basename } from "../markdown/paths";
 import type { CollectionRow, LinkItem } from "./link-list";
 
 /**

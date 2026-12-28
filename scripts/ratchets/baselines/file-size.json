@@ -68,7 +68,7 @@
   "src/app/features/epub/epub.component.ts": 765,
   "src/app/features/graph/graph.component.spec.ts": 1119,
   "src/app/features/graph/graph.component.ts": 827,
-  "src/app/features/links/link-actions.service.spec.ts": 617,
+  "src/app/core/links/link-actions.service.spec.ts": 617,
   "src/app/features/links/links.component.spec.ts": 1937,
   "src/app/features/links/links.component.ts": 968,
   "src/app/features/pdf/pdf.component.spec.ts": 1533,

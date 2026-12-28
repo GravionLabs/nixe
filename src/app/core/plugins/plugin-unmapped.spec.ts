@@ -6,7 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
-import { LinkPasteService } from "../../features/links/link-paste.service";
+import { LinkPasteService } from "../links/link-paste.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";

@@ -84,6 +84,24 @@
   },
   "overrides": [
     {
+      // Dependencies point from features to core only (docs/frontend/README.md). The probe stands in
+      // for a file of core in src/testing/lint-probe.spec.ts.
+      "files": ["src/app/core/**/*.ts", "src/testing/lint-probe/core-import-probe.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/features/**"],
+                "message": "core must not import from features: dependencies point from features to core only. Move what core needs to src/app/core/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["e2e/**/*.ts"],
       "jsPlugins": ["./e2e/lint/plugin.mjs"],
       "rules": { "nixe-e2e/no-wait-for-timeout": "error" }

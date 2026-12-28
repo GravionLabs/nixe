@@ -37,8 +37,10 @@ function oxlint(): string[] {
 }
 
 describe("lint probe", () => {
-  it("oxlint reports the Angular class rules, the inline template, the class suffixes, one class per file, $localize at module load and a type-aware rule", () => {
+  it("oxlint reports the Angular class rules, the inline template, the class suffixes, one class per file, $localize at module load, an import from core to features and a type-aware rule", () => {
     expect(oxlint().sort()).toEqual([
+      // An import from features in a file that stands in for one of src/app/core/.
+      "core-import-probe.ts eslint(no-restricted-imports)",
       "inline-template.component.ts @angular-eslint(component-class-suffix)",
       "inline-template.component.ts @angular-eslint(component-max-inline-declarations)",
       // A module constant, a static field and an immediately invoked function; none for the

@@ -12,9 +12,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
-import { LinkActionsService, type LinkDialog } from "./link-actions.service";
+import { LinkActionsService, type LinkDialog } from "../../core/links/link-actions.service";
 import { LinkDialogComponent } from "./link-dialog.component";
-import { readLinkNote } from "./link-note";
+import { readLinkNote } from "../../core/links/link-note";
 
 const NOTE = `---
 type: link

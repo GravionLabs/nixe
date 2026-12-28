@@ -12,7 +12,7 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import { pluginCodeStand, providePluginCodeStand } from "../../../testing/plugin-code";
-import { LinkPasteService } from "../../features/links/link-paste.service";
+import { LinkPasteService } from "../links/link-paste.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";

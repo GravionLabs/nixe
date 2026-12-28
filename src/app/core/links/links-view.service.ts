@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from "@angular/core";
 
-import { SettingsService } from "../../core/settings/settings.service";
+import { SettingsService } from "../settings/settings.service";
 import type { LinkSortKey } from "./link-list";
 
 /** The entries at the top of the navigation column; each is a page of the view. */

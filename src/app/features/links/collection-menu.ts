@@ -2,7 +2,12 @@ import type { HxMenuItem } from "@gravionlabs/helix-ui";
 
 import { basename } from "../../core/markdown/paths";
 import type { CollectionActionsService } from "./collection-actions.service";
-import { COLLECTION_COLORS, colorName, colorOf, type CollectionColor } from "./collection-colors";
+import {
+  COLLECTION_COLORS,
+  colorName,
+  colorOf,
+  type CollectionColor,
+} from "../../core/links/collection-colors";
 
 // The menu gives the focus back to its row after the command; the edit starts after that, or the
 // field would lose the focus at once and end the edit.

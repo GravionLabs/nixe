@@ -1,4 +1,4 @@
-import type { BaseCell, BaseCover, BaseLink, BaseResult } from "../../core/file/backend";
+import type { BaseCell, BaseCover, BaseLink, BaseResult } from "../file/backend";
 import { cellText } from "../bases/cell-text";
 import { colorOf, type CollectionColor, type CollectionColors } from "./collection-colors";
 

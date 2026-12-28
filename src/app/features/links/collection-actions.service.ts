@@ -7,9 +7,13 @@ import { basename, joinPath } from "../../core/markdown/paths";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import { nextColor, type CollectionColor, type CollectionColors } from "./collection-colors";
-import { LinkActionsService } from "./link-actions.service";
-import { LinksViewService } from "./links-view.service";
+import {
+  nextColor,
+  type CollectionColor,
+  type CollectionColors,
+} from "../../core/links/collection-colors";
+import { LinkActionsService } from "../../core/links/link-actions.service";
+import { LinksViewService } from "../../core/links/links-view.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The name being typed in the list of collections. */

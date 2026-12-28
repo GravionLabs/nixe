@@ -1,6 +1,6 @@
 import { inject } from "@angular/core";
 import { isMobileOs } from "../appearance/appearance-core";
-import { newLinkCommand } from "../../features/links/new-link.command";
+import { newLinkCommand } from "../links/new-link.command";
 import { PaletteService } from "./palette.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { MoveToService } from "../workspace/move-to.service";
@@ -17,11 +17,11 @@ import { CloneService } from "../git/clone.service";
 import { NewVaultService } from "../workspace/new-vault.service";
 import { VaultUndoService } from "../workspace/vault-undo.service";
 import { VaultProfilesService } from "../workspace/vault-profiles.service";
-import { LinkActionsService } from "../../features/links/link-actions.service";
+import { LinkActionsService } from "../links/link-actions.service";
 import { NewLinkService } from "../links/new-link.service";
 import { AppActionsService } from "../shell/app-actions.service";
-import { LinksViewService } from "../../features/links/links-view.service";
-import { linkCommands } from "../../features/links/link.commands";
+import { LinksViewService } from "../links/links-view.service";
+import { linkCommands } from "../links/link.commands";
 import { TREE_SORTS, TREE_SORT_LABELS } from "../workspace/tree-model";
 import type { Command } from "./command-registry";
 

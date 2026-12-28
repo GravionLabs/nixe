@@ -28,7 +28,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseBlocks } from "../bases/base-blocks";
 import { overrideBaseComponents } from "../bases/base.testing";
 import { mountLiveBase } from "./live-bases";
-import { textChange } from "./text-change";
+import { textChange } from "../../core/editor/text-change";
 import { livePreview } from "./live-preview";
 
 const invokeMock = vi.mocked(invoke);

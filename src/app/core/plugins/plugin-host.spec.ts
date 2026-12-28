@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
 
-import { LinkPasteService } from "../../features/links/link-paste.service";
+import { LinkPasteService } from "../links/link-paste.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { PaletteService } from "../commands/palette.service";
 import { DailyService } from "../daily/daily.service";

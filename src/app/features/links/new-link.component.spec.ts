@@ -17,7 +17,7 @@ import { NewLinkService } from "../../core/links/new-link.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
-import { LinksViewService } from "./links-view.service";
+import { LinksViewService } from "../../core/links/links-view.service";
 import { NewLinkComponent } from "./new-link.component";
 
 const saved = (over: Partial<LinkSaved> = {}): LinkSaved => ({

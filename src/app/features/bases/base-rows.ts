@@ -1,7 +1,7 @@
 import type { BaseCell, BaseCover, BaseGroup, BaseLink, BaseResult } from "../../core/file/backend";
 import { basename, isMarkdownPath } from "../../core/markdown/paths";
 import { cellEditor, cellOfValue, type CellEditor } from "./cell-edit";
-import { cellText } from "./cell-text";
+import { cellText } from "../../core/bases/cell-text";
 import { baseText } from "./base-texts";
 
 /** The column whose cells open the file of the row. */

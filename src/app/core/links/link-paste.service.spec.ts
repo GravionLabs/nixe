@@ -5,10 +5,10 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { backend } from "../../core/file/backend";
-import { NewLinkService } from "../../core/links/new-link.service";
-import { TabsService } from "../../core/tabs/tabs.service";
-import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { backend } from "../file/backend";
+import { NewLinkService } from "./new-link.service";
+import { TabsService } from "../tabs/tabs.service";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { LinkPasteService } from "./link-paste.service";
 import { LinksViewService } from "./links-view.service";
 
