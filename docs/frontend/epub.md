@@ -88,12 +88,12 @@ Fonts, sizes and weights of the book stay. The rules weigh as much as an id (`:n
 In paged mode foliate-js paints the margins around the frame itself, with the background a chapter had when it loaded; the CSS sets `--theme-bg-color`, which foliate-js takes instead.
 
 In the browser tests, `dark` runs only the two tests of the book colors (a custom theme and the accent
-color, the text color of the theme; tag `@theme`); the other tests of `e2e/epub.e2e.ts` run in `light` and
-`webkit`, and in `dark` only before a release ([demo.md](demo.md)).
+color, the text color of the theme; tag `@theme`, in `e2e/theme-epub.e2e.ts`); the tests of
+`e2e/epub.e2e.ts` run in `light` and `webkit`, and in `dark` only before a release ([demo.md](demo.md)).
 
 **Restyle.** An effect on `SettingsService.dark()` and `zoom()` and a `MutationObserver` on the document head (the `<style>` elements of theme, snippets and settings) and on the attributes of `<html>` (`.app-dark`) build the CSS again. Only a CSS that differs is set; then the reader goes back to the last position (`goTo` with the CFI of the visible text), so it stays on the text it read although the pages reflow.
 
-The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets of a book stay blocked (no `blob:` in `style-src`). Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts` (with `fixtures/books/colors.epub`); the picture is `epub-reader` of `pnpm screenshots`.
+The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets of a book stay blocked (no `blob:` in `style-src`). Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/theme-epub.e2e.ts` (with `fixtures/books/colors.epub`); the picture is `epub-reader` of `pnpm screenshots`.
 
 ## Layout
 
