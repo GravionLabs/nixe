@@ -56,14 +56,31 @@ export function dailyPath(
 
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-interface Matcher {
+/** Reads the vault-relative path of a note as the day it stands for; null when it is no such note. */
+export type PathReader = (path: string) => Date | null;
+
+type NamePart = "year" | "shortYear" | "month" | "monthName" | "day" | "week";
+
+export interface NamePattern {
   re: RegExp;
-  /** Capture group of year, month and day: `kind` tells how to read it. */
-  groups: { kind: "YYYY" | "YY" | "month" | "monthName" | "day"; index: number }[];
+  /** What the capture groups hold, in their order. */
+  parts: NamePart[];
 }
 
-/** A pattern for the note names of a format: year, month and day are read, other tokens match anything. */
-function matcherFor(format: string, locale: DateLocale = "en"): Matcher | null {
+/** The numbers in the name of a note; 0 for one that the format does not hold. */
+export interface NameNumbers {
+  year: number;
+  month: number;
+  day: number;
+  week: number;
+}
+
+/**
+ * A pattern for the note names of a format: year, month and day are read, with `weeks` also the
+ * week and the years of a week. Other tokens match anything. As `push_pattern` in
+ * `moment/daily_pattern.rs`.
+ */
+export function namePattern(format: string, locale: DateLocale = "en", weeks = false): NamePattern {
   // `L` and `LL` are read like the formats they stand for.
   const long = LONG_FORMATS[locale];
   const expanded = format.replace(new RegExp(FORMAT_SOURCE, "g"), (t) =>
@@ -71,11 +88,11 @@ function matcherFor(format: string, locale: DateLocale = "en"): Matcher | null {
   );
   const monthNames = locale === "de" ? [...MONTHS, ...GERMAN_MONTHS] : MONTHS;
   const token = new RegExp(FORMAT_SOURCE, "g");
-  const groups: Matcher["groups"] = [];
+  const parts: NamePart[] = [];
   let source = "";
   let at = 0;
-  const capture = (kind: Matcher["groups"][number]["kind"], pattern: string) => {
-    groups.push({ kind, index: groups.length + 1 });
+  const capture = (part: NamePart, pattern: string) => {
+    parts.push(part);
     return `(${pattern})`;
   };
   for (let m = token.exec(expanded); m; m = token.exec(expanded)) {
@@ -83,8 +100,10 @@ function matcherFor(format: string, locale: DateLocale = "en"): Matcher | null {
     at = m.index + m[0].length;
     const t = m[0];
     if (m[1] !== undefined) source += escapeRe(m[1]);
-    else if (t === "YYYY") source += capture("YYYY", "\\d{4}");
-    else if (t === "YY") source += capture("YY", "\\d{2}");
+    else if (t === "YYYY" || (weeks && (t === "gggg" || t === "GGGG")))
+      source += capture("year", "\\d{4}");
+    else if (t === "YY" || (weeks && (t === "gg" || t === "GG")))
+      source += capture("shortYear", "\\d{2}");
     else if (t === "MM") source += capture("month", "\\d{2}");
     else if (t === "M") source += capture("month", "\\d{1,2}");
     else if (t === "MMMM") source += capture("monthName", monthNames.join("|"));
@@ -93,76 +112,57 @@ function matcherFor(format: string, locale: DateLocale = "en"): Matcher | null {
     else if (t === "DD") source += capture("day", "\\d{2}");
     else if (t === "D") source += capture("day", "\\d{1,2}");
     else if (t === "Do") source += `${capture("day", "\\d{1,2}")}(?:st|nd|rd|th)`;
+    else if (weeks && (t === "ww" || t === "WW")) source += capture("week", "\\d{2}");
+    else if (weeks && (t === "w" || t === "W")) source += capture("week", "\\d{1,2}");
+    else if (weeks && (t === "wo" || t === "Wo"))
+      source += `${capture("week", "\\d{1,2}")}(?:st|nd|rd|th|\\.)`;
     else source += "[^/]+?";
   }
   source += escapeRe(expanded.slice(at));
-  const kinds = new Set(groups.map((g) => g.kind));
-  const hasYear = kinds.has("YYYY") || kinds.has("YY");
-  const hasMonth = kinds.has("month") || kinds.has("monthName");
-  if (!hasYear || !hasMonth || !kinds.has("day")) return null;
-  return { re: new RegExp(`^${source}$`), groups };
+  return { re: new RegExp(`^${source}$`), parts };
 }
 
-/**
- * The date a daily note path stands for (`folder/format.md`), or null when the path is no daily
- * note, or the format has no year, month and day to read.
- */
-export function parseDailyPath(
-  path: string,
-  config: Pick<DailyConfig, "folder" | "format" | "locale">,
-): Date | null {
-  const matcher = matcherFor(config.format.trim() || DEFAULT_DATE_FORMAT, config.locale);
-  if (!matcher || !path.toLowerCase().endsWith(".md")) return null;
-  const folder = trimSlashes(config.folder);
-  let rest = path.slice(0, -3);
-  if (folder) {
-    if (!rest.startsWith(`${folder}/`)) return null;
-    rest = rest.slice(folder.length + 1);
-  }
-  const m = matcher.re.exec(rest);
+/** The numbers in `name`, or null when it does not match the pattern. */
+export function readName(pattern: NamePattern, name: string): NameNumbers | null {
+  const m = pattern.re.exec(name);
   if (!m) return null;
-  let year = 0;
-  let month = 0;
-  let day = 0;
-  for (const { kind, index } of matcher.groups) {
-    const v = m[index];
-    if (kind === "YYYY") year = Number(v);
-    else if (kind === "YY") year = 2000 + Number(v);
-    else if (kind === "month") month = Number(v);
-    else if (kind === "monthName") {
+  const numbers: NameNumbers = { year: 0, month: 0, day: 0, week: 0 };
+  pattern.parts.forEach((part, i) => {
+    const v = m[i + 1];
+    if (part === "shortYear") numbers.year = 2000 + Number(v);
+    else if (part === "monthName") {
       const english = MONTHS.findIndex((n) => n.startsWith(v));
-      month = (english < 0 ? GERMAN_MONTHS.indexOf(v) : english) + 1;
-    } else day = Number(v);
-  }
-  const date = new Date(year, month - 1, day);
-  const valid =
-    month >= 1 &&
-    month <= 12 &&
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day;
-  return valid ? date : null;
+      numbers.month = (english < 0 ? GERMAN_MONTHS.indexOf(v) : english) + 1;
+    } else numbers[part] = Number(v);
+  });
+  return numbers;
+}
+
+/** The name of the note at `path` below `folder`, without `.md`; null when it is no note there. */
+export function nameBelow(folder: string, path: string): string | null {
+  if (!path.toLowerCase().endsWith(".md")) return null;
+  const name = path.slice(0, -3);
+  const trimmed = trimSlashes(folder);
+  if (!trimmed) return name;
+  return name.startsWith(`${trimmed}/`) ? name.slice(trimmed.length + 1) : null;
 }
 
 /**
- * The existing daily note nearest before (`-1`) or after (`1`) `from` among `files` (vault-relative
- * paths); null when there is none.
+ * Reads the paths of the daily notes (`folder/format.md`). It reads none when the format has no
+ * year, month and day.
  */
-export function neighborDaily(
-  files: readonly string[],
-  from: Date,
-  direction: -1 | 1,
-  config: Pick<DailyConfig, "folder" | "format" | "locale">,
-): string | null {
-  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const origin = day(from);
-  let best: { path: string; time: number } | null = null;
-  for (const path of files) {
-    const date = parseDailyPath(path, config);
-    if (!date) continue;
-    const time = day(date);
-    if (direction === -1 ? time >= origin : time <= origin) continue;
-    if (!best || (direction === -1 ? time > best.time : time < best.time)) best = { path, time };
-  }
-  return best?.path ?? null;
+export function dailyReader(config: Pick<DailyConfig, "folder" | "format" | "locale">): PathReader {
+  const pattern = namePattern(config.format.trim() || DEFAULT_DATE_FORMAT, config.locale);
+  const has = (...parts: NamePart[]) => parts.some((part) => pattern.parts.includes(part));
+  if (!has("year", "shortYear") || !has("month", "monthName") || !has("day")) return () => null;
+  return (path) => {
+    const name = nameBelow(config.folder, path);
+    const numbers = name === null ? null : readName(pattern, name);
+    if (!numbers) return null;
+    const { year, month, day } = numbers;
+    const date = new Date(year, month - 1, day);
+    const valid =
+      date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+    return valid ? date : null;
+  };
 }

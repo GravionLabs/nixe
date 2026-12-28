@@ -129,6 +129,15 @@ Beside each command:
 
 A command without a shortcut, for example **Move file to…** or **Toggle related notes panel**, gets one the same way.
 
+These commands for [daily, weekly and monthly notes](./daily-notes#weekly-and-monthly-notes) start without a shortcut:
+
+| Command | Opens |
+|---|---|
+| **Open previous daily, weekly or monthly note**, **Open next daily, weekly or monthly note** | The nearest note of the same kind before or after the open one |
+| **Open this week's note**, **Open this month's note** | The note of the current week or month |
+| **Open the week of this note** | The weekly note of the open daily note |
+| **Open the month of this note** | The monthly note of the open daily or weekly note |
+
 ### Which keys work
 
 | Works | Does not work |

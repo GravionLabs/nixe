@@ -267,4 +267,111 @@ describe("DailyService", () => {
       expect(backend.periodicNotesConfig).not.toHaveBeenCalled();
     });
   });
+
+  describe("from the open note", () => {
+    const created: string[] = [];
+    let periodic: Record<"week" | "month", { folder: string; format: string; template: string }>;
+
+    beforeEach(() => {
+      created.length = 0;
+      periodic = {
+        week: { folder: "W", format: "gggg-[W]ww", template: "T/Week" },
+        month: { folder: "M", format: "YYYY-MM", template: "" },
+      };
+      vi.spyOn(backend, "periodicNotesConfig").mockImplementation(async (p) => periodic[p]);
+      vi.spyOn(backend, "isFile").mockResolvedValue(false);
+      vi.spyOn(backend, "readTextFile").mockResolvedValue("{{title}} {{date}} {{time}}");
+      vi.spyOn(backend, "createDir").mockResolvedValue();
+      vi.spyOn(backend, "createFile").mockImplementation(async (path) => void created.push(path));
+      vi.spyOn(backend, "writeTextFile").mockResolvedValue();
+    });
+
+    it("creates the week of a daily note from its template and opens it", async () => {
+      docPath.set("/v/2027-01-01.md");
+      await daily.openWeekOfNote(now);
+      expect(created).toEqual(["/v/W/2027-W01.md"]);
+      expect(backend.writeTextFile).toHaveBeenCalledWith(
+        "/v/W/2027-W01.md",
+        "2027-W01 2026-12-27 09:30",
+      );
+      expect(open).toHaveBeenCalledWith("/v/W/2027-W01.md");
+    });
+
+    it("opens an existing note without creating it", async () => {
+      vi.spyOn(backend, "isFile").mockResolvedValue(true);
+      docPath.set("/v/2027-01-01.md");
+      await daily.openWeekOfNote(now);
+      expect(created).toEqual([]);
+      expect(open).toHaveBeenCalledWith("/v/W/2027-W01.md");
+    });
+
+    it.each([
+      ["/v/2027-01-01.md", "/v/M/2027-01.md"],
+      // The first day of this week is 27 December 2026.
+      ["/v/W/2027-W01.md", "/v/M/2026-12.md"],
+    ])("opens the month of %s", async (path, expected) => {
+      docPath.set(path);
+      await daily.openMonthOfNote(now);
+      expect(created).toEqual([expected]);
+      expect(open).toHaveBeenCalledWith(expected);
+    });
+
+    it.each([null, "/v/Note.md", "/other/2027-01-01.md", "/v/M/2027-01.md"])(
+      "changes nothing on %s and says which note it needs",
+      async (path) => {
+        docPath.set(path);
+        await expect(daily.openWeekOfNote(now)).rejects.toThrow("This command needs a daily note.");
+        await expect(daily.openMonthOfNote(now)).rejects.toThrow(
+          "This command needs a daily or weekly note.",
+        );
+        expect(created).toEqual([]);
+        expect(open).not.toHaveBeenCalled();
+      },
+    );
+
+    it("opens no week of a weekly note", async () => {
+      docPath.set("/v/W/2027-W01.md");
+      await expect(daily.openWeekOfNote(now)).rejects.toThrow("This command needs a daily note.");
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it("goes to the weekly and monthly notes before and after the open one", async () => {
+      vaultFiles.set(["W/2026-W50.md", "2026-12-30.md", "W/2027-W01.md", "W/2027-W03.md"]);
+      docPath.set("/v/W/2027-W01.md");
+      await daily.previous(now);
+      expect(open).toHaveBeenLastCalledWith("/v/W/2026-W50.md");
+      await daily.next(now);
+      expect(open).toHaveBeenLastCalledWith("/v/W/2027-W03.md");
+      vaultFiles.set(["M/2026-10.md", "2026-12-30.md", "M/2027-01.md", "M/2027-04.md"]);
+      docPath.set("/v/M/2027-01.md");
+      await daily.previous(now);
+      expect(open).toHaveBeenLastCalledWith("/v/M/2026-10.md");
+      await daily.next(now);
+      expect(open).toHaveBeenLastCalledWith("/v/M/2027-04.md");
+    });
+
+    it.each([
+      ["/v/2026-03-02.md", "daily"],
+      ["/v/W/2026-W10.md", "weekly"],
+      ["/v/M/2026-03.md", "monthly"],
+    ])("names the kind when there is no note before or after %s", async (path, kind) => {
+      docPath.set(path);
+      await expect(daily.previous(now)).rejects.toThrow(`No previous ${kind} note.`);
+      await expect(daily.next(now)).rejects.toThrow(`No next ${kind} note.`);
+    });
+
+    it("keeps the other kinds when a format or a configuration cannot be read", async () => {
+      periodic.week.format = "[Week]";
+      vi.mocked(backend.periodicNotesConfig).mockImplementation(async (p) => {
+        if (p === "month") throw new Error("broken");
+        return periodic[p];
+      });
+      vaultFiles.set(["2026-02-27.md", "W/Week.md"]);
+      for (const path of ["/v/2026-03-02.md", "/v/W/Week.md", "/v/M/2026-03.md"]) {
+        docPath.set(path);
+        await daily.previous(now);
+        expect(open).toHaveBeenLastCalledWith("/v/2026-02-27.md");
+      }
+    });
+  });
 });
