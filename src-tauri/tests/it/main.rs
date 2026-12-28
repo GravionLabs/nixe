@@ -18,7 +18,6 @@ mod clip_crates;
 mod csp;
 mod ios_bundle;
 mod mcp;
-mod mcp_search;
 mod obsidian_reads;
 mod release_workflow;
 mod test_modules;

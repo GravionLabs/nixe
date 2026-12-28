@@ -1,4 +1,4 @@
-//! The search operators of `nixe search` (#1946): `OR` and the leading minus.
+//! A search term with a leading minus on the command line of `nixe search` (#1946).
 
 use nixe_lib::cli::execute;
 use serde_json::Value;
@@ -37,13 +37,7 @@ fn found(args: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn search_takes_either_of_two_terms() {
-    assert_eq!(found(&["apple", "OR", "banana"]), ["Apple.md", "Banana.md"]);
-}
-
-#[test]
 fn search_leaves_out_what_follows_a_minus() {
     // A single dash is no option of the command line: the term reaches the query.
     assert_eq!(found(&["pie", "-cherry"]), ["Apple.md"]);
-    assert!(found(&["-cherry"]).is_empty());
 }

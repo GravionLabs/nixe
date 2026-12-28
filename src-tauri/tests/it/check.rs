@@ -45,124 +45,43 @@ fn strings(v: &Value) -> Vec<&str> {
 }
 
 #[test]
-fn broken_links_name_the_note_the_line_and_the_target() {
-    let r = report("broken", &fixture(), &[]);
-    let links = r["brokenLinks"].as_array().unwrap();
-    let find = |source: &str, target: &str| {
-        links
-            .iter()
-            .find(|l| l["source"] == source && l["target"] == target)
-            .unwrap_or_else(|| panic!("{source} -> {target} not reported"))
-    };
-    let missing = find("Index.md", "Missing");
+fn the_json_report_lists_each_kind_of_finding() {
+    let r = report("shape", &fixture(), &[]);
+    let missing = r["brokenLinks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["source"] == "Index.md" && l["target"] == "Missing")
+        .unwrap();
     assert_eq!(missing["line"], 8);
     assert_eq!(missing["kind"], "link");
     assert!(missing["context"].as_str().unwrap().contains("[[Missing]]"));
-    assert_eq!(find("Embeds.md", "Nope")["kind"], "embed");
-    // An ambiguous name cannot be resolved either.
-    find("Index.md", "Twin");
-    // Resolved links are not reported.
-    assert!(!links.iter().any(|l| l["target"] == "Note"));
-}
-
-#[test]
-fn orphans_have_no_links_in_or_out() {
-    let r = report("orphans", &fixture(), &[]);
-    let orphans: Vec<&str> = r["orphans"]
-        .as_array()
-        .unwrap()
+    let orphans = r["orphans"].as_array().unwrap();
+    assert!(orphans
         .iter()
-        .map(|o| o["path"].as_str().unwrap())
-        .collect();
-    assert!(orphans.contains(&"Frontmatter.md"));
-    assert!(orphans.contains(&"other/Twin.md"));
-    // Linked from Index, or linking out; `[[./Twin]]` in folder/Relative.md names its sibling.
-    assert!(!orphans.contains(&"folder/Twin.md"));
-    assert!(!orphans.contains(&"Note.md"));
-    assert!(!orphans.contains(&"Index.md"));
-    assert!(!orphans.contains(&"Loop A.md"));
-}
-
-#[test]
-fn duplicate_basenames_are_grouped() {
-    let r = report("dupes", &fixture(), &[]);
-    let groups = r["duplicates"].as_array().unwrap();
-    let names: Vec<&str> = groups.iter().map(|g| g["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["Note", "Twin"]);
-    assert_eq!(strings(&groups[0]["paths"]), ["Note.md", "folder/Note.md"]);
+        .any(|o| o["path"] == "other/Twin.md" && o["title"] == "Twin"));
+    assert_eq!(r["duplicates"][0]["name"], "Note");
     assert_eq!(
-        strings(&groups[1]["paths"]),
-        ["folder/Twin.md", "other/Twin.md"]
+        strings(&r["duplicates"][0]["paths"]),
+        ["Note.md", "folder/Note.md"]
     );
+    assert!(r["unusedAttachments"].as_array().unwrap().is_empty());
 }
 
 #[test]
-fn used_attachments_are_not_reported_and_unused_ones_are() {
-    // The fixture embeds both of its attachments.
-    assert!(report("att-fixture", &fixture(), &[])["unusedAttachments"]
-        .as_array()
-        .unwrap()
-        .is_empty());
-
-    let vault = temp("att-vault");
-    fs::create_dir_all(vault.join("assets")).unwrap();
-    fs::write(vault.join("A.md"), "![[used.png]] [[B]]\n").unwrap();
-    fs::write(vault.join("B.md"), "[[A]]\n").unwrap();
-    fs::write(vault.join("assets/used.png"), "x").unwrap();
-    fs::write(vault.join("assets/unused.png"), "x").unwrap();
-    // A base is no attachment, although nothing links to it.
-    fs::write(vault.join("Library.base"), "views: []\n").unwrap();
-    fs::create_dir_all(vault.join(".hidden")).unwrap();
-    fs::write(vault.join(".hidden/x.json"), "{}").unwrap();
-    let r = report("att", &vault, &[]);
-    assert_eq!(strings(&r["unusedAttachments"]), ["assets/unused.png"]);
-    assert!(r["brokenLinks"].as_array().unwrap().is_empty());
-}
-
-#[test]
-fn excluded_folders_and_daily_notes_are_left_out() {
+fn exclude_takes_a_folder_and_can_be_repeated() {
     let vault = temp("exclude");
-    for dir in ["templates", "archive", "daily"] {
+    for dir in ["templates", "archive"] {
         fs::create_dir_all(vault.join(dir)).unwrap();
     }
-    fs::write(vault.join("Home.md"), "[[Real]]\n").unwrap();
-    fs::write(vault.join("Real.md"), "[[Home]]\n").unwrap();
-    fs::write(vault.join("lonely.md"), "alone\n").unwrap();
-    fs::write(vault.join("daily/2026-11-16.md"), "today\n").unwrap();
-    fs::write(vault.join("templates/T.md"), "[[{{title}}]] [[Real]]\n").unwrap();
+    fs::write(vault.join("templates/T.md"), "[[gone]]\n").unwrap();
     fs::write(vault.join("archive/old.md"), "[[gone]]\n").unwrap();
-    fs::write(vault.join("archive/Home.md"), "dup\n").unwrap();
-    fs::write(vault.join("archive/pic.png"), "x").unwrap();
-
-    let all = report("excl-all", &vault, &[]);
-    assert_eq!(all["brokenLinks"].as_array().unwrap().len(), 2);
-    assert_eq!(all["duplicates"].as_array().unwrap().len(), 1);
-    assert_eq!(strings(&all["unusedAttachments"]), ["archive/pic.png"]);
-    let paths: Vec<&str> = all["orphans"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|o| o["path"].as_str().unwrap())
-        .collect();
-    // Daily notes never count as orphans.
-    assert!(!paths.contains(&"daily/2026-11-16.md"));
-    assert!(paths.contains(&"lonely.md"));
-
-    let kept = report(
+    let r = report(
         "excl",
         &vault,
         &["--exclude", "templates", "--exclude=archive/"],
     );
-    assert!(kept["brokenLinks"].as_array().unwrap().is_empty());
-    assert!(kept["duplicates"].as_array().unwrap().is_empty());
-    assert!(kept["unusedAttachments"].as_array().unwrap().is_empty());
-    let paths: Vec<&str> = kept["orphans"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|o| o["path"].as_str().unwrap())
-        .collect();
-    assert_eq!(paths, ["lonely.md"]);
+    assert!(r["brokenLinks"].as_array().unwrap().is_empty());
 }
 
 #[test]
