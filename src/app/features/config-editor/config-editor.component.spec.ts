@@ -339,6 +339,22 @@ describe("ConfigEditorComponent", () => {
     expect(JSON.parse(edit.text()!)).toEqual({ daily: { later: 1 } });
   });
 
+  it("writes the weekly and monthly notes, each with its own label and key", async () => {
+    edit.text.set('{"weekly": {"later": 1}}');
+    const el = await render();
+    await type(input(el, "Format of weekly notes"), "GGGG-[W]WW");
+    await type(input(el, "Format of monthly notes"), "YYYY-MM");
+    expect(JSON.parse(edit.text()!)).toEqual({
+      weekly: { later: 1, format: "GGGG-[W]WW" },
+      monthly: { format: "YYYY-MM" },
+    });
+    await type(input(el, "Format of weekly notes"), "");
+    expect(JSON.parse(edit.text()!)).toEqual({
+      weekly: { later: 1 },
+      monthly: { format: "YYYY-MM" },
+    });
+  });
+
   it("writes a folder of the notes and takes the one of the file after a reload", async () => {
     const el = await render();
     await type(input(el, "Template folder"), "Areas");
