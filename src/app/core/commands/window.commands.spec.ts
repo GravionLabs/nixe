@@ -9,6 +9,7 @@ import { LogActionsService } from "../log/log-actions.service";
 import { SettingsService } from "../settings/settings.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { TabsService } from "../tabs/tabs.service";
+import { ReleaseNotesService } from "../updater/release-notes.service";
 import { PaletteService } from "./palette.service";
 import { windowCommands } from "./window.commands";
 
@@ -28,6 +29,7 @@ describe("the window commands", () => {
         SettingsService,
         LogActionsService,
         AppActionsService,
+        ReleaseNotesService,
       ].map((token) => ({ provide: token, useValue: {} })),
     });
   });

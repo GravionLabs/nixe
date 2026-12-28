@@ -1,0 +1,50 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="releaseNotes.close()"
+  [header]="title"
+  [closeLabel]="closeLabel"
+  size="lg"
+>
+  <p class="source">{{ source }}</p>
+  @switch (releaseNotes.view()?.status) {
+    @case ("loading") {
+      <p>{{ loading }}</p>
+    }
+    @case ("failed") {
+      <p role="alert">{{ failed }}</p>
+    }
+    @case ("loaded") {
+      @for (release of releases(); track release.version) {
+        <section>
+          <h2>{{ release.version }}</h2>
+          <div class="markdown-body" [innerHTML]="release.html"></div>
+        </section>
+      } @empty {
+        <p>{{ empty }}</p>
+      }
+    }
+  }
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="all"
+    variant="text"
+    severity="secondary"
+    (click)="openReleases()"
+  >
+    {{ allLabel }}
+  </button>
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="close"
+    variant="text"
+    severity="secondary"
+    (click)="releaseNotes.close()"
+  >
+    {{ closeLabel }}
+  </button>
+</hx-dialog>

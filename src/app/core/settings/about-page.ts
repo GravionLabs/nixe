@@ -7,6 +7,8 @@ import type { SettingsService } from "./settings.service";
 
 /** What the About page takes besides the sources of every page. */
 export interface AboutSources {
+  /** Opens the release notes (#1990). */
+  releaseNotes: () => void;
   /** Looks for a newer release (Android, #1627); without it no button is shown. */
   checkUpdates?: () => void;
   /**
@@ -21,7 +23,7 @@ export interface AboutSources {
   shareLog?: () => void;
 }
 
-/** The About page: the version, the third-party notices (#1662) and the log. */
+/** The About page: the version, the release notes (#1990), the third-party notices (#1662) and the log. */
 export function aboutPage(src: SectionSources, s: SettingsService): HxSettingsPage {
   return {
     id: "about",
@@ -54,6 +56,16 @@ export function aboutPage(src: SectionSources, s: SettingsService): HxSettingsPa
                 },
               ]
             : []),
+          {
+            kind: "action",
+            id: "release-notes",
+            label: $localize`:@@settings.about.releaseNotes.label:Release notes`,
+            description: $localize`:@@settings.about.releaseNotes.description:What each version changed. Read from GitHub when you open them.`,
+            keywords: ["about", "release", "changelog", "what's new", "update"],
+            buttonLabel: $localize`:@@command.showReleaseNotes:Show release notes`,
+            severity: "secondary",
+            run: () => src.releaseNotes(),
+          },
           {
             kind: "action",
             id: "licenses",

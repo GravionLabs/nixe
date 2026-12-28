@@ -21,8 +21,8 @@ import type {
   ThemeMode,
   ViewMode,
 } from "./settings-core";
+import { removeLegacy, writeLegacy } from "./legacy-settings";
 import {
-  LEGACY_STORAGE_KEY,
   ZOOM_MAX,
   ZOOM_MIN,
   loadSettings,
@@ -159,6 +159,8 @@ export class SettingsService {
 
   /** A single click opens a note in the preview tab, a double click in its own tab (#416). */
   readonly previewTabs = signal<boolean>(this.stored.previewTabs);
+  /** Written by `ReleaseNotesService` (#1990). */
+  readonly lastSeenVersion = signal<string>(this.stored.lastSeenVersion);
 
   /** The mode a new tab shows its note in: live preview, source or reading view (#377). */
   readonly defaultView = signal<ViewMode>(this.stored.defaultView);
@@ -308,6 +310,7 @@ export class SettingsService {
       autoPair: this.autoPair(),
       lineNumbers: this.lineNumbers(),
       previewTabs: this.previewTabs(),
+      lastSeenVersion: this.lastSeenVersion(),
       defaultView: this.defaultView(),
       exportPageBreaks: this.exportPageBreaks(),
       exportDark: this.exportDark(),
@@ -392,6 +395,7 @@ export class SettingsService {
     this.autoPair.set(s.autoPair);
     this.lineNumbers.set(s.lineNumbers);
     this.previewTabs.set(s.previewTabs);
+    this.lastSeenVersion.set(s.lastSeenVersion);
     this.defaultView.set(s.defaultView);
     this.exportPageBreaks.set(s.exportPageBreaks);
     this.exportDark.set(s.exportDark);
@@ -463,24 +467,14 @@ export class SettingsService {
 
   private persist(settings: StoredSettings): void {
     if (!this.fileReady) {
-      try {
-        localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(settings));
-      } catch {
-        // storage unavailable – settings just aren't persisted
-      }
+      writeLegacy(settings);
       return;
     }
     const content = serializeSettings(sanitizeSettings(settings));
     // Writes run one after the other, so the last change is the one that stays.
     this.writing = this.writing
       .then(() => backend.writeAppSettings(content))
-      .then(() => {
-        try {
-          localStorage.removeItem(LEGACY_STORAGE_KEY);
-        } catch {
-          // ignore
-        }
-      })
+      .then(removeLegacy)
       .catch((err) => console.warn("settings not saved", err));
   }
 

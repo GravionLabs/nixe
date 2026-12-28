@@ -2,6 +2,7 @@ request_folder_access
 open_file
 reveal_path
 android_release_check
+release_notes
 appearance_dir
 capture_app::capture_apply
 capture_app::capture_hide

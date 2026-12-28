@@ -89,6 +89,12 @@ export interface OfferedFile {
 
 export type ScriptStatus = "ok" | "error" | "failed" | "timeout" | "cancelled" | "refused";
 
+/** The notes of one release, Markdown. */
+export interface ReleaseNote {
+  version: string;
+  notes: string;
+}
+
 /** A release newer than the running app, with the link to its APK (`commands/release.rs`). */
 export interface AndroidRelease {
   version: string;
@@ -310,6 +316,11 @@ export const appBackend = {
     invoke<void>("script_trigger_run_offered", { script, file }),
   /** Android: the latest release when it is newer than the app, else null. Reaches GitHub. */
   androidReleaseCheck: () => invoke<AndroidRelease | null>("android_release_check"),
+  /**
+   * The notes of the recent releases newer than `since` (all without one), newest first. Reaches
+   * GitHub.
+   */
+  releaseNotes: (since: string | null) => invoke<ReleaseNote[]>("release_notes", { since }),
   takePendingFile: () => invoke<string | null>("take_pending_file"),
   /** How many shared entries wait to be saved into a vault; 0 without a share queue. */
   shareQueuePending: () => invoke<number>("share_queue_pending"),

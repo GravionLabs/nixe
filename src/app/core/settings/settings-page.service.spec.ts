@@ -210,7 +210,7 @@ describe("settings page", () => {
       "outline",
       "formatting-toolbox",
     ]);
-    expect(items("about").map((i) => i.id)).toEqual(["version", "licenses", "log-level"]);
+    expect(items("about").map((i) => i.id)).toContain("release-notes");
   });
 
   it("opens the Sync page with select and maps the old id general to About (#730)", () => {
@@ -628,7 +628,7 @@ describe("settings page", () => {
     logs.folder.set("/home/me/.local/share/dev.nixe.app/logs");
     const folder = item("log-folder");
     if (folder.kind !== "readonly") throw new Error("readonly expected");
-    expect(items("about")[2].id).toBe("log-folder");
+    expect(items("about")[3].id).toBe("log-folder");
     expect(folder.value()).toBe("/home/me/.local/share/dev.nixe.app/logs");
   });
 

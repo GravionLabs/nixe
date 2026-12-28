@@ -453,9 +453,9 @@ describe("the commands of the app by topic", () => {
       "show-log",
       "copy-log",
       "reveal-log-folder",
+      "show-release-notes",
     ]);
   });
-
   it("registers the Git commands", () => {
     expect(ids(gitCommands)).toEqual(["git-sync"]);
   });

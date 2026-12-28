@@ -26,6 +26,7 @@ import { SettingsService } from "../settings/settings.service";
 import { SkillsService } from "../skills/skills.service";
 import { TabsService } from "../tabs/tabs.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
+import { ReleaseNotesService } from "../updater/release-notes.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppActionsService } from "./app-actions.service";
@@ -40,8 +41,9 @@ describe("AppEventsService", () => {
 
   const showToast = vi.fn();
   const closeListen = vi.fn(async () => undefined);
+  const announce = vi.fn();
 
-  function setup(vaultRoot: string | null = null) {
+  function setup(vaultRoot: string | null = null, headless = false) {
     const init = { init: async () => undefined };
     const changed = () => ({ onVaultChanged: vi.fn(async () => undefined) });
     const rescanned = () => ({ onVaultRescanned: vi.fn(async () => undefined) });
@@ -50,7 +52,7 @@ describe("AppEventsService", () => {
     TestBed.configureTestingModule({
       providers: [
         stub(AppActionsService, {
-          runPendingExport: async () => null,
+          runPendingExport: async () => (headless ? { headless } : null),
           openPending: async () => true,
           showToast,
         }),
@@ -76,11 +78,21 @@ describe("AppEventsService", () => {
         stub(EditorService),
         stub(SettingsService),
         stub(RecentPickerService),
+        stub(ReleaseNotesService, { announce }),
       ],
     });
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     return TestBed.inject(AppEventsService).initDesktopIntegration();
   }
+
+  it("tells about an update at a start with a window, not in a headless export (#1990)", async () => {
+    announce.mockClear();
+    await setup(null, true);
+    expect(announce).not.toHaveBeenCalled();
+
+    await setup();
+    expect(announce).toHaveBeenCalledOnce();
+  });
 
   it("registers the listeners after a failing listenWindow", async () => {
     await setup();
