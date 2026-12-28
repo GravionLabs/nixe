@@ -10,6 +10,7 @@ import { GraphService } from "../graph/graph.service";
 import { MindMapService } from "../mind-map/mind-map.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { FocusService } from "../shell/focus.service";
+import { ShellService } from "../shell/shell.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
@@ -94,6 +95,21 @@ describe("the commands of the app by topic", () => {
     expect(offered()).toHaveLength(4);
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
     expect(offered()).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it("opens the Tags view from Show tags on iOS too, only in a vault (#2107)", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    let vault: string | null = null;
+    const show = vi.fn();
+    TestBed.overrideProvider(ShellService, { useValue: { show } });
+    TestBed.overrideProvider(WorkspaceService, { useValue: { vaultRoot: () => vault } });
+    const command = TestBed.runInInjectionContext(noteCommands).find((c) => c.id === "show-tags")!;
+    expect(command.when?.()).toBe(false);
+    vault = "/v";
+    expect(command.when?.()).toBe(true);
+    await command.run();
+    expect(show).toHaveBeenCalledWith("tags");
     vi.restoreAllMocks();
   });
 

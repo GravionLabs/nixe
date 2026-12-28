@@ -44,13 +44,14 @@ import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { SearchComponent } from "../search/search.component";
 import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
 import { SidebarComponent } from "../sidebar/sidebar.component";
+import { TagsComponent } from "../tags/tags.component";
 import { TasksComponent } from "../tasks/tasks.component";
 
 /**
  * The content of the drawer of the phone layout (#152, #1407), in the `drawer` slot of `hx-mobile-shell`, which
  * slides in from the left over the note. At the top the vault
  * (a tap lists the other vaults, clone, open file and open folder), then a segmented control of icons for Files,
- * Search, Bookmarks, Tasks, Bases, Git and Note history (the last two in a vault under Git, #1624) with one
+ * Search, Bookmarks, Tasks, Tags, Bases, Git and Note history (the last two in a vault under Git, #1624) with one
  * section at a time (Files is the file tree), and a footer with *Sync*
  * (in a vault with a Git repository, its value the last result) and *Settings*. The commands are rows of
  * `hx-grouped-list`s in the groups vault, sync and app (#1460). The backlinks are in the note sheet (#1406).
@@ -73,6 +74,7 @@ import { TasksComponent } from "../tasks/tasks.component";
     HistoryComponent,
     SidebarComponent,
     SearchComponent,
+    TagsComponent,
     TasksComponent,
   ],
   templateUrl: "./mobile-drawer.component.html",
@@ -127,6 +129,11 @@ export class MobileDrawerComponent {
       id: "tasks",
       label: findView("tasks")!.label,
       icon: "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 12l3 3 5-6",
+    },
+    {
+      id: "tags",
+      label: findView("tags")!.label,
+      icon: "M4 4h7l9 9-7 7-9-9zM8.5 8.5h.01",
     },
     {
       id: "bases",

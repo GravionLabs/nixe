@@ -119,7 +119,6 @@ export const VIEWS: readonly NixeView[] = [
     position: "top",
     kind: "view",
     needsVault: true,
-    desktopOnly: true,
   },
   {
     id: "git",
