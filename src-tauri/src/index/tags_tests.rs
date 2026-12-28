@@ -115,4 +115,14 @@ fn highlight_files_do_not_count_and_no_tags_is_an_empty_list() {
         &[("a.md", "no tag"), (".nixe/highlights/a.md", "#work/next")],
     );
     assert_eq!(tag_tree(&conn).unwrap(), []);
+
+    // An older index wrote tags for highlight files.
+    let inserted = conn
+        .execute(
+            "INSERT INTO tags SELECT id, 'old', 'old' FROM notes WHERE path = ?1",
+            [".nixe/highlights/a.md"],
+        )
+        .unwrap();
+    assert_eq!(inserted, 1);
+    assert_eq!(tag_tree(&conn).unwrap(), []);
 }
