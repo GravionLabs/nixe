@@ -142,7 +142,7 @@ nixe search 'onboarding root:Wiki' --vault ~/Notes --vault ~/Wiki
 
 3. Start the agent in the vault and ask, for example: *Which notes link to Ideas, and what are their open tasks?*
 
-The agent can then search, read notes, follow links and backlinks, list tags and tasks, and find notes by a property.
+The agent can then search, read notes, follow links and backlinks, list tags and tasks, find notes by a property, and read the rows of a base.
 
 ### Read-only, unless you allow more
 

@@ -95,3 +95,107 @@ fn each_kind_of_cell_as_json_and_as_text() {
         assert_eq!(cell_text(&cell), text, "{cell:?}");
     }
 }
+
+fn answer_of(cells: Vec<Vec<Value>>, groups: Option<&[(Value, usize)]>) -> Answer {
+    Answer {
+        base: "N.base".into(),
+        view: None,
+        columns: Vec::new(),
+        total: cells.len(),
+        rows: cells
+            .into_iter()
+            .enumerate()
+            .map(|(i, cells)| Row {
+                path: format!("{i}.md"),
+                cells,
+            })
+            .collect(),
+        grouping: groups.map(|groups| Grouping {
+            label: "State".into(),
+            groups: groups
+                .iter()
+                .map(|(value, rows)| Group {
+                    value: value.clone(),
+                    rows: *rows,
+                })
+                .collect(),
+        }),
+        unsupported: vec!["summaries".into()],
+    }
+}
+
+fn group_rows(answer: &Answer) -> Vec<usize> {
+    let grouping = answer.grouping.as_ref().unwrap();
+    grouping.groups.iter().map(|g| g.rows).collect()
+}
+
+#[test]
+fn a_cap_cuts_the_rows_and_keeps_the_total() {
+    for (rows, limit, wanted) in [(0, 2, 0), (2, 2, 2), (3, 2, 2)] {
+        let got = cap(answer_of(vec![Vec::new(); rows], None), limit);
+        assert_eq!((got.rows.len(), got.total), (wanted, rows), "{rows}");
+        assert_eq!(got.unsupported, ["summaries"]);
+    }
+}
+
+#[test]
+fn the_groups_of_cut_rows_count_the_returned_rows_only() {
+    let groups = [
+        (json!("a"), 2),
+        (json!("empty"), 0),
+        (json!("b"), 2),
+        (json!("later"), 0),
+        (json!("c"), 1),
+    ];
+    let answer = || answer_of(vec![Vec::new(); 5], Some(&groups));
+    assert_eq!(group_rows(&cap(answer(), 1)), [1]);
+    assert_eq!(group_rows(&cap(answer(), 2)), [2]);
+    assert_eq!(group_rows(&cap(answer(), 3)), [2, 0, 1]);
+    // Nothing is cut: the empty groups stay.
+    assert_eq!(group_rows(&cap(answer(), 5)), [2, 0, 2, 0, 1]);
+}
+
+#[test]
+fn a_cap_cuts_long_values_of_cells_and_groups() {
+    // `ä` has two bytes: the cut counts characters.
+    let long = "ä".repeat(201);
+    let short = "ä".repeat(200);
+    let cut = format!("{}…", "ä".repeat(199));
+    let item = "x".repeat(99);
+    let cells = vec![
+        json!(short),
+        json!(long),
+        json!({"text": long, "path": long, "url": long}),
+        json!({"text": "Open", "path": null, "url": null}),
+        json!({ "error": long }),
+        // 99 + 2 + 99 is 200 characters.
+        json!([item, item]),
+        json!([item, item, "y"]),
+        json!([long, "y"]),
+        json!({"nested": "ok"}),
+        json!({"nested": long}),
+        json!(12.5),
+        json!(true),
+        Value::Null,
+    ];
+    let got = cap(answer_of(vec![cells], Some(&[(json!(long), 1)])), 50);
+    assert_eq!(
+        got.rows[0].cells,
+        [
+            json!(short),
+            json!(cut),
+            json!({"text": cut, "path": long, "url": cut}),
+            json!({"text": "Open", "path": null, "url": null}),
+            json!({ "error": cut }),
+            json!([item, item]),
+            json!([item, item, "…"]),
+            json!(["…"]),
+            json!({"nested": "ok"}),
+            json!(format!("{{\"nested\":\"{}…", "ä".repeat(188))),
+            json!(12.5),
+            json!(true),
+            Value::Null,
+        ]
+    );
+    assert_eq!(got.grouping.unwrap().groups[0].value, json!(cut));
+}
