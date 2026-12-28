@@ -255,6 +255,8 @@ mod schema_tests;
 #[cfg(test)]
 mod snippet_tests;
 #[cfg(test)]
+mod task_filter_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod title_search_tests;
