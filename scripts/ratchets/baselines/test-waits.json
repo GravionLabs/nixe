@@ -14,7 +14,6 @@
   "src/app/core/scripts/scripts.service.spec.ts": 1,
   "src/app/core/skills/skills.service.spec.ts": 1,
   "src/app/core/terminal/terminal.service.spec.ts": 1,
-  "src/app/features/bases/base.component.spec.ts": 14,
   "src/app/features/bases/bases-view.component.spec.ts": 5,
   "src/app/features/compare/compare.component.spec.ts": 2,
   "src/app/features/conflict-bar/conflict-bar.component.spec.ts": 1,
