@@ -153,3 +153,8 @@ export function onlyExcludes(input: string, workspace: boolean): boolean {
     [terms, tags, paths, files, roots].some((list) => list.length > 0)
   );
 }
+
+/** The operator that finds the notes of a tag; a tag with a blank (from the frontmatter) is quoted. */
+export function tagOperator(tag: string): string {
+  return SPACE.test(tag) ? `tag:"${tag}"` : `tag:#${tag}`;
+}

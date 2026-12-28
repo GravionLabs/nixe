@@ -1,0 +1,41 @@
+# Tags
+
+The view *Tags* of the activity bar shows all tags of the vault as a tree with the number of notes
+(#2105). It is below *Tasks* in an open vault, in the desktop shell only (the phone does not show it
+yet); the command *Show tags* (`show-tags`) opens it and can get a shortcut.
+
+![The Tags view with two unfolded tags](../site/public/screenshots/tags-light.png)
+
+The additional folders of a workspace are not listed.
+
+## The tree
+
+- The rows are those of `tag_tree` of the index: every tag and every parent of a nested tag, each
+  once regardless of case. A row shows the last part of the tag and the number of notes with the tag
+  or a tag below it (`total`). The tooltip and the accessible name give the full tag and the number;
+  where notes come from nested tags, also how many have the tag itself.
+- A tag with nested tags has a button to fold and unfold it. All start folded; what is unfolded stays
+  while the vault stays open.
+- The roles are `tree` and `treeitem` with level and expanded state.
+
+## Keys and clicks
+
+| Input | Does |
+|---|---|
+| Click, Enter | Opens the Search view with `tag:#<tag>` (`tag:"<tag>"` for a tag with a blank) and puts the query into the recent searches |
+| Ctrl/Cmd+click, Ctrl/Cmd+Enter | Adds the tag to the query of the search, unless it holds it already, and opens the Search view |
+| Tab | Reaches the rows |
+| Right, Left | Unfolds and folds; on an unfolded tag Right goes to the first nested one, and on a tag that is folded or has none below Left goes to the parent |
+| Up, Down | Moves between the rows |
+
+## Updates and states
+
+The view reads again whenever the index changed, so a saved note shows its tags without a reload
+button; the rows stay until the new ones are there. It shows placeholders while the index is built,
+*No tags* for a vault without any, and an error with *Retry* when the read fails. It never writes a
+note.
+
+## Code
+
+`src/app/core/tags/tag-tree.ts` turns the rows into the tree (pure), `tags.service.ts` holds the
+state and is the only place that calls the backend, `src/app/features/tags/` shows it.

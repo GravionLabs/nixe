@@ -25,6 +25,7 @@ A tour of the window: what each part is called, what it does and where to read m
 | Graph | The notes and their links as a picture |
 | Bases | [Tables and cards of your notes](./bases) |
 | Tasks | [The open tasks of all notes](./tasks) |
+| Tags | [All tags as a tree](./tags) |
 | Git | [Sync](./git-sync), [changes and suggestions](./changes) |
 | Note history | [The earlier versions of the open note](./changes#the-history-of-a-note) |
 | Scripts | [Saved agent prompts](./agent-scripts) |

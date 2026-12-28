@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+import "@angular/compiler";
+import { signal } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { backend } from "../file/backend";
+import type { IndexStatus, TagTreeRow } from "../file/backend";
+import { IndexService } from "../index/index.service";
+import { SearchService } from "../index/search.service";
+import { ShellService } from "../shell/shell.service";
+import { WorkspaceService } from "../workspace/workspace.service";
+import { TagsService } from "./tags.service";
+import { fakeBackend } from "../../../testing/fake-backend";
+
+const rows = (...tags: string[]): TagTreeRow[] => tags.map((tag) => ({ tag, count: 1, total: 1 }));
+
+const status = (state: IndexStatus["state"]): IndexStatus => ({
+  state,
+  done: 0,
+  total: 0,
+  notes: 0,
+  error: null,
+});
+
+const vaultRoot = signal<string | null>("/v");
+const indexStatus = signal(status("ready"));
+const revision = signal(0);
+const query = signal("");
+const setQuery = vi.fn(async (text: string) => query.set(text));
+const remember = vi.fn();
+const show = vi.fn();
+
+beforeAll(() => {
+  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+});
+
+beforeEach(() => {
+  vaultRoot.set("/v");
+  indexStatus.set(status("ready"));
+  revision.set(0);
+  query.set("");
+  setQuery.mockClear();
+  remember.mockClear();
+  show.mockClear();
+  fakeBackend({ tagTree: async () => rows("a", "a/b"), indexStart: async () => undefined });
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: WorkspaceService, useValue: { vaultRoot } },
+      { provide: IndexService, useValue: { status: indexStatus, revision } },
+      { provide: SearchService, useValue: { query, setQuery, remember } },
+      { provide: ShellService, useValue: { show } },
+    ],
+  });
+});
+
+const tags = (service: TagsService) => service.rows().map((row) => row.tag);
+
+/** An answer of the backend that comes when the test says so. */
+function later() {
+  let resolve!: (rows: TagTreeRow[]) => void;
+  let reject!: (error: unknown) => void;
+  const answer = new Promise<TagTreeRow[]>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  vi.mocked(backend.tagTree).mockReturnValueOnce(answer);
+  return { resolve, reject };
+}
+
+describe("TagsService", () => {
+  it("reads the tags, folded, and reads again with a new index revision", async () => {
+    const service = TestBed.inject(TagsService);
+    expect(service.state()).toBe("loading");
+    await service.refresh();
+    expect(service.state()).toBe("ready");
+    expect(tags(service)).toEqual(["a"]);
+
+    service.toggle("a");
+    const key = service.key();
+    revision.set(1);
+    expect(service.key()).not.toBe(key);
+    const next = later();
+    const reload = service.refresh();
+    // The rows stay while the new ones are read.
+    expect(service.state()).toBe("ready");
+    expect(tags(service)).toEqual(["a", "a/b"]);
+    next.resolve(rows("a", "a/b", "a/c"));
+    await reload;
+    expect(tags(service)).toEqual(["a", "a/b", "a/c"]);
+  });
+
+  it("folds again what it unfolded, and all with another vault", async () => {
+    const service = TestBed.inject(TagsService);
+    await service.refresh();
+    service.toggle("a");
+    service.toggle("a");
+    expect(tags(service)).toEqual(["a"]);
+    service.toggle("a");
+    vaultRoot.set("/w");
+    expect(service.state()).toBe("loading");
+    await service.refresh();
+    expect(tags(service)).toEqual(["a"]);
+  });
+
+  it("drops an answer that a newer request has passed", async () => {
+    const service = TestBed.inject(TagsService);
+    const old = later();
+    const first = service.refresh();
+    await service.refresh();
+    old.resolve(rows("stale"));
+    await first;
+    expect(tags(service)).toEqual(["a"]);
+  });
+
+  it("drops an answer and a failure of another vault", async () => {
+    const service = TestBed.inject(TagsService);
+    const old = later();
+    const first = service.refresh();
+    vaultRoot.set("/w");
+    old.resolve(rows("stale"));
+    await first;
+    expect(tags(service)).toEqual([]);
+    expect(service.state()).toBe("loading");
+
+    const failing = later();
+    const second = service.refresh();
+    vaultRoot.set("/x");
+    failing.reject(new Error("gone"));
+    await second;
+    expect(service.state()).toBe("loading");
+  });
+
+  it("says when the read failed and reads again on retry", async () => {
+    const service = TestBed.inject(TagsService);
+    vi.mocked(backend.tagTree).mockRejectedValueOnce(new Error("locked"));
+    await service.refresh();
+    expect(service.state()).toBe("error");
+    expect(service.busy()).toBe(false);
+    await service.retry();
+    expect(service.state()).toBe("ready");
+    expect(backend.indexStart).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing while the index is built and starts a failed one again", async () => {
+    const service = TestBed.inject(TagsService);
+    indexStatus.set(status("scanning"));
+    await service.refresh();
+    expect(service.state()).toBe("loading");
+    indexStatus.set(status("error"));
+    expect(service.state()).toBe("error");
+    await service.retry();
+    expect(backend.indexStart).toHaveBeenCalledWith("/v");
+    expect(backend.tagTree).not.toHaveBeenCalled();
+  });
+
+  it("opens the search with the tag and remembers it", () => {
+    query.set("bread");
+    TestBed.inject(TagsService).openSearch("work/next");
+    expect(show).toHaveBeenCalledWith("search");
+    expect(setQuery).toHaveBeenCalledWith("tag:#work/next");
+    expect(remember).toHaveBeenCalledWith("tag:#work/next");
+  });
+
+  it.each([
+    ["", "a", "tag:#a"],
+    ["bread ", "a", "bread tag:#a"],
+    ["bread tag:#A", "a", "bread tag:#A"],
+    ["tag:a/", "a", "tag:a/"],
+    ["-tag:#a", "a", "-tag:#a tag:#a"],
+    ["tag:#a/b", "a", "tag:#a/b tag:#a"],
+    ['tag:"two words"', "two words", 'tag:"two words"'],
+    ['"open phrase', "a", '"open phrase" tag:#a'],
+  ])("adds to the query %j the tag %j", (before, tag, after) => {
+    query.set(before);
+    TestBed.inject(TagsService).openSearch(tag, true);
+    expect(setQuery).toHaveBeenCalledWith(after);
+    expect(show).toHaveBeenCalledWith("search");
+  });
+});
