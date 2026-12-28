@@ -39,6 +39,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  localStorage.clear();
+  document.body.replaceChildren();
   indexStatus.set(status("ready"));
   revision.set(0);
   query.set("");
@@ -145,6 +147,64 @@ describe("TagsComponent", () => {
     expect(view.focused()).toBe("home");
     await view.press("home", "ArrowUp");
     expect(view.focused()).toBe("home");
+  });
+
+  const type = async (view: Awaited<ReturnType<typeof create>>, text: string) => {
+    const field = view.element.querySelector<HTMLInputElement>("input.text-filter")!;
+    field.value = text;
+    field.dispatchEvent(new Event("input"));
+    await view.settle();
+    return field;
+  };
+
+  it("filters while typing, with the parents open, and folds as before afterwards", async () => {
+    const view = await create();
+    await type(view, "#NE");
+    expect(view.names()).toEqual(["work", "next"]);
+    expect(view.all('[role="treeitem"]')[0]!.getAttribute("aria-expanded")).toBe("true");
+    view.row("work").focus();
+    await view.press("work", "ArrowLeft");
+    await view.press("work", "ArrowRight");
+    expect(view.focused()).toBe("next");
+    view.row("next").click();
+    expect(setQuery).toHaveBeenLastCalledWith("tag:#work/next");
+    await type(view, "");
+    expect(view.names()).toEqual(["home", "work"]);
+  });
+
+  it("says when no tag matches", async () => {
+    const view = await create();
+    await type(view, "zzz");
+    expect(view.names()).toEqual([]);
+    expect(view.element.querySelector(".no-match")!.textContent).toContain("No tags match");
+    expect(view.element.querySelector(".empty")).toBeNull();
+  });
+
+  it("empties the field with Escape and goes to the first row with Down", async () => {
+    const view = await create();
+    const field = await type(view, "work");
+    const press = async (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      field.dispatchEvent(event);
+      await view.settle();
+      return event.defaultPrevented;
+    };
+    expect(await press("ArrowDown")).toBe(true);
+    expect(view.focused()).toBe("work");
+    expect(await press("Escape")).toBe(true);
+    expect(field.value).toBe("");
+    expect(view.names()).toEqual(["home", "work"]);
+    expect(await press("Escape")).toBe(false);
+  });
+
+  it("orders by the chosen control", async () => {
+    const view = await create();
+    const choice = view
+      .all<HTMLElement>(".sort button")
+      .find((button) => button.textContent!.trim() === "Count")!;
+    choice.click();
+    await view.settle();
+    expect(view.names()).toEqual(["work", "home"]);
   });
 
   it("shows placeholders, the empty state and an error with Retry", async () => {

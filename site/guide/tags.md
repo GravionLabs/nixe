@@ -15,6 +15,12 @@ Click **Tags** in the activity bar, or run **Show tags**. You can give the comma
 
 A nested tag such as `#work/next` sits below `work`. Open and close a branch with the arrow beside it.
 
+## Sort and filter
+
+- Above the tree, choose **Name** or **Count**. **Count** puts the tags with the most notes first. Nested tags stay below their parent, and Nixe remembers your choice.
+- Type in **Filter tags** to see only the tags that contain the text, with the tags they sit in. A `#` at the start does not matter.
+- `Esc` empties the field and the branches are open or closed as before. `Down` goes to the first tag.
+
 ## With the keyboard
 
 | Key | Does |

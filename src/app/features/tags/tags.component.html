@@ -30,15 +30,48 @@
     </div>
   }
   @case ("ready") {
-    @if (tags.rows().length === 0) {
+    @if (tags.empty()) {
       <p class="status empty" i18n="Empty state of the tags sidebar@@tags.empty">
         No tags. Write <code>#tag</code> in a note to add one.
       </p>
     } @else {
+      <div class="filters">
+        <hx-select-button
+          class="sort"
+          size="small"
+          ariaLabel="Sort tags"
+          i18n-ariaLabel="Label of the choice of the order of the tags@@tags.sort.aria"
+          optionLabel="label"
+          optionValue="value"
+          [options]="sortOptions"
+          [allowEmpty]="false"
+          [value]="tags.sort()"
+          (valueChange)="tags.setSort($any($event))"
+        />
+        <input
+          hx-input
+          fluid
+          size="small"
+          type="search"
+          class="text-filter"
+          placeholder="Filter tags"
+          i18n-placeholder="Placeholder of the filter of the tags@@tags.filter.text"
+          aria-label="Filter tags by name"
+          i18n-aria-label="Label of the filter of the tags@@tags.filter.text.aria"
+          [value]="tags.text()"
+          (input)="tags.text.set($any($event.target).value)"
+          (keydown)="onFilterKey($event)"
+        />
+      </div>
+      @if (tags.rows().length === 0) {
+        <p class="status no-match" role="status" i18n="No tag matches the filter@@tags.filter.none">
+          No tags match the filter.
+        </p>
+      }
       <hx-list>
         <ul class="tree" role="tree" aria-label="Tags" i18n-aria-label="@@tags.tree.aria">
           @for (node of tags.rows(); track node.key) {
-            @let open = tags.unfolded().has(node.key);
+            @let open = tags.open().has(node.key);
             <li
               role="treeitem"
               [attr.aria-label]="label(node)"
@@ -56,6 +89,7 @@
                   class="fold"
                   tabindex="-1"
                   [style.left.px]="2 + (node.level - 1) * 12"
+                  [disabled]="tags.filtering()"
                   [attr.aria-label]="foldLabel(node)"
                   (click)="tags.toggle(node.key)"
                 >

@@ -6,6 +6,11 @@ test("a click on a tag of the Tags view shows its notes in the search", async ({
   await ready(page);
   await page.getByRole("button", { name: "Tags", exact: true }).click();
   const tree = page.getByRole("tree", { name: "Tags" });
+  const filter = page.getByRole("searchbox", { name: "Filter tags by name" });
+  await filter.fill("/");
+  await expect(tree.locator('[aria-level="2"]').first()).toBeVisible();
+  await filter.press("Escape");
+  await expect(tree.locator('[aria-level="2"]')).toHaveCount(0);
   await tree
     .getByRole("button", { name: /^Expand / })
     .first()

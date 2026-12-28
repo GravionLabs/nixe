@@ -25,6 +25,18 @@ header {
   color: var(--h-text-muted-color);
 }
 
+.filters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--h-space-2);
+  padding: var(--h-space-2) var(--h-space-3);
+}
+
+.text-filter {
+  align-self: stretch;
+}
+
 .tag {
   width: 100%;
 }

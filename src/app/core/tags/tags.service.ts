@@ -1,15 +1,27 @@
 import { Injectable, computed, inject, linkedSignal, signal } from "@angular/core";
 
 import { backend } from "../file/backend";
+import { uiLocale } from "../i18n/ui-locale";
 import { IndexService } from "../index/index.service";
 import { parseSearchQuery, tagOperator } from "../index/search-query";
 import { SearchService, withOperator } from "../index/search.service";
 import { ShellService } from "../shell/shell.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import { tagTree, visibleTags } from "./tag-tree";
-import type { TagNode } from "./tag-tree";
+import { TAG_SORTS, filterTags, sortTags, tagNeedle, tagTree, visibleTags } from "./tag-tree";
+import type { TagNode, TagSort } from "./tag-tree";
 
 export type TagsState = "loading" | "error" | "ready";
+
+const SORT_KEY = "nixe.tags.sort";
+
+function storedSort(): TagSort {
+  try {
+    const value = localStorage.getItem(SORT_KEY);
+    return TAG_SORTS.find((sort) => sort === value) ?? "name";
+  } catch {
+    return "name";
+  }
+}
 
 /** The tags of the vault from the index as a tree, and the search for one of them (#2105). */
 @Injectable({ providedIn: "root" })
@@ -25,8 +37,30 @@ export class TagsService {
     source: () => this.workspace.vaultRoot(),
     computation: () => new Set<string>(),
   });
-  /** The rows that show, in the order of the tree. */
-  readonly rows = computed(() => visibleTags(this.tree(), this.unfolded()));
+  private readonly order = signal<TagSort>(storedSort());
+  /** The chosen order; kept across restarts. */
+  readonly sort = this.order.asReadonly();
+  /** The text of the filter field; kept while the vault stays open. */
+  readonly text = linkedSignal<string | null, string>({
+    source: () => this.workspace.vaultRoot(),
+    computation: () => "",
+  });
+  /** The filter narrows the tree; its parents are then unfolded, whatever `unfolded` says. */
+  readonly filtering = computed(() => tagNeedle(this.text()) !== "");
+  private readonly shown = computed(() =>
+    sortTags(filterTags(this.tree(), this.text()), this.sort(), uiLocale()),
+  );
+  /** The keys of the tags that show their nested ones. */
+  readonly open = computed<ReadonlySet<string>>(() => {
+    if (!this.filtering()) return this.unfolded();
+    const keys = (list: readonly TagNode[]): string[] =>
+      list.flatMap((node) => [node.key, ...keys(node.children)]);
+    return new Set(keys(this.shown()));
+  });
+  /** The rows that show, in the chosen order. */
+  readonly rows = computed(() => visibleTags(this.shown(), this.open()));
+  /** The vault has no tag at all, whatever the filter says. */
+  readonly empty = computed(() => this.tree().length === 0);
 
   /** The vault the tree was read from; null before the first answer. */
   private readonly readFrom = signal<string | null>(null);
@@ -89,7 +123,18 @@ export class TagsService {
     }
   }
 
+  setSort(sort: TagSort): void {
+    this.order.set(sort);
+    try {
+      localStorage.setItem(SORT_KEY, sort);
+    } catch {
+      // The choice then only lasts for this session.
+    }
+  }
+
+  /** Folds or unfolds a tag; not while the filter has text, which holds all parents open. */
   toggle(key: string): void {
+    if (this.filtering()) return;
     this.unfolded.update((keys) => {
       const next = new Set(keys);
       if (!next.delete(key)) next.add(key);
