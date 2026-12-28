@@ -49,9 +49,9 @@ class ClockDate extends Date {
     super(time);
   }
 
-  private clock(): Date {
-    return new Date(this.getTime() + this.east * 60_000);
-  }
+  // A field as the getters below: the `Date` of a faked clock (Playwright) returns a plain date from
+  // its constructor, which has the fields of this class but not its methods.
+  private readonly clock = () => new Date(this.getTime() + this.east * 60_000);
 
   override getFullYear = () => this.clock().getUTCFullYear();
   override getMonth = () => this.clock().getUTCMonth();
