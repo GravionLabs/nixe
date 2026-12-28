@@ -1,10 +1,10 @@
 //! Commands of the Git state of the vault: status, history, review, commit and sync.
 
+use crate::{git, gitsync, review, AppState};
 use tauri::State;
 
 use super::files::vault_root_of;
 use crate::command_error::{blocking, blocking_coded, CommandError};
-use crate::*;
 
 /// Git state of the vault; `None` when the vault is no Git repository.
 #[tauri::command]
