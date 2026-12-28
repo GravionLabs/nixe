@@ -42,7 +42,7 @@ built-in profile.
 - **Storage.** `<app data>/profile-repos/<hash>/` is a bare clone, `repositories.json` beside it holds id, URL and
   confirmed commit of each repository. An entry without a commit was fetched and not confirmed: nothing of it is
   offered, and the next `add` drops it.
-- **URL.** `repository_of` is the only gate before the network: `gitsync::is_github_https` and exactly
+- **URL.** `repository_of` is the only gate before the network: `Hosts::is_allowed_https` and exactly
   `<host>/<owner>/<repository>`. `add` and `update` pass it; `add_from` and `update_from` lie below it, so the tests
   read a `file://` repository.
 - **Fetch.** `HEAD` of an anonymous remote into `refs/nixe/candidate`, at most 20 MiB, with the token of the host

@@ -3,9 +3,9 @@
 
 use super::*;
 use crate::command_error::ErrorCode;
-use crate::credentials::MemoryStore;
 use crate::gitclone::clone_vault;
 use crate::gitprovider::device::{DeviceHttp as _, UreqHttp};
+use crate::gitprovider::Tokens;
 use crate::gitsync::{err, pull_rebase_keeping_both, push, Stamp};
 use crate::test_dir::TestDir;
 
@@ -73,7 +73,7 @@ fn clone_in_a_process_of_its_own() {
     let cloned = clone_vault(
         UNREACHABLE,
         Path::new(&into),
-        &MemoryStore::default(),
+        Tokens::none(),
         &AtomicBool::new(false),
         &mut |_| {},
     );

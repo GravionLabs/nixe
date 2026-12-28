@@ -1,5 +1,5 @@
 use super::*;
-use crate::credentials::MemoryStore;
+use crate::gitprovider::Tokens;
 use crate::test_dir::TestDir;
 
 mod atomic;
@@ -102,7 +102,7 @@ fn finish(
         d,
         delete,
         None,
-        &MemoryStore::default(),
+        Tokens::none(),
     )
 }
 
@@ -485,7 +485,7 @@ fn a_vault_with_crlf_by_autocrlf_takes_the_changes_and_keeps_crlf() {
         &[note("a.md", vec![accept(0), accept(1)])],
         false,
         None,
-        &MemoryStore::default(),
+        Tokens::none(),
     )
     .unwrap();
 

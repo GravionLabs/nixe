@@ -563,9 +563,9 @@ pub(crate) async fn vault_profile_repository_add(
     app: AppHandle,
     url: String,
 ) -> Result<vault::profile::Review, CommandError> {
-    let app_data = app_data_of(&app);
+    let (app_data, hosts) = (app_data_of(&app), gitprovider::hosts_of(&app));
     crate::command_error::blocking(move || {
-        vault::profile::add_repository(app_data.as_deref(), &url, &credentials::PLATFORM_STORE)
+        vault::profile::add_repository(app_data.as_deref(), &url, hosts.platform_tokens())
     })
     .await
 }
@@ -577,9 +577,9 @@ pub(crate) async fn vault_profile_repository_update(
     app: AppHandle,
     id: String,
 ) -> Result<vault::profile::Review, CommandError> {
-    let app_data = app_data_of(&app);
+    let (app_data, hosts) = (app_data_of(&app), gitprovider::hosts_of(&app));
     crate::command_error::blocking(move || {
-        vault::profile::update_repository(app_data.as_deref(), &id, &credentials::PLATFORM_STORE)
+        vault::profile::update_repository(app_data.as_deref(), &id, hosts.platform_tokens())
     })
     .await
 }
