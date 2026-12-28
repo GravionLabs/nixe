@@ -5,6 +5,64 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.62.0] — 2026-12-28
+
+### Bug Fixes
+- **deps**: Raise Tauri to 2.13 with webkit2gtk 3 and gtk 0.19 (#2016)
+- **a11y**: Update helix to 23.19.0 and prune the accessibility baseline (#1967) (#2017)
+- **e2e**: The EPUB highlight test passes in WebKit 27.2 (#1968) (#2018)
+- **index**: Scan the vault after lost watcher events and show when it is not watched (#2019)
+- **editor**: Tab and Shift+Tab indent and outdent list items (#2022)
+- **index**: Report a rename only when the removed and created file are the same (#2024)
+- **renovate**: Raise the Gradle wrapper by hand (#2040)
+- **installer**: The hook that removes an old MSI fits the template of Tauri 2.13 (#2038) (#2039)
+- **deps**: Ignore RUSTSEC-2026-0724 of zbus 5 until 2027-01-31 (#2059)
+- **menu**: Add Cut and Paste to the Edit menu on macOS (#2061) (#2062)
+- **theme**: Highlighted keywords, names and added lines pass the contrast rule in the light theme (#2102)
+
+
+### Documentation
+- Social preview image for the repository (#1567) (#1964)
+- A session leaves the full test run to CI (#2044)
+- AGENTS.md is audited, and CI keeps it small (#2053)
+- **roadmap**: A script writes the milestone tables from GitHub (#2101)
+
+
+### Features
+- **plugins**: The plugin list names the Obsidian API a plugin uses that Nixe lacks (#2020)
+- **git**: Clone and sync through the system proxy (#2021)
+- **editor**: Auto-pair brackets and wrap a selection (#2028)
+- **editor**: Several cursors (#2029)
+- **editor**: Optional line numbers (#2030)
+- **tabs**: Reopen the tab closed last (#2031)
+- **i18n**: Mark the last 16 unmarked texts (#2036)
+- **links**: Reader text from the rendered page on macOS (#2042)
+- **mobile**: The Android and iPhone apps write a rotating log file (#2045)
+- **mobile**: Show log and Copy log on the About page of the phone (#2046)
+- **mobile**: Share the log of the phone through the share sheet (#2050)
+- **cli**: An evaluation set and a hit-rate subcommand for the keyword search (#2069)
+- **palette**: Find notes and commands without a prefix, with the matching of Helix (#2070)
+- **updater**: Show what is new after an update (#2072)
+
+
+### Performance
+- **index**: A change batch no longer walks the whole vault (#2027)
+
+
+### Refactoring
+- **links**: Split links/mod.rs below the file-size limit (#2032)
+- **links**: Split links/queue.rs below the file-size limit (#2034)
+- **config**: Split vault/config.rs below the file-size limit (#2033)
+- **bases**: Split base.component.ts below the file-size limit (#2037)
+- **workspace**: Split workspace.rs below the file-size limit (#2035)
+- **ui**: Injectable services for dialogs and opener (#2088)
+- **core**: Core imports nothing from features (#2091)
+- **git**: Remove the GitBackend trait (#2092)
+- **git**: Pass the allowed hosts in instead of keeping them global (#2095)
+- **commands**: No domain logic and no glob imports in the commands (#2099)
+- **tabs**: Opening EPUB and PDF leaves TabsService (#2098)
+
+
 ## [1.61.1] — 2026-12-26
 
 ### Bug Fixes
