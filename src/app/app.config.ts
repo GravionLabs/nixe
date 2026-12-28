@@ -1,5 +1,6 @@
 import type { ApplicationConfig } from "@angular/core";
 import {
+  Injector,
   inject,
   isDevMode,
   provideAppInitializer,
@@ -16,11 +17,14 @@ import { provideHxTheme } from "@gravionlabs/helix-ui";
 
 import { AppearanceService } from "./core/appearance/appearance.service";
 import { detectAppOs } from "./core/appearance/app-os";
+import { EpubTabsService } from "./core/epub/epub-tabs.service";
 import { LogService } from "./core/log/log.service";
+import { PdfTabsService } from "./core/pdf/pdf-tabs.service";
 import { PluginRuntime } from "./core/plugins/plugin-runtime";
 import { SettingsService } from "./core/settings/settings.service";
 import { HX_SETTINGS_OPTIONS } from "./core/settings/settings-options";
-import { ACTIVE_TAB_PROVIDERS, TabsService } from "./core/tabs/tabs.service";
+import { PDF_OPENER } from "./core/tabs/pdf-opener";
+import { ACTIVE_TAB_PROVIDERS } from "./core/tabs/tabs.service";
 import { updateBackend } from "./core/updater/android-update";
 import { saveBeforeInstall } from "./core/updater/save-before-install";
 
@@ -52,12 +56,21 @@ export const appConfig: ApplicationConfig = {
     // screenshots a way to open a book or a PDF without a link.
     provideAppInitializer(() => {
       if (!isDevMode()) return;
-      const tabs = inject(TabsService);
+      const injector = inject(Injector);
       (window as unknown as { __nixeDev?: object }).__nixeDev = {
-        openEpub: (path: string) => tabs.openEpub(path).then(() => undefined),
-        openPdf: (path: string) => tabs.openPdf(path).then(() => undefined),
+        openEpub: (path: string) =>
+          injector
+            .get(EpubTabsService)
+            .open(path)
+            .then(() => undefined),
+        openPdf: (path: string) =>
+          injector
+            .get(PdfTabsService)
+            .open(path)
+            .then(() => undefined),
       };
     }),
     ...ACTIVE_TAB_PROVIDERS,
+    { provide: PDF_OPENER, useExisting: PdfTabsService },
   ],
 };

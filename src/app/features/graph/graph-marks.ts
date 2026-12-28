@@ -15,6 +15,9 @@ export interface Mark {
   readonly radius: number;
 }
 
+/** A pointer that moved further than this many pixels drags instead of clicking. */
+export const DRAG_THRESHOLD = 4;
+
 export interface Press {
   readonly id: number;
   button: number;

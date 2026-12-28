@@ -57,12 +57,12 @@ import { NoteEditService } from "../../core/file/note-edit.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { IndexService } from "../../core/index/index.service";
 import { CloseCoordinatorService } from "../../core/shell/close-coordinator.service";
+import { ReaderTabsService } from "../../core/links/reader-tabs.service";
 import {
   basename,
   isBasePath,
-  isEpubPath,
-  isPdfPath,
   isMarkdownPath,
+  isReaderPath,
   joinPath,
 } from "../../core/markdown/paths";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -122,6 +122,7 @@ export class BaseComponent {
   private readonly notes = inject(NoteEditService);
   private readonly settings = inject(SettingsService);
   private readonly tabs = inject(TabsService);
+  private readonly readers = inject(ReaderTabsService);
   private readonly workspace = inject(WorkspaceService);
   private readonly ops = inject(VaultOpsService);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -486,8 +487,7 @@ export class BaseComponent {
     if (!root) return;
     const path = joinPath(root, rel);
     try {
-      if (isEpubPath(path)) await this.tabs.openEpub(path);
-      else if (isPdfPath(path)) await this.tabs.openPdf(path);
+      if (isReaderPath(path)) await this.readers.open(path);
       else if (isBasePath(path)) this.tabs.openBase(path);
       else if (!isMarkdownPath(path)) await backend.openFile(path);
       else if (this.settings.previewTabs()) await this.tabs.openPreview(path);

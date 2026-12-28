@@ -47,9 +47,7 @@ describe("BaseComponent sort in the header", () => {
 
     await click(view, 1);
 
-    expect(disk.writes).toEqual([
-      YAML.replace("property: file.name", "property: count").replace("ASC", "ASC"),
-    ]);
+    expect(disk.writes).toEqual([YAML.replace("property: file.name", "property: count")]);
     // The tab keeps no choice of its own: the file is the sort.
     expect(view.baseChoice().sort).toBeNull();
   });

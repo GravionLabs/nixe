@@ -3,6 +3,7 @@ import { Injectable, signal } from "@angular/core";
 import type { Highlight, HighlightKind, NewHighlight } from "../file/backend";
 import { backend } from "../file/backend";
 import { commandErrorMessage } from "../i18n/command-error";
+import { matchHighlight, type HighlightSource } from "./highlight-source";
 
 /** A message for the toast; `undo` is set when the toast offers Undo. */
 export interface HighlightNotice {
@@ -51,8 +52,8 @@ export function toNewHighlight(h: Highlight): NewHighlight {
 
 /**
  * The highlights of the vault for every reader (#823): the store of `highlights.rs` with its
- * failures as messages, and the comment dialog. It knows no source kind: the EPUB reader passes a
- * CFI, a saved link or a PDF their own anchors (docs/highlights.md).
+ * failures as messages, and the comment dialog. It knows no anchors: the EPUB reader passes a CFI, a
+ * saved link or a PDF their own, and `matchHighlight` checks them (docs/highlights.md).
  */
 @Injectable({ providedIn: "root" })
 export class HighlightsService {
@@ -100,6 +101,14 @@ export class HighlightsService {
       this.fail((d) => $localize`:@@highlights.error.load:Highlight not loaded: ${d}:detail:`, err);
       return null;
     }
+  }
+
+  /** The highlight `id` when it belongs to `source` (`matchHighlight`); else null and a message. */
+  async resolveIn(id: string, source: HighlightSource): Promise<Highlight | null> {
+    const found = await this.resolve(id);
+    const { highlight, message } = matchHighlight(found?.highlight ?? null, source);
+    if (message !== null) this.inform(message);
+    return highlight;
   }
 
   /** The highlights of a source, oldest first; a failure is shown and gives none. */

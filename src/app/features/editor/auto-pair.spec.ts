@@ -21,7 +21,7 @@ describe("autoPair", () => {
     const open = doc.indexOf("<");
     const anchor = open >= 0 ? open : doc.indexOf("|");
     const head = open >= 0 ? doc.indexOf(">") - 1 : anchor;
-    const text = open >= 0 ? doc.replace("<", "").replace(">", "") : doc.replace("|", "");
+    const text = open >= 0 ? doc.replaceAll("<", "").replaceAll(">", "") : doc.replaceAll("|", "");
     return keep(
       new EditorView({
         parent: document.body,
@@ -137,11 +137,11 @@ describe("autoPair", () => {
       ["{", "}"],
       ['"', '"'],
     ] as const) {
-      expect(after(cursor, open)).toBe(cursor.replace("|", `${open}|${close}`));
+      expect(after(cursor, open)).toBe(cursor.replaceAll("|", `${open}|${close}`));
       expect(after(selected, open)).toBe(selected.replace("<word>", `${open}<word>${close}`));
     }
     for (const mark of ["`", "*", "_", "=", "~", "$"]) {
-      expect(after(cursor, mark)).toBe(cursor.replace("|", `${mark}|`));
+      expect(after(cursor, mark)).toBe(cursor.replaceAll("|", `${mark}|`));
       expect(after(selected, mark)).toBe(selected.replace("<word>", `${mark}|`));
     }
   });

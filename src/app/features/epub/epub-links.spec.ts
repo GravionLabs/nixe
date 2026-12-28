@@ -22,7 +22,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
 import { isEpubPath, isRemoteEpubUrl } from "../../core/markdown/paths";
 import { EditorComponent } from "../editor/editor.component";
 import { ViewerComponent } from "../viewer/viewer.component";
-import { linkClicksOf, wikilinkClick } from "../../../testing/link-click-stand";
+import { linkClicksOf, readerTabsOf, wikilinkClick } from "../../../testing/link-click-stand";
 
 describe("isEpubPath", () => {
   it("is true for .epub in any case, false for other files", () => {
@@ -51,7 +51,8 @@ function stand(over: Record<string, unknown> = {}, component: any = ViewerCompon
   Object.assign(self, {
     notify: { emit: vi.fn() },
     failed: { emit: vi.fn() },
-    tabs: { openEpub: vi.fn(async () => undefined), openPreview: vi.fn(), openInNewTab: vi.fn() },
+    books: { open: vi.fn(async () => undefined) },
+    tabs: { openPreview: vi.fn(), openInNewTab: vi.fn() },
     bases: { holds: () => false },
     doc: { path: () => "/v/note.md", wikiRoot: () => "/v" },
     session: { path: "/v/note.md" },
@@ -64,6 +65,7 @@ function stand(over: Record<string, unknown> = {}, component: any = ViewerCompon
     settle: vi.fn(async () => undefined),
     ...over,
   });
+  self.readers = readerTabsOf(self);
   self.links = linkClicksOf(self);
   return self;
 }
@@ -87,7 +89,7 @@ describe("a link to an .epub in the viewer", () => {
     files.add("/v/Books/Title.epub");
     const self = stand();
     await click(self, "Books/Title.epub");
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("/v/Books/Title.epub");
+    expect(self.books.open).toHaveBeenCalledWith("/v/Books/Title.epub");
     expect(openPath).not.toHaveBeenCalled();
   });
 
@@ -95,7 +97,7 @@ describe("a link to an .epub in the viewer", () => {
     const self = stand();
     await click(self, "Books/Gone.epub");
     expect(self.notify.emit).toHaveBeenCalledWith("File not found: Books/Gone.epub");
-    expect(self.tabs.openEpub).not.toHaveBeenCalled();
+    expect(self.books.open).not.toHaveBeenCalled();
   });
 
   it("still opens other files in the system app", async () => {
@@ -103,21 +105,21 @@ describe("a link to an .epub in the viewer", () => {
     const self = stand();
     await click(self, "x.zip");
     expect(openPath).toHaveBeenCalledWith("/v/x.zip");
-    expect(self.tabs.openEpub).not.toHaveBeenCalled();
+    expect(self.books.open).not.toHaveBeenCalled();
   });
 
   it("opens the reader for a wikilink with a root prefix", async () => {
     const self = stand();
     self.workspaces.resolveLink = vi.fn(async () => "/books/Title.epub");
     await (ViewerComponent.prototype as any).onClick.call(self, wikilinkClick("Books:Title.epub"));
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("/books/Title.epub");
+    expect(self.books.open).toHaveBeenCalledWith("/books/Title.epub");
     expect(self.tabs.openPreview).not.toHaveBeenCalled();
   });
 
   it("opens the reader for a wikilink into the vault", async () => {
     const self = stand();
     await (ViewerComponent.prototype as any).onClick.call(self, wikilinkClick("Title.epub"));
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("/v/Books/Title.epub");
+    expect(self.books.open).toHaveBeenCalledWith("/v/Books/Title.epub");
   });
 
   it("reports a missing book of a wikilink and creates no note", async () => {
@@ -139,7 +141,7 @@ describe("a link to an .epub in the viewer", () => {
 
   it("shows the error of a book that cannot be read", async () => {
     const self = stand();
-    self.tabs.openEpub = vi.fn(async () => {
+    self.books.open = vi.fn(async () => {
       throw new Error("broken");
     });
     files.add("/v/Books/Title.epub");
@@ -152,20 +154,20 @@ describe("a link to an https .epub", () => {
   it("opens the book in the reader instead of the browser (viewer)", async () => {
     const self = stand();
     await click(self, "https://example.org/Book.epub");
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("https://example.org/Book.epub");
+    expect(self.books.open).toHaveBeenCalledWith("https://example.org/Book.epub");
     expect(openUrl).not.toHaveBeenCalled();
   });
 
   it("leaves other web links to the browser (viewer)", async () => {
     const self = stand();
     await click(self, "https://example.org/page");
-    expect(self.tabs.openEpub).not.toHaveBeenCalled();
+    expect(self.books.open).not.toHaveBeenCalled();
     expect(openUrl).toHaveBeenCalledWith("https://example.org/page");
   });
 
   it("shows the refusal of the download (viewer)", async () => {
     const self = stand();
-    self.tabs.openEpub = vi.fn(async () => {
+    self.books.open = vi.fn(async () => {
       throw "book too large";
     });
     await click(self, "https://example.org/Book.epub");
@@ -179,7 +181,7 @@ describe("a link to an https .epub", () => {
       { kind: "link", target: "https://example.org/Book.epub" },
       false,
     );
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("https://example.org/Book.epub");
+    expect(self.books.open).toHaveBeenCalledWith("https://example.org/Book.epub");
     expect(openUrl).not.toHaveBeenCalled();
   });
 });
@@ -191,12 +193,12 @@ describe("a link to an .epub in the editor", () => {
     files.add("/v/Books/Title.epub");
     const self = stand({}, EditorComponent);
     await proto.openLink.call(self, { kind: "link", target: "Books/Title.epub" }, false);
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("/v/Books/Title.epub");
+    expect(self.books.open).toHaveBeenCalledWith("/v/Books/Title.epub");
 
     const wiki = stand({}, EditorComponent);
     wiki.workspaces.resolveLink = vi.fn(async () => "/books/Title.epub");
     await proto.openLink.call(wiki, { kind: "wikilink", target: "Books:Title.epub" }, false);
-    expect(wiki.tabs.openEpub).toHaveBeenCalledWith("/books/Title.epub");
+    expect(wiki.books.open).toHaveBeenCalledWith("/books/Title.epub");
   });
 
   it("reports a missing book", async () => {
@@ -215,34 +217,34 @@ describe("a passage link to an .epub (#825)", () => {
     files.add("/v/My Books/Title.epub");
     const self = stand();
     await click(self, `My%20Books/Title.epub#highlight=${id}`);
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("/v/My Books/Title.epub", { highlight: id });
+    expect(self.books.open).toHaveBeenCalledWith("/v/My Books/Title.epub", { highlight: id });
   });
 
   it("carries the highlight of a wikilink into another root (viewer)", async () => {
     const self = stand();
     self.workspaces.resolveLink = vi.fn(async () => "/books/My Title.epub");
     await viewerProto.onClick.call(self, wikilinkClick(`Books:My Title.epub#highlight=${id}`));
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("/books/My Title.epub", { highlight: id });
+    expect(self.books.open).toHaveBeenCalledWith("/books/My Title.epub", { highlight: id });
   });
 
   it("carries the highlight of a wikilink into the vault (viewer)", async () => {
     const self = stand();
     await viewerProto.onClick.call(self, wikilinkClick(`Title.epub#highlight=${id}`));
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("/v/Books/Title.epub", { highlight: id });
+    expect(self.books.open).toHaveBeenCalledWith("/v/Books/Title.epub", { highlight: id });
   });
 
   it("treats other fragments as no highlight (viewer)", async () => {
     files.add("/v/Books/Title.epub");
     const self = stand();
     await click(self, "Books/Title.epub#chapter-1");
-    expect(self.tabs.openEpub).toHaveBeenCalledWith("/v/Books/Title.epub");
+    expect(self.books.open).toHaveBeenCalledWith("/v/Books/Title.epub");
   });
 
   it("creates no note for a wikilink to a missing book with a highlight (viewer)", async () => {
     const self = stand();
     await viewerProto.onClick.call(self, wikilinkClick(`Gone.epub#highlight=${id}`));
     expect(self.ops.createNoteForLink).not.toHaveBeenCalled();
-    expect(self.tabs.openEpub).not.toHaveBeenCalled();
+    expect(self.books.open).not.toHaveBeenCalled();
   });
 
   it("carries the highlight of a Markdown link and of both wikilinks (editor)", async () => {
@@ -253,7 +255,7 @@ describe("a passage link to an .epub (#825)", () => {
       { kind: "link", target: `My%20Books/Title.epub#highlight=${id}` },
       false,
     );
-    expect(md.tabs.openEpub).toHaveBeenCalledWith("/v/My Books/Title.epub", { highlight: id });
+    expect(md.books.open).toHaveBeenCalledWith("/v/My Books/Title.epub", { highlight: id });
 
     const other = stand({}, EditorComponent);
     other.workspaces.resolveLink = vi.fn(async () => "/books/Title.epub");
@@ -262,7 +264,7 @@ describe("a passage link to an .epub (#825)", () => {
       { kind: "wikilink", target: `Books:Title.epub#highlight=${id}` },
       false,
     );
-    expect(other.tabs.openEpub).toHaveBeenCalledWith("/books/Title.epub", { highlight: id });
+    expect(other.books.open).toHaveBeenCalledWith("/books/Title.epub", { highlight: id });
 
     const vault = stand({}, EditorComponent);
     await proto.openLink.call(
@@ -270,7 +272,7 @@ describe("a passage link to an .epub (#825)", () => {
       { kind: "wikilink", target: `Title.epub#highlight=${id}` },
       false,
     );
-    expect(vault.tabs.openEpub).toHaveBeenCalledWith("/v/Books/Title.epub", { highlight: id });
+    expect(vault.books.open).toHaveBeenCalledWith("/v/Books/Title.epub", { highlight: id });
     expect(vault.ops.createNoteForLink).not.toHaveBeenCalled();
   });
 });
