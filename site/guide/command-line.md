@@ -33,6 +33,8 @@ On Windows the output only shows when you pipe or redirect it, for example `nixe
 | `nixe notes --tag <tag> --path <folder>` | The notes with a tag, below a folder |
 | `nixe tasks [text]` | The open [tasks](./tasks) |
 | `nixe props <note>` | The properties of a note |
+| `nixe bases` | Every [base](./bases) and its views |
+| `nixe base <file> --view <name>` | The rows of one view of a base, separated by tabs |
 
 ```bash
 nixe search sourdough                 # words match as the start of a word
@@ -45,6 +47,8 @@ nixe tags
 nixe notes --tag project --path Projects/
 nixe tasks --tag waiting --done       # also the done ones
 nixe props Ideas
+nixe bases
+nixe base Books --view "By author"  # without --view: the view the tab starts with
 ```
 
 A `<note>` is a path in the vault, with or without `.md`, or a note name that only one note has.
