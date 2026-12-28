@@ -271,9 +271,11 @@ fn validate_reports_the_other_rules_of_the_core() {
 
 #[test]
 fn validate_reports_the_paths_of_weekly_and_monthly_outside_the_vault() {
-    let faults = validate(include_str!(
-        "../../../../schemas/fixtures/vault-config/faults/weekly-and-monthly-outside-the-vault.json"
-    ));
+    let (_, text) = fixtures("faults")
+        .into_iter()
+        .find(|(name, _)| name == "weekly-and-monthly-outside-the-vault.json")
+        .unwrap();
+    let faults = validate(&text);
     let paths: Vec<&str> = faults.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(
         paths,
