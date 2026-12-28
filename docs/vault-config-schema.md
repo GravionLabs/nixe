@@ -39,6 +39,7 @@ When a key is added: the reading code, `KNOWN_KEYS`, the schema, the Zod schema 
 
 The three sections have the same keys. Those of `daily` configure the note of a day, `weekly` the
 note of `nixe weekly` and `monthly` the note of `nixe monthly` ([cli.md](cli.md)).
+The vault health report counts no note of these three sections as an orphan.
 
 | Key | Meaning | Missing |
 |---|---|---|
@@ -63,9 +64,10 @@ note of `nixe weekly` and `monthly` the note of `nixe monthly` ([cli.md](cli.md)
 - A path outside the vault counts as unset and is a fault of the check. `weekly` and `monthly` have
   no fallback in the settings of the app.
 
-The rules are in `src-tauri/src/moment/period.rs` (the first day) and `src-tauri/src/fileops.rs`
-(the defaults, `periodic_notes_config`). The app repeats the first day and the name in
-`src/app/core/daily/period-core.ts`; both run the cases of `src-tauri/tests/fixtures/periodic-notes.json`.
+The rules are in `src-tauri/src/moment/period.rs` (the first day, the default formats) and
+`src-tauri/src/fileops.rs` (the sections with their defaults, `periodic_notes_config`). The app repeats
+the first day and the name in `src/app/core/daily/period-core.ts`; both run the cases of
+`src-tauri/tests/fixtures/periodic-notes.json`.
 
 ## Versions
 

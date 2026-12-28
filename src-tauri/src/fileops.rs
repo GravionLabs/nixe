@@ -68,30 +68,25 @@ pub fn daily_notes_config(root: &Path) -> DailyNotesConfig {
     }
 }
 
-const WEEKLY_FORMAT: &str = "gggg-[W]ww";
-const MONTHLY_FORMAT: &str = "YYYY-MM";
-
 /// The `weekly` or `monthly` settings of `.nixe/config.json`, the same for `nixe` and the app; a
 /// missing format is the default one.
 pub fn periodic_notes_config(root: &Path, period: Period) -> DailyNotesConfig {
     let config = Config::load(root);
-    let (folder, format, default, template) = match period {
+    let (folder, format, template) = match period {
         Period::Week => (
             config.weekly_folder(),
             config.weekly_format(),
-            WEEKLY_FORMAT,
             config.weekly_template(),
         ),
         Period::Month => (
             config.monthly_folder(),
             config.monthly_format(),
-            MONTHLY_FORMAT,
             config.monthly_template(),
         ),
     };
     DailyNotesConfig {
         folder,
-        format: Some(format.unwrap_or_else(|| default.to_string())),
+        format: Some(format.unwrap_or_else(|| period.default_format().to_string())),
         template,
     }
 }

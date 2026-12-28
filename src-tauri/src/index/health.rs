@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::NOT_HIGHLIGHT;
 use crate::links::dead::LinkNote;
-use crate::moment::DailyPattern;
+use crate::moment::DatedNotes;
 use crate::vault::resolve::is_markdown_path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -58,7 +58,7 @@ pub struct HealthReport {
     /// Wikilinks and embeds whose note exists but lacks the heading or block id; `target` is
     /// `Note#Heading` or `Note#^id` (`#Heading` for a link to the same note).
     pub missing_anchors: Vec<BrokenLink>,
-    /// Notes without any link to or from another note. Daily notes never count.
+    /// Notes without any link to or from another note. Daily, weekly and monthly notes never count.
     pub orphans: Vec<NoteRef>,
     pub duplicates: Vec<DuplicateGroup>,
     /// Vault-relative paths of non-Markdown files no note links or embeds; `.base` files are left out.
@@ -89,20 +89,20 @@ fn is_hidden(path: &str) -> bool {
 }
 
 /// The report for the indexed vault. Paths in a folder of `exclude` (vault-relative, for
-/// example templates or an archive) are left out of every list. `daily` is the daily notes of the
-/// vault, which are no orphans.
+/// example templates or an archive) are left out of every list. `dated` is the daily, weekly and
+/// monthly notes of the vault, which are no orphans.
 pub fn report(
     conn: &Connection,
     exclude: &[String],
-    daily: &DailyPattern,
+    dated: &DatedNotes,
 ) -> rusqlite::Result<HealthReport> {
-    report_with(conn, exclude, LARGE_ATTACHMENT_BYTES, daily)
+    report_with(conn, exclude, LARGE_ATTACHMENT_BYTES, dated)
 }
 
-/// `report` of the whole vault with the default daily notes.
+/// `report` of the whole vault with the default dated notes.
 #[cfg(test)]
 pub(super) fn plain_report(conn: &Connection) -> rusqlite::Result<HealthReport> {
-    report(conn, &[], &DailyPattern::default())
+    report(conn, &[], &DatedNotes::default())
 }
 
 /// `report` with the size above which an attachment counts as large.
@@ -110,7 +110,7 @@ pub fn report_with(
     conn: &Connection,
     exclude: &[String],
     large_bytes: u64,
-    daily: &DailyPattern,
+    dated: &DatedNotes,
 ) -> rusqlite::Result<HealthReport> {
     let excluded = |path: &str| exclude.iter().any(|f| in_folder(path, f));
     let mut out = HealthReport::default();
@@ -153,7 +153,7 @@ pub fn report_with(
         })
     })? {
         let note = row?;
-        if !excluded(&note.path) && !daily.matches(&note.path) {
+        if !excluded(&note.path) && !dated.matches(&note.path) {
             out.orphans.push(note);
         }
     }

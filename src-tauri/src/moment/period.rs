@@ -1,6 +1,6 @@
 //! The first day of a week or a month: a note of a period is named after it (#2110).
 
-use chrono::{Datelike, Days, NaiveDate, Weekday};
+use chrono::{DateTime, Datelike, Days, FixedOffset, NaiveDate, NaiveTime, Weekday};
 
 use super::{pieces, Locale, Piece};
 
@@ -15,7 +15,21 @@ pub enum Period {
     Month,
 }
 
+/// The moment a note is named after: the name depends on the day alone, so a token of the time or
+/// the offset does not split a period.
+pub fn midnight(first: NaiveDate) -> DateTime<FixedOffset> {
+    first.and_time(NaiveTime::MIN).and_utc().fixed_offset()
+}
+
 impl Period {
+    /// The format of a vault that names none.
+    pub fn default_format(self) -> &'static str {
+        match self {
+            Period::Week => "gggg-[W]ww",
+            Period::Month => "YYYY-MM",
+        }
+    }
+
     /// The first day of the period of `date`. A week starts on the day of `locale`; on Monday when
     /// `format` holds a token of the ISO week.
     pub fn first_day(self, date: NaiveDate, format: &str, locale: Locale) -> NaiveDate {

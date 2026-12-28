@@ -8,11 +8,11 @@ use chrono::{DateTime, Datelike, Days, FixedOffset, Timelike};
 use crate::vault::config::Config;
 
 mod daily_pattern;
-#[cfg(desktop)]
 mod period;
-pub use daily_pattern::DailyPattern;
+mod period_pattern;
 #[cfg(desktop)]
-pub use period::Period;
+pub use period::{midnight, Period};
+pub use period_pattern::DatedNotes;
 
 /// The locale of the locale tokens (`gggg`, `ww`, `e`, `L`, `LL`, `LT`): the `language` key of the
 /// vault. Names of days and months are English in every other token.

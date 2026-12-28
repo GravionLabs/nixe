@@ -7,7 +7,7 @@
 //! writing the files); paths in and out are vault-relative, and a path outside the vault is refused. Protocol handling
 //! is the SDK's (`rmcp`).
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cli::{note_path, select_roots, CliError};
 use crate::index::{self, read, scan, search, tasks};
+pub(crate) use crate::vault::resolve::refuse_outside;
 use crate::vault::resolve::resolve_link;
 use crate::workspace::WorkspaceRoot;
 
@@ -268,21 +269,6 @@ impl VaultServer {
         note_path(conn, name).map_err(|e| match e {
             CliError::Usage(m) | CliError::Failed(m) => m,
         })
-    }
-}
-
-/// Refuses absolute paths and `..`: a path argument names a place inside the vault.
-pub(crate) fn refuse_outside(name: &str) -> Result<(), String> {
-    let path = Path::new(name);
-    let escapes = path.is_absolute()
-        || name.starts_with(['/', '\\'])
-        || name.contains(':') && name.as_bytes().get(1) == Some(&b':')
-        || path.components().any(|c| matches!(c, Component::ParentDir))
-        || name.split(['/', '\\']).any(|part| part == "..");
-    if escapes {
-        Err(format!("{name}: the path is outside the vault"))
-    } else {
-        Ok(())
     }
 }
 
@@ -559,23 +545,6 @@ impl VaultServer {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn paths_leaving_the_vault_are_refused() {
-        for bad in [
-            "../x.md",
-            "a/../../x",
-            "/etc/passwd",
-            "\\win",
-            "C:\\x",
-            "..",
-        ] {
-            assert!(refuse_outside(bad).is_err(), "{bad}");
-        }
-        for good in ["Note", "folder/Deep.md", "./Note.md", "a..b.md"] {
-            assert!(refuse_outside(good).is_ok(), "{good}");
-        }
-    }
 
     /// A stand-in for the network: the public rule refuses every server a test can start.
     #[cfg(desktop)]

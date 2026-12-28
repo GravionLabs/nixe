@@ -5,13 +5,13 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, FixedOffset, NaiveTime};
+use chrono::{DateTime, FixedOffset};
 
 use crate::cli::CliError;
 use crate::cli_write::{appended, open_in_viewer};
 use crate::daily;
 use crate::fileops;
-use crate::moment::{Locale, Period};
+use crate::moment::{midnight, Locale, Period};
 
 /// Creates the note of the period of `now` from its template when it does not exist; returns its
 /// path.
@@ -19,8 +19,7 @@ fn ensure(root: &Path, period: Period, now: &DateTime<FixedOffset>) -> Result<Pa
     let config = fileops::periodic_notes_config(root, period);
     let format = config.format.as_deref().unwrap_or_default();
     let first = period.first_day(now.date_naive(), format, Locale::of_vault(root));
-    // The name depends on the day alone, so a token of the time or the offset does not split a period.
-    let named = first.and_time(NaiveTime::MIN).and_utc().fixed_offset();
+    let named = midnight(first);
     let filled = first
         .and_time(now.time())
         .and_local_timezone(*now.offset())
