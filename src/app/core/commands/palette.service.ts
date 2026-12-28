@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 
 import { isUrl } from "../capture/capture-core";
-import { LinkPasteService } from "../../features/links/link-paste.service";
+import { LinkPasteService } from "../links/link-paste.service";
 import { NewLinkService } from "../links/new-link.service";
 import { DocumentService } from "../file/document.service";
 import { EditorService } from "../editor/editor.service";

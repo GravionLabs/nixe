@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { BaseCell, BaseResult } from "../../core/file/backend";
+import type { BaseCell, BaseResult } from "../file/backend";
 import {
   collectionOf,
   collectionRows,

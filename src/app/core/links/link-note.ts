@@ -1,6 +1,6 @@
 // A link note read from its text, and the changes the Links view writes into it.
-import { splitFrontmatter } from "../../core/markdown/frontmatter";
-import { changeProperty, removeProperty } from "../../core/markdown/property-change";
+import { splitFrontmatter } from "../markdown/frontmatter";
+import { changeProperty, removeProperty } from "../markdown/property-change";
 import { collectionOf, listOf, statusOf, tagsOf, webAddress, type LinkItem } from "./link-list";
 
 /** A link note as its own text says it. */

@@ -19,7 +19,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
 import { CollectionChoice } from "./collection-choice";
-import { LinksViewService } from "./links-view.service";
+import { LinksViewService } from "../../core/links/links-view.service";
 import { TagInput } from "./tag-input";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 

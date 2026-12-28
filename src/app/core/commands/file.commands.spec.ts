@@ -6,8 +6,8 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { HxUpdateService } from "@gravionlabs/helix-app";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LinkActionsService } from "../../features/links/link-actions.service";
-import { LinksViewService } from "../../features/links/links-view.service";
+import { LinkActionsService } from "../links/link-actions.service";
+import { LinksViewService } from "../links/links-view.service";
 import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";
 import { PhotoInboxService } from "../editor/photo-inbox.service";

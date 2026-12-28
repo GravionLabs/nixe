@@ -6,11 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { parseTranslations } from "../../core/i18n/language";
 import { setUiLocale } from "../../core/i18n/ui-locale";
-import * as actionTexts from "./link-action-texts";
+import * as actionTexts from "../../core/links/link-action-texts";
 import { archiveBadges } from "./link-card";
-import { colorName } from "./collection-colors";
+import { colorName } from "../../core/links/collection-colors";
 import { collectionName } from "./collection-actions.service";
-import type { LinkItem } from "./link-list";
+import type { LinkItem } from "../../core/links/link-list";
 import { linksTexts } from "./links-texts";
 
 /** The texts of the Links view with the real German translation file (docs/frontend/i18n.md). */

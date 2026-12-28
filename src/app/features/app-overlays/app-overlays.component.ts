@@ -22,7 +22,7 @@ import { FolderRoleComponent } from "../folder-role/folder-role.component";
 import { HighlightCommentDialogComponent } from "../highlights/highlight-comment-dialog.component";
 import { LicensesDialogComponent } from "../licenses/licenses-dialog.component";
 import { LinkPreviewComponent } from "../link-preview/link-preview.component";
-import { LinkActionsService } from "../links/link-actions.service";
+import { LinkActionsService } from "../../core/links/link-actions.service";
 import { LinkDialogComponent } from "../links/link-dialog.component";
 import { NewLinkComponent } from "../links/new-link.component";
 import { NewVaultComponent } from "../new-vault/new-vault.component";

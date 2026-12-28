@@ -1,7 +1,7 @@
 // What a card of the Links view shows of its link: cover, favicon, badges, host and date.
 import { displayDate } from "../../core/date";
 import type { NoteFormats } from "../../core/file/backend-vault";
-import type { LinkItem } from "./link-list";
+import type { LinkItem } from "../../core/links/link-list";
 
 export type ArchiveFormat = "reader" | "html" | "screenshot" | "pdf" | "image";
 

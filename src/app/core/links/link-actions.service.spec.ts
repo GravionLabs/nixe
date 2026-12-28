@@ -14,13 +14,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { PaletteService } from "../../core/commands/palette.service";
-import { DocumentService } from "../../core/file/document.service";
-import { TabsService } from "../../core/tabs/tabs.service";
-import { FolderRolesService } from "../../core/workspace/folder-roles.service";
-import { VaultUndoService } from "../../core/workspace/vault-undo.service";
-import { VaultOpsService } from "../../core/workspace/vault-ops.service";
-import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { PaletteService } from "../commands/palette.service";
+import { DocumentService } from "../file/document.service";
+import { TabsService } from "../tabs/tabs.service";
+import { FolderRolesService } from "../workspace/folder-roles.service";
+import { VaultUndoService } from "../workspace/vault-undo.service";
+import { VaultOpsService } from "../workspace/vault-ops.service";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { LinkActionsService } from "./link-actions.service";
 import { linkCommands } from "./link.commands";
 

@@ -19,7 +19,7 @@ import { TemplateService } from "../templates/template.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { NewLinkService } from "../links/new-link.service";
-import { LinkPasteService } from "../../features/links/link-paste.service";
+import { LinkPasteService } from "../links/link-paste.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { CommandRegistry } from "./command-registry";
 import { PaletteService, parseQuery } from "./palette.service";

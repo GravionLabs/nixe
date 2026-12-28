@@ -1,11 +1,11 @@
 import { Injectable, inject } from "@angular/core";
 
-import { isUrl } from "../../core/capture/capture-core";
-import { backend } from "../../core/file/backend";
-import { commandErrorMessage } from "../../core/i18n/command-error";
-import { NewLinkService } from "../../core/links/new-link.service";
-import { TabsService } from "../../core/tabs/tabs.service";
-import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { isUrl } from "../capture/capture-core";
+import { backend } from "../file/backend";
+import { commandErrorMessage } from "../i18n/command-error";
+import { NewLinkService } from "./new-link.service";
+import { TabsService } from "../tabs/tabs.service";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { LinksViewService } from "./links-view.service";
 
 /**

@@ -73,7 +73,7 @@ import { FoldStateService } from "../../core/fold/fold-state.service";
 import { editorBehavior, noteName, openFind } from "./editor-extensions";
 import { editorLook } from "./editor-look";
 import { revealCursor } from "./reveal-cursor";
-import { dispatchText } from "./text-change";
+import { dispatchText } from "../../core/editor/text-change";
 import { BaseBlocks } from "../bases/base-blocks";
 import { ExternalCompareComponent } from "./external-compare.component";
 import type { LivePreviewHooks } from "./live-preview";

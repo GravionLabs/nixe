@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { NewLinkService } from "../../core/links/new-link.service";
+import type { NewLinkService } from "./new-link.service";
 import type { LinksViewService } from "./links-view.service";
 import { newLinkCommand } from "./new-link.command";
 

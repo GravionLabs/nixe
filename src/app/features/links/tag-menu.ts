@@ -1,6 +1,6 @@
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 
-import type { LinkItem } from "./link-list";
+import type { LinkItem } from "../../core/links/link-list";
 import type { TagActionsService } from "./tag-actions.service";
 
 // The menu gives the focus back to its row after the command; the edit starts after that, or the

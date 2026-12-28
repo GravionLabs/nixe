@@ -2,23 +2,23 @@ import { Injectable, computed, inject, signal } from "@angular/core";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { PaletteService } from "../../core/commands/palette.service";
-import { backend } from "../../core/file/backend";
+import { PaletteService } from "../commands/palette.service";
+import { backend } from "../file/backend";
 import type {
   FailedLink,
   LinkMoveRequest,
   LinkMoves,
   TrashedArchiveFile,
   TrashedLink,
-} from "../../core/file/backend-vault";
-import { DocumentService } from "../../core/file/document.service";
-import { NoteEditService } from "../../core/file/note-edit.service";
-import { NewLinkService } from "../../core/links/new-link.service";
-import { basename, dirname, joinPath } from "../../core/markdown/paths";
-import { TabsService } from "../../core/tabs/tabs.service";
-import { VaultOpsService } from "../../core/workspace/vault-ops.service";
-import { VaultUndoService } from "../../core/workspace/vault-undo.service";
-import { WorkspaceService } from "../../core/workspace/workspace.service";
+} from "../file/backend-vault";
+import { DocumentService } from "../file/document.service";
+import { NoteEditService } from "../file/note-edit.service";
+import { NewLinkService } from "./new-link.service";
+import { basename, dirname, joinPath } from "../markdown/paths";
+import { TabsService } from "../tabs/tabs.service";
+import { VaultOpsService } from "../workspace/vault-ops.service";
+import { VaultUndoService } from "../workspace/vault-undo.service";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { collectionRows, type LinkItem, type LinkStatus } from "./link-list";
 import { moveChoices } from "./link-menu";
 import {
@@ -29,8 +29,8 @@ import {
   type LinkChanges,
   type LinkNote,
 } from "./link-note";
-import { changeProperty } from "../../core/markdown/property-change";
-import { commandErrorMessage } from "../../core/i18n/command-error";
+import { changeProperty } from "../markdown/property-change";
+import { commandErrorMessage } from "../i18n/command-error";
 import * as t from "./link-action-texts";
 
 /** The dialog of a link: all its fields, or only the collection. */

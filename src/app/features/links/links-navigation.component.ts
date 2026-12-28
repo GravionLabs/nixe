@@ -22,12 +22,12 @@ import {
 
 import { basename } from "../../core/markdown/paths";
 import { CollectionActionsService } from "./collection-actions.service";
-import { swatch } from "./collection-colors";
+import { swatch } from "../../core/links/collection-colors";
 import { collectionMenu } from "./collection-menu";
-import type { CollectionRow, LinkItem, TagRow } from "./link-list";
+import type { CollectionRow, LinkItem, TagRow } from "../../core/links/link-list";
 import { pasteKeys } from "./link-paste-hint";
 import type { NavigationSection } from "./links-dashboard.component";
-import { LinksViewService, type LinksPage } from "./links-view.service";
+import { LinksViewService, type LinksPage } from "../../core/links/links-view.service";
 import { TagActionsService } from "./tag-actions.service";
 import { tagMenu } from "./tag-menu";
 

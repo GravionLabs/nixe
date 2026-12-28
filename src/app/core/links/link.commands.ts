@@ -1,4 +1,4 @@
-import type { Command } from "../../core/commands/command-registry";
+import type { Command } from "../commands/command-registry";
 import type { LinkActionsService } from "./link-actions.service";
 import type { LinkItem } from "./link-list";
 
