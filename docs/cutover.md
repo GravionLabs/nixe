@@ -9,7 +9,7 @@ every shortcut can be changed in **Settings → Shortcuts**.
 | Workflow | The Nixe way | Check |
 |---|---|---|
 | Capture | `Mod+N` creates a note in the new-note folder of the vault. From a terminal: `nixe new <title>`, `nixe append --inbox <text>` (see [cli.md](cli.md)). | [x] |
-| Daily note | `Mod+Shift+D` opens today's note and creates it from its template. "Open previous / next daily note" are in the palette (`Mod+P`). Folder, date format and template come from `.nixe/config.json` (`daily`), imported from `.obsidian/` when the vault is opened. | [x] |
+| Daily note | `Mod+Shift+D` opens today's note and creates it from its template. "Open previous / next daily, weekly or monthly note" are in the palette (`Mod+P`). Folder, date format and template come from `.nixe/config.json` (`daily`), imported from `.obsidian/` when the vault is opened. | [x] |
 | Template | In the editor, run **Insert template** from the palette. `{{date}}`, `{{time}}` and `{{title}}` are replaced. | [x] |
 | Link | Type `[[` in the editor; click a link in the reading view to follow it; hover it for a preview. `Mod+Shift+B` shows the backlinks, `Mod+[` and `Mod+]` go back and forward. | [x] |
 | Rename | Select the note in the sidebar and press `F2`, or use **Rename** in its context menu. Open a few notes that link to it afterwards and run **Vault health** (or `nixe check`) to confirm no link broke. | [x] |

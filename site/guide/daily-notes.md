@@ -13,10 +13,10 @@ Press `Ctrl/Cmd+Shift+D`, run **Open today's daily note**, or click **Daily note
 | Command | Opens |
 |---|---|
 | **Open today's daily note** | Today's note |
-| **Open previous daily note** | The nearest daily note before the open one |
-| **Open next daily note** | The nearest daily note after the open one |
+| **Open previous daily, weekly or monthly note** | The nearest daily note before the open one |
+| **Open next daily, weekly or monthly note** | The nearest daily note after the open one |
 
-Previous and next skip the days without a note.
+Previous and next skip the days without a note. When the open note is not a daily note, they start from today. With a [weekly or monthly note](#weekly-and-monthly-notes) open, they go to the weekly or monthly note before or after it.
 
 ### Where the daily notes go
 
@@ -63,7 +63,20 @@ The note of 9 December 2026 is then `2026/12/2026-12-09.md`. Nixe creates the fo
 
 ## Weekly and monthly notes
 
-Besides the daily note you can keep one note per week and one per month. Run **Open this week's note** or **Open this month's note** in the command palette, on the computer and on the phone. Nixe creates the note first if it does not exist yet; an existing note is opened as it is. Neither command has a shortcut; you can give each one.
+Besides the daily note you can keep one note per week and one per month. Run **Open this week's note** or **Open this month's note** in the command palette, on the computer and on the phone. Nixe creates the note first if it does not exist yet; an existing note is opened as it is.
+
+From an open note you get to the notes around it:
+
+| Command | With this note open | Opens |
+|---|---|---|
+| **Open the week of this note** | A daily note | The weekly note of that day |
+| **Open the month of this note** | A daily or weekly note | The monthly note of that day, or of the first day of that week |
+| **Open previous daily, weekly or monthly note** | A weekly or monthly note | The nearest weekly or monthly note before it |
+| **Open next daily, weekly or monthly note** | A weekly or monthly note | The nearest weekly or monthly note after it |
+
+The first two create the note if it does not exist yet; previous and next skip the weeks and months without a note. None of these commands has a shortcut; you can [give each one](./shortcuts#change-a-shortcut).
+
+Nixe knows a weekly or monthly note by its folder and its name. The name must be exactly what the format makes, and the format needs a year and a week, or a year and a month. For weeks, use `gggg-[W]ww` or `GGGG-[W]WW`: with `YYYY` two weeks around New Year can get the same name.
 
 `nixe weekly` and `nixe monthly` open the same files from the [command line](./command-line).
 
@@ -190,5 +203,7 @@ Captured {{date}} at {{time}}
 | **Daily note template not found** | The template of daily notes does not exist. Fix its path in the vault configuration |
 | **Weekly note template not found** / **Monthly note template not found** | The template named in the message does not exist. Fix `template` under `weekly` or `monthly` |
 | **No previous daily note.** / **No next daily note.** | There is none in that direction, or the format has no year, month and day |
+| **No previous weekly note.** / **No next weekly note.**, and the same for monthly | There is none in that direction |
+| **This command needs a daily note.** / **This command needs a daily or weekly note.** | Open such a note first. If one is open, its name does not fit the format, or the format has no year, month and day (for a week: no year and week) |
 | **Insert template** lists nothing | No template folder is set, or it has no notes |
 | The capture shortcut does nothing | A message said the shortcut is not valid, or another program uses it. Try another one |

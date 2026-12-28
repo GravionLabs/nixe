@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dailyPath, neighborDaily, parseDailyPath } from "./daily-core";
+import { dailyPath, dailyReader } from "./daily-core";
 
 const day = new Date(2026, 2, 2, 14, 7);
 
@@ -35,31 +35,37 @@ describe("dailyPath", () => {
   });
 });
 
-describe("parseDailyPath", () => {
+describe("dailyReader", () => {
   const nested = { folder: "Journal", format: "YYYY/MM/YYYY-MM-DD" };
 
   it("reads the date of a nested path", () => {
-    expect(parseDailyPath("Journal/2026/03/2026-03-02.md", nested)).toEqual(new Date(2026, 2, 2));
+    expect(dailyReader(nested)("Journal/2026/03/2026-03-02.md")).toEqual(new Date(2026, 2, 2));
   });
 
   it("rejects other folders, names and impossible dates", () => {
-    expect(parseDailyPath("Other/2026/03/2026-03-02.md", nested)).toBeNull();
-    expect(parseDailyPath("Journal/2026/03/notes.md", nested)).toBeNull();
-    expect(parseDailyPath("Journal/2026/02/2026-02-30.md", nested)).toBeNull();
-    expect(parseDailyPath("Journal/2026/03/2026-03-02.png", nested)).toBeNull();
+    expect(dailyReader(nested)("Other/2026/03/2026-03-02.md")).toBeNull();
+    expect(dailyReader(nested)("Journal/2026/03/notes.md")).toBeNull();
+    expect(dailyReader(nested)("Journal/2026/02/2026-02-30.md")).toBeNull();
+    expect(dailyReader(nested)("Journal/2026/03/2026-03-02.png")).toBeNull();
   });
 
   it("reads month names and ordinals; other tokens match anything", () => {
-    expect(parseDailyPath("March 2nd, 2026.md", { folder: "", format: "MMMM Do, YYYY" })).toEqual(
+    expect(dailyReader({ folder: "", format: "MMMM Do, YYYY" })("March 2nd, 2026.md")).toEqual(
       new Date(2026, 2, 2),
     );
-    expect(
-      parseDailyPath("2026-03-02 Monday.md", { folder: "", format: "YYYY-MM-DD dddd" }),
-    ).toEqual(new Date(2026, 2, 2));
+    expect(dailyReader({ folder: "", format: "YYYY-MM-DD dddd" })("2026-03-02 Monday.md")).toEqual(
+      new Date(2026, 2, 2),
+    );
+  });
+
+  it("takes anything for the week, which it does not read", () => {
+    const config = { folder: "", format: "YYYY-MM-DD [W]ww" };
+    expect(dailyReader(config)("2026-03-02 Wxx.md")).toEqual(new Date(2026, 2, 2));
+    expect(dailyReader({ folder: "", format: "gggg-MM-DD" })("2026-03-02.md")).toBeNull();
   });
 
   it("cannot read a format without year, month and day", () => {
-    expect(parseDailyPath("2026-03.md", { folder: "", format: "YYYY-MM" })).toBeNull();
+    expect(dailyReader({ folder: "", format: "YYYY-MM" })("2026-03.md")).toBeNull();
   });
 });
 
@@ -72,30 +78,6 @@ describe("L and LL formats", () => {
   ] as const)("%s %s: the path of a day is read back", (locale, format, name) => {
     const config = { folder: "", format, locale };
     expect(dailyPath(new Date(2026, 2, 2), config)).toBe(`${name}.md`);
-    expect(parseDailyPath(`${name}.md`, config)).toEqual(new Date(2026, 2, 2));
-  });
-});
-
-describe("neighborDaily", () => {
-  const config = { folder: "", format: "YYYY/MM/YYYY-MM-DD" };
-  const files = [
-    "2026/02/2026-02-27.md",
-    "2026/03/2026-03-02.md",
-    "2026/03/2026-03-05.md",
-    "Note.md",
-    "2026/03/2026-03-09.md",
-  ];
-
-  it("finds the nearest earlier and later note", () => {
-    expect(neighborDaily(files, new Date(2026, 2, 5, 18), -1, config)).toBe(
-      "2026/03/2026-03-02.md",
-    );
-    expect(neighborDaily(files, new Date(2026, 2, 5, 18), 1, config)).toBe("2026/03/2026-03-09.md");
-    expect(neighborDaily(files, new Date(2026, 2, 3), 1, config)).toBe("2026/03/2026-03-05.md");
-  });
-
-  it("is null at the ends", () => {
-    expect(neighborDaily(files, new Date(2026, 1, 27), -1, config)).toBeNull();
-    expect(neighborDaily(files, new Date(2026, 2, 9), 1, config)).toBeNull();
+    expect(dailyReader(config)(`${name}.md`)).toEqual(new Date(2026, 2, 2));
   });
 });

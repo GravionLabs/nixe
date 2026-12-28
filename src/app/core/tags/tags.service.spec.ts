@@ -37,6 +37,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  localStorage.clear();
   vaultRoot.set("/v");
   indexStatus.set(status("ready"));
   revision.set(0);
@@ -162,6 +163,50 @@ describe("TagsService", () => {
     expect(show).toHaveBeenCalledWith("search");
     expect(setQuery).toHaveBeenCalledWith("tag:#work/next");
     expect(remember).toHaveBeenCalledWith("tag:#work/next");
+  });
+
+  it.each([
+    [null, "name"],
+    ["count", "count"],
+    ["size", "name"],
+  ])("starts with the stored order %j as %s", (stored, sort) => {
+    if (stored) localStorage.setItem("nixe.tags.sort", stored);
+    expect(TestBed.inject(TagsService).sort()).toBe(sort);
+  });
+
+  it("orders the rows and stores the order", async () => {
+    fakeBackend({
+      tagTree: async () => [
+        { tag: "a", count: 1, total: 1 },
+        { tag: "b", count: 2, total: 2 },
+      ],
+    });
+    const service = TestBed.inject(TagsService);
+    await service.refresh();
+    expect(tags(service)).toEqual(["a", "b"]);
+    service.setSort("count");
+    expect(tags(service)).toEqual(["b", "a"]);
+    expect(localStorage.getItem("nixe.tags.sort")).toBe("count");
+  });
+
+  it("unfolds the parents of matches without changing the folding", async () => {
+    fakeBackend({ tagTree: async () => rows("a", "a/b", "c", "c/d") });
+    const service = TestBed.inject(TagsService);
+    await service.refresh();
+    service.toggle("c");
+    service.text.set("b");
+    expect(tags(service)).toEqual(["a", "a/b"]);
+    service.toggle("a");
+    expect(tags(service)).toEqual(["a", "a/b"]);
+    service.text.set("");
+    expect(tags(service)).toEqual(["a", "c", "c/d"]);
+  });
+
+  it("drops the filter text with another vault", () => {
+    const service = TestBed.inject(TagsService);
+    service.text.set("a");
+    vaultRoot.set("/w");
+    expect(service.text()).toBe("");
   });
 
   it.each([

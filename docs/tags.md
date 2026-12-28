@@ -18,6 +18,19 @@ The additional folders of a workspace are not listed.
   while the vault stays open.
 - The roles are `tree` and `treeitem` with level and expanded state.
 
+## Sort and filter
+
+- A control above the tree chooses *Name* (default) or *Count*. The order applies to the siblings of
+  every level. By name case does not count, numbers go by value and the rules are those of the app's
+  language; by count the highest `total` stands first, equal ones by name. The choice is kept in
+  `localStorage` (`nixe.tags.sort`); an unknown value gives *Name*.
+- The field filters while typing: a tag stays when its full tag contains the text, without regard to
+  case; one leading `#` is ignored. The parents of a match stay and are unfolded, and their fold
+  buttons are disabled; what the user had unfolded is not changed and applies again once the field is
+  empty. When nothing matches the view shows *No tags match the filter*.
+- Escape empties the field, Down moves to the first row. The text stays while the vault stays open.
+- Control and field show only when the vault has a tag.
+
 ## Keys and clicks
 
 | Input | Does |
@@ -61,5 +74,6 @@ The command `rename_tag` (#2108) renames a tag in all notes; the app has no menu
 
 ## Code
 
-`src/app/core/tags/tag-tree.ts` turns the rows into the tree (pure), `tags.service.ts` holds the
+`src/app/core/tags/tag-tree.ts` turns the rows into the tree, sorts and filters it (pure),
+`tags.service.ts` holds the
 state and is the only place that calls the backend, `src/app/features/tags/` shows it.

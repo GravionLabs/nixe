@@ -109,7 +109,7 @@ Keys Nixe does not know stay in the file when it saves.
 
 ## Coming from Obsidian
 
-When you open a folder that has `.obsidian/` but no `.nixe/config.json`, Nixe copies what it can use once: the folder of new notes (or that they go next to the current note), the link format, the attachment folder, the template folder, the daily notes and the bookmarks. A message says what it imported. The new files show up in your next Git commit.
+When you open a folder that has `.obsidian/` but no `.nixe/config.json`, Nixe copies what it can use once: the folder of new notes (or that they go next to the current note), the link format, the attachment folder, the template folder, the daily notes, the weekly and monthly notes of the plugin Periodic Notes and the bookmarks. A message says what it imported. The new files show up in your next Git commit.
 
 A `.nixe/config.json` from an older Nixe (`schemaVersion` 1) gets the link format, "next to the current note" and an attachment folder next to the note from `.obsidian/app.json` once, where it does not set them yet; then it says `schemaVersion: 2`.
 
