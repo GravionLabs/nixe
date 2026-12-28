@@ -126,7 +126,7 @@ export function noteCommands(): Command[] {
       id: "show-tags",
       group: "Navigate",
       title: $localize`:@@command.showTags:Show tags`,
-      when: () => desktop && inVault(),
+      when: inVault,
       run: () => shell.show("tags"),
     },
     {

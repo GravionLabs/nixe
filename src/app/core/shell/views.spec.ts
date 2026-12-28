@@ -92,12 +92,12 @@ describe("views registry", () => {
     expect(findView("tasks")?.shortcutCommand).toBe("show-tasks");
   });
 
-  it("offers the tags right below the tasks, in a vault on the desktop only (#2105)", () => {
+  it("offers the tags right below the tasks, in a vault, on iOS too (#2105, #2107)", () => {
     const ids = (vault: boolean, desktop: boolean) =>
       availableViews({ vault, git: false, desktop }).map((v) => v.id);
     expect(ids(true, true)[ids(true, true).indexOf("tasks") + 1]).toBe("tags");
     expect(ids(false, true)).not.toContain("tags");
-    expect(ids(true, false)).not.toContain("tags");
+    expect(ids(true, false)).toContain("tags");
     expect(findView("tags")?.shortcutCommand).toBe("show-tags");
   });
 

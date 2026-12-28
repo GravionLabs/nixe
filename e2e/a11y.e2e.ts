@@ -105,6 +105,13 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     const canvas = page.getByRole("img", { name: "Graph of the notes and their links" });
     await expect(canvas.or(page.getByText("The graph needs WebGL")).first()).toBeVisible();
   },
+  "phone-drawer-tags": async (page) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Menu" }).click();
+    const drawer = page.locator("app-mobile-drawer");
+    await drawer.getByRole("button", { name: "Tags", exact: true }).click();
+    await expect(drawer.getByRole("treeitem").first()).toBeVisible();
+  },
   "new-vault": async (page) => {
     await openPalette(page);
     await page.getByRole("combobox").fill(">New vault");

@@ -1,8 +1,8 @@
 # Tags
 
 The view *Tags* of the activity bar shows all tags of the vault as a tree with the number of notes
-(#2105). It is below *Tasks* in an open vault, in the desktop shell only (the phone does not show it
-yet); the command *Show tags* (`show-tags`) opens it and can get a shortcut.
+(#2105). It is below *Tasks* in an open vault; the command *Show tags* (`show-tags`) opens it and can get a shortcut. The phone
+layout has it as a section of the drawer ([below](#phone), #2107).
 
 ![The Tags view with two unfolded tags](../site/public/screenshots/tags-light.png)
 
@@ -40,6 +40,13 @@ The additional folders of a workspace are not listed.
 | Tab | Reaches the rows |
 | Right, Left | Unfolds and folds; on an unfolded tag Right goes to the first nested one, and on a tag that is folded or has none below Left goes to the parent |
 | Up, Down | Moves between the rows |
+
+## Phone
+
+The drawer has the section *Tags* after *Tasks*, with the same view; *Show tags* opens the drawer
+there. A tap on a tag switches the drawer to the search with the notes of the tag, and the drawer stays
+open. The rows and fold buttons have the touch sizes of the other lists (the name starts after the
+2.75rem wide fold button), and the filter field has a text of 16px, so iOS does not zoom.
 
 ## Updates and states
 
