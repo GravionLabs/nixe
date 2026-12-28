@@ -65,6 +65,11 @@ fn what_is_no_such_tag_stays_byte_for_byte() {
         "<a href=\"#work\">x</a>",
         "text <a\n  class=\"b\" href='#work'>x</a>",
         "<!-- #work -->",
+        "see [the part\nabout it](#work)",
+        "[x](\r\n#work)",
+        "[x\ny](a.md \"#work\")",
+        "[a]:\n#work",
+        "> <a\n> href=\"#work\">x</a>",
         "---\ntitle: '#work'\ntopics: [work]\n---\ntext",
     ] {
         assert_eq!(renamed(text, "work", "job"), None, "{text}");

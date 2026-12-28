@@ -116,7 +116,9 @@ are not read or rewritten, and a `%%` in it (a Mermaid comment) opens no comment
 What a tag is, is decided in one place too (`vault/meta/tags.rs`): the index and the rename of a tag
 (`vault/retag.rs`) use the same scanner, which returns the places of the tags
 ([rules](../tags.md#rename-a-tag)). `vault/meta/targets.rs` blanks what holds none before the scan:
-web addresses, HTML tags and comments, and the targets of link definitions, as the reader does.
+web addresses, HTML tags and comments, and the targets of links and link definitions, as the reader
+does. These may span the lines of one paragraph, also in a quote or a list
+(`targets/paragraphs.rs`, `targets/links.rs`).
 
 A rename or move rewrites every form that points to a moved file: `[[wikilinks]]` and
 `![[embeds]]`, Markdown links and images (`(dest)` and `(<dest>)`), link reference definitions

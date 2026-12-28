@@ -7,17 +7,27 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::file_links::reference_destination;
-use super::heading;
+use links::{definitions, link_targets};
+use paragraphs::Paragraphs;
+
+mod links;
+mod paragraphs;
 
 /// `rest` (the prose `text` with its links blanked, of the same length) with the insides of the
-/// addresses, HTML tags and comments and the targets of definitions blanked byte for byte.
+/// addresses, HTML tags and comments and the targets of links and definitions blanked byte for byte.
+/// `scan_links` reads one line; here a link, a definition or a tag may span the lines of a paragraph.
 pub(super) fn blank_targets(text: &str, rest: &str) -> String {
     let mut out = rest.as_bytes().to_vec();
-    let spans = addresses_and_html(text)
-        .into_iter()
-        .chain(definitions(text));
-    for byte in spans.flatten() {
+    let paragraphs = Paragraphs::new(text);
+    let text = &paragraphs.text;
+    let (mut spans, html) = addresses_and_html(&paragraphs);
+    for place in &paragraphs.places {
+        spans.extend(definitions(text, place));
+        spans.extend(link_targets(text, rest, place.clone(), &html));
+    }
+    // Their angle brackets stay, as a `#` right behind one starts no tag.
+    spans.extend(html.into_iter().map(|tag| tag.start + 1..tag.end - 1));
+    for byte in spans.into_iter().flatten() {
         if out[byte] != b'\n' {
             out[byte] = b' ';
         }
@@ -54,81 +64,40 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     .expect("a valid pattern")
 });
 
-/// The addresses, and the insides of HTML tags, comments and `<addresses>`: their angle brackets
-/// stay, as a `#` right behind one starts no tag.
-fn addresses_and_html(text: &str) -> Vec<Range<usize>> {
-    let mut out = Vec::new();
+/// The addresses, and the HTML tags, comments and `<addresses>`.
+fn addresses_and_html(paragraphs: &Paragraphs) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+    let text = &paragraphs.text;
+    let (mut addresses, mut html) = (Vec::new(), Vec::new());
     let mut at = 0;
     while let Some(found) = TOKEN.captures_at(text, at) {
         let whole = found.get(0).map_or(at..at + 1, |m| m.range());
         at = whole.end;
-        let line_start = text[..whole.start].rfind('\n').map_or(0, |i| i + 1);
         if found.name("url").is_some() {
             // `xhttps://` is another scheme.
             let before = text[..whole.start].bytes().next_back();
             if !before.is_some_and(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b)) {
-                out.push(whole);
+                addresses.push(whole);
             }
         } else if found.name("comment").is_some() || found.name("tag").is_some() {
-            // Only a comment at the start of its line goes on behind a blank line.
-            let block = found.name("comment").is_some()
-                && text[line_start..whole.start].trim_start().is_empty();
-            if block || !has_blank_line(&text[whole.clone()]) {
-                out.push(whole.start + 1..whole.end - 1);
+            let is_block = paragraphs.is_block(&whole);
+            // A comment that starts its line is a block of its own and goes on behind a blank line.
+            let is_one = if found.name("comment").is_some() && paragraphs.starts_line(whole.start) {
+                is_block
+            } else {
+                paragraphs.is_in_one(&whole) || (is_block && !has_blank_line(&text[whole.clone()]))
+            };
+            if is_one {
+                html.push(whole);
             } else {
                 at = whole.start + 1;
             }
         }
     }
-    out
+    (addresses, html)
 }
 
 fn has_blank_line(text: &str) -> bool {
     text.split('\n').skip(1).any(|line| line.trim().is_empty())
-}
-
-/// The targets and titles of the link reference definitions `[label]: target "title"`, also in
-/// quotes and lists.
-fn definitions(text: &str) -> Vec<Range<usize>> {
-    static CONTAINERS: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(?:\s*>)*(\s*(?:[-*+]|[0-9]{1,9}[.)])\s)*").expect("a valid pattern")
-    });
-    static RULE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^\s*(?:[-*_=]\s*){3,}$").expect("a valid pattern"));
-    let mut out = Vec::new();
-    let mut start = 0;
-    // A definition does not interrupt a paragraph.
-    let mut paragraph = false;
-    for raw in text.split_inclusive('\n') {
-        let line = raw.trim_end_matches('\n');
-        let containers = CONTAINERS.captures(line);
-        let item = containers.as_ref().is_some_and(|c| c.get(1).is_some());
-        let from = containers.and_then(|c| c.get(0)).map_or(0, |m| m.end());
-        let content = &line[from..];
-        let target = reference_destination(content)
-            .filter(|target| (item || !paragraph) && ends_definition(&content[target.end..]));
-        if let Some(target) = target {
-            out.push(start + from + target.start..start + line.len());
-            paragraph = false;
-        } else {
-            paragraph =
-                !content.trim().is_empty() && heading(content).is_none() && !RULE.is_match(line);
-        }
-        start += raw.len();
-    }
-    out
-}
-
-/// Whether nothing but one title follows the target of a definition.
-fn ends_definition(after: &str) -> bool {
-    let title = after.strip_prefix('>').unwrap_or(after).trim();
-    let mut chars = title.chars();
-    let close = match chars.next() {
-        None => return true,
-        Some('(') => ')',
-        Some(quote) => quote,
-    };
-    chars.as_str().find(close) == Some(title.len().wrapping_sub(2))
 }
 
 #[cfg(test)]
@@ -146,7 +115,7 @@ mod tests {
             "- [a]: #x",
             "# H\n[a]: #x\n[b]: #x",
             "<a href=\"#x\">x</a>",
-            "text <a\n  href='#x'\n>x</a>",
+            "text <a\n  href='#x'\n    >x</a>",
             "y <span title=\"#x\">#x</span>",
             "<!-- #x -->",
             "<!-- a\n\n#x -->",
@@ -191,6 +160,66 @@ mod tests {
             "\\https://x.org/(#x)",
             "x.org/(#x)",
             "[#x](a.md)",
+        ] {
+            assert_eq!(extract(text).tags, ["x"], "{text}");
+        }
+    }
+
+    /// As above, the results are those of the reader.
+    #[test]
+    fn a_target_on_another_line_of_its_paragraph_holds_no_tag() {
+        for text in [
+            "see [the part\nabout it](#x)",
+            "[t](\n#x)",
+            "[t\ny](a.md \"#x\")",
+            "[t\ny](a.md 'b\n#x\nc')",
+            "[t\ny]( <a b>\n(#x) )",
+            "[t\ny](a(#x))",
+            "[a [b]\nc](#x)",
+            "[![i](a.png)\nb](#x)",
+            "[a <b title=\"]\">\nc](#x)",
+            "[a \\]\nc](#x)",
+            "[ä\nö](#x)",
+            "[a\n3. b](#x)",
+            "- [a\n  b](#x)",
+            "> [a\n> b](#x)",
+            "> [a\nb](#x)",
+            "- > [a\n  > b](#x)",
+            "[a]:\n#x",
+            "[a\nb]: #x",
+            "[a]: b\n\"#x\"",
+            "[a]: b 'c\n#x\nd'\n[e]:\n#x",
+            "> [a]:\n> #x",
+            "> <a\n> href=\"#x\">y</a>",
+            "> <!-- a\n>\n> #x -->",
+        ] {
+            assert!(extract(text).tags.is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_tag_behind_the_end_of_a_paragraph_or_link_is_a_tag() {
+        for text in [
+            "[a\n\nb](#x)",
+            "[a\n- b](#x)",
+            "1. [a\n2. b](#x)",
+            "[a\n> b](#x)",
+            "[a\n***\nb](#x)",
+            "[a\n---\nb](#x)",
+            "# [a\nb](#x)",
+            "[a\n# b](#x)",
+            "[a [b](c)\nd](#x)",
+            "[a [[b]]\nd](#x)",
+            "\\[a\nb](#x)",
+            "[a\nb](c #x)",
+            "[a\nb](c) #x",
+            "[#x\nb](c)",
+            "[a]:\n\n#x",
+            "[a]: b\n\"#x\" c",
+            "[^1]:\n#x",
+            "> <!-- a\nb #x -->",
+            "text <a\n  href='#x'\n>y</a>",
+            "y <a\n> title=\"#x\">",
         ] {
             assert_eq!(extract(text).tags, ["x"], "{text}");
         }
