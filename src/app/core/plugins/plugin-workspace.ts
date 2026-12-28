@@ -2,6 +2,7 @@ import { Injectable, Injector, effect, inject, untracked } from "@angular/core";
 
 import { type Tab, TabsService } from "../tabs/tabs.service";
 import { highlightIdOf } from "../highlights/highlight-link";
+import { ReaderTabsService } from "../links/reader-tabs.service";
 import { isMarkdownPath, isPdfPath, isReaderPath, joinPath } from "../markdown/paths";
 import { parseWikilinkTarget, resolveWikilink } from "../markdown/wikilink-resolver";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -45,6 +46,7 @@ export interface ObsidianWorkspaceNotes {
 @Injectable({ providedIn: "root" })
 export class PluginWorkspace {
   private readonly tabs = inject(TabsService);
+  private readonly readers = inject(ReaderTabsService);
   private readonly vault = inject(PluginVault);
   private readonly workspace = inject(WorkspaceService);
   private readonly injector = inject(Injector);
@@ -174,13 +176,8 @@ export class PluginWorkspace {
       path = rel && root ? joinPath(root, rel) : null;
     }
     if (path === null) return;
-    if (isReaderPath(path)) {
-      const highlight = highlightIdOf(heading);
-      const options = highlight ? { highlight } : undefined;
-      if (isPdfPath(path))
-        await (options ? this.tabs.openPdf(path, options) : this.tabs.openPdf(path));
-      else await (options ? this.tabs.openEpub(path, options) : this.tabs.openEpub(path));
-    } else if (isMarkdownPath(path)) await this.openNote(path, heading ?? null, newLeaf);
+    if (isReaderPath(path)) await this.readers.open(path, highlightIdOf(heading));
+    else if (isMarkdownPath(path)) await this.openNote(path, heading ?? null, newLeaf);
   }
 
   private async openNote(path: string, anchor: string | null, newLeaf: unknown): Promise<void> {

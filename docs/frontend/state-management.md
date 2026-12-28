@@ -108,6 +108,13 @@ its back/forward history, scroll position and mode (viewer or editor) belong to 
 is created with that injector (`WorkspaceComponent` uses `ngComponentOutlet`), so the viewer and the
 editor inside need no knowledge of tabs.
 
+`TabsService` knows no reader. `EpubTabsService` (`core/epub/`) and `PdfTabsService` (`core/pdf/`) read
+a book or a PDF and then ask `TabsService` for its tab; `PdfTabsService` also owns the document until
+the tab closes ([pdf.md](pdf.md#who-owns-what)). `ReaderTabsService` (`core/links/`) picks one of them
+by the path. The general open functions (`openPreview`, `openInNewTab`, `openPinned`) hand a PDF to
+the token `PDF_OPENER` (`core/tabs/pdf-opener.ts`), which `app.config.ts` provides with
+`PdfTabsService`, so nothing in `core/tabs/` imports `core/epub/` or `core/pdf/` except types.
+
 The app-wide `DocumentService`, `EditorService` and `OutlineService` (`ACTIVE_TAB_PROVIDERS` in
 `app.config.ts`) are stand-ins that forward to the shown tab of the focused pane. Everything outside
 the panes (backlinks, outline, commands, the toolbar, the vault operations) therefore follows the

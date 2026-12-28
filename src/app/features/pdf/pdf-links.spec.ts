@@ -24,7 +24,7 @@ import { isPdfPath, isReaderPath } from "../../core/markdown/paths";
 import { BaseComponent } from "../bases/base.component";
 import { EditorComponent } from "../editor/editor.component";
 import { ViewerComponent } from "../viewer/viewer.component";
-import { linkClicksOf, wikilinkClick } from "../../../testing/link-click-stand";
+import { linkClicksOf, readerTabsOf, wikilinkClick } from "../../../testing/link-click-stand";
 
 /** A stand-in `this`: the members the code reads, and the methods of the component's prototype. */
 function stand(component: any, over: Record<string, unknown> = {}) {
@@ -33,14 +33,14 @@ function stand(component: any, over: Record<string, unknown> = {}) {
     notify: { emit: vi.fn() },
     failed: { emit: vi.fn() },
     tabs: {
-      openPdf: vi.fn(async () => null),
-      openEpub: vi.fn(),
       openPreview: vi.fn(),
       openInNewTab: vi.fn(),
       openPinned: vi.fn(),
       openBase: vi.fn(),
       notice: { set: vi.fn() },
     },
+    pdfs: { open: vi.fn(async () => null) },
+    books: { open: vi.fn() },
     bases: { holds: () => false },
     doc: { path: () => "/v/note.md", wikiRoot: () => "/v" },
     session: { path: "/v/note.md" },
@@ -53,6 +53,7 @@ function stand(component: any, over: Record<string, unknown> = {}) {
     settle: vi.fn(async () => undefined),
     ...over,
   });
+  self.readers = readerTabsOf(self);
   self.links = linkClicksOf(self);
   return self;
 }
@@ -118,7 +119,7 @@ describe.each(surfaces)("a link to a PDF in the $name", (surface) => {
     files.add("/v/Papers/Study.pdf");
     const self = make();
     await surface.markdown(self, "Papers/Study.pdf");
-    expect(self.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.pdf");
+    expect(self.pdfs.open).toHaveBeenCalledWith("/v/Papers/Study.pdf");
     noSystemApp(self);
   });
 
@@ -127,30 +128,30 @@ describe.each(surfaces)("a link to a PDF in the $name", (surface) => {
     files.add("/v/Papers/Study.pdf");
     const markdown = make();
     await surface.markdown(markdown, `Papers/Study.pdf#highlight=${id}`);
-    expect(markdown.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.pdf", { highlight: id });
+    expect(markdown.pdfs.open).toHaveBeenCalledWith("/v/Papers/Study.pdf", { highlight: id });
     const wikilink = make();
     await surface.wikilink(wikilink, `Study.PDF#highlight=${id}`);
-    expect(wikilink.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.PDF", { highlight: id });
+    expect(wikilink.pdfs.open).toHaveBeenCalledWith("/v/Papers/Study.PDF", { highlight: id });
     noSystemApp(wikilink);
   });
 
   it("ignores any other fragment of a PDF link", async () => {
     const self = make();
     await surface.wikilink(self, "Study.PDF#Introduction");
-    expect(self.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.PDF");
+    expect(self.pdfs.open).toHaveBeenCalledWith("/v/Papers/Study.PDF");
   });
 
   it("opens the tab for a wikilink into the vault", async () => {
     const self = make();
     await surface.wikilink(self, "Study.PDF");
-    expect(self.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.PDF");
+    expect(self.pdfs.open).toHaveBeenCalledWith("/v/Papers/Study.PDF");
     noSystemApp(self);
   });
 
   it("opens the tab for a wikilink with a root prefix into a further root", async () => {
     const self = make({ workspaces: { resolveLink: async () => "/papers/Study.pdf" } });
     await surface.wikilink(self, "Papers:Study.pdf");
-    expect(self.tabs.openPdf).toHaveBeenCalledWith("/papers/Study.pdf");
+    expect(self.pdfs.open).toHaveBeenCalledWith("/papers/Study.pdf");
     noSystemApp(self);
   });
 
@@ -158,7 +159,7 @@ describe.each(surfaces)("a link to a PDF in the $name", (surface) => {
     const self = make();
     await surface.markdown(self, "Gone.pdf");
     expect(self[surface.error].emit).toHaveBeenCalledWith("File not found: Gone.pdf");
-    expect(self.tabs.openPdf).not.toHaveBeenCalled();
+    expect(self.pdfs.open).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -168,13 +169,13 @@ describe.each(surfaces)("a link to a PDF in the $name", (surface) => {
     const self = make({ workspaces: { resolveLink: async () => hit } });
     await surface.wikilink(self, target);
     expect(self[surface.error].emit).toHaveBeenCalledWith(`File not found: ${target}`);
-    expect(self.tabs.openPdf).not.toHaveBeenCalled();
+    expect(self.pdfs.open).not.toHaveBeenCalled();
     noSystemApp(self);
   });
 
   it("shows the error of a PDF that cannot be read", async () => {
     const self = make();
-    self.tabs.openPdf = vi.fn(async () => {
+    self.pdfs.open = vi.fn(async () => {
       throw new Error("broken");
     });
     await surface.wikilink(self, "Study.PDF");
@@ -185,15 +186,15 @@ describe.each(surfaces)("a link to a PDF in the $name", (surface) => {
     const self = make();
     await surface.markdown(self, "https://example.org/a.pdf");
     expect(openUrl).toHaveBeenCalledWith("https://example.org/a.pdf");
-    expect(self.tabs.openPdf).not.toHaveBeenCalled();
+    expect(self.pdfs.open).not.toHaveBeenCalled();
   });
 
   it("keeps a web book whose URL ends in .pdf in the reader", async () => {
     const self = make();
     const url = "https://example.org/a.epub?name=a.pdf";
     await surface.markdown(self, url);
-    expect(self.tabs.openEpub).toHaveBeenCalledWith(url);
-    expect(self.tabs.openPdf).not.toHaveBeenCalled();
+    expect(self.books.open).toHaveBeenCalledWith(url);
+    expect(self.pdfs.open).not.toHaveBeenCalled();
   });
 });
 
@@ -207,7 +208,7 @@ describe("a click on an embed of a PDF", () => {
     document.body.append(a);
     const event = { target: a, preventDefault: vi.fn(), metaKey: false, ctrlKey: false };
     await (ViewerComponent.prototype as any).onClick.call(self, event);
-    expect(self.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.PDF");
+    expect(self.pdfs.open).toHaveBeenCalledWith("/v/Papers/Study.PDF");
   });
 
   it("opens the tab in the editor, also with the size in the source text", async () => {
@@ -217,7 +218,7 @@ describe("a click on an embed of a PDF", () => {
       { kind: "wikilink", target: "Study.PDF|300" },
       false,
     );
-    expect(self.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.PDF");
+    expect(self.pdfs.open).toHaveBeenCalledWith("/v/Papers/Study.PDF");
     expect(self.ops.createNoteForLink).not.toHaveBeenCalled();
   });
 });
@@ -226,7 +227,7 @@ describe("a row of a base that is a PDF", () => {
   it("opens the PDF tab, not the system app", async () => {
     const self = stand(BaseComponent);
     await (BaseComponent.prototype as any).open.call(self, "Papers/Study.PDF");
-    expect(self.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.PDF");
+    expect(self.pdfs.open).toHaveBeenCalledWith("/v/Papers/Study.PDF");
     expect(openPath).not.toHaveBeenCalled();
     expect(self.tabs.openPreview).not.toHaveBeenCalled();
   });

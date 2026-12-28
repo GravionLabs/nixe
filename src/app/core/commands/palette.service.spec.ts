@@ -14,6 +14,7 @@ import { SearchService } from "../index/search.service";
 import { OutlineService } from "../outline/outline.service";
 import { ShellService } from "../shell/shell.service";
 import { SwitcherService } from "../switcher/switcher.service";
+import { ReaderTabsService } from "../links/reader-tabs.service";
 import { TabsService } from "../tabs/tabs.service";
 import { TemplateService } from "../templates/template.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
@@ -43,7 +44,7 @@ describe("PaletteService", () => {
   let palette: PaletteService;
   const docOpen = vi.fn();
   const newTab = vi.fn();
-  const openPdf = vi.fn();
+  const openReader = vi.fn();
   const scrollToLine = vi.fn();
   const insert = vi.fn();
   const choose = vi.fn();
@@ -112,7 +113,8 @@ describe("PaletteService", () => {
         { provide: NewLinkService, useValue: { openCollection } },
         { provide: DocumentService, useValue: { open: docOpen, pendingLine } },
         { provide: EditorService, useValue: { editing: () => true, handle: { scrollToLine } } },
-        { provide: TabsService, useValue: { openInNewTab: newTab, openPreview: docOpen, openPdf } },
+        { provide: TabsService, useValue: { openInNewTab: newTab, openPreview: docOpen } },
+        { provide: ReaderTabsService, useValue: { open: openReader } },
         { provide: VaultOpsService, useValue: {} },
         { provide: SearchService, useValue: { setQuery: searchQuery, remember: searchRemember } },
         { provide: ShellService, useValue: { show } },
@@ -347,10 +349,10 @@ describe("PaletteService", () => {
     palette.open();
     await palette.run(palette.items()[0]);
     expect(palette.visible()).toBe(false);
-    expect(openPdf).toHaveBeenLastCalledWith("/v/Papers/Doc.PDF");
+    expect(openReader).toHaveBeenLastCalledWith("/v/Papers/Doc.PDF");
     palette.open();
     await palette.run(palette.items()[1], true);
-    expect(openPdf).toHaveBeenLastCalledWith("/w/spec.pdf");
+    expect(openReader).toHaveBeenLastCalledWith("/w/spec.pdf");
     expect(docOpen).not.toHaveBeenCalled();
     expect(newTab).not.toHaveBeenCalled();
   });

@@ -12,6 +12,7 @@ import { BaseSourceService } from "../../core/editor/base-source.service";
 import { EditorService } from "../../core/editor/editor.service";
 import type { BaseResult, BaseSort, BaseView, IndexStatus } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
+import { ReaderTabsService } from "../../core/links/reader-tabs.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import type { BaseChoice } from "../../core/tabs/tabs.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
@@ -186,9 +187,9 @@ export function render(previewTabs = true) {
     openPreview: vi.fn().mockResolvedValue(undefined),
     openInNewTab: vi.fn().mockResolvedValue(undefined),
     openBase: vi.fn(),
-    openEpub: vi.fn().mockResolvedValue(undefined),
     tabsOf: vi.fn().mockReturnValue([]),
   };
+  const openReader = vi.fn().mockResolvedValue(undefined);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -201,6 +202,7 @@ export function render(previewTabs = true) {
         useValue: { previewTabs: signal(previewTabs), dark: signal(false), zoom: signal(100) },
       },
       { provide: TabsService, useValue: tabs },
+      { provide: ReaderTabsService, useValue: { open: openReader } },
       { provide: VaultOpsService, useValue: renamer },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
     ],
@@ -219,6 +221,7 @@ export function render(previewTabs = true) {
     baseNaming,
     index,
     tabs,
+    openReader,
     el,
     fixture,
     settle: () => settle(fixture),

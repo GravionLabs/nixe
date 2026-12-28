@@ -6,12 +6,12 @@ page navigation and links (#836), its reading position (#838), find (#839), its 
 
 ## The tab
 
-`TabsService.openPdf(path)` opens a PDF as a tab of the main area (the ways to get there:
+`PdfTabsService.open(path)` opens a PDF as a tab of the main area (the ways to get there:
 [Opening a PDF](#opening-a-pdf)). In `ng serve` and the demo build, `window.__nixeDev.openPdf(path)`
 calls it too (`app.config.ts`), for the e2e tests and the screenshots.
 
 ```text
-openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, no tab)
+open(path) ── mobile? ──> PdfService.openWithSystem (system opener, no tab)
      │
      ├─ a tab shows the path already ─> focus it
      ├─ the same path is being read ──> wait for that read, focus its tab
@@ -22,9 +22,9 @@ openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, n
 
 - **Loaded first.** The document is read and parsed before the tab is created: a PDF that cannot be
   read opens no tab, and the error (of the core or of PDF.js) reaches the caller. At most one tab
-  shows a path, also when `openPdf` is called twice before the first read ends (`pdfLoads`).
+  shows a path, also when `open` is called twice before the first read ends (`loads`).
 - **Platform.** `PdfService.tabSupported` is the one check: on a mobile system (`getHxPlatformKind`)
-  `openPdf` hands the file to the system opener (`open_file`) and returns `null`.
+  `open` hands the file to the system opener (`open_file`) and returns `null`.
 - **Title.** The tab and its header show the file name without folders (`PdfFile.title`), not the
   title of the PDF's metadata; the tooltip of the tab shows the path.
 - **Not stored.** The view `pdf` is not one of the `TAB_VIEWS`: the layout of the vault does not keep
@@ -36,10 +36,11 @@ openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, n
 | --- | --- | --- |
 | `PdfFile`: path, title, the `PDFDocumentProxy`, the last page and position, the viewer handle | `core/pdf/pdf-file.ts` | as long as the tab shows the PDF |
 | `PdfService`: reads through the core, parses, the platform check, the reading position | `core/pdf/pdf.service.ts` | the app |
+| `PdfTabsService`: opens PDFs in tabs and owns each document until its tab lets go of it | `core/pdf/pdf-tabs.service.ts` | the app |
 | `PdfComponent`: header, keys and `PDFViewer` | `features/pdf/` | while the tab is shown |
 | `createPdfLinkService`: what a link of the PDF may do | `core/pdf/pdf-links.ts` | with the viewer |
 
-The tab owns the document. `TabsService` destroys it (`PdfFile.destroy()`, which ends the loading
+The tab owns the document. `PdfTabsService` destroys it (`PdfFile.destroy()`, which ends the loading
 task and its worker exactly once) when the tab closes in any way (close, close others, close all, a
 new layout, a reset) or when a note opens in it; an effect compares the tabs that were given a PDF
 with the open tabs of view `pdf`. A document that is loaded but finds no room for a tab
@@ -270,19 +271,22 @@ PDF tab (#834, #835):
   (`[[Papers:Paper.pdf]]`) and into a further root, and a Markdown link relative to the note,
   `[Paper](assets/Paper.pdf)`. An embed `![[Paper.pdf]]` stays a link that opens the tab.
 - **Missing file:** `File not found: <target>`; a wikilink to a missing PDF creates no note.
-- **Everything that opens a vault path:** bases open the file of a row with `openPdf`. Bookmarks,
+- **Everything that opens a vault path:** the file tree, the links, bases, a search hit and the quick switcher
+  open a PDF or a book with `ReaderTabsService` (`core/links/`), which picks `PdfTabsService` or
+  `EpubTabsService`. Bookmarks,
   backlinks and outgoing links, script results and every other caller of `openPreview`,
   `openInNewTab` or `openPinned` are covered by one guard in `TabsService`, so a PDF is never read as
-  text. For the same reason a folder that is opened never shows a PDF as its first page
+  text. The guard reaches `PdfTabsService` through the token `PDF_OPENER` (`core/tabs/pdf-opener.ts`,
+  provided in `app.config.ts`): `TabsService` does not import it. For the same reason a folder that is opened never shows a PDF as its first page
   (`defaultPage`).
 
-On a mobile system all of these hand the file to the system app (`openPdf`, above). Unchanged: a link
+On a mobile system all of these hand the file to the system app (`PdfTabsService.open`, above). Unchanged: a link
 to a PDF on the web opens in the system browser, and the `.pdf` badge of a saved link
 ([links.md](../links.md)) opens in the system app.
 
 Specs: `features/pdf/pdf-links.spec.ts` (viewer, editor, bases, bookmarks),
-`features/sidebar/sidebar.component.spec.ts`, `core/tabs/tabs.service.spec.ts` and the tests of
-`tree.rs`.
+`features/sidebar/sidebar.component.spec.ts`, `core/links/reader-tabs.service.spec.ts`,
+`core/pdf/pdf-tabs.service.spec.ts` (the guard) and the tests of `tree.rs`.
 
 ### Quick switcher
 
@@ -293,7 +297,7 @@ folder, ranked by the same matcher (`core/switcher/fuzzy.ts`) over the file name
   resolves wikilinks (`WorkspaceService.vaultFiles()`, command `list_vault_files`), which leaves out
   gitignored and trashed files. In a workspace it lists every root with the same command, so the
   entries carry their root and `root:name` narrows them; a root that cannot be listed has no PDFs.
-- **Open.** `PaletteService.run` calls `openPdf`. Enter and Mod+Enter do the same: a PDF has no
+- **Open.** `PaletteService.run` calls `ReaderTabsService.open`. Enter and Mod+Enter do the same: a PDF has no
   preview tab and at most one tab, which is opened or focused. On a mobile system the system opener
   takes the file.
 - **Recent.** PDFs are not added to the recent notes; with an empty query they follow those.
@@ -353,8 +357,9 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
   writing the position (key, debounce, flush, silent failure, damaged and foreign files).
 - `core/pdf/pdf-position.spec.ts` and `core/workspace/reading-root.spec.ts`: the format, the
   clamping, the key.
-- `core/tabs/tabs.service.spec.ts` (`openPdf`): loaded before the tab, errors, one tab per path,
-  destroyed once on every way a tab closes, not stored.
+- `core/pdf/pdf-tabs.service.spec.ts`: loaded before the tab, errors, one tab per path, the general
+  open functions of `TabsService`, destroyed once on every way a tab closes.
+  `core/tabs/tabs.service.spec.ts`: not stored.
 - `core/pdf/pdf-links.spec.ts`: the link service on the `PDFLinkService` of PDF.js: the schemes
   that open, the ones that do nothing, no navigation, no attachment, named destinations.
 - `core/pdf/pdf-outline.spec.ts`, `core/outline/outline.service.spec.ts` and

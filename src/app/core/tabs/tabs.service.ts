@@ -1,34 +1,23 @@
 import type { MindMapStart } from "../file/backend";
 import { sameStart } from "../mind-map/mind-map-start";
 import type { Provider } from "@angular/core";
-import {
-  Injectable,
-  Injector,
-  computed,
-  effect,
-  inject,
-  isSignal,
-  signal,
-  untracked,
-} from "@angular/core";
+import { Injectable, Injector, computed, inject, isSignal, signal } from "@angular/core";
 
 import { BaseSourceService } from "../editor/base-source.service";
 import { EditorService } from "../editor/editor.service";
-import { backend, type Highlight, type VaultChange } from "../file/backend";
+import { backend, type VaultChange } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
-import { isImagePath, isPdfPath, isRemoteEpubUrl, joinPath, toSlashes } from "../markdown/paths";
+import { isImagePath, isPdfPath, joinPath, toSlashes } from "../markdown/paths";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook } from "../epub/epub";
-import { EpubService } from "../epub/epub.service";
 import { highlightIdOf } from "../highlights/highlight-link";
-import { HighlightsService } from "../highlights/highlights.service";
 import { MobileDrawerService } from "../shell/mobile-drawer.service";
 import { closeFileTabs, flushFileTabs, relocateFileTabs } from "./file-tabs";
+import { PDF_OPENER } from "./pdf-opener";
 import { SaveQueue } from "./save-queue";
 import type { PdfFile } from "../pdf/pdf-file";
-import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
 import { MAX_TABS, clampRatio } from "./layout";
 import { MobileShellService } from "../shell/mobile-shell.service";
@@ -144,19 +133,8 @@ export class TabsService {
   /** The closed tabs, for *Reopen closed tab*; another vault starts with none. */
   readonly closed = new ClosedTabs();
 
-  /** The tabs that were given a PDF; their documents are destroyed when the tabs let go of them. */
-  private readonly pdfTabs = new Set<Tab>();
-  /** The PDFs being read, by path: a second open of the same path waits for the first one. */
-  private readonly pdfLoads = new Map<string, Promise<Tab>>();
-
   constructor() {
     this.reset();
-    // A tab that closes (in any way: close, close others, a new layout, …) or shows something else
-    // than its PDF destroys the document and its worker task.
-    effect(() => {
-      const open = new Set(this.allTabs().filter((t) => t.view() === "pdf"));
-      untracked(() => this.releasePdfs(open));
-    });
   }
 
   /** Closes everything and starts with one empty tab. */
@@ -208,146 +186,16 @@ export class TabsService {
     return tab;
   }
 
-  /**
-   * Opens the EPUB book at `path` in a reader tab; the tab that reads it already is focused. The
-   * book is read first, so a book that cannot be read opens no tab and the error reaches the caller.
-   * With `highlight` (the id of a passage link, #825) the book opens at that passage, over the saved
-   * position, also when it is open already; an id that no highlight of this book has says so and
-   * opens the book as without it.
-   */
-  async openEpub(path: string, options?: { highlight?: string | null }): Promise<Tab> {
-    const tab = await this.showEpub(path, options);
-    this.drawer.close();
-    return tab;
-  }
-
-  private async showEpub(path: string, options?: { highlight?: string | null }): Promise<Tab> {
-    // A link to a book on the web: the core downloads it once and the tab shows the local file.
-    if (isRemoteEpubUrl(path)) path = await backend.downloadEpub(path);
-    path = toSlashes(path);
-    const find = () =>
-      this.allTabs().find((t) => t.view() === "epub" && t.epub()?.path === path) ?? null;
-    const target = options?.highlight ? await this.epubTarget(path, options.highlight) : null;
-    const open = (tab: Tab) => {
-      const pane = this.panes().find((p) => p.tabs.includes(tab));
-      if (pane) this.activate(pane.id, tab.id);
-      if (target) {
-        tab.epubTarget = target;
-        void tab.epubReader?.showTarget();
-      }
-      return tab;
-    };
-    const known = find();
-    if (known) return open(known);
-    const book = await this.injector.get(EpubService).load(path);
-    // The same book may have been opened while this one was read.
-    const again = find();
-    if (again) return open(again);
-    const tab = this.newTab();
-    tab.epubTarget = target;
-    tab.epub.set(book);
-    tab.view.set("epub");
-    return tab;
-  }
-
-  /** The CFI of the highlight `id` of the book at `path`; null and a message when it has none. */
-  private async epubTarget(path: string, id: string): Promise<string | null> {
-    const store = this.injector.get(HighlightsService);
-    const at = this.injector.get(EpubService).locate(path);
-    const found = await store.resolve(id);
-    const h = found?.highlight;
-    if (found?.kind === "epub" && h?.cfi && at && h.root === at.root && h.path === at.rel) {
-      return h.cfi;
-    }
-    store.inform(
-      found
-        ? $localize`:@@tabs.highlight.otherSource:The highlight belongs to another source`
-        : $localize`:@@tabs.highlight.missing:The highlight no longer exists`,
-    );
-    return null;
-  }
-
-  /**
-   * Opens the PDF at `path` in a tab; the tab that shows it already is focused. The document is read
-   * first, so a PDF that cannot be read opens no tab and the error reaches the caller. On a mobile
-   * system the file goes to the system opener instead, and there is no tab (null).
-   */
-  async openPdf(path: string, options?: { highlight?: string | null }): Promise<Tab | null> {
-    const pdfs = this.injector.get(PdfService);
-    if (!pdfs.tabSupported) {
-      await pdfs.openWithSystem(path);
-      return null;
-    }
-    path = toSlashes(path);
-    const target = options?.highlight ? await this.pdfTarget(pdfs, path, options.highlight) : null;
-    const known = this.allTabs().find((t) => t.view() === "pdf" && t.pdf()?.path === path);
-    if (known) return this.aim(this.show(known), target);
-    // At most one tab per path: an open while the same PDF is read shows the tab of that read.
-    const pending = this.pdfLoads.get(path);
-    if (pending) return this.aim(this.show(await pending), target);
-    const load = this.loadPdf(pdfs, path).finally(() => this.pdfLoads.delete(path));
-    this.pdfLoads.set(path, load);
-    return this.aim(await load, target);
-  }
-
-  /** The PDF of `tab` goes to the passage of `target` (#829): at once when it is shown, else when it mounts. */
-  private aim(tab: Tab, target: Highlight | null): Tab {
-    const file = tab.pdf();
-    if (target && file) {
-      file.target = target;
-      file.viewer()?.showTarget();
-    }
-    return tab;
-  }
-
-  /** The highlight `id` of the PDF at `path`; null and a message when it is of another source. */
-  private async pdfTarget(pdfs: PdfService, path: string, id: string): Promise<Highlight | null> {
-    const store = this.injector.get(HighlightsService);
-    const at = pdfs.locate(path);
-    const found = await store.resolve(id);
-    const h = found?.highlight;
-    if (found?.kind === "pdf" && h?.page && at && h.root === at.root && h.path === at.rel) {
-      return h;
-    }
-    store.inform(
-      found
-        ? $localize`:@@tabs.highlight.otherSource:The highlight belongs to another source`
-        : $localize`:@@tabs.highlight.missing:The highlight no longer exists`,
-    );
-    return null;
-  }
-
-  private async loadPdf(pdfs: PdfService, path: string): Promise<Tab> {
-    const file = await pdfs.load(path);
-    let tab: Tab;
-    try {
-      tab = this.newTab();
-    } catch (error) {
-      // No room for a tab (MAX_TABS): the document has no owner, so it goes now.
-      file.destroy();
-      throw error;
-    }
-    this.pdfTabs.add(tab);
-    tab.pdf.set(file);
-    tab.view.set("pdf");
-    return tab;
+  /** A PDF is never read as a note: its opener gives it a tab or hands it to the system. */
+  private async openPdf(path: string): Promise<void> {
+    await this.injector.get(PDF_OPENER).open(path);
   }
 
   /** Shows `tab` in its pane, when it is still open. */
-  private show(tab: Tab): Tab {
+  show(tab: Tab): Tab {
     const pane = this.panes().find((p) => p.tabs.includes(tab));
     if (pane) this.activate(pane.id, tab.id);
     return tab;
-  }
-
-  /** Destroys the PDF of every tab that has one and is not among `open` (open with the view `pdf`). */
-  private releasePdfs(open: ReadonlySet<Tab>): void {
-    for (const tab of this.pdfTabs) {
-      if (open.has(tab)) continue;
-      this.pdfTabs.delete(tab);
-      tab.pdf()?.destroy();
-      tab.pdf.set(null);
-    }
   }
 
   /** Opens the `.base` file at `path` in a table tab; the tab that shows it already is focused. */
@@ -505,7 +353,7 @@ export class TabsService {
 
   /**
    * Opens a note in a new tab of the focused pane; the tab is dropped again when it fails. A PDF is
-   * never read as a note: it goes to `openPdf`.
+   * never read as a note: it goes to the `PDF_OPENER`.
    */
   async openInNewTab(
     path: string,
@@ -567,7 +415,7 @@ export class TabsService {
     path: string,
     options: NonNullable<Parameters<DocumentService["open"]>[1]>,
   ): Promise<void> {
-    if (isPdfPath(path)) return this.openPdf(path).then(() => undefined);
+    if (isPdfPath(path)) return this.openPdf(path);
     if (isImagePath(path)) {
       this.openImage(path);
       return Promise.resolve();
@@ -1012,7 +860,8 @@ export class TabsService {
     return pane.tabs.find((t) => t.id === pane.activeId) ?? pane.tabs[0];
   }
 
-  private allTabs(): Tab[] {
+  /** The tabs of every pane; read in a computed or an effect it follows them. */
+  allTabs(): Tab[] {
     return this.panes().flatMap((p) => [...p.tabs]);
   }
 
