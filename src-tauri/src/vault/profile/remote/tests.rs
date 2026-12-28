@@ -1,5 +1,5 @@
 use super::*;
-use crate::credentials::MemoryStore;
+use crate::gitprovider::Tokens;
 use crate::test_dir::TestDir;
 use crate::vault::profile::{apply_all, list, skills_of, Source};
 use git2::{IndexEntry, IndexTime, Signature};
@@ -130,11 +130,11 @@ impl App {
     }
 
     fn add(&self, source: &Origin) -> Result<Review, String> {
-        add_from(&self.base, ID, &source.url(), &MemoryStore::default())
+        add_from(&self.base, ID, &source.url(), Tokens::none())
     }
 
     fn update(&self) -> Result<Review, String> {
-        update_from(&self.base, ID, &MemoryStore::default())
+        update_from(&self.base, ID, Tokens::none())
     }
 
     fn added(source: &Origin) -> Self {
@@ -198,7 +198,8 @@ fn only_a_plain_https_url_of_an_allowed_host_is_accepted() {
         "https://github.com/example-school/profiles/",
         "https://GitHub.com/example-school/profiles",
     ] {
-        assert_eq!(repository_of(url).as_deref(), Ok(ID), "{url}");
+        let id = repository_of(url, &Hosts::default());
+        assert_eq!(id.as_deref(), Ok(ID), "{url}");
     }
     let app = App::new();
     for url in [
@@ -222,20 +223,19 @@ fn only_a_plain_https_url_of_an_allowed_host_is_accepted() {
         "https://github.com/a/b#x",
         "https://github.com/a/%2e%2e",
     ] {
-        let err = add(Some(&app.data), url, &MemoryStore::default()).unwrap_err();
+        let err = add(Some(&app.data), url, Tokens::none()).unwrap_err();
         assert!(err.starts_with("only https urls"), "{url}: {err}");
     }
     assert_eq!(tree(&app.data), Vec::<String>::new());
-    assert_eq!(
-        id_of("https://ghe.example.com:8443/a/b").as_deref(),
-        Some("ghe.example.com:8443/a/b")
-    );
+    let hosts = &Hosts::new(&["ghe.example.com:8443".into()], "");
+    let id = repository_of("https://ghe.example.com:8443/a/b", hosts);
+    assert_eq!(id.as_deref(), Ok("ghe.example.com:8443/a/b"));
 }
 
 #[test]
 fn an_update_checks_the_url_again() {
     let app = App::added(&Origin::new(&profile_files(&manifest())));
-    let err = update(Some(&app.data), ID, &MemoryStore::default()).unwrap_err();
+    let err = update(Some(&app.data), ID, Tokens::none()).unwrap_err();
     assert!(err.starts_with("only https urls"), "{err}");
 }
 
@@ -258,7 +258,7 @@ fn a_redirect_is_not_followed() {
     let dir = TestDir::new("nixe-remote-redirect-");
     let repo = open_or_init(&dir.join("clone")).unwrap();
     let url = format!("http://{from}/a/b");
-    let err = fetch(&repo, &url, &MemoryStore::default(), DOWNLOAD_LIMIT).unwrap_err();
+    let err = fetch(&repo, &url, Tokens::none(), DOWNLOAD_LIMIT).unwrap_err();
     thread.join().unwrap();
     assert!(err.contains("redirect"), "{err}");
     assert!(target.accept().is_err(), "the redirect was followed");
@@ -278,7 +278,7 @@ fn fetch_answered(answer: &'static str) -> (String, bool) {
     });
     let dir = TestDir::new("nixe-remote-answer-");
     let repo = open_or_init(&dir.join("clone")).unwrap();
-    let err = fetch(&repo, &url, &MemoryStore::default(), DOWNLOAD_LIMIT).unwrap_err();
+    let err = fetch(&repo, &url, Tokens::none(), DOWNLOAD_LIMIT).unwrap_err();
     let server = thread.join().unwrap();
     server.set_nonblocking(true).unwrap();
     (err, server.accept().is_ok())
@@ -630,7 +630,7 @@ fn at_most_ten_repositories_are_added() {
     let app = App::new();
     for i in 0..REPOSITORY_LIMIT {
         let id = format!("github.com/a/r{i}");
-        let review = add_from(&app.base, &id, &source.url(), &MemoryStore::default()).unwrap();
+        let review = add_from(&app.base, &id, &source.url(), Tokens::none()).unwrap();
         confirm(Some(&app.data), &id, &review.commit).unwrap();
     }
     assert_eq!(
@@ -650,7 +650,7 @@ fn a_transfer_over_the_limit_is_stopped() {
     let source = Origin::new(&files);
     let dir = TestDir::new("nixe-remote-limit-");
     let repo = open_or_init(&dir.join("clone")).unwrap();
-    let err = fetch(&repo, &source.url(), &MemoryStore::default(), 1000).unwrap_err();
+    let err = fetch(&repo, &source.url(), Tokens::none(), 1000).unwrap_err();
     assert_eq!(err, "the download is larger than 20 MiB");
     assert_eq!(candidate(&repo), None);
 }
@@ -663,7 +663,7 @@ fn a_fetched_profile_never_shadows_another_one() {
     let app = App::added(&source);
     crate::vault::profile::copy(Some(&app.data), "para", "chemistry", "Mine").unwrap();
     let other = "github.com/other/profiles";
-    let review = add_from(&app.base, other, &source.url(), &MemoryStore::default()).unwrap();
+    let review = add_from(&app.base, other, &source.url(), Tokens::none()).unwrap();
     confirm(Some(&app.data), other, &review.commit).unwrap();
 
     assert_eq!(

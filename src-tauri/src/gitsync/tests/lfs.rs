@@ -19,7 +19,7 @@ fn lfs_pair(name: &str) -> (Vec<TestDir>, std::path::PathBuf, std::path::PathBuf
 }
 
 fn sync(dir: &Path) -> Result<SyncReport, CommandError> {
-    sync_vault(dir, Some(&ident()), &credentials::MemoryStore::default())
+    sync_vault(dir, Some(&ident()), Tokens::none())
 }
 
 fn remote_text(bare: &Path, path: &str) -> Option<String> {

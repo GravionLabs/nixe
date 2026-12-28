@@ -218,6 +218,19 @@ toast says that it is no longer the last operation (`not-last-operation`; a sync
 commit does not count, it is matched by its `Nixe-Operation-Id`). The command "Undo the last vault
 operation" takes back the last recorded one, whichever it is.
 
+## Hosts that may receive the token
+
+Only a plain `https://` URL of an allowed host gets the token (`gitprovider/hosts.rs`,
+`Hosts::is_allowed_https`): github.com and the GitHub Enterprise host of the settings. The sync, the
+clone, the delete of a review branch on the remote, a
+[profile repository](backend/vault-profiles.md#profiles-from-a-git-repository-1246) and the sign-in
+get these hosts as a value, and no check reads global state. libgit2 asks for the token during the
+transfer; that request is checked against the same hosts (`gitsync::Auth`).
+
+- A change of the setting (`git_set_hosts`) takes effect for the next operation, without a restart.
+- A running operation keeps the hosts it started with.
+- Code without a running app uses the default: github.com only.
+
 ## A server that does not answer
 
 A server can accept the connection and then stay silent (network change, standby, captive portal).

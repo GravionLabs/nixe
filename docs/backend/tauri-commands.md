@@ -134,7 +134,7 @@ The other modules still word their errors in English, and `CommandError::from(St
 | `git_token_status`   | `(host: String) -> Result<bool, CommandError>` | `GitService.refreshToken` | Whether an HTTPS access token is stored for the remote host. The token itself is never returned. |
 | `git_token_set`      | `(host: String, token: String) -> Result<(), CommandError>` | `GitService.saveToken` | Stores or replaces the token in the OS keychain (macOS Keychain, Windows Credential Manager, Secret Service; crate `keyring`, service `dev.nixe.app.git`, one entry per host). Refuses an empty token. |
 | `git_token_delete`   | `(host: String) -> Result<(), CommandError>` | `GitService.deleteToken` | Removes the token of the host; succeeds when none is stored. |
-| `git_set_hosts` | `(hosts: Vec<String>, client_id: String) -> ()` | `GitService` (at the start and when the settings change) | The hosts besides github.com that may receive a token (the Enterprise host, `gitEnterpriseHost`) and the OAuth client id of that host (`gitEnterpriseClientId`, empty when none is set). |
+| `git_set_hosts` | `(hosts: Vec<String>, client_id: String) -> ()` | `GitService` (at the start and when the settings change) | The hosts besides github.com that may receive a token (the Enterprise host, `gitEnterpriseHost`) and the OAuth client id of that host (`gitEnterpriseClientId`, empty when none is set). Replaces the value in the app state (`gitprovider::ConfiguredHosts`): the next operation uses it without a restart, a running one keeps the hosts it started with. |
 | `git_provider_available` | `() -> bool` | `GitService.refreshGh` | Whether a sign-in is possible. Always true in the app, because the device flow needs no other program; the demo answers false. |
 | `git_provider_login` | `(host: String) -> Result<"taken-over"\|"logged-in", CommandError>` | `GitService.signInWithGh` | Signs in to an allowed host and stores the token in the keychain: through `gh` when it is installed, otherwise with the OAuth device flow (opens the browser). The one-time code comes as the event `git-provider-code`. `taken-over`: the token of a signed-in `gh` was copied. Fails among others with `cancelled`, `client-id-missing` (`host`), `sign-in-expired`, `sign-in-denied` or `network`; nothing is stored then. The token is never returned. |
 | `git_provider_cancel` | `() -> ()` | `GitService.cancelGhSignIn` | Gives up the running sign-in; `git_provider_login` then fails with `cancelled`. |
@@ -144,6 +144,8 @@ The other modules still word their errors in English, and `CommandError::from(St
 | `git_clone_cancel`   | `() -> ()` | `CloneService.cancel` | Stops the running clone; `git_clone_vault` then fails with `cancelled`. |
 
 A remote operation (`credentials.rs`, `gitsync::with_auth`) fails with `auth-required:<host>` when no token is stored (before it touches the network) and with `auth-failed:<host>` when the server rejects the token. `GitService.runRemote` catches both, asks for a token in the Git panel and runs the operation again. The token is never logged or shown, and never written to the vault or a settings file.
+
+Each command that may send a token (`git_vault_sync`, `git_clone_vault`, `git_review_finish`, `git_provider_login`, `vault_profile_repository_add` and `_update`) takes a copy of the allowed hosts at its start and hands it down with the token store (`gitprovider::Tokens`); see [vault-git.md](../vault-git.md#hosts-that-may-receive-the-token).
 
 ## Files and the file tree
 

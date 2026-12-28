@@ -48,19 +48,19 @@ fn pull_rebase_keeps_a_commit_that_only_partly_overlaps_the_remote() {
 #[test]
 fn sync_of_an_identical_change_on_two_devices_succeeds_without_an_empty_commit() {
     let (_dirs, a, b) = pair("same-change");
-    let store = credentials::MemoryStore::default();
+    let tokens = Tokens::none();
     fs::write(a.join("x.md"), "x").unwrap();
     commit_all(&a, "add x").unwrap();
     push(&a, None).unwrap();
     fs::write(b.join("x.md"), "x").unwrap();
-    let report = sync_vault(&b, Some(&ident()), &store).unwrap();
+    let report = sync_vault(&b, Some(&ident()), tokens).unwrap();
     assert!(report.committed && report.pulled && !report.pushed);
     assert!(report.conflicts.is_empty());
     assert_eq!(head(&b), head(&a));
     assert!(clean(&b));
     // The next sync has nothing to do instead of failing again.
     assert_eq!(
-        sync_vault(&b, Some(&ident()), &store).unwrap(),
+        sync_vault(&b, Some(&ident()), tokens).unwrap(),
         SyncReport::default()
     );
 }

@@ -159,6 +159,8 @@ struct AppState {
     open_file: Mutex<Option<PathBuf>>,
     /// Set by `git_clone_cancel`; stops the running clone (#78).
     clone_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The hosts that may receive a token, set by `git_set_hosts`.
+    git_hosts: gitprovider::ConfiguredHosts,
 }
 
 /// Paths are handed to the frontend with forward slashes on every platform.
