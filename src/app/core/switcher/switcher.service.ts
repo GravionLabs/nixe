@@ -39,16 +39,18 @@ export class SwitcherService {
   }
 
   /**
-   * True when a note or PDF has the name of `query`: file name, path or alias, ignoring case. All
-   * entries count, not only the listed ones: `search` does not match paths.
+   * True when a note or PDF has the name of `query`: file name, path or alias, ignoring case. A
+   * typed `.md` counts as the extension of the file. All entries count, not only the listed ones:
+   * `search` does not match paths.
    */
   hasNoteNamed(query: string): boolean {
     const { entries, text } = this.filtered(query);
     const wanted = text.toLowerCase();
-    return entries.some((entry) =>
-      [fileLabel(entry.path), entry.path.replace(/\.md$/iu, ""), ...entry.aliases].some(
-        (name) => name.toLowerCase() === wanted,
-      ),
+    const wantedFile = withoutExtension(wanted);
+    return entries.some(
+      ({ path, aliases }) =>
+        [fileLabel(path), withoutExtension(path)].some((n) => n.toLowerCase() === wantedFile) ||
+        aliases.some((alias) => alias.toLowerCase() === wanted),
     );
   }
 
@@ -109,6 +111,11 @@ export class SwitcherService {
     );
     return perRoot.flat();
   }
+}
+
+/** `path` without a trailing `.md`. */
+function withoutExtension(path: string): string {
+  return path.replace(/\.md$/iu, "");
 }
 
 /** The files of `paths` that `wanted` takes, as entries without aliases. */
