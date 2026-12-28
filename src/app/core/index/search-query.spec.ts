@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { onlyExcludes, parseSearchQuery } from "./search-query";
+import { onlyExcludes, parseSearchQuery, tagOperator } from "./search-query";
 
 const words = (input: string): string[][] =>
   parseSearchQuery(input).groups.map((group) => group.map((term) => term.text));
@@ -48,5 +48,13 @@ describe("parseSearchQuery", () => {
     expect(onlyExcludes("a -b", false)).toBe(false);
     expect(onlyExcludes("-", false)).toBe(false);
     expect(onlyExcludes("", false)).toBe(false);
+  });
+});
+
+describe("tagOperator", () => {
+  it("writes the operator that finds the tag, quoted when it has a blank", () => {
+    expect(tagOperator("work/next")).toBe("tag:#work/next");
+    expect(tagOperator("two words")).toBe('tag:"two words"');
+    expect(parseSearchQuery(tagOperator("Two Words")).tags).toEqual(["two words"]);
   });
 });

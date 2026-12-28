@@ -168,6 +168,11 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     await openView(page, "tasks");
     await expect(page.getByRole("checkbox", { name: "A graph of the notes" })).toBeVisible();
   },
+  tags: async (page) => {
+    await openView(page, "tags");
+    const tree = page.getByRole("tree", { name: "Tags" });
+    await expect(tree.getByRole("treeitem").first()).toBeVisible();
+  },
   "base-table": openBase,
   "base-cards": async (page) => {
     await openBase(page);

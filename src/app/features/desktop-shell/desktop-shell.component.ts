@@ -37,6 +37,7 @@ import { SidebarComponent } from "../sidebar/sidebar.component";
 import { SkillsListComponent } from "../skills/skills-list.component";
 import { StartComponent } from "../start/start.component";
 import { StatusBarComponent } from "../status-bar/status-bar.component";
+import { TagsComponent } from "../tags/tags.component";
 import { TasksComponent } from "../tasks/tasks.component";
 import { TerminalPanelComponent } from "../terminal/terminal-panel.component";
 import { ToolbarComponent } from "../toolbar/toolbar.component";
@@ -71,6 +72,7 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
     SkillsListComponent,
     StartComponent,
     StatusBarComponent,
+    TagsComponent,
     TasksComponent,
     TerminalPanelComponent,
     ToolbarComponent,

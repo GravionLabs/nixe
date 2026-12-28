@@ -181,7 +181,7 @@ test("the Dashboard of the demo vault: tiles, rows and View All", async ({ page 
   await expect(dashboard.locator(".tile")).toHaveText([
     /5\s*Links/,
     /2\s*Collections/,
-    /5\s*Tags/,
+    /7\s*Tags/,
     /0\s*Pinned/,
   ]);
   const recent = dashboard.getByRole("grid", { name: "Recent Links" });
