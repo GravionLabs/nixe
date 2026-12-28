@@ -7,15 +7,16 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke,
   convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn(), ask: vi.fn() }));
 
 import { SettingsService } from "../settings/settings.service";
 import { ExportService, showForPrint } from "./export.service";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../file/backend";
 
 const PAGE = `<!doctype html><html lang="en" class="app-dark" style="color-scheme: dark">
 <head><title>Note</title><style>body { margin: 0; }</style></head>
@@ -24,6 +25,8 @@ const PAGE = `<!doctype html><html lang="en" class="app-dark" style="color-schem
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 
 describe("PDF export into a file", () => {
+  let fake: FakeBackend;
+
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
@@ -43,12 +46,12 @@ describe("PDF export into a file", () => {
         },
       ],
     });
-    invoke.mockReset();
-    invoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "read_text_file") return "# Hi\n";
-      if (cmd === "list_vault_files") return [];
-      return null;
+    fake = fakeBackend({
+      printExportPdf: async () => undefined,
+      reportExportNote: async () => undefined,
+      listVaultFiles: async () => [],
     });
+    fake.answer({ readTextFile: async () => "# Hi\n" });
   });
 
   afterEach(() => {
@@ -70,11 +73,8 @@ describe("PDF export into a file", () => {
     document.body.innerHTML = "<app-root>the app</app-root>";
     const file = await TestBed.inject(ExportService).runRequest(request);
     expect(file).toBe("/out/Note.pdf");
-    expect(invoke).toHaveBeenCalledWith("print_export_pdf", {
-      path: "/out/Note.pdf",
-      pageSize: "A5",
-    });
-    expect(invoke).not.toHaveBeenCalledWith("write_export_file", expect.anything());
+    expect(backend.printExportPdf).toHaveBeenCalledWith("/out/Note.pdf", "A5");
+    expect(backend.writeExportFile).not.toHaveBeenCalled();
     expect(document.querySelector("app-root")).toBeNull();
     expect(document.querySelector(".markdown-body h1")?.textContent).toContain("Hi");
     expect(document.head.textContent).toContain("size: A5");
@@ -85,21 +85,20 @@ describe("PDF export into a file", () => {
     document.body.innerHTML = "<app-root>the app</app-root>";
     const appStyle = document.querySelector("style")!;
     const printed: { path: string; head: string; appStyleOff: boolean; text: string }[] = [];
-    invoke.mockImplementation(async (cmd: string, args: { path: string }) => {
-      if (cmd === "read_text_file") {
-        if (args.path === "/v/Gone.md") throw "no such file";
-        return `# Text of ${args.path}`;
-      }
-      if (cmd === "print_export_pdf") {
+    fake.answer({
+      readTextFile: async (path) => {
+        if (path === "/v/Gone.md") throw "no such file";
+        return `# Text of ${path}`;
+      },
+      printExportPdf: async (path) => {
         printed.push({
-          path: args.path,
+          path,
           head: document.head.textContent ?? "",
           appStyleOff: appStyle.sheet!.disabled,
           text: document.querySelector(".markdown-body h1")?.textContent ?? "",
         });
-        if (args.path === "/out/Full.pdf") throw "disk full";
-      }
-      return cmd === "list_vault_files" ? [] : null;
+        if (path === "/out/Full.pdf") throw "disk full";
+      },
     });
     const note = (name: string, out = name) => ({
       note: `/v/${name}.md`,
@@ -118,7 +117,7 @@ describe("PDF export into a file", () => {
     expect(printed[2].appStyleOff).toBe(true);
     expect(printed[2].head).toContain("size: A5");
     expect(printed[2].head).not.toContain("Nixe");
-    const reports = invoke.mock.calls.filter((c) => c[0] === "report_export_note").map((c) => c[1]);
+    const reports = vi.mocked(backend.reportExportNote).mock.calls.map(([report]) => report);
     expect(reports.map((r) => [r.index, r.total, r.name, r.written])).toEqual([
       [1, 5, "A.md", "/out/A.pdf"],
       [2, 5, "Gone.md", null],
@@ -166,9 +165,11 @@ describe("PDF export into a file", () => {
   });
 
   it("fails when the print fails", async () => {
-    invoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "print_export_pdf") throw "/out/Note.pdf: no PDF was written";
-      return cmd === "read_text_file" ? "x" : [];
+    fake.answer({
+      readTextFile: async () => "x",
+      printExportPdf: async () => {
+        throw "/out/Note.pdf: no PDF was written";
+      },
     });
     await expect(TestBed.inject(ExportService).runRequest(request)).rejects.toContain(
       "no PDF was written",

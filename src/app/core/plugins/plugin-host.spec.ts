@@ -8,11 +8,8 @@ import { history, undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-
-import { invoke } from "@tauri-apps/api/core";
-
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import { LinkPasteService } from "../links/link-paste.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { PaletteService } from "../commands/palette.service";
@@ -51,6 +48,7 @@ describe("PluginHost", () => {
   let view: EditorView | null = null;
   let host: PluginHost;
   let registry: CommandRegistry;
+  let fake: FakeBackend;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -62,6 +60,10 @@ describe("PluginHost", () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     path.set(null);
     view = null;
+    fake = fakeBackend({
+      pluginDataLoad: async () => null,
+      pluginDataSave: async () => undefined,
+    });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -153,9 +155,7 @@ describe("PluginHost", () => {
     const open = async (doc: string) => {
       vaultRoot.set("/v");
       vaultFiles.set(["Note.md"]);
-      vi.mocked(invoke).mockImplementation(async (command: string) =>
-        command === "read_vault_file" ? doc : undefined,
-      );
+      fake.answer({ readVaultFile: async () => doc });
       path.set("/v/Note.md");
       view = new EditorView({ state: EditorState.create({ doc, extensions: [history()] }) });
       await enablePlugin(manifest, mainJs);
@@ -199,10 +199,10 @@ describe("PluginHost", () => {
       disk = NOTE;
       vaultRoot.set("/v");
       vaultFiles.set(["Note.md"]);
-      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
-        if (command === "read_vault_file" || command === "read_text_file") return disk;
-        if (command === "replace_text_file") disk = (args as { content: string }).content;
-        return undefined;
+      fake.answer({
+        readVaultFile: async () => disk,
+        readTextFile: async () => disk,
+        replaceTextFile: async (_path, _expected, content) => void (disk = content),
       });
       path.set("/v/Note.md");
       view = new EditorView({ state: EditorState.create({ doc: NOTE }) });

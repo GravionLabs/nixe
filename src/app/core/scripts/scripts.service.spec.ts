@@ -5,15 +5,14 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const invoke = vi.hoisted(() => vi.fn());
 const platform = vi.hoisted(() => ({ kind: "desktop" }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@gravionlabs/helix-app", () => ({
   getHxPlatform: () => platform.kind,
   getHxPlatformKind: (p: string) => p,
 }));
 
 import { CommandRegistry } from "../commands/command-registry";
+import { backend } from "../file/backend";
 import type { ScriptInfo, ScriptRunResult } from "../file/backend";
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
@@ -22,6 +21,8 @@ import { ScriptsService } from "./scripts.service";
 import { scriptTemplate } from "./scripts-core";
 import { mindMapTemplate } from "./templates/mind-map";
 import { otherReason, script } from "./scripts.testing";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 
 const NOTE = "# Note\n\nold words\n";
 
@@ -47,6 +48,7 @@ describe("ScriptsService", () => {
   const scriptPins = signal<Record<string, string[]>>({});
   const showPanelTab = vi.fn();
   let fake: Fake;
+  let api: FakeBackend;
   /** The calls in the order they happened, commands and editor actions. */
   let log: string[];
   let text: string;
@@ -72,8 +74,6 @@ describe("ScriptsService", () => {
     editor: { editing: () => editing, handle, toggle },
   };
 
-  const calls = (command: string) => invoke.mock.calls.filter((c) => c[0] === command);
-
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
@@ -89,22 +89,22 @@ describe("ScriptsService", () => {
     selection = null;
     dirty = false;
     editing = true;
-    invoke.mockReset().mockImplementation(async (command: string, args) => {
-      log.push(command);
-      if (command === "scripts_list") return structuredClone(fake.scripts);
-      if (command === "script_trust") {
-        const a = args as { file: string; grants: string[] };
+    api = fakeBackend({
+      scriptsList: async () => (log.push("scriptsList"), structuredClone(fake.scripts)),
+      scriptTrust: async (file, _sha256, grants) => {
+        log.push("scriptTrust");
         fake.scripts = fake.scripts.map((s) =>
-          s.file === a.file
-            ? { ...s, trust: "trusted" as const, grants: a.grants, runnable: true, reason: null }
+          s.file === file
+            ? { ...s, trust: "trusted" as const, grants, runnable: true, reason: null }
             : s,
         );
-        return undefined;
-      }
-      if (command === "script_run") return fake.result;
-      if (command === "script_stop") return true;
-      if (command === "path_exists") return fake.existing.includes((args as { path: string }).path);
-      return undefined;
+      },
+      scriptRun: async () => (log.push("scriptRun"), fake.result),
+      scriptStop: async () => (log.push("scriptStop"), true),
+      pathExists: async (path) => (log.push("pathExists"), fake.existing.includes(path)),
+      createDir: async () => void log.push("createDir"),
+      createFile: async () => void log.push("createFile"),
+      replaceTextFile: async () => void log.push("replaceTextFile"),
     });
   });
 
@@ -166,7 +166,7 @@ describe("ScriptsService", () => {
       expect(TestBed.inject(CommandRegistry).execute(command.id)).toBe(true);
       await flush();
 
-      expect(calls("script_run")).toHaveLength(0);
+      expect(backend.scriptRun).not.toHaveBeenCalled();
       expect(service.trustRequest()).toBeNull();
       expect(service.outcome()).toMatchObject({ status: "refused", reason: why.detail });
       expect(showPanelTab).toHaveBeenCalledWith("result");
@@ -186,7 +186,7 @@ describe("ScriptsService", () => {
     it("lists the scripts of the vault that opens", async () => {
       vaultRoot.set(null);
       const service = await create();
-      expect(calls("scripts_list")).toHaveLength(0);
+      expect(backend.scriptsList).not.toHaveBeenCalled();
       vaultRoot.set("/w");
       await flush();
       expect(service.scripts()).toHaveLength(1);
@@ -211,18 +211,19 @@ describe("ScriptsService", () => {
 
       await expect(service.create("translate")).resolves.toBeNull();
 
-      expect(calls("create_dir")[0]![1]).toEqual({ path: "/v/.agents/scripts" });
-      expect(calls("create_file")[0]![1]).toEqual({ path });
-      expect(calls("replace_text_file")[0]![1]).toEqual({
+      expect(backend.createDir).toHaveBeenNthCalledWith(1, "/v/.agents/scripts");
+      expect(backend.createFile).toHaveBeenNthCalledWith(1, path);
+      expect(backend.replaceTextFile).toHaveBeenNthCalledWith(
+        1,
         path,
-        expected: "",
-        content: scriptTemplate("translate"),
-      });
-      expect(log.filter((c) => !["scripts_list", "flush"].includes(c))).toEqual([
-        "path_exists",
-        "create_dir",
-        "create_file",
-        "replace_text_file",
+        "",
+        scriptTemplate("translate"),
+      );
+      expect(log.filter((c) => !["scriptsList", "flush"].includes(c))).toEqual([
+        "pathExists",
+        "createDir",
+        "createFile",
+        "replaceTextFile",
         `open ${path}`,
         "edit",
       ]);
@@ -232,9 +233,8 @@ describe("ScriptsService", () => {
       editing = false;
       const service = await create();
       await expect(service.create("mind-map", "mind-map")).resolves.toBeNull();
-      expect(calls("replace_text_file")[0]![1]).toMatchObject({
-        content: mindMapTemplate("mind-map"),
-      });
+      const written = vi.mocked(backend.replaceTextFile).mock.calls[0]![2];
+      expect(written).toBe(mindMapTemplate("mind-map"));
     });
 
     it.each(["empty", "mind-map"] as const)(
@@ -242,8 +242,8 @@ describe("ScriptsService", () => {
       async (template) => {
         const service = await create();
         await expect(service.create("summarize", template)).resolves.toContain("already exists");
-        for (const command of ["create_file", "replace_text_file"])
-          expect(calls(command), command).toHaveLength(0);
+        for (const command of ["createFile", "replaceTextFile"] as const)
+          expect(backend[command], command).not.toHaveBeenCalled();
       },
     );
 
@@ -252,8 +252,8 @@ describe("ScriptsService", () => {
       async (name) => {
         const service = await create();
         await expect(service.create(name)).resolves.toContain("lowercase letters");
-        for (const command of ["create_dir", "create_file", "replace_text_file"])
-          expect(calls(command), command).toHaveLength(0);
+        for (const command of ["createDir", "createFile", "replaceTextFile"] as const)
+          expect(backend[command], command).not.toHaveBeenCalled();
         expect(openPinned).not.toHaveBeenCalled();
       },
     );
@@ -265,20 +265,20 @@ describe("ScriptsService", () => {
       fake.existing = existing;
       const service = await create();
       await expect(service.create(name)).resolves.toBe(`A script named ${name} already exists.`);
-      for (const command of ["create_dir", "create_file", "replace_text_file"])
-        expect(calls(command), command).toHaveLength(0);
+      for (const command of ["createDir", "createFile", "replaceTextFile"] as const)
+        expect(backend[command], command).not.toHaveBeenCalled();
       expect(openPinned).not.toHaveBeenCalled();
     });
 
     it("says why the file commands refused, and writes nothing over a file", async () => {
       const service = await create();
-      const answer = invoke.getMockImplementation()!;
-      invoke.mockImplementation(async (command: string, args) => {
-        if (command === "create_file") throw "already exists";
-        return answer(command, args);
+      api.answer({
+        createFile: async () => {
+          throw "already exists";
+        },
       });
       await expect(service.create("translate")).resolves.toContain("already exists");
-      expect(calls("replace_text_file")).toHaveLength(0);
+      expect(backend.replaceTextFile).not.toHaveBeenCalled();
       expect(openPinned).not.toHaveBeenCalled();
     });
   });
@@ -300,20 +300,15 @@ describe("ScriptsService", () => {
       const done = service.start(file);
       await flush();
       expect(service.trustRequest()?.script.sha256).toBe("abc");
-      expect(calls("script_run")).toHaveLength(0);
+      expect(backend.scriptRun).not.toHaveBeenCalled();
 
       // The file changes while the dialog is open: what was shown is what gets trusted.
       fake.scripts = [{ ...fake.scripts[0]!, sha256: "def" }];
       service.trustRequest()!.answer({ grants: grantTools, trigger: false });
       await done;
 
-      expect(calls("script_trust")[0]![1]).toEqual({
-        file,
-        sha256: "abc",
-        grants: grantTools,
-        trigger: false,
-      });
-      expect(log.indexOf("script_trust")).toBeLessThan(log.indexOf("script_run"));
+      expect(backend.scriptTrust).toHaveBeenNthCalledWith(1, file, "abc", grantTools, false);
+      expect(log.indexOf("scriptTrust")).toBeLessThan(log.indexOf("scriptRun"));
       expect(service.trustRequest()).toBeNull();
     });
 
@@ -324,7 +319,7 @@ describe("ScriptsService", () => {
       await flush();
       service.trustRequest()!.answer({ grants: [], trigger: true });
       await done;
-      expect(calls("script_trust")[0]![1]).toMatchObject({ file, trigger: true });
+      expect(backend.scriptTrust).toHaveBeenNthCalledWith(1, file, expect.anything(), [], true);
     });
 
     it("asks again for a trusted folder trigger whose statement was never shown", async () => {
@@ -335,8 +330,8 @@ describe("ScriptsService", () => {
       expect(service.trustRequest()).not.toBeNull();
       service.trustRequest()!.answer(null);
       await done;
-      expect(calls("script_trust")).toHaveLength(0);
-      expect(calls("script_run")).toHaveLength(0);
+      expect(backend.scriptTrust).not.toHaveBeenCalled();
+      expect(backend.scriptRun).not.toHaveBeenCalled();
     });
 
     it("does not ask for a folder trigger that is trusted with its statement", async () => {
@@ -344,7 +339,7 @@ describe("ScriptsService", () => {
       const service = await create();
       await service.start(file);
       expect(service.trustRequest()).toBeNull();
-      expect(calls("script_run")).toHaveLength(1);
+      expect(backend.scriptRun).toHaveBeenCalledTimes(1);
     });
 
     it("does nothing when the dialog is cancelled", async () => {
@@ -354,23 +349,23 @@ describe("ScriptsService", () => {
       await flush();
       service.trustRequest()!.answer(null);
       await done;
-      expect(calls("script_trust")).toHaveLength(0);
-      expect(calls("script_run")).toHaveLength(0);
+      expect(backend.scriptTrust).not.toHaveBeenCalled();
+      expect(backend.scriptRun).not.toHaveBeenCalled();
     });
 
     it("shows why the trust was refused and does not run", async () => {
       fake.scripts = [script({ trust: "untrusted" })];
       const service = await create();
-      invoke.mockImplementation(async (command: string) => {
-        if (command === "scripts_list") return fake.scripts;
-        if (command === "script_trust") throw "summarize.md changed since it was shown";
-        return undefined;
+      api.answer({
+        scriptTrust: async () => {
+          throw "summarize.md changed since it was shown";
+        },
       });
       const done = service.start(file);
       await flush();
       service.trustRequest()!.answer({ grants: [], trigger: false });
       await done;
-      expect(calls("script_run")).toHaveLength(0);
+      expect(backend.scriptRun).not.toHaveBeenCalled();
       expect(service.outcome()?.reason).toContain("changed since it was shown");
     });
 
@@ -379,14 +374,14 @@ describe("ScriptsService", () => {
       fake.scripts = [script({ grantTools, runnable: false, reason: otherReason(reason) })];
       const service = await create();
       await service.start(file);
-      expect(calls("script_run")).toHaveLength(0);
+      expect(backend.scriptRun).not.toHaveBeenCalled();
       expect(service.outcome()).toMatchObject({ reason, review: true });
 
       const done = service.start(file, { review: true });
       await flush();
       service.trustRequest()!.answer({ grants: grantTools, trigger: false });
       await done;
-      expect(calls("script_run")).toHaveLength(1);
+      expect(backend.scriptRun).toHaveBeenCalledTimes(1);
     });
 
     it("drops the question when another vault opens", async () => {
@@ -398,7 +393,7 @@ describe("ScriptsService", () => {
       await flush();
       await done;
       expect(service.trustRequest()).toBeNull();
-      expect(calls("script_trust")).toHaveLength(0);
+      expect(backend.scriptTrust).not.toHaveBeenCalled();
     });
   });
 
@@ -407,9 +402,8 @@ describe("ScriptsService", () => {
       const service = await create();
       await service.start(file);
       expect(log.indexOf("flush")).toBeGreaterThan(-1);
-      expect(log.indexOf("flush")).toBeLessThan(log.indexOf("script_run"));
-      expect(calls("script_run")[0]![1]).toEqual({
-        file,
+      expect(log.indexOf("flush")).toBeLessThan(log.indexOf("scriptRun"));
+      expect(backend.scriptRun).toHaveBeenNthCalledWith(1, file, {
         fileArg: "notes/a.md",
         selection: null,
         inputs: {},
@@ -420,7 +414,7 @@ describe("ScriptsService", () => {
       dirty = true;
       const service = await create();
       await service.start(file);
-      expect(calls("script_run")).toHaveLength(0);
+      expect(backend.scriptRun).not.toHaveBeenCalled();
       expect(service.notice()).toContain("not saved");
     });
 
@@ -428,14 +422,16 @@ describe("ScriptsService", () => {
       selection = { start: 8, end: 17, text: "old words" };
       const service = await create();
       await service.start(file);
-      expect(calls("script_run")[0]![1]).toMatchObject({ selection: "old words" });
+      expect(vi.mocked(backend.scriptRun).mock.calls[0]![1]).toMatchObject({
+        selection: "old words",
+      });
     });
 
     it("does not start a script that uses {selection} without one, and says why", async () => {
       fake.scripts = [script({ usesSelection: true })];
       const service = await create();
       await service.start(file);
-      expect(calls("script_run")).toHaveLength(0);
+      expect(backend.scriptRun).not.toHaveBeenCalled();
       expect(service.outcome()?.reason).toContain("{selection}");
     });
 
@@ -450,7 +446,9 @@ describe("ScriptsService", () => {
       await flush();
       service.inputsRequest()!.answer({ language: "de" });
       await done;
-      expect(calls("script_run")[0]![1]).toMatchObject({ inputs: { language: "de" } });
+      expect(vi.mocked(backend.scriptRun).mock.calls[0]![1]).toMatchObject({
+        inputs: { language: "de" },
+      });
     });
   });
 
@@ -464,7 +462,7 @@ describe("ScriptsService", () => {
       expect(service.running().map((r) => r.name)).toEqual(["summarize"]);
 
       await service.stop(file);
-      expect(calls("script_stop")[0]![1]).toEqual({ file });
+      expect(backend.scriptStop).toHaveBeenNthCalledWith(1, file);
 
       end(ok({ status: "cancelled", text: "" }));
       await done;
@@ -525,10 +523,11 @@ describe("ScriptsService", () => {
       selection = { start: 8, end: 17, text: "old words" };
       fake.result = ok({ target: "replace", text: "new words" });
       const service = await create();
-      invoke.mockImplementation(async (command: string) => {
-        if (command === "scripts_list") return fake.scripts;
-        text = "# Note\n\nother words\n";
-        return fake.result;
+      api.answer({
+        scriptRun: async () => {
+          text = "# Note\n\nother words\n";
+          return fake.result;
+        },
       });
       await service.start(file);
       expect(text).toBe("# Note\n\nother words\n");
@@ -539,10 +538,11 @@ describe("ScriptsService", () => {
     it("shows the answer when the editor is gone", async () => {
       selection = { start: 8, end: 17, text: "old words" };
       const service = await create();
-      invoke.mockImplementation(async (command: string) => {
-        if (command === "scripts_list") return fake.scripts;
-        editing = false;
-        return ok({ target: "replace" });
+      api.answer({
+        scriptRun: async () => {
+          editing = false;
+          return ok({ target: "replace" });
+        },
       });
       await service.start(file);
       expect(handle.editText).not.toHaveBeenCalled();
@@ -597,6 +597,6 @@ describe("ScriptsService", () => {
     await expect(service.create("translate")).resolves.toBe("No vault is open.");
     expect(service.nameRequest()).toBe(false);
     expect(openPinned).not.toHaveBeenCalled();
-    expect(invoke).not.toHaveBeenCalled();
+    for (const command of Object.values(backend)) expect(command).not.toHaveBeenCalled();
   });
 });

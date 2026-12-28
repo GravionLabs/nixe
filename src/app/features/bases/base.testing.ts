@@ -3,8 +3,10 @@ import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import type { ComponentFixture } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { invoke } from "@tauri-apps/api/core";
 import { vi } from "vitest";
+
+import { fakeBackend as sharedBackend } from "../../../testing/fake-backend";
+import type { BackendAnswers, FakeBackend } from "../../../testing/fake-backend";
 
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import { EditorService } from "../../core/editor/editor.service";
@@ -105,29 +107,24 @@ export const onlyFileName = (): BaseResult => ({
 
 type Query = (source: string, view: number | null, sort: BaseSort | null) => Promise<BaseResult>;
 type Views = (source: string) => BaseView[];
-type Commands = Record<string, (args: Record<string, string>) => unknown>;
 
 export const ONE_VIEW: BaseView[] = [{ name: "All", type: "table" }];
 
 /**
- * The fake backend: `.base` files by path, what `base_views` and `base_query` answer, and further
- * `commands`, which also replace these. The spec mocks `@tauri-apps/api/core`.
+ * The shared fake of the backend for a base: `.base` files by path, what `baseViews` and
+ * `baseQuery` answer, and further `answers`, which also replace these.
  */
-export function fakeBackend(query: Query, views: Views = () => ONE_VIEW, commands: Commands = {}) {
-  vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
-    const a = args as Record<string, string>;
-    if (command in commands) return commands[command]!(a);
-    if (command === "read_text_file") return `source of ${a["path"]}`;
-    if (command === "base_views") return views(a["source"]!);
-    if (command === "base_query") {
-      const { source, view, sort } = args as {
-        source: string;
-        view: number | null;
-        sort: BaseSort | null;
-      };
-      return query(source, view, sort);
-    }
-    return undefined;
+export function fakeBackend(
+  query: Query,
+  views: Views = () => ONE_VIEW,
+  answers: BackendAnswers = {},
+): FakeBackend {
+  return sharedBackend({
+    readTextFile: async (path) => `source of ${path}`,
+    baseViews: async (source) => views(source),
+    properties: async () => [],
+    baseQuery: (source, view = null, sort = null) => query(source, view, sort),
+    ...answers,
   });
 }
 
@@ -142,22 +139,23 @@ export function fakeFile(
     others = {} as Record<string, string>,
     query = (async () => table("Dune")) as Query,
     views = undefined as Views | undefined,
-    commands = {} as Commands,
+    answers = {} as BackendAnswers,
   } = {},
 ) {
   const disk = { text, others, writes: [] as string[], fail: null as string | null };
   fakeBackend(query, views, {
-    is_utf8_file: () => true,
-    read_text_file: (a) =>
-      a["path"] === file ? disk.text : (disk.others[a["path"]!] ?? `source of ${a["path"]}`),
-    replace_text_file: (a) => {
+    isUtf8File: async () => true,
+    writeTextFile: async () => undefined,
+    readTextFile: async (path) =>
+      path === file ? disk.text : (disk.others[path] ?? `source of ${path}`),
+    replaceTextFile: async (path, expected, content) => {
       if (disk.fail !== null) throw disk.fail;
-      if (a["path"] !== file) disk.others[a["path"]!] = a["content"]!;
-      else if (disk.text !== a["expected"]) throw "the note changed on disk; nothing was written";
-      else disk.text = a["content"]!;
-      disk.writes.push(a["content"]!);
+      if (path !== file) disk.others[path] = content;
+      else if (disk.text !== expected) throw "the note changed on disk; nothing was written";
+      else disk.text = content;
+      disk.writes.push(content);
     },
-    ...commands,
+    ...answers,
   });
   return disk;
 }

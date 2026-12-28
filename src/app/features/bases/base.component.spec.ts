@@ -11,6 +11,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
+import { backend } from "../../core/file/backend";
 import { fakeBackend, initBaseTests, render, status, settle, table } from "./base.testing";
 
 const invokeMock = vi.mocked(invoke);
@@ -26,13 +27,13 @@ describe("BaseComponent", () => {
     const view = render();
     await view.settle();
 
-    expect(invokeMock).toHaveBeenCalledWith("base_query", {
-      source: "source of /vault/Library.base",
-      view: 0,
-      sort: null,
-      // `this` of a base opened directly is the base file.
-      thisFile: "Library.base",
-    });
+    // `this` of a base opened directly is the base file.
+    expect(backend.baseQuery).toHaveBeenCalledWith(
+      "source of /vault/Library.base",
+      0,
+      null,
+      "Library.base",
+    );
     // The ⋮ of the header menu is no part of the name.
     const headers = [...view.el.querySelectorAll("thead th")].map((th) =>
       th.textContent!.replace("⋮", "").trim(),
@@ -89,7 +90,7 @@ describe("BaseComponent", () => {
         cover: null,
         cells: [{ type: "text", value: path.split("/").pop()! }],
       })),
-    }));
+    })).answer({ openFile: async () => undefined });
     const view = render();
     await view.settle();
 
@@ -100,7 +101,7 @@ describe("BaseComponent", () => {
     await view.settle();
     expect(view.tabs.openBase).toHaveBeenCalledWith("/vault/Shelf.base");
     expect(view.openReader).toHaveBeenCalledWith("/vault/books/Dune.epub");
-    expect(invokeMock).toHaveBeenCalledWith("open_file", { path: "/vault/art/photo.png" });
+    expect(backend.openFile).toHaveBeenCalledWith("/vault/art/photo.png");
     expect(view.tabs.openPreview).not.toHaveBeenCalled();
   });
 
@@ -133,7 +134,7 @@ describe("BaseComponent", () => {
     view.index.status.set(status("scanning"));
     await view.settle();
     expect(view.el.textContent).toContain("Loading…");
-    expect(invokeMock).not.toHaveBeenCalledWith("base_query", expect.anything());
+    expect(backend.baseQuery).not.toHaveBeenCalled();
 
     view.index.status.set(status("error"));
     await view.settle();
@@ -147,8 +148,11 @@ describe("BaseComponent", () => {
 
   it("shows the message of a failed query instead of the table and logs it", async () => {
     let fail = false;
-    fakeBackend(async () => {
-      if (fail) throw "Invalid YAML: bad";
+    fakeBackend(async () => table("Dune"));
+    // The report to the log is made by the real command, so this one reaches `invoke`.
+    vi.mocked(backend.baseQuery).mockRestore();
+    invokeMock.mockImplementation(async (command) => {
+      if (command === "base_query" && fail) throw "Invalid YAML: bad";
       return table("Dune");
     });
     const view = render();

@@ -3,19 +3,13 @@ import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
+import { backend } from "../../core/file/backend";
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import { fakeFile, initBaseTests, render, renamer, table } from "./base.testing";
-
-const invokeMock = vi.mocked(invoke);
 
 describe("BaseComponent new note", () => {
   beforeAll(initBaseTests);
@@ -26,7 +20,6 @@ describe("BaseComponent new note", () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
-    invokeMock.mockClear();
   });
 
   function disk(yaml: string) {
@@ -58,11 +51,11 @@ describe("BaseComponent new note", () => {
     await view.settle();
 
     expect(ops.createNote).toHaveBeenCalledWith("/vault/sub", { open: false });
-    expect(invokeMock).toHaveBeenCalledWith("replace_text_file", {
-      path: "/vault/sub/Untitled.md",
-      expected: "",
-      content: "---\nstatus: reading\n---\n",
-    });
+    expect(backend.replaceTextFile).toHaveBeenCalledWith(
+      "/vault/sub/Untitled.md",
+      "",
+      "---\nstatus: reading\n---\n",
+    );
     expect(field(view.el)!.value).toBe("Untitled");
     expect(view.el.textContent).not.toContain("may not match");
   });

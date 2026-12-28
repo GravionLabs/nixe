@@ -1,22 +1,16 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
+import { backend } from "../../core/file/backend";
 import type { BaseResult } from "../../core/file/backend";
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import { fakeBackend, fakeFile, initBaseTests, onlyFileName, render, table } from "./base.testing";
-
-const invokeMock = vi.mocked(invoke);
 
 describe("BaseComponent add a column", () => {
   beforeAll(initBaseTests);
@@ -34,7 +28,6 @@ describe("BaseComponent add a column", () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
-    invokeMock.mockClear();
     document.body.querySelectorAll("hx-popover, .cdk-overlay-container").forEach((e) => e.remove());
   });
 
@@ -51,8 +44,8 @@ describe("BaseComponent add a column", () => {
           })),
         };
       },
-      commands: {
-        properties: () => [
+      answers: {
+        properties: async () => [
           { name: "status", count: 9, type: "text" },
           { name: "Count", count: 5, type: "number" },
           { name: "rating", count: 2, type: "number" },
@@ -102,9 +95,10 @@ describe("BaseComponent add a column", () => {
     expect(view.disk.writes).toEqual([
       YAML.replace("      - count\n", "      - count\n      - status\n"),
     ]);
-    expect(invokeMock).toHaveBeenCalledWith(
-      "replace_text_file",
-      expect.objectContaining({ path: "/vault/Library.base", expected: YAML }),
+    expect(backend.replaceTextFile).toHaveBeenCalledWith(
+      "/vault/Library.base",
+      YAML,
+      expect.any(String),
     );
     expect(view.el.querySelector(".column-failure")).toBeNull();
   });
@@ -150,7 +144,7 @@ describe("BaseComponent add a column", () => {
     await view.settle();
 
     expect(view.disk.text).toBe(text);
-    expect(invokeMock).not.toHaveBeenCalledWith("replace_text_file", expect.anything());
+    expect(backend.replaceTextFile).not.toHaveBeenCalled();
     expect(view.el.querySelector(".column-failure")!.textContent).toContain("not valid");
   });
 
@@ -244,15 +238,12 @@ describe("BaseComponent add a column", () => {
 });
 
 describe("BaseComponent hint", () => {
-  beforeEach(() => {
-    invokeMock.mockReset();
-  });
   afterEach(() => {
     TestBed.resetTestingModule();
   });
 
   it("hints how to extend a base whose view lists only the file name, with Edit base", async () => {
-    fakeBackend(async () => onlyFileName(), undefined, { is_utf8_file: () => true });
+    fakeBackend(async () => onlyFileName(), undefined, { isUtf8File: async () => true });
     const view = render();
     await view.settle();
 

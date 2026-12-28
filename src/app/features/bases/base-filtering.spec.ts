@@ -6,19 +6,13 @@ import { HxDatePicker, HxInputNumber } from "@gravionlabs/helix-ui";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
+import { backend } from "../../core/file/backend";
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import { fakeFile, initBaseTests, render, table } from "./base.testing";
-
-const invokeMock = vi.mocked(invoke);
 
 describe("BaseComponent filter bar", () => {
   beforeAll(initBaseTests);
@@ -33,7 +27,6 @@ describe("BaseComponent filter bar", () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
-    invokeMock.mockClear();
     document.body.querySelectorAll(".cdk-overlay-container").forEach((e) => e.remove());
   });
 
@@ -44,22 +37,20 @@ describe("BaseComponent filter bar", () => {
         const r = table("Dune");
         return { ...r, rows: source.includes("filters:") ? r.rows.slice(0, 1) : r.rows };
       },
-      commands: {
-        properties: (a) =>
-          a["property"]
-            ? [
-                { value: "reading", count: 2 },
-                { value: "done", count: 1 },
-              ]
-            : [
-                { name: "status", count: 3, type: "text" },
-                { name: "rating", count: 3, type: "number" },
-                { name: "due", count: 2, type: "date" },
-                { name: "done", count: 2, type: "checkbox" },
-                { name: "topics", count: 2, type: "list" },
-              ],
-        list_folders: () => ["Books", "Books/Old", 'Say "hi" \\ there'],
-        tags: () => [
+      answers: {
+        properties: async () => [
+          { name: "status", count: 3, type: "text" },
+          { name: "rating", count: 3, type: "number" },
+          { name: "due", count: 2, type: "date" },
+          { name: "done", count: 2, type: "checkbox" },
+          { name: "topics", count: 2, type: "list" },
+        ],
+        propertyValues: async () => [
+          { value: "reading", count: 2 },
+          { value: "done", count: 1 },
+        ],
+        listFolders: async () => ["Books", "Books/Old", 'Say "hi" \\ there'],
+        tags: async () => [
           { tag: "book", count: 3 },
           { tag: "done", count: 1 },
         ],
@@ -126,7 +117,7 @@ describe("BaseComponent filter bar", () => {
     await view.settle();
     expect(bar(view.el)).not.toBeNull();
     expect(toggle(view.el).getAttribute("aria-expanded")).toBe("true");
-    expect(invokeMock).toHaveBeenCalledWith("list_folders", expect.anything());
+    expect(backend.listFolders).toHaveBeenCalledWith(expect.anything());
 
     TestBed.inject(BaseSourceService).requestFilterToggle();
     await view.settle();
@@ -368,7 +359,7 @@ describe("BaseComponent filter bar", () => {
     const i = await addProperty(view, "status");
     rows(view.el)[i]!.querySelector<HTMLButtonElement>(".hx-auto-complete-dropdown")!.click();
     await view.settle();
-    expect(invokeMock).toHaveBeenCalledWith("properties", { folder: null, property: "status" });
+    expect(backend.propertyValues).toHaveBeenCalledWith("status");
     const values = [...document.querySelectorAll<HTMLElement>(".hx-auto-complete-option")];
     expect(values.map((o) => o.textContent!.trim())).toEqual(["reading", "done"]);
     values[1]!.click();

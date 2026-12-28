@@ -3,12 +3,8 @@ import "@angular/compiler";
 import { Input, ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -17,7 +13,8 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   revealItemInDir: vi.fn(),
 }));
 
-import { invoke } from "@tauri-apps/api/core";
+import { fakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../../core/file/backend";
 import type { BaseResult, BaseView, IndexStatus } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { FoldStateService } from "../../core/fold/fold-state.service";
@@ -34,8 +31,6 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { overrideBaseComponents } from "../bases/base.testing";
 import { ViewerComponent } from "./viewer.component";
-
-const invokeMock = vi.mocked(invoke);
 
 // The specs compile with JIT, which does not register signal inputs and queries: declare the two the
 // tests need, as the compiler of the app does.
@@ -76,19 +71,20 @@ interface Query {
 }
 
 const queries = (): Query[] =>
-  invokeMock.mock.calls.filter(([c]) => c === "base_query").map(([, a]) => a as unknown as Query);
+  vi
+    .mocked(backend.baseQuery)
+    .mock.calls.map(([source, view = null, , thisFile = null]) => ({ source, view, thisFile }));
 
-/** The fake backend: a source with `broken` is invalid YAML. */
-function fakeBackend(query: (q: Query) => Promise<BaseResult> = async () => answer("Dune")) {
-  invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-    const a = args as Record<string, string>;
-    if (command === "base_views") {
-      if (a["source"]!.includes("broken")) throw "Invalid YAML: broken";
+/** The shared fake: a source with `broken` is invalid YAML. */
+function fakeBase(query: (q: Query) => Promise<BaseResult> = async () => answer("Dune")) {
+  return fakeBackend({
+    baseViews: async (source) => {
+      if (source.includes("broken")) throw "Invalid YAML: broken";
       return VIEWS;
-    }
-    if (command === "base_query") return query(args as Query);
-    if (command === "read_text_file") return "```base\nof: embedded\n```\n";
-    return undefined;
+    },
+    baseQuery: (source, view = null, _sort, thisFile = null) => query({ source, view, thisFile }),
+    readTextFile: async () => "```base\nof: embedded\n```\n",
+    properties: async () => [],
   });
 }
 
@@ -180,12 +176,9 @@ describe("ViewerComponent base blocks", () => {
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
-  beforeEach(() => {
-    invokeMock.mockReset();
-  });
 
   it("shows the base of a block with its view switcher, with the note as `this`", async () => {
-    fakeBackend();
+    fakeBase();
     const view = render();
     await view.settle();
 
@@ -199,7 +192,7 @@ describe("ViewerComponent base blocks", () => {
       view: 0,
       thisFile: "dir/Home.md",
     });
-    expect(invokeMock).not.toHaveBeenCalledWith("read_text_file", expect.anything());
+    expect(backend.readTextFile).not.toHaveBeenCalled();
 
     buttons[1]!.click();
     await view.settle();
@@ -212,7 +205,7 @@ describe("ViewerComponent base blocks", () => {
   });
 
   it("zooms the notes with Ctrl+wheel, and an active PDF instead of them", async () => {
-    fakeBackend();
+    fakeBase();
     const view = render();
     const notes = TestBed.inject(SettingsService) as unknown as Record<string, () => void>;
     notes["zoomIn"] = vi.fn();
@@ -235,7 +228,7 @@ describe("ViewerComponent base blocks", () => {
   });
 
   it("shows the values without editing them", async () => {
-    fakeBackend();
+    fakeBase();
     const view = render();
     await view.settle();
 
@@ -244,7 +237,7 @@ describe("ViewerComponent base blocks", () => {
   });
 
   it("shows the error of an invalid block in its place, beside the others", async () => {
-    fakeBackend();
+    fakeBase();
     const view = render("```base\nbroken\n```\n\n```base\nfine\n```\n");
     await view.settle();
 
@@ -256,7 +249,7 @@ describe("ViewerComponent base blocks", () => {
 
   it("follows changes of the vault", async () => {
     let title = "Dune";
-    fakeBackend(async () => answer(title));
+    fakeBase(async () => answer(title));
     const view = render();
     await view.settle();
 
@@ -269,7 +262,7 @@ describe("ViewerComponent base blocks", () => {
 
   it("destroys the bases of the note before and drops their late answers", async () => {
     let late!: () => void;
-    fakeBackend((q) =>
+    fakeBase((q) =>
       q.source === "old\n"
         ? new Promise((resolve) => (late = () => resolve(answer("Old"))))
         : Promise.resolve(answer("New")),
@@ -298,14 +291,10 @@ describe("ViewerComponent base blocks", () => {
   });
 
   it("mounts no base for an embed that is read after the view is gone", async () => {
-    fakeBackend();
-    const answer = invokeMock.getMockImplementation()!;
     let read!: () => void;
-    invokeMock.mockImplementation((command, args) =>
-      command === "read_text_file"
-        ? new Promise((resolve) => (read = () => resolve("```base\nlate\n```\n")))
-        : answer(command, args),
-    );
+    fakeBase().answer({
+      readTextFile: () => new Promise((resolve) => (read = () => resolve("```base\nlate\n```\n"))),
+    });
     const view = render("![[Embedded]]\n");
     await view.settle();
 
@@ -319,7 +308,7 @@ describe("ViewerComponent base blocks", () => {
   });
 
   it("lets the keys pressed in a base reach the shortcuts of the app", async () => {
-    fakeBackend();
+    fakeBase();
     const view = render();
     await view.settle();
     document.body.append(view.el);
@@ -337,7 +326,7 @@ describe("ViewerComponent base blocks", () => {
   });
 
   it("renders the blocks anew for another note with the same text", async () => {
-    fakeBackend();
+    fakeBase();
     const view = render();
     await view.settle();
 
@@ -349,7 +338,7 @@ describe("ViewerComponent base blocks", () => {
   });
 
   it("keeps the links of an element that shows no base inside the app", async () => {
-    fakeBackend();
+    fakeBase();
     const view = render('<div class="base-block"><a href="https://example.com">out</a></div>\n');
     await view.settle();
 
@@ -361,7 +350,7 @@ describe("ViewerComponent base blocks", () => {
   });
 
   it("binds `this` of a block in an embedded note to that note", async () => {
-    fakeBackend();
+    fakeBase();
     const view = render("![[Embedded]]\n");
     await view.settle();
 
@@ -372,7 +361,7 @@ describe("ViewerComponent base blocks", () => {
   });
 
   it("says that a block of a note outside the vault is not supported", async () => {
-    fakeBackend();
+    fakeBase();
     const view = render(NOTE, "/elsewhere/Home.md");
     await view.settle();
 
@@ -384,23 +373,19 @@ describe("ViewerComponent base blocks", () => {
 });
 
 describe("ViewerComponent .base embeds", () => {
-  beforeEach(() => {
-    invokeMock.mockReset();
-  });
-
   const FILES = ["dir/Home.md", "sub/Embedded.md", "bases/Books.base"];
 
   /** The fake backend with `.base` files that hold `contents`, by absolute path. */
   function withFiles(contents: Record<string, string>) {
-    fakeBackend();
-    const fallback = invokeMock.getMockImplementation()!;
-    invokeMock.mockImplementation(async (command, args) => {
-      const path = (args as { path?: string } | undefined)?.path;
-      if (command !== "read_text_file" || !path?.endsWith(".base")) return fallback(command, args);
-      if (!(path in contents)) throw `No such file: ${path}`;
-      return contents[path];
+    const fake = fakeBase();
+    fake.answer({
+      readTextFile: async (path) => {
+        if (!path.endsWith(".base")) return "```base\nof: embedded\n```\n";
+        if (!(path in contents)) throw `No such file: ${path}`;
+        return contents[path]!;
+      },
     });
-    return contents;
+    return { contents, fake };
   }
 
   const alert = (el: HTMLElement) => el.querySelector('[role="alert"]')?.textContent?.trim();
@@ -443,13 +428,10 @@ describe("ViewerComponent .base embeds", () => {
   });
 
   it("binds `this` of an embed in an embedded note to that note", async () => {
-    withFiles({ "/vault/bases/Books.base": "books" });
-    const fallback = invokeMock.getMockImplementation()!;
-    invokeMock.mockImplementation(async (command, args) =>
-      command === "read_text_file" && (args as { path: string }).path.endsWith(".md")
-        ? "![[Books.base]]\n"
-        : fallback(command, args),
-    );
+    const { fake } = withFiles({});
+    fake.answer({
+      readTextFile: async (path) => (path.endsWith(".md") ? "![[Books.base]]\n" : "books"),
+    });
     const view = render("![[Embedded]]\n", "/vault/dir/Home.md", FILES);
     await view.settle();
 
@@ -470,19 +452,14 @@ describe("ViewerComponent .base embeds", () => {
   });
 
   it("says that a view is not in the file, and shows it once it is", async () => {
-    withFiles({ "/vault/bases/Books.base": "books" });
+    const { fake } = withFiles({ "/vault/bases/Books.base": "books" });
     const view = render("![[Books.base#Later]]\n", "/vault/dir/Home.md", FILES);
     await view.settle();
 
     expect(alert(view.blocks()[0]!)).toBe("View not found: Later in bases/Books.base");
     expect(queries()).toEqual([]);
 
-    const fallback = invokeMock.getMockImplementation()!;
-    invokeMock.mockImplementation(async (command, args) =>
-      command === "base_views"
-        ? [...VIEWS, { name: "Later", type: "table" }]
-        : fallback(command, args),
-    );
+    fake.answer({ baseViews: async () => [...VIEWS, { name: "Later", type: "table" }] });
     view.index.revision.set(1);
     await view.settle();
 
@@ -491,7 +468,7 @@ describe("ViewerComponent .base embeds", () => {
   });
 
   it("follows changes of the `.base` file", async () => {
-    const contents = withFiles({ "/vault/bases/Books.base": "before" });
+    const { contents } = withFiles({ "/vault/bases/Books.base": "before" });
     const view = render("![[Books.base]]\n", "/vault/dir/Home.md", FILES);
     await view.settle();
 
