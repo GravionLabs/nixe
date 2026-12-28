@@ -2,11 +2,10 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import { AppCommandsService } from "../commands/app-commands.service";
 import { windowCommands } from "../commands/window.commands";
 import { BaseSourceService } from "../editor/base-source.service";
@@ -18,10 +17,10 @@ import { reopenClosedTab } from "./reopen-tab";
 import type { Tab } from "./tab";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
 
-const files = new Map<string, string>();
-
 describe("reopening closed tabs (#1989)", () => {
   let tabs: TabsService;
+  let fake: FakeBackend;
+  let files: Map<string, string>;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -29,19 +28,14 @@ describe("reopening closed tabs (#1989)", () => {
 
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
-    files.clear();
+    fake = fakeBackend({
+      findWikiRoot: async () => "/v",
+      isUtf8File: async () => true,
+      watchFile: async () => undefined,
+    });
+    files = fake.useFiles();
     for (let i = 0; i < 30; i++) files.set(`/v/n${i}.md`, `# ${i}`);
     for (const name of ["a.base", "i.png", "d.pdf"]) files.set(`/v/${name}`, "");
-    invoke.mockReset().mockImplementation(async (cmd: string, args: { path: string }) => {
-      if (cmd === "path_exists") return files.has(args.path);
-      if (cmd === "read_text_file") {
-        if (!files.has(args.path)) throw new Error("gone");
-        return files.get(args.path);
-      }
-      if (cmd === "find_wiki_root") return "/v";
-      if (cmd === "is_utf8_file") return true;
-      return undefined;
-    });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [...ACTIVE_TAB_PROVIDERS] });
     const pdfs = TestBed.inject(PdfService);
@@ -51,6 +45,8 @@ describe("reopening closed tabs (#1989)", () => {
     });
     tabs = TestBed.inject(TabsService);
   });
+
+  afterEach(() => fake.verify());
 
   const reopen = () => reopenClosedTab(tabs, () => "/v");
   const note = (i: number) => `/v/n${i}.md`;
@@ -275,6 +271,8 @@ describe("reopening closed tabs (#1989)", () => {
   });
 
   it("offers the command only while a tab was closed, and it reopens", async () => {
+    // The commands of Git ask these when they are registered.
+    fake.answer({ gitTokenStatus: async () => false, gitProviderAvailable: async () => false });
     TestBed.inject(AppCommandsService);
     const command = TestBed.runInInjectionContext(windowCommands).find(
       (c) => c.id === "reopen-closed-tab",

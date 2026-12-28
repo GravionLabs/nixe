@@ -57,7 +57,7 @@
   "src/app/core/settings/settings-page.service.spec.ts": 741,
   "src/app/core/settings/settings.service.spec.ts": 544,
   "src/app/core/settings/settings.service.ts": 558,
-  "src/app/core/tabs/tabs.service.spec.ts": 1393,
+  "src/app/core/tabs/tabs.service.spec.ts": 1381,
   "src/app/core/tabs/tabs.service.ts": 1086,
   "src/app/core/terminal/terminal.service.spec.ts": 614,
   "src/app/core/workspace/vault-ops.service.spec.ts": 603,

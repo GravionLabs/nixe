@@ -2,11 +2,10 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import type { EditorHandle } from "../editor/editor.service";
 import { closeAllSaved, closeTabSaved } from "./close-all-saved";
 import type { Tab } from "./tab";
@@ -28,6 +27,7 @@ function editorOf(tab: Tab, fails = false) {
 
 describe("closing tabs once their text is saved (#1667)", () => {
   let tabs: TabsService;
+  let fake: FakeBackend;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -35,16 +35,18 @@ describe("closing tabs once their text is saved (#1667)", () => {
 
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
-    invoke.mockReset().mockImplementation(async (cmd: string, args: { path: string }) => {
-      if (cmd === "path_exists") return args.path in FILES;
-      if (cmd === "read_text_file") return FILES[args.path];
-      if (cmd === "find_wiki_root") return "/v";
-      return undefined;
+    fake = fakeBackend({
+      findWikiRoot: async () => "/v",
+      isUtf8File: async () => true,
+      watchFile: async () => undefined,
     });
+    fake.useFiles(FILES);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [...ACTIVE_TAB_PROVIDERS] });
     tabs = TestBed.inject(TabsService);
   });
+
+  afterEach(() => fake.verify());
 
   /** The notes a, b and c, each in a tab of its own. */
   async function three(): Promise<Tab[]> {

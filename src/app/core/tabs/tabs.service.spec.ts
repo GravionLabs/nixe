@@ -6,11 +6,12 @@ import { TestBed } from "@angular/core/testing";
 import { NgComponentOutlet } from "@angular/common";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import type { Mock } from "vitest";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../file/backend";
+import type { Highlight } from "../file/backend";
 import { HighlightsService } from "../highlights/highlights.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { EditorService } from "../editor/editor.service";
@@ -24,10 +25,11 @@ import { MobileDrawerService } from "../shell/mobile-drawer.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
 
 const START: Record<string, string> = { "/v/a.md": "# A", "/v/b.md": "# B", "/v/c.md": "# C" };
-let FILES: Record<string, string>;
+let files: Map<string, string>;
 
 describe("TabsService", () => {
   let tabs: TabsService;
+  let fake: FakeBackend;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -36,39 +38,31 @@ describe("TabsService", () => {
   beforeEach(() => {
     // The settings read the color scheme.
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
-    invoke.mockReset();
-    FILES = { ...START };
-    invoke.mockImplementation(async (cmd: string, args: { path: string }) => {
-      if (cmd === "path_exists") return args.path in FILES;
-      if (cmd === "read_text_file") {
-        if (!(args.path in FILES)) throw new Error("missing");
-        return FILES[args.path];
-      }
-      if (cmd === "find_wiki_root") return "/v";
-      if (cmd === "is_utf8_file") return true;
-      if (cmd === "download_epub") {
-        if (!String(args.url).startsWith("https://")) throw "only https URLs are downloaded";
+    fake = fakeBackend({
+      findWikiRoot: async () => "/v",
+      isUtf8File: async () => true,
+      watchFile: async () => undefined,
+      downloadEpub: async (url) => {
+        if (!url.startsWith("https://")) throw "only https URLs are downloaded";
         return "/data/books/sample-1.epub";
-      }
-      if (cmd === "read_epub") {
-        if (!/sample(-1)?\.epub$/.test(args.path)) throw "outside the open roots and the vault";
-        return [...readFileSync("fixtures/books/sample.epub")];
-      }
-      return undefined;
+      },
+      readEpub: async (path) => {
+        if (!/sample(-1)?\.epub$/.test(path)) throw "outside the open roots and the vault";
+        return new Uint8Array(readFileSync("fixtures/books/sample.epub"));
+      },
     });
+    files = fake.useFiles(START);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [...ACTIVE_TAB_PROVIDERS] });
     tabs = TestBed.inject(TabsService);
   });
 
   const shown = () => tabs.activeTab().doc.path();
-  const answer = (highlight: unknown) => {
-    const before = invoke.getMockImplementation()!;
-    invoke.mockImplementation(async (cmd: string, args: { path: string }) =>
-      cmd === "highlight_get" ? highlight : before(cmd, args),
-    );
-  };
+  const answer = (highlight: unknown) =>
+    fake.answer({ getHighlight: async () => highlight as Highlight | null });
   const notice = () => TestBed.inject(HighlightsService).notice()?.text;
+
+  afterEach(() => fake.verify());
 
   it("starts with one empty tab", () => {
     expect(tabs.panes().length).toBe(1);
@@ -94,7 +88,7 @@ describe("TabsService", () => {
     await tabs.openPinned("/v/a.md");
     expect(drawer.visible()).toBe(false);
     drawer.open();
-    await expect(tabs.openPreview("/v/missing.md")).rejects.toThrow("missing");
+    await expect(tabs.openPreview("/v/missing.md")).rejects.toMatchObject({ code: "not-found" });
     expect(drawer.visible()).toBe(true);
   });
 
@@ -110,7 +104,7 @@ describe("TabsService", () => {
 
   it("drops the new tab again when the note cannot be opened", async () => {
     await tabs.activeTab().doc.open("/v/a.md");
-    await expect(tabs.openInNewTab("/v/missing.md")).rejects.toThrow("missing");
+    await expect(tabs.openInNewTab("/v/missing.md")).rejects.toMatchObject({ code: "not-found" });
     expect(tabs.panes()[0].tabs.length).toBe(1);
     expect(shown()).toBe("/v/a.md");
   });
@@ -247,9 +241,9 @@ describe("TabsService", () => {
 
     it("watches the note that is shown afterwards", async () => {
       const { pane, ids } = await three();
-      invoke.mockClear();
+      vi.mocked(backend.watchFile).mockClear();
       tabs.closeOthers(pane.id, ids[0]);
-      expect(invoke).toHaveBeenCalledWith("watch_file", { path: "/v/a.md" });
+      expect(backend.watchFile).toHaveBeenCalledWith("/v/a.md");
     });
 
     it("says what there is to close", async () => {
@@ -354,9 +348,9 @@ describe("TabsService", () => {
       await tabs.activeTab().doc.open("/v/a.md");
       await tabs.splitRight();
       await tabs.activeTab().doc.open("/v/b.md");
-      invoke.mockClear();
+      vi.mocked(backend.watchFile).mockClear();
       tabs.focusPane(tabs.panes()[0].id);
-      expect(invoke).toHaveBeenCalledWith("watch_file", { path: "/v/a.md" });
+      expect(backend.watchFile).toHaveBeenCalledWith("/v/a.md");
     });
 
     it("closes the right pane with its last tab", async () => {
@@ -435,8 +429,8 @@ describe("TabsService", () => {
       await tabs.openInNewTab("/v/b.md");
       const [[left], [hidden, other]] = tabs.panes().map((p) => p.tabs);
       const editor = (left.doc.editorHook = vi.fn());
-      FILES["/v/a.md"] = "# A on disk";
-      FILES["/v/b.md"] = "# B on disk";
+      files.set("/v/a.md", "# A on disk");
+      files.set("/v/b.md", "# B on disk");
       await tabs.onVaultChanged("/v", [
         { path: "a.md", kind: "modify" },
         { path: "b.md", kind: "create" },
@@ -452,7 +446,7 @@ describe("TabsService", () => {
       const first = tabs.activeTab();
       await first.doc.open("/v/a.md");
       await tabs.openInNewTab("/v/b.md");
-      FILES["/v/a.md"] = "# A on disk";
+      files.set("/v/a.md", "# A on disk");
       if (event) await tabs.onVaultChanged("/v", [{ path: "a.md", kind: "modify" }]);
       tabs.activate(tabs.panes()[0].id, first.id);
       await vi.waitFor(() => expect(first.doc.content()).toBe("# A on disk"));
@@ -465,11 +459,11 @@ describe("TabsService", () => {
       await tabs.splitRight();
       const [left, right] = tabs.panes().map((p) => p.tabs[0]);
       await right.doc.open("/v/b.md");
-      delete FILES["/v/a.md"];
+      files.delete("/v/a.md");
       await tabs.onExternalChange("/v/a.md");
       expect(left.doc.missing()).toBe(true);
       expect(right.doc.missing()).toBe(false);
-      FILES["/v/a.md"] = "# A";
+      files.set("/v/a.md", "# A");
       await tabs.onExternalChange("/v/a.md");
       expect(left.doc.missing()).toBe(false);
     });
@@ -481,14 +475,11 @@ describe("TabsService", () => {
       await first.doc.open("/v/a.md");
       tabs.newTab();
       await tabs.activeTab().doc.open("/v/b.md");
-      let exists = false;
-      invoke.mockImplementation(async (cmd: string) =>
-        cmd === "path_exists" ? exists : undefined,
-      );
+      files.delete("/v/a.md");
       const pane = tabs.panes()[0];
       tabs.activate(pane.id, pane.tabs[0].id);
       await vi.waitFor(() => expect(first.doc.missing()).toBe(true));
-      exists = true;
+      files.set("/v/a.md", "# A");
       tabs.activate(pane.id, pane.tabs[1].id);
       tabs.activate(pane.id, pane.tabs[0].id);
       await vi.waitFor(() => expect(first.doc.missing()).toBe(false));
@@ -823,7 +814,7 @@ describe("TabsService", () => {
       await tabs.openPreview("/v/b.md");
       await tabs.openInNewTab("/v/c.md");
       const before = paths().length;
-      await expect(tabs.openPreview("/v/missing.md")).rejects.toThrow("missing");
+      await expect(tabs.openPreview("/v/missing.md")).rejects.toMatchObject({ code: "not-found" });
       expect(paths().length).toBe(before);
     });
 
@@ -1030,7 +1021,7 @@ describe("TabsService", () => {
       const url = "https://example.org/books/sample.epub";
       const tab = await tabs.openEpub(url);
 
-      expect(invoke).toHaveBeenCalledWith("download_epub", { url });
+      expect(backend.downloadEpub).toHaveBeenCalledWith(url);
       expect(tab.epub()?.path).toBe("/data/books/sample-1.epub");
       const count = tabs.panes()[0].tabs.length;
       expect(await tabs.openEpub(url)).toBe(tab);
@@ -1038,10 +1029,7 @@ describe("TabsService", () => {
     });
 
     it("opens no tab when the download is refused", async () => {
-      invoke.mockImplementation(async (cmd: string) => {
-        if (cmd === "download_epub") throw "book too large (limit 50 MB)";
-        return undefined;
-      });
+      fake.answer({ downloadEpub: () => Promise.reject("book too large (limit 50 MB)") });
       await expect(tabs.openEpub("https://example.org/big.epub")).rejects.toMatch("too large");
       expect(tabs.panes()[0].tabs.length).toBe(1);
     });
@@ -1073,7 +1061,7 @@ describe("TabsService", () => {
       it("hands the anchor of the highlight to a new tab", async () => {
         answer(stored());
         const tab = await tabs.openEpub("/v/Books/sample.epub", { highlight: id });
-        expect(invoke).toHaveBeenCalledWith("highlight_get", { id });
+        expect(backend.getHighlight).toHaveBeenCalledWith(id);
         expect(tab.epubTarget).toBe("epubcfi(/6/4!/4/2,/1:0,/1:5)");
         expect(notice()).toBeUndefined();
       });
@@ -1113,7 +1101,7 @@ describe("TabsService", () => {
 
       it("asks nothing without a highlight", async () => {
         await tabs.openEpub("/v/Books/sample.epub");
-        expect(invoke).not.toHaveBeenCalledWith("highlight_get", expect.anything());
+        expect(backend.getHighlight).not.toHaveBeenCalled();
       });
     });
 
@@ -1348,7 +1336,7 @@ describe("TabsService", () => {
       it("hands the highlight to a new tab", async () => {
         answer(stored());
         const tab = (await tabs.openPdf("/v/Papers/doc.pdf", { highlight: id }))!;
-        expect(invoke).toHaveBeenCalledWith("highlight_get", { id });
+        expect(backend.getHighlight).toHaveBeenCalledWith(id);
         expect(tab.pdf()?.target).toMatchObject({ id, page: 2 });
         expect(notice()).toBeUndefined();
       });
@@ -1386,7 +1374,7 @@ describe("TabsService", () => {
 
       it("asks nothing without a highlight", async () => {
         await tabs.openPdf("/v/Papers/doc.pdf");
-        expect(invoke).not.toHaveBeenCalledWith("highlight_get", expect.anything());
+        expect(backend.getHighlight).not.toHaveBeenCalled();
       });
     });
   });

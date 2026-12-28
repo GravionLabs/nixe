@@ -1,11 +1,11 @@
 import { Injector, runInInjectionContext } from "@angular/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DialogFake } from "../../../testing/dialog-fake";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import { DialogService } from "../dialog/dialog.service";
+import { backend } from "./backend";
 import { DocumentService, MARKDOWN_FILTER, MAX_HISTORY } from "./document.service";
 
 const dialog = new DialogFake();
@@ -15,34 +15,42 @@ const newDocumentService = (): DocumentService =>
     () => new DocumentService(),
   );
 
+let fake: FakeBackend;
+let files: Map<string, string>;
+
+/** The notes of the tests on a disk in memory. */
+function disk(notes: Record<string, string>): void {
+  fake = fakeBackend({
+    findWikiRoot: async () => "/v",
+    isUtf8File: async () => true,
+    watchFile: async () => undefined,
+  });
+  files = fake.useFiles(notes);
+}
+
+afterEach(() => fake.verify());
+
 describe("DocumentService writing", () => {
-  beforeEach(() => invoke.mockReset());
+  beforeEach(() => disk({ "/v/a.md": "old" }));
 
   async function opened(): Promise<DocumentService> {
-    invoke.mockImplementation(async (cmd: string) => (cmd === "read_text_file" ? "old" : "/v"));
     const doc = newDocumentService();
     await doc.open("/v/a.md");
-    invoke.mockReset();
-    invoke.mockResolvedValue(undefined);
     return doc;
   }
 
   it("writes the note and keeps the saved text as content", async () => {
     const doc = await opened();
     await doc.write("/v/a.md", "new");
-    expect(invoke).toHaveBeenCalledWith("write_text_file", { path: "/v/a.md", content: "new" });
+    expect(backend.writeTextFile).toHaveBeenCalledWith("/v/a.md", "new");
     expect(doc.content()).toBe("new");
   });
 
   it("writes only while the disk holds the expected text when one is given", async () => {
     const doc = await opened();
     await doc.write("/v/a.md", "new", "old");
-    expect(invoke).toHaveBeenCalledWith("replace_text_file", {
-      path: "/v/a.md",
-      expected: "old",
-      content: "new",
-    });
-    expect(invoke).not.toHaveBeenCalledWith("write_text_file", expect.anything());
+    expect(backend.replaceTextFile).toHaveBeenCalledWith("/v/a.md", "old", "new");
+    expect(backend.writeTextFile).not.toHaveBeenCalled();
     expect(doc.content()).toBe("new");
   });
 
@@ -54,7 +62,7 @@ describe("DocumentService writing", () => {
 
   it("does not touch the content when the write fails", async () => {
     const doc = await opened();
-    invoke.mockRejectedValueOnce("denied");
+    fake.answer({ writeTextFile: () => Promise.reject("denied") });
     await expect(doc.write("/v/a.md", "new")).rejects.toBe("denied");
     expect(doc.content()).toBe("old");
   });
@@ -62,24 +70,17 @@ describe("DocumentService writing", () => {
   it("writes over the read text and keeps the written text as content", async () => {
     const doc = await opened();
     await doc.writeOver("/v/a.md", "old", "new");
-    expect(invoke).toHaveBeenCalledWith("replace_text_file", {
-      path: "/v/a.md",
-      expected: "old",
-      content: "new",
-    });
+    expect(backend.replaceTextFile).toHaveBeenCalledWith("/v/a.md", "old", "new");
     expect(doc.content()).toBe("new");
   });
 
   it("writes nothing over a note that changed on disk and shows the text on disk", async () => {
     const doc = await opened();
-    invoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "replace_text_file")
-        throw "/v/a.md: the note changed on disk; nothing was written";
-      return cmd === "read_text_file" ? "from elsewhere" : undefined;
-    });
+    files.set("/v/a.md", "from elsewhere");
     await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toThrow(
       "The note changed on disk, so the change was not written.",
     );
+    expect(files.get("/v/a.md")).toBe("from elsewhere");
     expect(doc.content()).toBe("from elsewhere");
   });
 
@@ -87,10 +88,7 @@ describe("DocumentService writing", () => {
     const doc = await opened();
     const hook = vi.fn();
     doc.editorHook = hook;
-    invoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "replace_text_file") throw "changed";
-      return cmd === "read_text_file" ? "from elsewhere" : undefined;
-    });
+    files.set("/v/a.md", "from elsewhere");
     await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toThrow(
       "The note changed on disk",
     );
@@ -99,10 +97,7 @@ describe("DocumentService writing", () => {
 
   it("passes on the error of a write that failed for another reason", async () => {
     const doc = await opened();
-    invoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "replace_text_file") throw "denied";
-      return cmd === "read_text_file" ? "old" : undefined;
-    });
+    fake.answer({ replaceTextFile: () => Promise.reject("denied") });
     await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toBe("denied");
     expect(doc.content()).toBe("old");
   });
@@ -111,7 +106,7 @@ describe("DocumentService writing", () => {
     const doc = await opened();
     const hook = vi.fn();
     doc.editorHook = hook;
-    invoke.mockResolvedValue("from disk");
+    files.set("/v/a.md", "from disk");
     await doc.onExternalChange("/v/a.md");
     expect(hook).toHaveBeenCalledWith("/v/a.md", "from disk");
     expect(doc.content()).toBe("old");
@@ -119,18 +114,16 @@ describe("DocumentService writing", () => {
 
   it("applies external changes to the content without an editor", async () => {
     const doc = await opened();
-    invoke.mockResolvedValue("from disk");
+    files.set("/v/a.md", "from disk");
     await doc.onExternalChange("/v/a.md");
     expect(doc.content()).toBe("from disk");
   });
 
   describe("missing file", () => {
+    /** The read fails; `exists` says whether the file is at its path all the same. */
     function gone(exists: boolean): void {
-      invoke.mockImplementation(async (cmd: string) => {
-        if (cmd === "read_text_file") throw "no such file";
-        if (cmd === "path_exists") return exists;
-        return undefined;
-      });
+      if (!exists) files.delete("/v/a.md");
+      else fake.answer({ readTextFile: () => Promise.reject("no such file") });
     }
 
     it("marks the note missing when the file is gone", async () => {
@@ -152,8 +145,7 @@ describe("DocumentService writing", () => {
       const doc = await opened();
       gone(false);
       await doc.onExternalChange("/v/a.md");
-      invoke.mockReset();
-      invoke.mockResolvedValue("back");
+      files.set("/v/a.md", "back");
       await doc.onExternalChange("/v/a.md");
       expect(doc.missing()).toBe(false);
       expect(doc.content()).toBe("back");
@@ -170,10 +162,7 @@ describe("DocumentService writing", () => {
 });
 
 describe("DocumentService open dialog", () => {
-  beforeEach(() => {
-    invoke.mockReset();
-    invoke.mockImplementation(async (cmd: string) => (cmd === "read_text_file" ? "text" : "/v"));
-  });
+  beforeEach(() => disk({ "/v/a.md": "text" }));
 
   it("opens the chosen Markdown file, nothing on cancel", async () => {
     const doc = newDocumentService();
@@ -194,9 +183,13 @@ describe("DocumentService open dialog", () => {
 
 describe("DocumentService history", () => {
   let line: number | null;
+  beforeEach(() =>
+    disk(
+      Object.fromEntries([..."abcd", "d/x", "dx", "d/y", "new"].map((n) => [`/v/${n}.md`, "text"])),
+    ),
+  );
+
   async function doc(): Promise<DocumentService> {
-    invoke.mockReset();
-    invoke.mockImplementation(async (cmd: string) => (cmd === "read_text_file" ? "text" : "/v"));
     line = 1;
     const d = newDocumentService();
     d.positionHook = () => line;
@@ -212,8 +205,10 @@ describe("DocumentService history", () => {
     await d.open("/v/dx.md");
     await d.open("/v/d/y.md");
     d.missing.set(true);
-    invoke.mockClear();
+    vi.mocked(backend.readTextFile).mockClear();
 
+    // The core renamed the folder.
+    files.set("/v/e/x.md", "text");
     expect(d.relocate("/v/d", "/v/e")).toBe(true);
 
     expect(d.path()).toBe("/v/e/y.md");
@@ -225,7 +220,7 @@ describe("DocumentService history", () => {
       { path: "/v/dx.md", line: 7, anchor: null },
       { path: "/v/e/y.md", line: 7, anchor: null },
     ]);
-    expect(invoke).not.toHaveBeenCalledWith("read_text_file", expect.anything());
+    expect(backend.readTextFile).not.toHaveBeenCalled();
     // Back reaches the moved note at its new path.
     await d.back();
     await d.back();
@@ -271,10 +266,10 @@ describe("DocumentService history", () => {
       }),
     ).toBe(true);
     expect(d.canGoBack()).toBe(true);
-    invoke.mockClear();
+    vi.mocked(backend.readTextFile).mockClear();
     line = 95;
     await d.back();
-    expect(invoke).not.toHaveBeenCalled();
+    expect(backend.readTextFile).not.toHaveBeenCalled();
     expect(d.pendingLine()).toBe(40);
     expect(d.canGoBack()).toBe(false);
     expect(d.canGoForward()).toBe(true);

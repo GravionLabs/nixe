@@ -2,15 +2,16 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../file/backend";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
 
 describe("TabsService", () => {
   let tabs: TabsService;
+  let fake: FakeBackend;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -18,11 +19,13 @@ describe("TabsService", () => {
 
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
-    invoke.mockReset().mockResolvedValue(undefined);
+    fake = fakeBackend({ watchFile: async () => undefined });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [...ACTIVE_TAB_PROVIDERS] });
     tabs = TestBed.inject(TabsService);
   });
+
+  afterEach(() => fake.verify());
 
   describe("image tabs", () => {
     const image = "/v/Inbox/a.png";
@@ -36,7 +39,7 @@ describe("TabsService", () => {
       expect(tabs.panes()[0].tabs.filter((t) => t.view() === "image")).toEqual([tab]);
       await tabs.openPinned("/v/Inbox/b.JPG");
       expect(tabs.activeTab().image()).toBe("/v/Inbox/b.JPG");
-      expect(invoke.mock.calls.filter(([cmd]) => cmd === "read_text_file")).toEqual([]);
+      expect(backend.readTextFile).not.toHaveBeenCalled();
     });
 
     it("follows a renamed folder", () => {
