@@ -1,13 +1,13 @@
 //! Commands of the readers: images as data URIs, EPUB and PDF books, reading positions and highlights.
 
 use crate::command_error::CommandError;
+use crate::{epub, highlights, pdf, reading, AppState};
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, State};
 
 use super::files::vault_root_of;
 use crate::access::Access;
-use crate::*;
 
 /// The media type of an image or font by its extension.
 pub(crate) fn media_type(path: &Path) -> Option<&'static str> {
@@ -208,6 +208,7 @@ pub(crate) fn highlight_remove(state: State<'_, AppState>, id: String) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::path_to_string;
 
     #[test]
     fn images_become_data_uris_and_other_files_do_not() {

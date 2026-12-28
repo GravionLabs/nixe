@@ -1,10 +1,8 @@
 #[cfg(desktop)]
-use std::io::{IsTerminal, Read, Write};
+use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
 
-use notify::RecursiveMode;
 use tauri::{AppHandle, Emitter, Manager};
 
 mod access;

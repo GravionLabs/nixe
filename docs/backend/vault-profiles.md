@@ -138,6 +138,10 @@ same profile reports every path as `kept` and writes nothing. Skills are not ins
 commands `vault_profiles` and `vault_apply_profile` (`commands/vault_ops.rs`, `docs/backend/tauri-commands.md`)
 call these; `VaultProfilesService` is the frontend wrapper.
 
+`create_from_profiles` (`vault/profile/create.rs`, behind `vault_create_from_profiles`) creates a new vault: it
+refuses a folder that is not empty, runs `apply_all` and `write_welcome`, and on a failure removes what it
+created.
+
 ## Tests
 
 `src-tauri/src/vault/profile/tests.rs` (`cargo test --manifest-path src-tauri/Cargo.toml`):

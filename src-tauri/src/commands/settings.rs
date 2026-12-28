@@ -1,10 +1,12 @@
 //! Commands of the settings, the appearance, the folds, the bookmarks, the saved searches and the menu shortcuts.
 
 use crate::command_error::CommandError;
+#[cfg(desktop)]
+use crate::menu;
+use crate::{appearance, bookmarks, folds, searches, settings, workspace, AppState, Path};
 use tauri::{AppHandle, Manager, State};
 
 use super::files::vault_root_of;
-use crate::*;
 
 /// The app settings file of the app config directory; `None` when there is none yet.
 #[tauri::command]
