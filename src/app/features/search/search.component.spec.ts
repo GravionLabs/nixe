@@ -16,6 +16,7 @@ import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import type { SearchHit } from "../../core/file/backend";
 import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
+import { ReaderTabsService } from "../../core/links/reader-tabs.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { ReplaceService } from "../../core/index/replace.service";
 import type { SavedSearch } from "../../core/index/saved-searches.service";
@@ -74,8 +75,7 @@ function render(
 ) {
   const open = vi.fn().mockResolvedValue(undefined);
   const openPinned = vi.fn().mockResolvedValue(undefined);
-  const openEpub = vi.fn().mockResolvedValue(undefined);
-  const openPdf = vi.fn().mockResolvedValue(undefined);
+  const openReader = vi.fn().mockResolvedValue(undefined);
   const setQuery = vi.fn();
   const close = vi.fn();
   const bookmarkSearch = vi.fn();
@@ -127,8 +127,9 @@ function render(
       { provide: DocumentService, useValue: { path: signal(openPath) } },
       {
         provide: TabsService,
-        useValue: { openPreview: open, openPinned, openEpub, openPdf, openMindMap },
+        useValue: { openPreview: open, openPinned, openMindMap },
       },
+      { provide: ReaderTabsService, useValue: { open: openReader } },
       { provide: SavedSearchesService, useValue: saved },
       { provide: BookmarksService, useValue: { bookmarkSearch } },
       {
@@ -155,8 +156,7 @@ function render(
     el: fixture.nativeElement as HTMLElement,
     open,
     openPinned,
-    openEpub,
-    openPdf,
+    openReader,
     setQuery,
     close,
     bookmarkSearch,
@@ -294,17 +294,15 @@ describe("SearchComponent", () => {
 
     it("names the source and opens the book at the passage", async () => {
       vi.spyOn(backend, "pathExists").mockResolvedValue(true);
-      const { el, openEpub, open } = render("ready", [
+      const { el, openReader, open } = render("ready", [
         highlightHit("epub", "Books", "Novels/Emma.epub"),
       ]);
       expect(el.querySelector("button.note .name")?.textContent).toBe("Emma.epub");
       expect(el.querySelector("button.note .path")?.textContent).toBe("Novels/Emma.epub");
       await click(el);
-      expect(openEpub).toHaveBeenCalledWith("/books/Novels/Emma.epub", {
-        highlight: "20261202T101500Z-0a1b2c",
-      });
+      expect(openReader).toHaveBeenCalledWith("/books/Novels/Emma.epub", "20261202T101500Z-0a1b2c");
       await click(el, "button.snippet");
-      expect(openEpub).toHaveBeenCalledTimes(2);
+      expect(openReader).toHaveBeenCalledTimes(2);
       expect(open).not.toHaveBeenCalled();
     });
 
@@ -312,9 +310,7 @@ describe("SearchComponent", () => {
       vi.spyOn(backend, "pathExists").mockResolvedValue(true);
       const pdf = render("ready", [highlightHit("pdf", "vault", "Docs/a.pdf")]);
       await click(pdf.el);
-      expect(pdf.openPdf).toHaveBeenCalledWith("/vault/Docs/a.pdf", {
-        highlight: "20261202T101500Z-0a1b2c",
-      });
+      expect(pdf.openReader).toHaveBeenCalledWith("/vault/Docs/a.pdf", "20261202T101500Z-0a1b2c");
       const link = render("ready", [highlightHit("link", "vault", "Links/a.md")]);
       await click(link.el);
       expect(link.open).toHaveBeenCalledWith("/vault/Links/a.md", { line: null });
@@ -324,7 +320,7 @@ describe("SearchComponent", () => {
       const exists = vi.spyOn(backend, "pathExists").mockResolvedValue(false);
       const gone = render("ready", [highlightHit("epub", "Books", "Novels/Emma.epub")]);
       await click(gone.el);
-      expect(gone.openEpub).not.toHaveBeenCalled();
+      expect(gone.openReader).not.toHaveBeenCalled();
       expect(gone.open).toHaveBeenCalledWith(
         "/vault/.nixe/highlights/Emma.epub-1/20261202T101500Z-0a1b2c.md",
         { line: null },
@@ -332,7 +328,7 @@ describe("SearchComponent", () => {
       exists.mockResolvedValue(true);
       const unknown = render("ready", [highlightHit("epub", "Nowhere", "x.epub")]);
       await click(unknown.el);
-      expect(unknown.openEpub).not.toHaveBeenCalled();
+      expect(unknown.openReader).not.toHaveBeenCalled();
       expect(unknown.open).toHaveBeenCalledTimes(1);
     });
   });

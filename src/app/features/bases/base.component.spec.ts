@@ -99,7 +99,7 @@ describe("BaseComponent", () => {
     for (const link of links) link.click();
     await view.settle();
     expect(view.tabs.openBase).toHaveBeenCalledWith("/vault/Shelf.base");
-    expect(view.tabs.openEpub).toHaveBeenCalledWith("/vault/books/Dune.epub");
+    expect(view.openReader).toHaveBeenCalledWith("/vault/books/Dune.epub");
     expect(invokeMock).toHaveBeenCalledWith("open_file", { path: "/vault/art/photo.png" });
     expect(view.tabs.openPreview).not.toHaveBeenCalled();
   });

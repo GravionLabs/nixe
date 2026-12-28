@@ -31,6 +31,7 @@ import { backend } from "../../core/file/backend";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import type { SearchHit, SearchSnippet } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
+import { ReaderTabsService } from "../../core/links/reader-tabs.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { ReplaceService } from "../../core/index/replace.service";
 import { onlyExcludes } from "../../core/index/search-query";
@@ -100,6 +101,7 @@ function sortLabel(sort: SearchSort): string {
 export class SearchComponent {
   protected readonly search = inject(SearchService);
   private readonly tabs = inject(TabsService);
+  private readonly readers = inject(ReaderTabsService);
   private readonly workspace = inject(WorkspaceService);
   protected readonly replace = inject(ReplaceService);
   private readonly bookmarks = inject(BookmarksService);
@@ -478,13 +480,8 @@ export class SearchComponent {
       );
       const source = dir ? joinPath(dir, highlight.path) : null;
       if (source && (await backend.pathExists(source))) {
-        if (highlight.kind === "epub") {
-          await this.tabs.openEpub(source, { highlight: highlight.id });
-        } else if (highlight.kind === "pdf") {
-          await this.tabs.openPdf(source, { highlight: highlight.id });
-        } else {
-          await this.open(null, highlight.path, null, pin, dir);
-        }
+        if (highlight.kind === "link") await this.open(null, highlight.path, null, pin, dir);
+        else await this.readers.open(source, highlight.id);
         return;
       }
     } catch (err) {

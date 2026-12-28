@@ -211,11 +211,14 @@ A note links to a highlight by the link to its source with the fragment `#highli
 The link carries the id, not the anchor: the reader looks the id up and goes to its anchor.
 
 **Opening (#825).** A click on such a link in the viewer or the editor (a Markdown link with a path with
-spaces, a wikilink into the vault or into another root) calls `TabsService.openEpub(path, { highlight })`, for a PDF `TabsService.openPdf(path, { highlight })` (#829).
+spaces, a wikilink into the vault or into another root) calls `EpubTabsService.open(path, { highlight })`, for a PDF `PdfTabsService.open(path, { highlight })` (#829).
 `highlightIdOf` (`core/highlights/highlight-link.ts`) takes the fragment only when it has the shape
 `highlight=<id>`, so any other fragment of a book link is ignored and `highlight=` is never read as a
 heading. `HighlightsService.resolve(id)` is the one lookup by id: it gives the highlight with the
 kind of its source (`epub`, `link`, `pdf`), so saved links, PDFs and search reuse it.
+Whether it belongs to the open book or PDF, and the message when it does not, is decided by
+`matchHighlight` (`core/highlights/highlight-source.ts`), which both services use through
+`HighlightsService.resolveIn`.
 
 - The book opens at the passage over the saved reading position (`Tab.epubTarget`, taken by the
   reader when it mounts); a book that is open already is focused and the reader calls
@@ -335,7 +338,7 @@ Highlight files are indexed as Markdown files (`vault::walk_vault` and `index::w
   carries `highlight` (`id`, `kind`, `root`, `path` of the source); its `title` is the name of the
   source and the search view shows the source path instead of the file path.
 - **Opening a hit** in the app opens the source at the passage: a book through
-  `TabsService.openEpub(path, { highlight })`, a PDF through `TabsService.openPdf(path, { highlight })`
+  `EpubTabsService.open(path, { highlight })`, a PDF through `PdfTabsService.open(path, { highlight })`
   (#829), a saved link note without the jump until its reader takes it. A source that is gone, or outside every root of the window, opens the
   highlight file itself.
 - **Agents:** the `path` of a hit is the highlight file; `read_note` of it returns

@@ -1,7 +1,9 @@
 import { Injector, inject } from "@angular/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PaletteService } from "./palette.service";
+import { EpubTabsService } from "../epub/epub-tabs.service";
 import { DocumentService } from "../file/document.service";
+import { PdfTabsService } from "../pdf/pdf-tabs.service";
 import { TabsService } from "../tabs/tabs.service";
 import { reopenClosedTab } from "../tabs/reopen-tab";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -73,7 +75,14 @@ export function windowCommands(): Command[] {
       title: $localize`:@@command.reopenClosedTab:Reopen closed tab`,
       shortcut: "Mod+Shift+T",
       when: () => tabs.closed.any(),
-      run: () => run(() => reopenClosedTab(tabs, () => injector.get(WorkspaceService).vaultRoot())),
+      run: () =>
+        run(() =>
+          reopenClosedTab(
+            tabs,
+            { epub: injector.get(EpubTabsService), pdf: injector.get(PdfTabsService) },
+            () => injector.get(WorkspaceService).vaultRoot(),
+          ),
+        ),
     },
     {
       id: "close-other-tabs",

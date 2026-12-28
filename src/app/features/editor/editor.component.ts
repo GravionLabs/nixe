@@ -45,6 +45,7 @@ import type { Attached } from "../../core/file/backend";
 import { backend } from "../../core/file/backend";
 import type { EditorLink } from "../../core/editor/editor-core";
 import { LinkClickService } from "../../core/links/link-click.service";
+import { ReaderTabsService } from "../../core/links/reader-tabs.service";
 import { classifyHref } from "../../core/markdown/link-resolver";
 import { DocumentService } from "../../core/file/document.service";
 import { collectAttached, embedFor, pastedImageName } from "../../core/editor/attachment-core";
@@ -105,6 +106,7 @@ export class EditorComponent implements OnDestroy {
   private readonly ops = inject(VaultOpsService);
   private readonly workspaces = inject(WorkspacesService);
   private readonly links = inject(LinkClickService);
+  private readonly readers = inject(ReaderTabsService);
   private readonly preview = inject(LinkPreviewService);
   private readonly settings = inject(SettingsService);
   private readonly editor = inject(EditorService);
@@ -898,13 +900,7 @@ export class EditorComponent implements OnDestroy {
   /** A PDF opens in the PDF tab, an EPUB book (also one on the web) in the reader tab. */
   private async openReader(path: string, fragment: string | null = null): Promise<void> {
     await this.settle();
-    const highlight = highlightIdOf(fragment);
-    // The URL of a web book may end in `.pdf` (in its query): it stays a book.
-    if (isPdfPath(path) && !isRemoteEpubUrl(path)) {
-      await (highlight ? this.tabs.openPdf(path, { highlight }) : this.tabs.openPdf(path));
-    } else {
-      await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
-    }
+    await this.readers.open(path, highlightIdOf(fragment));
   }
 
   private async openWikilink(value: string, newTab: boolean): Promise<void> {

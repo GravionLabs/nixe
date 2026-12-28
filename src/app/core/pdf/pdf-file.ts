@@ -26,7 +26,7 @@ export interface PdfViewerHandle {
 
 /**
  * The PDF a tab shows (`Tab.pdf`): the parsed document and, while the tab is shown, its viewer. The
- * tab owns the document: `TabsService` destroys it when the tab closes or turns into a note tab.
+ * tab owns the document: `PdfTabsService` destroys it when the tab closes or turns into a note tab.
  */
 export class PdfFile {
   /** The file name without folders (not the title of the PDF's metadata). */

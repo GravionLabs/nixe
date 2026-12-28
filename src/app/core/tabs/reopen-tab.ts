@@ -3,8 +3,15 @@ import { backend } from "../file/backend";
 import { joinPath } from "../markdown/paths";
 import type { ClosedContent, ClosedTab } from "./closed-tabs";
 import { MAX_TABS } from "./layout";
+import type { FileOpener } from "./pdf-opener";
 import type { Tab } from "./tab";
 import type { TabsService } from "./tabs.service";
+
+/** What opens the tabs that `TabsService` does not open itself. */
+export interface ReaderOpeners {
+  readonly epub: FileOpener;
+  readonly pdf: FileOpener;
+}
 
 /** The file `content` shows; null for what has no file (a view, a profile, a mind map of a search). */
 function fileOf(content: ClosedContent, vault: string | null): string | null {
@@ -27,7 +34,11 @@ function fileOf(content: ClosedContent, vault: string | null): string | null {
  * Brings back the tab closed last, in its pane (or the focused one when that is gone) and at its
  * place. A tab whose file no longer exists is dropped and the one before it is taken.
  */
-export function reopenClosedTab(tabs: TabsService, vault: () => string | null): Promise<void> {
+export function reopenClosedTab(
+  tabs: TabsService,
+  readers: ReaderOpeners,
+  vault: () => string | null,
+): Promise<void> {
   const { closed } = tabs;
   return closed.serially(async () => {
     const generation = closed.generation();
@@ -37,13 +48,13 @@ export function reopenClosedTab(tabs: TabsService, vault: () => string | null): 
       const exists = file === null || (await backend.pathExists(file).catch(() => true));
       // Another vault was opened meanwhile: the list is its own again.
       if (closed.generation() !== generation) return;
-      if (exists) return reopen(tabs, entry);
+      if (exists) return reopen(tabs, readers, entry);
       closed.remove(entry);
     }
   });
 }
 
-async function reopen(tabs: TabsService, entry: ClosedTab): Promise<void> {
+async function reopen(tabs: TabsService, readers: ReaderOpeners, entry: ClosedTab): Promise<void> {
   const paneId = tabs.panes().some((p) => p.id === entry.paneId)
     ? entry.paneId
     : tabs.focusedPane().id;
@@ -57,7 +68,7 @@ async function reopen(tabs: TabsService, entry: ClosedTab): Promise<void> {
   const empty = !more.length && first.view() === null && first.doc.path() === null ? first : null;
   const known = new Set(tabs.panes().flatMap((p) => p.tabs));
   tabs.focusPane(paneId);
-  const tab = await show(tabs, entry.content, known);
+  const tab = await show(tabs, readers, entry.content, known);
   // Nothing new: the file is open already and its tab is shown now.
   if (!tab || known.has(tab)) return;
   const at = tabs.panes().find((p) => p.tabs.includes(tab));
@@ -79,6 +90,7 @@ async function reopen(tabs: TabsService, entry: ClosedTab): Promise<void> {
  */
 async function show(
   tabs: TabsService,
+  readers: ReaderOpeners,
   content: ClosedContent,
   known: ReadonlySet<Tab>,
 ): Promise<Tab | null> {
@@ -86,7 +98,7 @@ async function show(
     case "note":
       return showNote(tabs, content);
     case "pdf": {
-      const tab = await tabs.openPdf(content.path);
+      const tab = await readers.pdf.open(content.path);
       const file = tab?.pdf();
       // A tab that was open already has its viewer: its place is left alone.
       if (file && !file.viewer() && file.position === undefined) {
@@ -97,7 +109,7 @@ async function show(
       return tab;
     }
     case "epub":
-      return tabs.openEpub(content.path);
+      return readers.epub.open(content.path);
     case "base": {
       const tab = tabs.openBase(content.path);
       // A tab that was open already keeps its view and mode.
