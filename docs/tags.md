@@ -39,12 +39,15 @@ note.
 
 The command `rename_tag` (#2108) renames a tag in all notes; the app has no menu entry for it yet.
 
-- In the body a tag changes wherever the index sees one. Code, comments, the targets of links and
-  headings such as `# work` stay. The index also reads a tag in the text of a Markdown link
-  (`[#work](a.md)`), so that one changes. A comment inside a tag stays, behind the new name.
+- In the body a tag changes wherever the index sees one. Code, comments (`%%` and HTML), headings
+  such as `# work`, web addresses, HTML tags with their attributes and the targets of links, also of
+  link definitions (`[a]: #work`), hold no tag and stay. The index reads a tag in the text of a
+  Markdown link (`[#work](a.md)`), so that one changes. A comment inside a tag stays, behind the new
+  name.
 - In the frontmatter the properties `tags` and `tag` change (in any case). A text stays a text; a
   list is written as a block list, its numbers as texts. When a tag of the frontmatter changes, no
-  tag is listed twice in these properties afterwards.
+  tag is listed twice in these properties afterwards. A comment behind an item of a block list stays
+  there; a note where an item with a comment would be left out is skipped.
 - Nested tags follow (`work/next` becomes `job/next`), and case does not matter for finding.
 - With a new name below the old one (`work` to `work/old`), a tag that is already at or below the
   new name stays, so a second run changes nothing.

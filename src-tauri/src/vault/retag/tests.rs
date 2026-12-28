@@ -36,6 +36,11 @@ fn the_body_changes_where_the_index_sees_the_tag() {
             "[[Ä#work]] #work [a](b.md#work) #work",
             "[[Ä#work]] #job [a](b.md#work) #job",
         ),
+        ("[#work](a.md#work)", "[#job](a.md#work)"),
+        (
+            "%%c%%<a href=\"#work\">ä</a> #work https://x.org/(#work) #wo%%d%%rk\r\n\r\n[a]: #work\r\n#work",
+            "%%c%%<a href=\"#work\">ä</a> #job https://x.org/(#work) #job%%d%%\r\n\r\n[a]: #work\r\n#job",
+        ),
     ] {
         assert_eq!(job(text), expected);
     }
@@ -55,6 +60,11 @@ fn what_is_no_such_tag_stays_byte_for_byte() {
         "[[#work]] [[Note#work|#work]] ![[a#work]]",
         "[text](Note.md#work) [text](#work)",
         "https://example.org/#work <https://example.org/a#work>",
+        "https://x.org/(#work) <https://x.org/(#work)>",
+        "[a]: #work\n[b]: <#work> \"#work\"",
+        "<a href=\"#work\">x</a>",
+        "text <a\n  class=\"b\" href='#work'>x</a>",
+        "<!-- #work -->",
         "---\ntitle: '#work'\ntopics: [work]\n---\ntext",
     ] {
         assert_eq!(renamed(text, "work", "job"), None, "{text}");
@@ -83,7 +93,7 @@ fn umlauts_are_found_in_any_case() {
 /// the old ones with the name replaced.
 #[test]
 fn the_index_reads_the_old_tags_with_the_name_replaced() {
-    let parts = [
+    let texts = [
         "#work",
         "#Work/next",
         "#wo",
@@ -103,6 +113,29 @@ fn the_index_reads_the_old_tags_with_the_name_replaced() {
         "ä",
         "```",
     ];
+    let targets = [
+        "#work",
+        "#Work/next",
+        "https://x.org/",
+        "<a href=\"",
+        "\">",
+        "[a]: ",
+        "<!--",
+        "-->",
+        "<",
+        "(",
+        ")",
+        " ",
+        "\n",
+        "\\",
+        "%%",
+    ];
+    for parts in [&texts[..], &targets[..]] {
+        compare_with_the_index(parts);
+    }
+}
+
+fn compare_with_the_index(parts: &[&str]) {
     let replaced = |tag: &str| {
         let lower = tag.to_lowercase();
         if lower == "work" {
@@ -149,6 +182,15 @@ fn the_frontmatter_changes_only_in_its_tags() {
             "Tag:\n- home # why\n- '#job/next'",
         ),
         ("tags:\n  - 2024\n  - work", "tags:\n  - '2024'\n  - job"),
+        // A comment stays behind its item.
+        (
+            "tags: # all\n  - work\n  # between\n  - home # why",
+            "tags: # all\n  - job\n  # between\n  - home # why",
+        ),
+        (
+            "tags:\n- work  # main\n- 2024 # year\n- '#Work/next' # '#work'",
+            "tags:\n- job  # main\n- '2024' # year\n- '#job/next' # '#work'",
+        ),
         (
             "z: 1 # c\ntags: work # t\na: work",
             "z: 1 # c\ntags: job # t\na: work",
@@ -181,6 +223,11 @@ fn a_merge_lists_no_tag_twice() {
     for (yaml, expected) in [
         ("tags: [job, work, home]", "tags:\n  - job\n  - home"),
         ("tags:\n  - Work\n  - '#JOB'\n  - work", "tags:\n  - job"),
+        (
+            "tags:\n  - work # main\n  - job\n  - home # why",
+            "tags:\n  - job # main\n  - home # why",
+        ),
+        ("tag: work\ntags:\n  - job\n", "tag: job\ntags: []\n"),
         ("tags: home, job, work", "tags: home, job"),
         ("tags: work, job, home", "tags: job, home"),
         ("tags: [job]\ntag: work", "tags: [job]\ntag: ''"),
@@ -199,6 +246,10 @@ fn a_frontmatter_that_cannot_be_changed_is_an_error() {
         "---\ntags: [work, [a]]\n---\n",
         "---\ntags: [work, # why\n  home]\n---\n#work",
         "---\ntags: &t [work]\nother: *t\n---\n",
+        // The comment of an item that would be left out, or that cannot stay in its line.
+        "---\ntags:\n  - work\n  - job # why\n---\n",
+        "---\ntags:\n  - work\n  - # empty\n---\n",
+        "---\ntags:\n  - \"a\n    b\"\n  - work # why\n---\n",
     ] {
         let renaming = Renaming::new("work", "job").unwrap();
         assert!(retag(text, &renaming).is_err(), "{text}");

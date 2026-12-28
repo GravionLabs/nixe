@@ -13,11 +13,12 @@ use super::resolve::parse_target;
 pub(crate) use code_lines::cases;
 pub(crate) use code_lines::{closes_fence, opens_fence, CodeLines};
 use file_links::{file_link, html_links, link_destination, markdown_link, reference_definition};
-use tags::{is_tag_key, scan_tags};
+use tags::{is_tag_key, Prose};
 
 mod code_lines;
 pub(in crate::vault) mod file_links;
 pub(in crate::vault) mod tags;
+mod targets;
 
 /// A `[[wikilink]]` or `![[embed]]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -316,12 +317,7 @@ static TASK_LINE: LazyLock<Regex> = LazyLock::new(|| {
 fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
     let mut code = CodeLines::default();
     let mut in_comment = false;
-    let mut inline_tags = Vec::new();
-    // The inline tags are merged at the end, so these are the ones of the frontmatter.
-    let frontmatter_tags = meta.tags.clone();
-    // The prose lines at their line offsets: an HTML tag may span several.
-    let mut html = String::new();
-    let mut html_lines = 0;
+    let mut prose = Prose::default();
 
     for (offset, line) in body.lines().enumerate() {
         if code.is_code(line, in_comment) {
@@ -337,11 +333,8 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
         }
         let (links, markdown_links) = (meta.links.len(), meta.markdown_links.len());
         let file_links = meta.file_links.len();
-        html.extend(std::iter::repeat_n('\n', offset - html_lines));
-        html_lines = offset;
-        html.push_str(&plain);
         meta.file_links.extend(reference_definition(&plain));
-        let rest = scan_links(&plain, meta, false);
+        prose.push(offset, &plain, &scan_links(&plain, meta, false));
         let number = first_line + offset;
         meta.links[links..].iter_mut().for_each(|l| l.line = number);
         meta.markdown_links[markdown_links..]
@@ -350,16 +343,10 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
         meta.file_links[file_links..]
             .iter_mut()
             .for_each(|l| l.line = number);
-        let first_tag = inline_tags.len();
-        inline_tags.extend(scan_tags(&rest).map(|at| rest[at].to_string()));
         if commented {
             continue;
         }
         if let Some(found) = TASK_LINE.captures(line) {
-            let mut tags = Vec::new();
-            for tag in inline_tags[first_tag..].iter().chain(&frontmatter_tags) {
-                push_unique(&mut tags, tag.clone());
-            }
             meta.tasks.push(Task {
                 line: number,
                 done: &found[1] != " ",
@@ -367,14 +354,24 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
                 text: text[found[0].len()..].trim().to_string(),
                 source: line.to_string(),
                 heading: meta.headings.last().map(|h| h.text.clone()),
-                tags,
+                tags: Vec::new(),
             });
         }
     }
-    for tag in inline_tags {
-        push_unique(&mut meta.tags, tag);
+    let inline_tags = prose.tags();
+    for task in &mut meta.tasks {
+        let line = task.line - first_line;
+        let own = &inline_tags[inline_tags.partition_point(|t| t.line < line)..];
+        let own = own.iter().take_while(|t| t.line == line).map(|t| &t.name);
+        // Up to here `meta.tags` are those of the frontmatter.
+        for tag in own.chain(&meta.tags) {
+            push_unique(&mut task.tags, tag.clone());
+        }
     }
-    html_links(&html, first_line, &mut meta.file_links);
+    for tag in inline_tags {
+        push_unique(&mut meta.tags, tag.name);
+    }
+    html_links(&prose.text, first_line, &mut meta.file_links);
 }
 
 /// The prose of a note for text search: `(line number, line)` for every line outside the

@@ -12,7 +12,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::frontmatter::set_property;
+use super::frontmatter::{edit_items, set_property};
 use super::meta::tags::{body_tags, is_tag_key, tag_name};
 use super::meta::{extract, split_frontmatter, Property};
 use super::ops::{commit_around_done, Done};
@@ -154,13 +154,19 @@ fn retag_frontmatter(
     }
     let mut seen = HashSet::new();
     for property in tags {
-        let next = match &property.value {
-            Value::Array(items) => retag_list(items, renaming, &mut seen)?.map(Value::from),
-            Value::String(s) => retag_words(s, renaming, &mut seen).map(Value::String),
-            _ => None,
-        };
-        if let Some(next) = next {
-            text = set_property(&text, &property.key, &next)?;
+        let key = &property.key;
+        match &property.value {
+            Value::Array(items) => {
+                if let Some(items) = retag_list(items, renaming, &mut seen)? {
+                    text = edit_items(&text, key, &items)?;
+                }
+            }
+            Value::String(s) => {
+                if let Some(next) = retag_words(s, renaming, &mut seen) {
+                    text = set_property(&text, key, &Value::String(next))?;
+                }
+            }
+            _ => {}
         }
     }
     Ok(text)
@@ -199,12 +205,13 @@ fn item_text(item: &Value) -> String {
     }
 }
 
-/// The items of a list with the new name and without repeated ones; `None` when they stay.
+/// Each item of a list with the new name, `None` for a repeated or an empty one; no list when all
+/// stay.
 fn retag_list(
     items: &[Value],
     renaming: &Renaming,
     seen: &mut HashSet<String>,
-) -> Result<Option<Vec<String>>, String> {
+) -> Result<Option<Vec<Option<String>>>, String> {
     let mut changed = false;
     let mut out = Vec::new();
     for item in items {
@@ -213,11 +220,9 @@ fn retag_list(
             text = renamed;
             changed = true;
         }
-        if !is_first(&text, seen) {
-            changed = true;
-        } else if !item.is_null() {
-            out.push(text);
-        }
+        let first = is_first(&text, seen);
+        changed |= !first;
+        out.push((first && !item.is_null()).then_some(text));
     }
     if changed && items.iter().any(|i| i.is_array() || i.is_object()) {
         return Err("the tags of the frontmatter hold a nested list or mapping".into());
