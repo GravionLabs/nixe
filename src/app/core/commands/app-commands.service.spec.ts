@@ -2,7 +2,8 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setHxPlatform } from "@gravionlabs/helix-app";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { SavedSearchesService } from "../index/saved-searches.service";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
@@ -10,6 +11,7 @@ import { GraphService } from "../graph/graph.service";
 import { MindMapService } from "../mind-map/mind-map.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { FocusService } from "../shell/focus.service";
+import { ShellService } from "../shell/shell.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
@@ -97,6 +99,22 @@ describe("the commands of the app by topic", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
     expect(offered()).toEqual([]);
     vi.restoreAllMocks();
+  });
+
+  it("opens the Tags view from Show tags on iOS too, only in a vault (#2107)", async () => {
+    // The commands read the platform from `data-platform`, and do so when they are built.
+    setHxPlatform("ios");
+    onTestFinished(() => document.documentElement.removeAttribute("data-platform"));
+    let vault: string | null = null;
+    const show = vi.fn();
+    TestBed.overrideProvider(ShellService, { useValue: { show } });
+    TestBed.overrideProvider(WorkspaceService, { useValue: { vaultRoot: () => vault } });
+    const command = TestBed.runInInjectionContext(noteCommands).find((c) => c.id === "show-tags")!;
+    expect(command.when?.()).toBe(false);
+    vault = "/v";
+    expect(command.when?.()).toBe(true);
+    await command.run();
+    expect(show).toHaveBeenCalledWith("tags");
   });
 
   it("saves the search, only in a vault, and says when it is empty", () => {

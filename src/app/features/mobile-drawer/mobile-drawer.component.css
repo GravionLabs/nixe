@@ -28,7 +28,7 @@
   padding: var(--h-space-2);
 }
 
-/* Seven sections share the width of the drawer: without their padding the icons all fit. */
+/* Eight sections share the width of the drawer: without their padding the icons all fit. */
 .switch ::ng-deep .hx-select-button-option {
   min-width: 0;
   padding-inline: 0;

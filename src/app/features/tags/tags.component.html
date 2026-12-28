@@ -100,7 +100,7 @@
                 hx-list-row
                 type="button"
                 class="tag"
-                [style.padding-left.px]="16 + (node.level - 1) * 12"
+                [style.--depth]="node.level - 1"
                 [attr.aria-label]="label(node)"
                 [attr.title]="label(node)"
                 (click)="tags.openSearch(node.tag, $event.ctrlKey || $event.metaKey)"

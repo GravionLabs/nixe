@@ -6,7 +6,7 @@ The Tags view shows every tag of your vault as a tree, with the number of notes 
 
 ## Open the view
 
-Click **Tags** in the activity bar, or run **Show tags**. You can give the command a shortcut in the settings.
+Click **Tags** in the activity bar, or run **Show tags**. You can give the command a shortcut in the settings. On a phone, open the drawer with the menu button and tap the **Tags** icon; a tap on a tag shows its notes in the search of the drawer.
 
 ## Find notes by tag
 

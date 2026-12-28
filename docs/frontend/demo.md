@@ -140,7 +140,7 @@ screens of the demo build:
 | `script-trust` | The dialog that asks to trust a script. |
 | `code-block` | A note with a code block of each kind of the highlight theme: keyword, name, string, comment, an added line of a diff and a section heading of an ini block. The spec takes the scripted backend (`?backend=fake`) for it. |
 | `phone-note` | A note on a phone (390 px). |
-| `phone-drawer` | The drawer on a phone (390 px). |
+| `phone-drawer` | The drawer on a phone (393 px) with its sections. |
 | `tasks` | The Tasks view with the open tasks of the vault. |
 | `tags` | The Tags view with the tags of the vault. |
 | `base-table` | A base as a table. The spec adds two books and their base to the demo vault. |
