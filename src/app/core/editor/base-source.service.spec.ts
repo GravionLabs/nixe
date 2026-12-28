@@ -4,43 +4,38 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
-
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../file/backend";
 import { BaseSourceService } from "./base-source.service";
 import { SAVE_IDLE_MS } from "./editor-core";
 import { EditorService } from "./editor.service";
 
-const invokeMock = vi.mocked(invoke);
 const PATH = "/vault/Books.base";
 const YAML = "views:\n  - type: table\n    name: All\n";
 
-/** The file behind the commands; `replace_text_file` refuses like the core. */
+let fake: FakeBackend;
+
+/** The file behind the commands; `replaceTextFile` refuses like the core. */
 function fakeDisk(text = YAML, utf8 = true) {
   const disk = { text, files: new Map<string, string>(), fail: null as string | null };
-  invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-    const a = args as Record<string, string>;
-    if (command === "is_utf8_file") return utf8;
-    if (command === "read_text_file") return disk.text;
-    if (command === "write_text_file") {
-      disk.files.set(a["path"]!, a["content"]!);
-      return undefined;
-    }
-    if (command === "replace_text_file") {
+  fake.answer({
+    isUtf8File: async () => utf8,
+    readTextFile: async () => disk.text,
+    writeTextFile: async (path, content) => void disk.files.set(path, content),
+    replaceTextFile: async (_path, expected, content) => {
       if (disk.fail) throw disk.fail;
-      if (disk.text !== a["expected"])
-        throw `${PATH}: the note changed on disk; nothing was written`;
-      disk.text = a["content"]!;
-    }
-    return undefined;
+      if (disk.text !== expected) throw `${PATH}: the note changed on disk; nothing was written`;
+      disk.text = content;
+    },
   });
   return disk;
 }
 
-const writes = () => invokeMock.mock.calls.filter(([c]) => c === "replace_text_file");
+const writes = () => vi.mocked(backend.replaceTextFile).mock.calls;
 
 function setup() {
   TestBed.resetTestingModule();
@@ -52,7 +47,9 @@ describe("BaseSourceService", () => {
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
-  beforeEach(() => invokeMock.mockReset());
+  beforeEach(() => {
+    fake = fakeBackend();
+  });
   afterEach(() => vi.useRealTimers());
 
   it("shows the YAML of the file and switches back to the view", async () => {
@@ -79,11 +76,7 @@ describe("BaseSourceService", () => {
     expect(writes()).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(SAVE_IDLE_MS);
-    expect(writes()[0]![1]).toEqual({
-      path: PATH,
-      expected: YAML,
-      content: `${YAML}  - type: cards\n`,
-    });
+    expect(writes()[0]).toEqual([PATH, YAML, `${YAML}  - type: cards\n`]);
     expect(disk.text).toBe(`${YAML}  - type: cards\n`);
     expect(editor.unsaved()).toBe(false);
     expect(source.saved()).toBe(1);
@@ -117,9 +110,7 @@ describe("BaseSourceService", () => {
     expect(source.path()).toBe("/vault/Reads.base");
     source.change("filters: x\n");
     await source.flush();
-    expect(writes().map(([, a]) => (a as Record<string, string>)["path"])).toEqual([
-      "/vault/Reads.base",
-    ]);
+    expect(writes().map(([path]) => path)).toEqual(["/vault/Reads.base"]);
   });
 
   it("never overwrites a change on disk: the write becomes a conflict and the text stays", async () => {

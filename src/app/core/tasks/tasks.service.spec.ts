@@ -5,15 +5,15 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const invoke = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-
+import { backend } from "../file/backend";
 import type { IndexStatus, TaskRow } from "../file/backend";
 import { NoteEditService } from "../file/note-edit.service";
 import { IndexService } from "../index/index.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { TabsService } from "../tabs/tabs.service";
 import { TasksService } from "./tasks.service";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 
 const row = (text: string): TaskRow => ({
   path: "A.md",
@@ -38,6 +38,7 @@ const vaultFiles = signal<string[]>([]);
 const indexStatus = signal(status("ready"));
 const revision = signal(0);
 let note = "";
+let fake: FakeBackend;
 const editText = vi.fn(async (_path: string, apply: (text: string) => string) => {
   note = apply(note);
 });
@@ -53,7 +54,10 @@ beforeEach(() => {
   revision.set(0);
   note = "- [ ] one\n";
   editText.mockClear();
-  invoke.mockReset().mockResolvedValue([row("one")]);
+  fake = fakeBackend({
+    tasks: async () => [row("one")],
+    indexStart: async () => undefined,
+  });
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -69,7 +73,7 @@ describe("TasksService", () => {
     const service = TestBed.inject(TasksService);
     expect(service.state()).toBe("loading");
     await service.refresh();
-    expect(invoke).toHaveBeenCalledWith("tasks", { filter: {} });
+    expect(backend.tasks).toHaveBeenCalledWith({});
     expect(service.state()).toBe("ready");
     expect(service.rows().map((r) => r.text)).toEqual(["one"]);
   });
@@ -82,12 +86,13 @@ describe("TasksService", () => {
     indexStatus.set(status("error"));
     await service.refresh();
     expect(service.state()).toBe("error");
-    expect(invoke).not.toHaveBeenCalled();
+    expect(backend.tasks).not.toHaveBeenCalled();
+    expect(backend.indexStart).not.toHaveBeenCalled();
   });
 
   it("reports a failed reading and recovers", async () => {
     const service = TestBed.inject(TasksService);
-    invoke.mockRejectedValueOnce(new Error("boom"));
+    vi.mocked(backend.tasks).mockRejectedValueOnce(new Error("boom"));
     await service.refresh();
     expect(service.state()).toBe("error");
     await service.refresh();
@@ -97,21 +102,21 @@ describe("TasksService", () => {
   it("starts the index again on a retry after it failed", async () => {
     const service = TestBed.inject(TasksService);
     indexStatus.set(status("error"));
-    invoke.mockRejectedValueOnce(new Error("boom"));
+    vi.mocked(backend.indexStart).mockRejectedValueOnce(new Error("boom"));
     await service.retry();
-    expect(invoke).toHaveBeenCalledWith("index_start", { root: "/v" });
+    expect(backend.indexStart).toHaveBeenCalledWith("/v");
     expect(service.state()).toBe("error");
     expect(service.busy()).toBe(false);
   });
 
   it("reads again on a retry after a failed reading and is busy meanwhile", async () => {
     const service = TestBed.inject(TasksService);
-    invoke.mockRejectedValueOnce(new Error("boom"));
+    vi.mocked(backend.tasks).mockRejectedValueOnce(new Error("boom"));
     await service.refresh();
     const retry = service.retry();
     expect(service.busy()).toBe(true);
     await retry;
-    expect(invoke).toHaveBeenLastCalledWith("tasks", { filter: {} });
+    expect(backend.tasks).toHaveBeenLastCalledWith({});
     expect(service.busy()).toBe(false);
     expect(service.state()).toBe("ready");
   });
@@ -119,9 +124,11 @@ describe("TasksService", () => {
   it("keeps the newest answer", async () => {
     const service = TestBed.inject(TasksService);
     let first!: (rows: TaskRow[]) => void;
-    invoke.mockReturnValueOnce(new Promise<TaskRow[]>((resolve) => (first = resolve)));
+    vi.mocked(backend.tasks).mockReturnValueOnce(
+      new Promise<TaskRow[]>((resolve) => (first = resolve)),
+    );
     const slow = service.refresh();
-    invoke.mockResolvedValueOnce([row("new")]);
+    vi.mocked(backend.tasks).mockResolvedValueOnce([row("new")]);
     await service.refresh();
     first([row("old")]);
     await slow;
@@ -154,7 +161,7 @@ describe("TasksService", () => {
     expect(service.showDone()).toBe(false);
     service.showDone.set(true);
     await service.refresh();
-    expect(invoke).toHaveBeenCalledWith("tasks", { filter: { done: true } });
+    expect(backend.tasks).toHaveBeenCalledWith({ done: true });
   });
 
   it("checks a task off in its note, is pending meanwhile and opens it again", async () => {
@@ -190,17 +197,13 @@ describe("TasksService", () => {
         { provide: TabsService, useValue: { tabsOf: () => [] } },
       ],
     });
-    let disk = "- [ ] one\r\n- [ ] two\r\n";
-    invoke.mockImplementation(async (command: string, args: { content: string }) => {
-      if (command === "replace_text_file") disk = args.content;
-      return command === "read_text_file" ? disk : undefined;
-    });
+    const files = fake.useFiles({ "/v/A.md": "- [ ] one\r\n- [ ] two\r\n" });
     const service = TestBed.inject(TasksService);
     await Promise.all([
       service.setDone(row("one"), true),
       service.setDone({ ...row("two"), line: 2 }, true),
     ]);
-    expect(disk).toBe("- [x] one\r\n- [x] two\r\n");
+    expect(files.get("/v/A.md")).toBe("- [x] one\r\n- [x] two\r\n");
   });
 
   it("asks the core for the combined filters, the text after 150 ms without a key", async () => {
@@ -219,13 +222,16 @@ describe("TasksService", () => {
       vi.advanceTimersByTime(1);
       expect(service.key()).not.toBe(before);
       await service.refresh();
-      expect(invoke).toHaveBeenLastCalledWith("tasks", {
-        filter: { text: "Call", path: "Work/", tags: ["next"], done: true },
+      expect(backend.tasks).toHaveBeenLastCalledWith({
+        text: "Call",
+        path: "Work/",
+        tags: ["next"],
+        done: true,
       });
       expect(service.filtered()).toBe(true);
       service.clearFilters();
       await service.refresh();
-      expect(invoke).toHaveBeenLastCalledWith("tasks", { filter: { done: true } });
+      expect(backend.tasks).toHaveBeenLastCalledWith({ done: true });
       expect(service.filtered()).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -244,7 +250,7 @@ describe("TasksService", () => {
       vi.advanceTimersByTime(150);
       expect([service.text(), service.folder(), service.tag()]).toEqual(["", "", ""]);
       await service.refresh();
-      expect(invoke).toHaveBeenLastCalledWith("tasks", { filter: {} });
+      expect(backend.tasks).toHaveBeenLastCalledWith({});
     } finally {
       vi.useRealTimers();
     }
@@ -262,12 +268,14 @@ describe("TasksService", () => {
 
   it("offers the tags of the index by name, and none while it is built", async () => {
     const service = TestBed.inject(TasksService);
-    invoke.mockResolvedValue([
-      { tag: "work", count: 3 },
-      { tag: "home", count: 1 },
-    ]);
+    fake.answer({
+      tags: async () => [
+        { tag: "work", count: 3 },
+        { tag: "home", count: 1 },
+      ],
+    });
     await service.loadTags();
-    expect(invoke).toHaveBeenCalledWith("tags");
+    expect(backend.tags).toHaveBeenCalledWith();
     expect(service.tags()).toEqual(["home", "work"]);
     indexStatus.set(status("scanning"));
     await service.loadTags();
