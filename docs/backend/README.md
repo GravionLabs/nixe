@@ -110,7 +110,7 @@ What is code is decided in one place, the line scanner `CodeLines`
 (`vault/meta/code_lines.rs`), which five callers share: the index (`extract`), the rename rewrite
 (`vault::relink::rewrite_lines`), the rename of a tag (`body_tags`), the text the unlinked mentions are searched in (`prose_lines`)
 and the removal of comments by the site export (`site::comments`). A fenced block of backticks or
-`~~~` counts as code also inside a quote, a callout or a list item: its links, tags and block ids
+`~~~` counts as code also inside a quote, a callout, a list item or a footnote: its links, tags and block ids
 are not read or rewritten, and a `%%` in it (a Mermaid comment) opens no comment.
 
 What a tag is, is decided in one place too (`vault/meta/tags.rs`): the index and the rename of a tag
@@ -118,9 +118,9 @@ What a tag is, is decided in one place too (`vault/meta/tags.rs`): the index and
 ([rules](../tags.md#rename-a-tag)). `vault/meta/targets.rs` blanks what holds none before the scan:
 web addresses, HTML tags and comments, and the targets of links and link definitions, as the reader
 does. These may span the lines of one paragraph, also in a quote or a list
-(`targets/paragraphs.rs`, `targets/links.rs`). Where a paragraph ends follows from the lines as they stand in
-the note: one that holds only a code span or a comment is not blank and does not end it. Each row of a table is a
-text of its own (`vault/meta/blocks/table.rs`), so nothing goes on from one row in the next.
+(`blocks.rs`, `targets/links.rs`). Where a paragraph ends follows from the lines as they stand in
+the note: one that holds only a code span or a comment is not blank and does not end it. Each cell of a table is a
+text of its own (`vault/meta/blocks/table.rs`), so no code span or link goes on from one cell in the next.
 
 A rename or move rewrites every form that points to a moved file: `[[wikilinks]]` and
 `![[embeds]]`, Markdown links and images (`(dest)` and `(<dest>)`), link reference definitions

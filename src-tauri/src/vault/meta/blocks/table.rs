@@ -1,6 +1,10 @@
 //! Tables: which lines start one, and which ones go on with it. The rules are those of the reader
 //! (`markdown-it`, rule `table`).
 
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 use super::{markers, trim, Markers};
 
 /// The table that a line belongs to.
@@ -58,17 +62,33 @@ pub(super) fn starts_table(markers: &mut Markers, content: &str, following: Opti
 
 /// The number of cells in a row.
 fn cells(content: &str) -> usize {
-    let mut is_escaped = false;
-    let mut borders = 0;
-    let mut ends_with_border = false;
-    for c in content.chars() {
-        ends_with_border = c == '|' && !is_escaped;
-        borders += usize::from(ends_with_border);
-        is_escaped = c == '\\';
-    }
+    let borders: Vec<usize> = borders(content).collect();
     // The borders at the start and the end of the row part no cells.
-    let outer = usize::from(content.starts_with('|')) + usize::from(ends_with_border);
-    (borders + 1).saturating_sub(outer)
+    let starts = borders.first() == Some(&0);
+    let ends = borders.last().is_some_and(|at| at + 1 == content.len());
+    (borders.len() + 1).saturating_sub(usize::from(starts) + usize::from(ends))
+}
+
+/// The places of the `|` that part the cells of a row: also in code, but none behind a backslash.
+pub(in crate::vault::meta) fn borders(row: &str) -> impl Iterator<Item = usize> + '_ {
+    let bars = row.match_indices('|').map(|(at, _)| at);
+    bars.filter(|at| !row[..*at].ends_with('\\'))
+}
+
+/// Whether `content` starts a block of HTML that ends a table.
+pub(super) fn is_html_block(content: &str) -> bool {
+    static HTML: LazyLock<Regex> = LazyLock::new(|| {
+        let names = "address|article|aside|base|basefont|blockquote|body|caption|center|col|\
+            colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|\
+            frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|\
+            noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|\
+            thead|title|tr|track|ul";
+        Regex::new(&format!(
+            r"^<(?:(?i:script|pre|style|textarea)(?:\s|>|$)|\?|![A-Za-z]|!\[CDATA\[|/?(?i:{names})(?:\s|/?>|$))"
+        ))
+        .expect("a valid pattern")
+    });
+    HTML.is_match(content)
 }
 
 /// The number of columns when `content` is the line below a header, such as `| --- | :-: |`.

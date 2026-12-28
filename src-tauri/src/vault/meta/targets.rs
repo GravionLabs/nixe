@@ -22,7 +22,7 @@ pub(super) fn blank_targets(prose: &Prose) -> String {
     for place in &prose.places {
         spans.extend(definitions(text, place));
     }
-    for place in prose.places.iter().chain(&prose.rows) {
+    for place in prose.places.iter().chain(&prose.cells) {
         spans.extend(link_targets(text, rest, place.clone(), &html));
     }
     // Their angle brackets stay, as a `#` right behind one starts no tag.
@@ -338,6 +338,14 @@ mod tests {
             "| a | b |\n| --- |\n| ` |\n| #x ` |",
             "> | a |\n| - |\n| ` |\n| #x ` |",
             "- a\n| b |\n| - |\n| ` |\n| #x ` |",
+            // A cell is a text of its own, so a backtick pairs with none in the next one.
+            "| Key | Use |\n| --- | --- |\n| Ctrl+` | `grep #x` |",
+            "| Ctrl+` | `grep #x` |\n| --- | --- |",
+            "| It`s | `#x` | c |\n| --- | --- | --- |",
+            "a | b\n-|-\n\\| ` | `#x`",
+            "a | b\n-|-\n`c \\| #x` | d",
+            // A block of HTML ends the table.
+            "| a | b |\n| - | - |\n<div title=\"a | #x\">",
             // Behind the table a paragraph starts.
             "| a |\n| - |\n\n`\n#x `",
         ] {
@@ -346,8 +354,15 @@ mod tests {
     }
 
     #[test]
-    fn a_row_of_a_table_is_a_text_of_its_own() {
+    fn a_cell_of_a_table_is_a_text_of_its_own() {
         for text in [
+            "| a | b |\n| --- | --- |\n| ` | #x ` |",
+            "| ` | #x ` |\n| --- | --- |",
+            "|a|b|\n|-|-|\n|c|#x|",
+            "a | b\n-|-\n[c | d](#x)",
+            "a | b\n-|-\n[[c | #x]]",
+            "a | b\n-|-\nc <a title=\"d | #x\">",
+            "a | b\n-|-\nhttps://x.org/(a|#x)",
             "| a | b |\n| --- | --- |\n| ` | tick #x |\n| c | ` |",
             "| ` | #x |\n| --- | --- |\n| c | ` |",
             "`\n| a | #x |\n| --- | --- |\n| c | ` |",
@@ -362,6 +377,31 @@ mod tests {
             "- a | b\n  -|-\n[a]: #x",
             "> a | b\n-|-\n[a]: #x",
             "[a]: #x|b\n-|-",
+        ] {
+            assert_eq!(extract(text).tags, ["x"], "{text}");
+        }
+    }
+
+    /// As above, the results are those of the reader.
+    #[test]
+    fn a_fence_behind_the_marker_of_a_footnote_opens_code() {
+        for text in [
+            "[^1]: ```\n    #x\n    ```",
+            "[^1]:```js\n    #x",
+            "[^1]:\t~~~\n\n    #x\n    ~~~",
+            "text\n[^1]: ```\n    #x",
+            "> [^1]: ```\n>     #x\n>     ```",
+            "- [^1]: ```\n      #x\n      ```",
+            "[^1]: - ```\n        #x",
+            "- ```\n```\n```\n    #x",
+        ] {
+            assert!(extract(text).tags.is_empty(), "{text}");
+        }
+        for text in [
+            "[^1]: ```\n    a\n    ```\n    #x",
+            "[^1]: ```\n    a\n#x",
+            "[^1]: ``` `\n    #x",
+            "> a\n[^1]: ```\n#x",
         ] {
             assert_eq!(extract(text).tags, ["x"], "{text}");
         }

@@ -3,20 +3,22 @@
 
 use std::ops::Range;
 
+use super::blocks::table::borders;
 use super::blocks::{Blocks, Kind, Line};
 use super::{find_backtick_run, scan_links, CodeLines, NoteMeta};
 
 /// The prose lines of a body at their line offsets, those of code blocks empty.
 #[derive(Default)]
 pub(super) struct Prose {
-    /// The lines without comments and code, the `>` of their quotes blanked.
+    /// The lines without comments and code, the `>` of their quotes blanked and each border between
+    /// the cells of a table a line break.
     pub text: String,
     /// `text` with its links blanked, of the same length.
     pub rest: String,
     /// Each paragraph and heading, from behind the markers of its first line.
     pub places: Vec<Range<usize>>,
-    /// Each row of a table, as above. It holds no definition.
-    pub rows: Vec<Range<usize>>,
+    /// Each cell of a table. It holds no definition.
+    pub cells: Vec<Range<usize>>,
     /// The paragraph that the next line may continue.
     open: Option<Range<usize>>,
     lines: Vec<ProseLine>,
@@ -27,6 +29,7 @@ struct ProseLine {
     start: usize,
     /// The number of its quotes.
     quotes: usize,
+    is_row: bool,
     left_out: LeftOut,
 }
 
@@ -53,7 +56,11 @@ impl Prose {
                 if found.kind != Kind::Code || in_comment {
                     let closes = |run| scan.closes(run, &lines[n + 1..]);
                     let start = if in_comment { 0 } else { content(line, found) };
-                    masked = mask(line, start, &mut in_comment, &mut in_code, closes);
+                    let borders = match found.kind {
+                        Kind::Row => borders(&line[start..]).map(|at| start + at).collect(),
+                        _ => Vec::new(),
+                    };
+                    masked = mask(line, start, &borders, &mut in_comment, &mut in_code, closes);
                 }
                 if found.kind == Kind::Code {
                     // Only the end of a comment counts there.
@@ -75,11 +82,17 @@ impl Prose {
         }
         let start = self.text.len();
         self.text.push_str(&masked.plain);
-        let rest = scan_links(&masked.plain, &mut NoteMeta::default(), false);
-        self.rest.push_str(&rest);
+        for (n, part) in masked.plain.split('\n').enumerate() {
+            if n > 0 {
+                self.rest.push('\n');
+            }
+            let rest = scan_links(part, &mut NoteMeta::default(), false);
+            self.rest.push_str(&rest);
+        }
         self.lines.push(ProseLine {
             start,
             quotes: found.map_or(0, |found| found.quotes.len()),
+            is_row: found.is_some_and(|found| found.kind == Kind::Row),
             left_out: masked.left_out,
         });
         let mut place = start..self.text.len();
@@ -104,22 +117,28 @@ impl Prose {
         match kind {
             Kind::Starts | Kind::Continues => self.open = Some(place),
             Kind::Alone | Kind::Comment => self.places.push(place),
-            Kind::Row => self.rows.push(place),
+            Kind::Row => {
+                let mut at = place.start;
+                for cell in self.text[place].split('\n') {
+                    self.cells.push(at..at + cell.len());
+                    at += cell.len() + 1;
+                }
+            }
             Kind::Ends | Kind::Code => {}
         }
     }
 
-    /// Whether `range` lies in one line or one paragraph.
+    /// Whether `range` lies in one line, one paragraph or, in a table, one cell.
     pub(super) fn is_in_one(&self, range: &Range<usize>) -> bool {
         let next = self.places.partition_point(|p| p.start <= range.start);
         let in_paragraph = next > 0 && range.end <= self.places[next - 1].end;
         in_paragraph || !self.text[range.clone()].contains('\n')
     }
 
-    /// Whether nothing but quotes stands before `at` in its line.
+    /// Whether nothing but quotes stands before `at` in its line, which is no row of a table.
     pub(super) fn starts_line(&self, at: usize) -> bool {
         let line = &self.lines[self.line(at)];
-        self.text[line.start..at].trim().is_empty()
+        !line.is_row && self.text[line.start..at].trim().is_empty()
     }
 
     /// Whether `range` starts its line and all its lines have at least the quotes of the first.
@@ -171,7 +190,7 @@ struct Scan {
 impl Scan {
     /// What `line` is, with `following` below it; `None` for one of fenced code.
     fn next(&mut self, line: &str, following: Option<&str>, in_comment: bool) -> Option<Line> {
-        let was_open = self.code.is_open();
+        let was_open = self.code.is_open_at(line);
         if !was_open && (line.contains("```") || line.contains("~~~")) {
             // `CodeLines` knows no paragraphs: so far to the right no fence opens, nor
             // behind the number of an item that cannot interrupt one, nor behind a footnote in a table.
@@ -227,18 +246,48 @@ impl Masked {
     }
 }
 
-/// One pass over a line; up to `start` it stays. `in_comment` and `in_code` carry a comment and a
-/// code span across lines; `closes` says whether a run of backticks closes in a later line.
+/// One pass over a line; up to `start` it stays. `borders`: the places of the `|` between the cells
+/// of a row; a code span ends with its cell, a comment may go on in the next. `in_comment` and
+/// `in_code` carry a comment and a code span across lines; `closes` says whether a run of backticks
+/// closes in a later line.
 fn mask(
     line: &str,
     start: usize,
+    borders: &[usize],
     in_comment: &mut bool,
     in_code: &mut Option<usize>,
     closes: impl Fn(usize) -> bool,
 ) -> Masked {
     let mut out = Masked::default();
     out.push(&line[..start], 0);
-    let mut i = start;
+    let mut from = start;
+    for &border in borders {
+        mask_part(&mut out, line, from..border, in_comment, in_code, &closes);
+        out.push("\n", border);
+        from = border + 1;
+    }
+    mask_part(
+        &mut out,
+        line,
+        from..line.len(),
+        in_comment,
+        in_code,
+        &closes,
+    );
+    out
+}
+
+/// Appends the bytes `part` of `line` to `out`, see [`mask`].
+fn mask_part(
+    out: &mut Masked,
+    line: &str,
+    part: Range<usize>,
+    in_comment: &mut bool,
+    in_code: &mut Option<usize>,
+    closes: &impl Fn(usize) -> bool,
+) {
+    let line = &line[..part.end];
+    let mut i = part.start;
     if let Some(run) = *in_code {
         out.push("`", i);
         match find_backtick_run(&line[i..], run) {
@@ -246,7 +295,7 @@ fn mask(
                 *in_code = None;
                 i += close + run;
             }
-            None => return out,
+            None => return,
         }
     }
     while i < line.len() {
@@ -280,5 +329,4 @@ fn mask(
             i += len;
         }
     }
-    out
 }

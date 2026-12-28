@@ -6,12 +6,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::code_lines::indent_to;
+use super::code_lines::{footnote_marker, indent_to};
 use super::mask;
 use super::targets::links::definitions;
-use table::{is_header, starts_table, Table};
+use table::{is_header, is_html_block, starts_table, Table};
 
-mod table;
+pub(super) mod table;
 
 /// For each number of quotes the columns, counted from the last `>`, where the content of the open
 /// list items and footnotes starts, the outermost first.
@@ -51,7 +51,7 @@ pub(super) enum Kind {
     Continues,
     /// A heading or a line of an HTML comment: a text of its own.
     Alone,
-    /// A row of a table: a text of its own that is no definition.
+    /// A row of a table: each cell is a text of its own that is no definition.
     Row,
     /// It is empty, a rule, the underline of a heading or the line below the header of a table.
     Ends,
@@ -225,7 +225,7 @@ impl Blocks {
             Kind::Ends
         } else if !is_far && is_heading(content) {
             Kind::Alone
-        } else if !is_far && table.is_some() {
+        } else if !is_far && table.is_some() && !is_html_block(content) {
             self.table = table;
             Kind::Row
         } else if open.is_some()
@@ -287,9 +287,6 @@ fn markers(
     static ITEM: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^(?:[-*+]|([0-9]{1,9})[.)])(?:[ \t]|$)").expect("a valid pattern")
     });
-    // A footnote holds the lines that are indented by 4 below it.
-    static FOOTNOTE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^\[\^[^\]\s]+\]:").expect("a valid pattern"));
     let mut out = Markers {
         quotes: Vec::new(),
         starts: false,
@@ -374,18 +371,19 @@ fn markers(
             // A footnote does not end a table.
             return out;
         }
-        let is_marker = found.is_some() || FOOTNOTE.is_match(content);
+        let footnote = footnote_marker(content);
+        let is_marker = found.is_some() || footnote.is_some();
         if is_marker && !goes_on && starts_table(&mut out, content, following) {
             return out;
         }
         let around = &mut out.items[depth];
         // Behind fewer quotes it goes on with the paragraph.
-        let footnote = FOOTNOTE.find(content);
-        if let Some(found) = footnote.filter(|_| open.is_none_or(|open| open <= depth)) {
+        if let Some(len) = footnote.filter(|_| open.is_none_or(|open| open <= depth)) {
+            // It holds the lines that are indented by 4 below it.
             out.column += 4;
             around.push(out.column);
             out.starts = true;
-            out.end = at + found.end();
+            out.end = at + len;
             return out;
         }
         let Some(found) = found else {

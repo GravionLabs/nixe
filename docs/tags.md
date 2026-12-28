@@ -60,7 +60,7 @@ note.
 The command `rename_tag` (#2108) renames a tag in all notes; the app has no menu entry for it yet.
 
 - In the body a tag changes wherever the index sees one. Code (fenced and indented blocks, and code
-  spans, also on several lines of a paragraph; each row of a table is a text of its own), comments (`%%` and HTML), headings
+  spans, also on several lines of a paragraph; each cell of a table is a text of its own), comments (`%%` and HTML), headings
   such as `# work`, web addresses, HTML tags with their attributes and the targets of links, also of
   link definitions (`[a]: #work`), hold no tag and stay. The index reads a tag in the text of a
   Markdown link (`[#work](a.md)`), so that one changes. A comment inside a tag stays, behind the new
