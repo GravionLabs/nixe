@@ -3,12 +3,12 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { ask } from "@tauri-apps/plugin-dialog";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import { backend } from "../file/backend";
 import { EditorService } from "../editor/editor.service";
 import { TabsService } from "../tabs/tabs.service";
@@ -35,6 +35,7 @@ describe("DiscardService", () => {
   const order: string[] = [];
   const offer = vi.fn();
   let service: DiscardService;
+  let dialog: DialogFake;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -44,7 +45,8 @@ describe("DiscardService", () => {
     vi.restoreAllMocks();
     order.length = 0;
     offer.mockReset().mockImplementation(() => void order.push("offer"));
-    vi.mocked(ask).mockResolvedValue(true);
+    dialog = new DialogFake();
+    dialog.yes = true;
     vi.spyOn(backend, "gitDiscardNote").mockImplementation(async () => {
       order.push("discard");
       return { id: "c", kind: "discard", message: "discard changes: a.md" };
@@ -52,6 +54,7 @@ describe("DiscardService", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialog },
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/v"), reloadTree: vi.fn() } },
         {
           provide: EditorService,
@@ -73,7 +76,12 @@ describe("DiscardService", () => {
 
   it("asks, writes pending typing first, discards, refreshes the tabs and offers Undo", async () => {
     expect(await service.discard({ path: "a.md", kind: "modified" })).toBe(true);
-    expect(vi.mocked(ask).mock.calls[0][0]).toContain('"a"');
+    expect(dialog.asked).toEqual([
+      {
+        message: discardQuestion({ path: "a.md", kind: "modified" }),
+        options: { title: "Discard changes", okLabel: "Discard", kind: "warning" },
+      },
+    ]);
     expect(backend.gitDiscardNote).toHaveBeenCalledWith("a.md", { name: "A", email: null });
     expect(order).toEqual(["flush", "discard", "git", "tabs", "offer"]);
     expect(offer).toHaveBeenCalledWith({
@@ -85,8 +93,9 @@ describe("DiscardService", () => {
   });
 
   it("changes nothing when the user declines", async () => {
-    vi.mocked(ask).mockResolvedValue(false);
+    dialog.yes = false;
     expect(await service.discard({ path: "a.md", kind: "added" })).toBe(false);
+    expect(dialog.asked).toHaveLength(1);
     expect(order).toEqual([]);
   });
 

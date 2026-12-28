@@ -3,13 +3,13 @@ import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import type { CloneProgress } from "../file/backend";
 import { backend } from "../file/backend";
 import { SettingsService } from "../settings/settings.service";
@@ -46,6 +46,7 @@ describe("CloneService", () => {
   const cancelTokenPrompt = vi.fn();
   const runRemote = vi.fn(<T>(op: () => Promise<T>) => op());
   let clone: CloneService;
+  let dialog: DialogFake;
   let onProgress: ((e: { payload: CloneProgress }) => void) | undefined;
   const unlisten = vi.fn();
 
@@ -61,9 +62,11 @@ describe("CloneService", () => {
       onProgress = cb;
       return unlisten;
     }) as never);
+    dialog = new DialogFake();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialog },
         { provide: GitService, useValue: { runRemote, cancelTokenPrompt } },
         { provide: WorkspaceService, useValue: { openFolder } },
         { provide: SettingsService, useValue: { gitEnterpriseHost: () => "" } },
@@ -108,12 +111,17 @@ describe("CloneService", () => {
   });
 
   it("takes the folder from the dialog", async () => {
-    vi.mocked(open).mockResolvedValue("/chosen");
+    dialog.path = "/chosen";
     await clone.chooseFolder();
     expect(clone.parent()).toBe("/chosen");
-    vi.mocked(open).mockResolvedValue(null);
+    expect(dialog.opened).toEqual([{ directory: true, multiple: false }]);
+  });
+
+  it("keeps the folder when the dialog is cancelled", async () => {
+    dialog.path = null;
     await clone.chooseFolder();
-    expect(clone.parent()).toBe("/chosen");
+    expect(clone.parent()).toBe("/home/me");
+    expect(dialog.opened).toHaveLength(1);
   });
 
   it("clones through the token prompt, shows progress and opens the vault", async () => {
