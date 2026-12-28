@@ -20,6 +20,7 @@ Nixe writes only the notes you edit, its vault layout in `.nixe/` and the Git me
 | Reading | EPUB and PDF reader; highlights become quotes in a note | [docs/frontend/epub.md](docs/frontend/epub.md), [docs/frontend/pdf.md](docs/frontend/pdf.md), [docs/highlights.md](docs/highlights.md) |
 | Bases | Tables and cards of your notes, compatible with Obsidian's Bases | [docs/bases.md](docs/bases.md) |
 | Tasks | The open tasks of all notes in one view | [docs/tasks.md](docs/tasks.md) |
+| Tags | All tags as a tree; a click shows the notes of a tag | [docs/tags.md](docs/tags.md) |
 | Agents | A terminal in the vault, agent scripts, skills | [docs/frontend/terminal.md](docs/frontend/terminal.md), [docs/agent-scripts.md](docs/agent-scripts.md), [docs/vault-skills.md](docs/vault-skills.md) |
 | CLI and MCP | `nixe` on the command line, a read-only MCP server for agents | [docs/cli.md](docs/cli.md), [docs/mcp.md](docs/mcp.md) |
 | Export | PDF and HTML | [docs/export.md](docs/export.md) |

@@ -180,6 +180,7 @@ describe("the commands of the app by topic", () => {
       "show-bookmarks",
       "show-bases",
       "show-tasks",
+      "show-tags",
       "show-links",
       "show-graph",
       "show-local-graph",

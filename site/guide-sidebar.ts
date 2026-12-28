@@ -22,6 +22,7 @@ export const guideSidebar: SidebarItem[] = [
       { text: "Search and bookmarks", link: "/guide/search" },
       { text: "Daily notes and capture", link: "/guide/daily-notes" },
       { text: "Tasks", link: "/guide/tasks" },
+      { text: "Tags", link: "/guide/tags" },
       { text: "Bases", link: "/guide/bases" },
       { text: "Graph and mind map", link: "/guide/graph" },
     ],

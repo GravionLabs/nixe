@@ -22,6 +22,7 @@ describe("views registry", () => {
       "graph",
       "bases",
       "tasks",
+      "tags",
       "git",
       "history",
       "scripts",
@@ -41,13 +42,14 @@ describe("views registry", () => {
     expect(findView("backlinks")).toBeUndefined();
   });
 
-  it("fills the sidebar with files, search, bookmarks, bases, tasks, Git and the note history; health is a tab, the rest are actions", () => {
+  it("fills the sidebar with files, search, bookmarks, bases, tasks, tags, Git and the note history; health is a tab, the rest are actions", () => {
     expect(VIEWS.filter((v) => isSidebarView(v.id)).map((v) => v.id)).toEqual([
       "files",
       "search",
       "bookmarks",
       "bases",
       "tasks",
+      "tags",
       "git",
       "history",
       "scripts",
@@ -88,6 +90,15 @@ describe("views registry", () => {
       );
     }
     expect(findView("tasks")?.shortcutCommand).toBe("show-tasks");
+  });
+
+  it("offers the tags right below the tasks, in a vault on the desktop only (#2105)", () => {
+    const ids = (vault: boolean, desktop: boolean) =>
+      availableViews({ vault, git: false, desktop }).map((v) => v.id);
+    expect(ids(true, true)[ids(true, true).indexOf("tasks") + 1]).toBe("tags");
+    expect(ids(false, true)).not.toContain("tags");
+    expect(ids(true, false)).not.toContain("tags");
+    expect(findView("tags")?.shortcutCommand).toBe("show-tags");
   });
 
   it("offers only what the vault allows", () => {

@@ -191,6 +191,7 @@ describe("ShellService", () => {
         "graph",
         "bases",
         "tasks",
+        "tags",
         "git",
         "history",
         "scripts",

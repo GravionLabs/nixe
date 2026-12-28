@@ -105,7 +105,7 @@ Write in plain text, and the words stay yours.
 type: link
 url: https://journal.example/quiet-software
 title: Quiet software
-tags: [reading]
+tags: [reading, reading/books]
 saved: 2026-11-17T07:40:00Z
 status: read
 site: journal.example
@@ -135,7 +135,7 @@ description: One pot, forty minutes.
 type: link
 url: https://bakery.example/sourdough-basics
 title: Sourdough basics
-tags: [food, baking]
+tags: [food/bread, baking]
 saved: 2026-11-12T09:00:00Z
 status: read
 site: bakery.example
