@@ -3,8 +3,9 @@
 // the step helpers too. A step uses what a user sees (a button name, a text), so a renamed label
 // fails the run instead of shooting the wrong screen.
 
-// The views of the phone layout are in `phone-views.mjs`.
+// The views of the phone layout are in `phone-views.mjs`, those of tasks and tags in `tag-views.mjs`.
 import { PHONE_VIEWS } from "./phone-views.mjs";
+import { TAG_VIEWS } from "./tag-views.mjs";
 
 /** The instant the clock is fixed to; the demo vault counts from it (`src/demo/nixe/data.ts`). */
 export const TIME = "2026-11-21T09:00:00Z";
@@ -355,15 +356,6 @@ export const VIEWS = [
     },
   },
   {
-    name: "tasks",
-    run: async (page) => {
-      await ready(page);
-      await openView(page, "tasks");
-      await page.getByRole("button", { name: /A graph of the notes/ }).click();
-      await page.locator(".cm-content").waitFor();
-    },
-  },
-  {
     name: "script-trust",
     run: startScript,
   },
@@ -650,6 +642,7 @@ export const VIEWS = [
       await searchFor(page, "Nixe");
     },
   },
+  ...TAG_VIEWS,
   ...PHONE_VIEWS,
 ];
 
