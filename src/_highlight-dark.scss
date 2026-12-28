@@ -1,0 +1,11 @@
+// The dark highlight.js theme and its overrides of the code blocks, loaded by `styles.scss` under its dark selector.
+@use "sass:meta";
+
+@include meta.load-css("highlight.js/styles/github-dark.css");
+
+// The blue of headings (`.hljs-section`, e.g. `[section]` of an ini block) is #1f6feb in the theme: 3.74:1
+// on the `#151b23` of the code blocks, below the 4.5:1 of WCAG AA (#2025). `--h-blue-400` has 6.82:1.
+// The selector repeats that of the theme, so it wins over it by order.
+.hljs-section {
+  color: var(--h-blue-400);
+}
