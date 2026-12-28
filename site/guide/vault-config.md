@@ -22,7 +22,7 @@ Point at a folder to see its role. To take a role away, open the same dialog and
 | Role | What belongs there | Used by |
 |---|---|---|
 | `inbox` | New notes and captures | New notes, capture, the inbox skill |
-| `journal` | The daily notes | Daily notes, weekly review |
+| `journal` | The daily, weekly and monthly notes | Daily notes, `nixe weekly`, `nixe monthly`, weekly review |
 | `templates` | Note templates | Templates, every skill that writes a note |
 | `attachments` | Images and files that notes embed. Not the inbox | Pasted and dropped files |
 | `projects` | Notes of projects | The vault skills |
@@ -96,6 +96,7 @@ The configuration is the file `.nixe/config.json` in the vault. It is part of th
 | `folders` | The folder roles. A role is a folder name, or `path` and `description` |
 | `files` | The file roles |
 | `newNotes`, `templates`, `daily` | Folders and format; without them the roles `inbox`, `templates` and `journal` decide |
+| `weekly`, `monthly` | `folder`, `format` and `template` of the notes of [`nixe weekly` and `nixe monthly`](./command-line). Without a folder the role `journal` decides; the names are like `2026-W10` and `2026-03`. The week starts on Sunday, in a German vault on Monday, and with `GGGG-[W]WW` as the format on Monday in every language |
 | `newNotes` → `location` | `current` puts a new note into the folder of the note you are in; `folder` (the default) uses `newNotes.folder` or the role `inbox` |
 | `newNotes` → `linkFormat` | How new links and the links a rename rewrites name their note: `shortest` (default), `relative` or `absolute` |
 | `attachments` → `folder` | Where pasted and dropped files go: a folder, or `./` for the folder of the note and `./sub` for a subfolder of it. Wins over the role `attachments` |

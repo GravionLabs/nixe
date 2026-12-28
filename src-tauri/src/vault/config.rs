@@ -1,6 +1,6 @@
 //! The vault configuration `.nixe/config.json` (ADR 0007, #439): `language`, `folders`, `files`
-//! and the sections `newNotes`, `attachments`, `templates` and `daily`. It is read per key; a key it does not
-//! set has its default. `.obsidian/` is only read by the import (`vault::import`, ADR 0007). The writers (#446) set and remove
+//! and the sections `newNotes`, `attachments`, `templates`, `daily`, `weekly` and `monthly`. It is read
+//! per key; a key it does not set has its default. `.obsidian/` is only read by the import (`vault::import`, ADR 0007). The writers (#446) set and remove
 //! a folder role and follow a rename; they keep the other keys and their order.
 //!
 //! This file reads the keys; `entry`, `path`, `faults`, `write`, `roles`, `link_colors` and
@@ -268,6 +268,38 @@ impl Config {
     }
 }
 
+/// The sections of the command line, which mobile does not have.
+#[cfg(desktop)]
+impl Config {
+    /// The folder of weekly notes: `weekly.folder`, else the role `journal`.
+    pub fn weekly_folder(&self) -> Option<String> {
+        self.section_path("weekly", "folder")
+            .or_else(|| self.role_folder("journal"))
+    }
+
+    pub fn weekly_format(&self) -> Option<String> {
+        self.section_text("weekly", "format")
+    }
+
+    pub fn weekly_template(&self) -> Option<String> {
+        self.section_path("weekly", "template")
+    }
+
+    /// The folder of monthly notes: `monthly.folder`, else the role `journal`.
+    pub fn monthly_folder(&self) -> Option<String> {
+        self.section_path("monthly", "folder")
+            .or_else(|| self.role_folder("journal"))
+    }
+
+    pub fn monthly_format(&self) -> Option<String> {
+        self.section_text("monthly", "format")
+    }
+
+    pub fn monthly_template(&self) -> Option<String> {
+        self.section_path("monthly", "template")
+    }
+}
+
 /// The layout of the open vault for the frontend; an entry whose path does not exist is marked.
 pub fn layout(root: &Path) -> Layout {
     let mut layout = Config::load(root).layout();
@@ -290,6 +322,8 @@ pub const KNOWN_KEYS: &[&str] = &[
     "attachments",
     "templates",
     "daily",
+    "weekly",
+    "monthly",
     "links",
     "inbox",
 ];

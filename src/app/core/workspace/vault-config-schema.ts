@@ -96,6 +96,13 @@ const files = z
 
 const folderSection = z.looseObject({ folder: z.string().optional() });
 
+/** The notes of a day, a week or a month. */
+const datedNoteSection = z.looseObject({
+  folder: z.string().optional(),
+  format: z.string().optional(),
+  template: z.string().optional(),
+});
+
 export const vaultConfigSchema = z.looseObject({
   schemaVersion: z.number().int().min(1).optional(),
   language: z.string().optional(),
@@ -110,13 +117,9 @@ export const vaultConfigSchema = z.looseObject({
     .optional(),
   attachments: folderSection.optional(),
   templates: folderSection.optional(),
-  daily: z
-    .looseObject({
-      folder: z.string().optional(),
-      format: z.string().optional(),
-      template: z.string().optional(),
-    })
-    .optional(),
+  daily: datedNoteSection.optional(),
+  weekly: datedNoteSection.optional(),
+  monthly: datedNoteSection.optional(),
   links: z
     .looseObject({
       archive: z.array(z.enum(LINK_ARCHIVE_FORMATS)).optional(),

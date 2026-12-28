@@ -35,6 +35,37 @@ is no single Rust type the schema could be derived from. The tests in `config/sc
 
 When a key is added: the reading code, `KNOWN_KEYS`, the schema, the Zod schema and a fixture.
 
+## `daily`, `weekly` and `monthly`
+
+The three sections have the same keys. Those of `daily` configure the note of a day, `weekly` the
+note of `nixe weekly` and `monthly` the note of `nixe monthly` ([cli.md](cli.md)).
+
+| Key | Meaning | Missing |
+|---|---|---|
+| `folder` | the vault-relative folder of the notes | the folder of the role `journal`, else the vault root |
+| `format` | the name of the note as a date format of Moment.js; a `/` makes folders | `daily`: `YYYY-MM-DD`, `weekly`: `gggg-[W]ww`, `monthly`: `YYYY-MM` |
+| `template` | the vault-relative path of the template, with or without `.md` | an empty note |
+
+```json
+{
+  "weekly": { "folder": "Journal/Weeks", "format": "GGGG-[W]WW", "template": "Templates/Week" },
+  "monthly": { "folder": "Journal/Months", "format": "YYYY-MM", "template": "Templates/Month" }
+}
+```
+
+- The name of a weekly or monthly note is made from the first day of its week or month, at midnight
+  UTC. So each day of a week gives the same name, also with a token of a day, a month or a time.
+- The first day of the week follows `language`: Monday for German, else Sunday. With a token of the
+  ISO week in the format (`GGGG`, `GG`, `WW`, `W`, `Wo`; not as text in `[brackets]`) it is Monday
+  in every language. There is no key for it.
+- In a template of these notes `{{title}}` is the name of the note, `{{date}}` the first day of the
+  week or month and `{{time}}` the time of now.
+- A path outside the vault counts as unset and is a fault of the check. `weekly` and `monthly` have
+  no fallback in the settings of the app.
+
+The rules are in `src-tauri/src/moment/period.rs` (the first day) and `src-tauri/src/periodic.rs`
+(the defaults).
+
 ## Versions
 
 `schemaVersion` is the version of the file; `SCHEMA_VERSION` in `config/write.rs` is the one this Nixe
@@ -47,6 +78,9 @@ writes, and a writer refuses a file with a newer one. A writer sets it on a file
   current note and wins over `newNotes.folder` and the role `inbox`) and `attachments.folder` (a
   vault path, or `./` and `./<sub>` relative to the note; wins over the role `attachments`). An
   unknown value of the first two is a warning and unset.
+
+`weekly` and `monthly` (#2110) did not raise the version: they are optional, and an older Nixe keeps
+them as unknown keys.
 
 The import (`vault/import.rs`) writes version 2. A vault that was imported before has a file of
 version 1 without these keys and the import never runs again, so a vault with `.obsidian/` and a
@@ -73,8 +107,9 @@ way and the Zod schema can use `looseObject` and an own-role rule that reads bet
 A rename or move in Nixe (of a folder or file, also one above it) updates, in the same operation:
 
 - every path of `folders` and `files`;
-- `daily.folder`, `newNotes.folder`, `templates.folder` and `attachments.folder`;
-- `daily.template`, also when its value has no `.md` (it stays without);
+- `daily.folder`, `weekly.folder`, `monthly.folder`, `newNotes.folder`, `templates.folder` and `attachments.folder`;
+- `daily.template`, `weekly.template` and `monthly.template`, also when the value has no `.md` (it
+  stays without);
 - the keys of `links.colors`, which are folders below the links folder.
 
 A value relative to the note (`.`, `./...`) and a value that does not name the renamed path stay as

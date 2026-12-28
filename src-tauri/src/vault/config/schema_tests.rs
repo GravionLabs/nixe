@@ -160,6 +160,29 @@ fn the_fixtures_that_validate_are_read_without_loss() {
             section("daily", "template"),
             "{name}"
         );
+        let journal = config.role_folder("journal");
+        for (name_of, folder, format, template) in [
+            (
+                "weekly",
+                config.weekly_folder(),
+                config.weekly_format(),
+                config.weekly_template(),
+            ),
+            (
+                "monthly",
+                config.monthly_folder(),
+                config.monthly_format(),
+                config.monthly_template(),
+            ),
+        ] {
+            assert_eq!(
+                folder,
+                section(name_of, "folder").or_else(|| journal.clone()),
+                "{name}"
+            );
+            assert_eq!(format, section(name_of, "format"), "{name}");
+            assert_eq!(template, section(name_of, "template"), "{name}");
+        }
         let archive: Vec<String> = json["links"]["archive"]
             .as_array()
             .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
@@ -244,6 +267,25 @@ fn validate_reports_the_other_rules_of_the_core() {
     assert_eq!(validate("[]")[0].path, "$");
     assert_eq!(validate("{").len(), 1);
     assert!(validate("{}").is_empty());
+}
+
+#[test]
+fn validate_reports_the_paths_of_weekly_and_monthly_outside_the_vault() {
+    let (_, text) = fixtures("faults")
+        .into_iter()
+        .find(|(name, _)| name == "weekly-and-monthly-outside-the-vault.json")
+        .unwrap();
+    let faults = validate(&text);
+    let paths: Vec<&str> = faults.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "weekly.folder",
+            "weekly.template",
+            "monthly.folder",
+            "monthly.template"
+        ]
+    );
 }
 
 #[test]

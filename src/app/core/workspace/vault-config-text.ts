@@ -229,6 +229,7 @@ export function firstFault(
   return { line: text.slice(0, first.from).split("\n").length, message: first.message };
 }
 
+const DATED_NOTE_KEYS = ["folder", "format", "template"];
 /** What a place of the file can hold: the keys of an object or the values of an array. */
 const KEYS: Record<string, readonly string[]> = {
   "": [
@@ -240,6 +241,8 @@ const KEYS: Record<string, readonly string[]> = {
     "attachments",
     "templates",
     "daily",
+    "weekly",
+    "monthly",
     "links",
     "inbox",
   ],
@@ -247,7 +250,9 @@ const KEYS: Record<string, readonly string[]> = {
   newNotes: ["folder", "location", "linkFormat"],
   attachments: ["folder"],
   templates: ["folder"],
-  daily: ["folder", "format", "template"],
+  daily: DATED_NOTE_KEYS,
+  weekly: DATED_NOTE_KEYS,
+  monthly: DATED_NOTE_KEYS,
   links: ["archive", "colors"],
   inbox: ["convert"],
 };
