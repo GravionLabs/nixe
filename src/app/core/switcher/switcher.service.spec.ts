@@ -108,6 +108,26 @@ describe("SwitcherService", () => {
     expect(switcher.search("zzz").matches).toEqual([]);
   });
 
+  it.each(["plan", "a/plan", "MAP", "root:w a/plan"])(
+    "knows the note named %s by file name, path or alias",
+    async (typed) => {
+      searchRoots.set([{ path: "/w", name: "W" }]);
+      vi.spyOn(backend, "workspaceNotes").mockResolvedValue([
+        { path: "a/Plan.md", title: "Plan", aliases: ["Map"], root: "W", rootPath: "/w" },
+      ]);
+      await switcher.load();
+      expect(switcher.hasNoteNamed(typed)).toBe(true);
+    },
+  );
+
+  it.each(["pla", "b/plan", "root:other a/plan", ""])("has no note named %j", async (typed) => {
+    vi.spyOn(backend, "notes").mockResolvedValue([
+      { path: "a/Plan.md", title: "Plan", aliases: [] },
+    ]);
+    await switcher.load();
+    expect(switcher.hasNoteNamed(typed)).toBe(false);
+  });
+
   it("caps the list at 50 and says that more notes match", async () => {
     const notes = Array.from({ length: 51 }, (_, i) => ({
       path: `n${i}.md`,

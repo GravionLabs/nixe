@@ -137,7 +137,8 @@ CodeMirror completion for links and tags; nothing is offered in code.
   ⌘/Ctrl+N puts a note; a `folder/Name` target is created at that path from the vault root; a
   target starting with `./` or `../` leads from the folder of the note with the link (`[[../New]]`
   in `a/b/Note.md` creates `a/New.md`). A relative target that leaves the vault creates nothing and
-  shows a message. The quick switcher creates a note from the query when nothing matches.
+  shows a message. The quick switcher lists a **Create “…”** row when no note has the typed name
+  ([the palette](README.md#commands-and-the-command-palette)).
 - The **sidebar context menu** (right click, F2 renames inline) offers New note, New folder,
   Rename, Move to…, Delete and Reveal in Finder/Explorer. Delete moves to `.trash/` of the vault.
 - **Move to…** (the menu of a file or folder, and the command *Move file to…* for the note of the

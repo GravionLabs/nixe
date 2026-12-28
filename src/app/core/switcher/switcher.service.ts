@@ -33,13 +33,23 @@ export class SwitcherService {
 
   /** The notes and PDFs matching `query`, best first, cut to the list length; empty query: recent notes first. */
   search(query: string): { matches: SwitcherMatch[]; truncated: boolean } {
-    // `root:name` narrows the list to the notes of that root (#117).
-    const { roots, text } = splitRootFilter(query);
-    const entries = roots.length
-      ? this.entries().filter((e) => e.root && roots.includes(e.root.toLowerCase()))
-      : this.entries();
+    const { entries, text } = this.filtered(query);
     const ranked = rank(entries, text, this.recentNotes());
     return { matches: ranked.slice(0, MAX_RESULTS), truncated: ranked.length > MAX_RESULTS };
+  }
+
+  /**
+   * True when a note or PDF has the name of `query`: file name, path or alias, ignoring case. All
+   * entries count, not only the listed ones: `search` does not match paths.
+   */
+  hasNoteNamed(query: string): boolean {
+    const { entries, text } = this.filtered(query);
+    const wanted = text.toLowerCase();
+    return entries.some((entry) =>
+      [fileLabel(entry.path), entry.path.replace(/\.md$/iu, ""), ...entry.aliases].some(
+        (name) => name.toLowerCase() === wanted,
+      ),
+    );
   }
 
   /** Loads the notes and PDFs of the vault (or of all roots of the workspace). */
@@ -53,6 +63,15 @@ export class SwitcherService {
     if (!root || !absolutePath.startsWith(`${root}/`)) return;
     const rel = absolutePath.slice(root.length + 1);
     this.settings.recentNotes.update((notes) => addRecentNote(notes, root, rel));
+  }
+
+  /** The entries the `root:name` filter of `query` leaves (#117), and the rest of the query. */
+  private filtered(query: string): { entries: readonly SwitcherEntry[]; text: string } {
+    const { roots, text } = splitRootFilter(query);
+    const entries = roots.length
+      ? this.entries().filter((e) => e.root && roots.includes(e.root.toLowerCase()))
+      : this.entries();
+    return { entries, text };
   }
 
   private async loadEntries(): Promise<SwitcherEntry[]> {

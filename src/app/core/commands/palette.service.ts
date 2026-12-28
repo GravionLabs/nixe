@@ -175,6 +175,7 @@ export class PaletteService {
         return searchItems({
           text,
           notes: this.noteSearch().matches,
+          named: this.switcher.hasNoteNamed(text),
           commands: this.commands(),
           url: this.linkUrl(),
         });

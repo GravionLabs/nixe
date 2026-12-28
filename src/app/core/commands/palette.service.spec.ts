@@ -100,7 +100,10 @@ describe("PaletteService", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SwitcherService, useValue: { search, load: vi.fn() } },
+        {
+          provide: SwitcherService,
+          useValue: { search, hasNoteNamed: () => false, load: vi.fn() },
+        },
         { provide: OutlineService, useValue: { headings } },
         { provide: TemplateService, useValue: { list: templateList, insert } },
         { provide: RecentPickerService, useValue: { vaults, prune: vi.fn(), choose } },

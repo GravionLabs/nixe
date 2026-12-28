@@ -5,7 +5,7 @@ import { hxFuzzyRank } from "@gravionlabs/helix-ui";
 import type { TagCount } from "../file/backend";
 import type { OutlineHeading } from "../outline/outline-core";
 import type { SwitcherMatch } from "../switcher/fuzzy";
-import { bestMatch, fileLabel, splitRootFilter, withoutChance } from "../switcher/fuzzy";
+import { bestMatch, splitRootFilter, withoutChance } from "../switcher/fuzzy";
 import type { TemplateEntry } from "../templates/template.service";
 import { type Command, commandGroupLabel } from "./command-registry";
 
@@ -65,16 +65,6 @@ export function searchCommands(commands: readonly Command[], text: string): Comm
     .map(({ command, label, scattered }) => ({ kind: "command", command, label, scattered }));
 }
 
-/** True when one of `matches` is a note with the typed name (file name, path or alias). */
-function hasNoteNamed(matches: readonly SwitcherMatch[], name: string): boolean {
-  const wanted = name.toLowerCase();
-  return matches.some(({ entry }) =>
-    [fileLabel(entry.path), entry.path.replace(/\.md$/iu, ""), ...entry.aliases].some(
-      (n) => n.toLowerCase() === wanted,
-    ),
-  );
-}
-
 /** Puts `section` above the first row. */
 function headed(rows: readonly PaletteItem[], section: string): PaletteItem[] {
   return rows.map((row, i) => (i === 0 ? ({ ...row, section } as PaletteItem) : row));
@@ -85,6 +75,8 @@ export interface SearchInput {
   text: string;
   /** The notes that match it, as `SwitcherService.search` lists them. */
   notes: readonly SwitcherMatch[];
+  /** A note has the typed name (`SwitcherService.hasNoteNamed`). */
+  named: boolean;
   /** The available commands, in the order equal matches keep. */
   commands: readonly Command[];
   /** The text as a link to save, else null. */
@@ -96,14 +88,14 @@ export interface SearchInput {
  * under their headings; the notes end with *Create note* when none has the typed name. A
  * `root:` filter is about notes only, and a URL is offered as a link instead of a note name.
  */
-export function searchItems({ text, notes, commands, url }: SearchInput): PaletteItem[] {
+export function searchItems({ text, notes, named, commands, url }: SearchInput): PaletteItem[] {
   const noteRows: PaletteItem[] = notes.map((match) => ({ kind: "note", match }));
   const typed = text.trim();
   const links: PaletteItem[] = url ? [{ kind: "saveLink", url }] : [];
   if (!typed) return noteRows;
   const { roots, text: name } = splitRootFilter(typed);
   // The whole text becomes the name of the new note, filter included.
-  if (!url && name && !hasNoteNamed(notes, name)) {
+  if (!url && name && !named) {
     noteRows.push({ kind: "createNote", name: typed });
   }
   return [

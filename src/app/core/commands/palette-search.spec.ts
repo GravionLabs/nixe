@@ -7,6 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { EditorService } from "../editor/editor.service";
+import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { SearchService } from "../index/search.service";
 import { NewLinkService } from "../links/new-link.service";
@@ -18,6 +19,7 @@ import { TemplateService } from "../templates/template.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { WorkspacesService } from "../workspace/workspaces.service";
 import { LinkPasteService } from "../../features/links/link-paste.service";
 import { type CommandGroup, CommandRegistry } from "./command-registry";
 import { PaletteService } from "./palette.service";
@@ -26,6 +28,7 @@ describe("PaletteService without a prefix", () => {
   let registry: CommandRegistry;
   let palette: PaletteService;
   const search = vi.fn();
+  const hasNoteNamed = vi.fn();
   const createNoteForLink = vi.fn();
   /** A typed text with the pause over. */
   const type = (text: string) => {
@@ -45,9 +48,8 @@ describe("PaletteService without a prefix", () => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    search.mockReturnValue({ matches: [], truncated: false });
+  /** The palette over `switcher`; null for the real `SwitcherService`. */
+  const setup = (switcher: object | null) => {
     const unused = [
       OutlineService,
       TemplateService,
@@ -63,9 +65,10 @@ describe("PaletteService without a prefix", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SwitcherService, useValue: { search, load: vi.fn() } },
+        ...(switcher ? [{ provide: SwitcherService, useValue: switcher }] : []),
+        { provide: WorkspacesService, useValue: { searchRoots: () => null } },
         { provide: VaultOpsService, useValue: { createNoteForLink } },
-        { provide: WorkspaceService, useValue: { vaultRoot: () => "/v" } },
+        { provide: WorkspaceService, useValue: { vaultRoot: () => "/v", vaultFiles: () => [] } },
         ...unused.map((provide) => ({ provide, useValue: {} })),
       ],
     });
@@ -78,6 +81,13 @@ describe("PaletteService without a prefix", () => {
       run: () => {},
     });
     registry.register({ id: "zoom-in", group: "View", title: "Zoom in", run: () => {} });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    search.mockReturnValue({ matches: [], truncated: false });
+    hasNoteNamed.mockImplementation((typed: string) => typed === "zoo");
+    setup({ search, hasNoteNamed, load: vi.fn() });
   });
 
   /** The rows as `section:name`, the selected one marked with `*`. */
@@ -154,17 +164,18 @@ describe("PaletteService without a prefix", () => {
     expect(rows()).toEqual(["Ignore in Git*", "Sync with the remote"]);
   });
 
-  it("offers no Create note for a name or alias that a note has", () => {
-    search.mockReturnValue({
-      matches: [
-        { ...note("a/Plan.md"), entry: { path: "a/Plan.md", title: "Plan", aliases: ["Map"] } },
-      ],
-      truncated: false,
-    });
-    for (const typed of ["plan", "a/plan", "MAP"]) {
-      palette.open(typed);
-      expect(palette.items().map((i) => i.kind)).not.toContain("createNote");
-    }
+  it("offers no Create note for the path of a note, which the ranking does not match", async () => {
+    vi.spyOn(backend, "notes").mockResolvedValue([
+      { path: "a/Plan.md", title: "Plan", aliases: [] },
+    ]);
+    vi.spyOn(backend, "listVaultFiles").mockResolvedValue([]);
+    setup(null);
+    palette.open();
+    await TestBed.inject(SwitcherService).load();
+    type("a/plan");
+    expect(rows()).toEqual([]);
+    type("a/pla");
+    expect(rows()).toEqual(["Notes:+a/pla*"]);
   });
 
   it("searches no commands with a root: filter, and names no note after the filter alone", () => {
