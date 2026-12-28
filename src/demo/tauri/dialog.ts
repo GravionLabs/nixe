@@ -6,16 +6,41 @@ declare global {
   }
 }
 
-export function open(options: { multiple: true; directory?: boolean }): Promise<string[] | null>;
-export function open(options?: unknown): Promise<string | null>;
-export function open(options?: unknown): Promise<string | string[] | null> {
-  const path = window.__demoDialog?.open ?? null;
-  const multiple = (options as { multiple?: boolean } | undefined)?.multiple === true;
-  return Promise.resolve(multiple && path !== null ? [path] : path);
+// The types of the plugin that the app imports: the `demo` build resolves the module to this file.
+export interface OpenDialogOptions {
+  title?: string;
+  filters?: { name: string; extensions: string[] }[];
+  defaultPath?: string;
+  multiple?: boolean;
+  directory?: boolean;
+  recursive?: boolean;
+  canCreateDirectories?: boolean;
 }
-export const save = (_options?: unknown): Promise<string | null> =>
+export type SaveDialogOptions = Pick<
+  OpenDialogOptions,
+  "title" | "filters" | "defaultPath" | "canCreateDirectories"
+>;
+export interface ConfirmDialogOptions {
+  title?: string;
+  kind?: "info" | "warning" | "error";
+  okLabel?: string;
+  cancelLabel?: string;
+}
+export type OpenDialogReturn<T extends OpenDialogOptions> = T["multiple"] extends true
+  ? string[] | null
+  : string | null;
+
+export function open<T extends OpenDialogOptions>(options?: T): Promise<OpenDialogReturn<T>> {
+  const path = window.__demoDialog?.open ?? null;
+  const chosen = options?.multiple === true && path !== null ? [path] : path;
+  return Promise.resolve(chosen as OpenDialogReturn<T>);
+}
+export const save = (_options?: SaveDialogOptions): Promise<string | null> =>
   Promise.resolve(window.__demoDialog?.save ?? null);
-export const ask = (message: string, _options?: unknown): Promise<boolean> => {
+export const ask = (
+  message: string,
+  _options?: string | ConfirmDialogOptions,
+): Promise<boolean> => {
   window.__demoDialog?.asked?.push(message);
   return Promise.resolve(window.__demoDialog?.ask ?? false);
 };
