@@ -63,7 +63,7 @@ but of the index state (`index_start`, `index/vault_watch.rs`); see
 | ----------- | ---------------------------------------------------------------------------- |
 | `main.rs`   | Binary entry point, just calls `nixe_lib::run()`.                            |
 | `lib.rs`    | App setup (`run()`), `AppState`, CLI/file-assoc glue and the registration of the commands. |
-| `commands/` | The `#[tauri::command]` functions by topic: `export.rs` (pending file and export, `nixe export`, site export), `reader.rs` (data URIs, EPUB and PDF, reading positions, highlights), `files.rs` (read, write, create, rename, trash, list, vault root, conflicts), `vault_git.rs` (Git status, history, review, commit, sync), `vault_ops.rs` (relink, extract, merge, replace, folder roles, attachments), `settings.rs` (settings, appearance, folds, bookmarks, menu shortcuts), `workspace.rs` (workspace roots, own locations, links across roots), `watch.rs` (open file and further roots). `mod.rs` holds `command_handler!`, the one list of the commands every build registers. The tests of `mod.rs` compare it with `handlers.debug.txt` and `handlers.release.txt`, check that every `#[tauri::command]` function is registered and that every command `src/app/core/file/backend-*.ts` calls is in the release list. |
+| `commands/` | The `#[tauri::command]` functions by topic: `export.rs` (pending file and export, `nixe export`, site export), `reader.rs` (data URIs, EPUB and PDF, reading positions, highlights), `files.rs` (read, write, create, rename, trash, list, vault root, conflicts), `vault_git.rs` (Git status, history, review, commit, sync), `vault_ops.rs` (relink, extract, merge, replace, folder roles, attachments), `tags.rs` (rename of a tag), `settings.rs` (settings, appearance, folds, bookmarks, menu shortcuts), `workspace.rs` (workspace roots, own locations, links across roots), `watch.rs` (open file and further roots). `mod.rs` holds `command_handler!`, the one list of the commands every build registers. The tests of `mod.rs` compare it with `handlers.debug.txt` and `handlers.release.txt`, check that every `#[tauri::command]` function is registered and that every command `src/app/core/file/backend-*.ts` calls is in the release list. |
 | `menu.rs`   | Builds the native `Menu` (File/Edit/View, +App/Window on macOS) and forwards custom item clicks as a `"menu"` event. On macOS the Edit menu holds Cut, Copy, Paste and Select All: the webview gets these keys only through the menu items. Elsewhere it holds Copy and Select All. |
 | `piped.rs`  | Where piped content (`nixe -`) waits for the viewer: a private per-user cache file ([command line](../cli.md#piped-content)). |
 | `tree.rs`   | `list_dir()`: turns a directory into the sidebar's `DirEntry[]`, `.order`-aware. |
@@ -90,6 +90,8 @@ written.
   names the notes whose links stayed, but no commit is made then.
 - Extract and merge (`vault::composer`): a new plan has to give the notes already written the same
   text. A source that cannot be updated keeps its text and is not moved to `.trash/`.
+- Rename of a tag (`vault::retag`): computed again from the new text; skipped and named when its
+  frontmatter cannot be changed.
 - Linking a mention (`vault::mentions`): skipped when the mention is gone from the new text.
 
 ## `vault::meta` and `vault::resolve`
@@ -105,11 +107,15 @@ properties and the warning `invalid-frontmatter`, never an error. Links inside f
 values are not extracted.
 
 What is code is decided in one place, the line scanner `CodeLines`
-(`vault/meta/code_lines.rs`), which four callers share: the index (`extract`), the rename rewrite
-(`vault::relink::rewrite_lines`), the text the unlinked mentions are searched in (`prose_lines`)
+(`vault/meta/code_lines.rs`), which five callers share: the index (`extract`), the rename rewrite
+(`vault::relink::rewrite_lines`), the rename of a tag (`body_tags`), the text the unlinked mentions are searched in (`prose_lines`)
 and the removal of comments by the site export (`site::comments`). A fenced block of backticks or
 `~~~` counts as code also inside a quote, a callout or a list item: its links, tags and block ids
 are not read or rewritten, and a `%%` in it (a Mermaid comment) opens no comment.
+
+What a tag is, is decided in one place too (`vault/meta/tags.rs`): the index and the rename of a tag
+(`vault/retag.rs`) use the same scanner, which returns the places of the tags
+([rules](../tags.md#rename-a-tag)).
 
 A rename or move rewrites every form that points to a moved file: `[[wikilinks]]` and
 `![[embeds]]`, Markdown links and images (`(dest)` and `(<dest>)`), link reference definitions

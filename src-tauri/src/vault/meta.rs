@@ -13,9 +13,11 @@ use super::resolve::parse_target;
 pub(crate) use code_lines::cases;
 pub(crate) use code_lines::{closes_fence, opens_fence, CodeLines};
 use file_links::{file_link, html_links, link_destination, markdown_link, reference_definition};
+use tags::{is_tag_key, scan_tags};
 
 mod code_lines;
 pub(in crate::vault) mod file_links;
+pub(in crate::vault) mod tags;
 
 /// A `[[wikilink]]` or `![[embed]]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -169,7 +171,7 @@ fn read_frontmatter(yaml: &str, meta: &mut NoteMeta) {
         };
         let value = to_json(value);
         let lower = key.to_lowercase();
-        if lower == "tags" || lower == "tag" {
+        if is_tag_key(&key) {
             for item in items(&value, |c| c == ',' || c.is_whitespace()) {
                 push_unique(&mut meta.tags, item.trim_start_matches('#').to_string());
             }
@@ -326,7 +328,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
             continue;
         }
         let commented = in_comment;
-        let (text, plain) = mask(line, &mut in_comment);
+        let Masked { text, plain, .. } = mask(line, &mut in_comment);
         if let Some(heading) = heading(&text) {
             meta.headings.push(heading);
         }
@@ -349,7 +351,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
             .iter_mut()
             .for_each(|l| l.line = number);
         let first_tag = inline_tags.len();
-        scan_tags(&rest, &mut inline_tags);
+        inline_tags.extend(scan_tags(&rest).map(|at| rest[at].to_string()));
         if commented {
             continue;
         }
@@ -398,7 +400,7 @@ pub fn prose_lines(text: &str) -> Vec<(usize, String)> {
         let masked = blank_code_and_comments(line, &mut in_comment);
         let mut scratch = NoteMeta::default();
         let rest = scan_links(&masked, &mut scratch, true);
-        out.push((first_line + offset, same_width(&masked, &rest)));
+        out.push((first_line + offset, rest));
     }
     out
 }
@@ -450,24 +452,34 @@ fn blank_code_and_comments(line: &str, in_comment: &mut bool) -> String {
     out
 }
 
-/// `blanked` has the chars of `original`, some replaced by a space: pad each space that replaced
-/// a wider char, so both strings have the same byte length.
-fn same_width(original: &str, blanked: &str) -> String {
-    original
-        .chars()
-        .zip(blanked.chars())
-        .flat_map(|(o, b)| {
-            let n = if b == o { 1 } else { o.len_utf8() };
-            std::iter::repeat_n(b, n)
-        })
-        .collect()
+/// A line without its comments, see [`mask`].
+struct Masked {
+    /// The line without `%%comments%%`.
+    text: String,
+    /// `text` with each code span as one space.
+    plain: String,
+    /// `(offset in plain, bytes left out of the line before it)` wherever the second one changes.
+    left_out: Vec<(usize, usize)>,
 }
 
-/// One pass over a line. Returns the line without `%%comments%%` (`text`) and the same line
-/// with code spans blanked as well (`plain`). `in_comment` carries a comment across lines.
-fn mask(line: &str, in_comment: &mut bool) -> (String, String) {
-    let mut text = String::with_capacity(line.len());
-    let mut plain = String::with_capacity(line.len());
+impl Masked {
+    /// Appends `part` of the line, which starts at `at` there, to `plain`.
+    fn push_plain(&mut self, part: &str, at: usize) {
+        let left_out = at - self.plain.len();
+        if self.left_out.last().map_or(0, |(_, n)| *n) != left_out {
+            self.left_out.push((self.plain.len(), left_out));
+        }
+        self.plain.push_str(part);
+    }
+}
+
+/// One pass over a line. `in_comment` carries a comment across lines.
+fn mask(line: &str, in_comment: &mut bool) -> Masked {
+    let mut out = Masked {
+        text: String::with_capacity(line.len()),
+        plain: String::with_capacity(line.len()),
+        left_out: Vec::new(),
+    };
     let mut i = 0;
     while i < line.len() {
         let rest = &line[i..];
@@ -484,13 +496,13 @@ fn mask(line: &str, in_comment: &mut bool) -> (String, String) {
             match find_backtick_run(&rest[n..], n) {
                 Some(close) => {
                     let end = n + close + n;
-                    text.push_str(&rest[..end]);
-                    plain.push(' ');
+                    out.text.push_str(&rest[..end]);
+                    out.push_plain(" ", i);
                     i += end;
                 }
                 None => {
-                    text.push_str(&rest[..n]);
-                    plain.push_str(&rest[..n]);
+                    out.text.push_str(&rest[..n]);
+                    out.push_plain(&rest[..n], i);
                     i += n;
                 }
             }
@@ -498,13 +510,13 @@ fn mask(line: &str, in_comment: &mut bool) -> (String, String) {
             *in_comment = true;
             i += 2;
         } else {
-            let c = rest.chars().next().unwrap_or(' ');
-            text.push(c);
-            plain.push(c);
-            i += c.len_utf8();
+            let len = rest.chars().next().map_or(1, char::len_utf8);
+            out.text.push_str(&rest[..len]);
+            out.push_plain(&rest[..len], i);
+            i += len;
         }
     }
-    (text, plain)
+    out
 }
 
 /// Offset of the next run of exactly `n` backticks.
@@ -560,7 +572,8 @@ fn block_id(line: &str) -> Option<String> {
 }
 
 /// Collects wikilinks, embeds and Markdown links of a line. Returns the line with the matched
-/// links blanked, so their targets are not mistaken for tags.
+/// links blanked byte for byte, so their targets are not mistaken for tags and offsets in the
+/// result are offsets in `line`.
 fn scan_links(line: &str, meta: &mut NoteMeta, whole_links: bool) -> String {
     let bytes = line.as_bytes();
     let mut blank = vec![false; bytes.len()];
@@ -602,9 +615,15 @@ fn scan_links(line: &str, meta: &mut NoteMeta, whole_links: bool) -> String {
         }
         i += 1;
     }
-    line.char_indices()
-        .map(|(at, c)| if blank[at] { ' ' } else { c })
-        .collect()
+    let mut out = String::with_capacity(line.len());
+    for (at, c) in line.char_indices() {
+        if blank[at] {
+            out.extend(std::iter::repeat_n(' ', c.len_utf8()));
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// A wikilink starting at `start` (`[[`); `end` is the offset after `]]`.
@@ -666,40 +685,6 @@ pub(crate) fn percent_decode(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
-}
-
-fn is_tag_char(c: char) -> bool {
-    c.is_alphabetic() || c.is_numeric() || matches!(c, '_' | '-' | '/')
-}
-
-/// Obsidian `#tag`: nested with `/`, unicode letters, at least one non-digit. Mirrors `tag.plugin.ts`.
-fn scan_tags(line: &str, out: &mut Vec<String>) {
-    let mut previous: Option<char> = None;
-    let mut chars = line.char_indices().peekable();
-    while let Some((at, c)) = chars.next() {
-        let starts = c == '#' && previous.is_none_or(|p| p.is_whitespace() || "([{\"'".contains(p));
-        previous = Some(c);
-        if !starts {
-            continue;
-        }
-        let rest = &line[at + 1..];
-        let len: usize = rest
-            .chars()
-            .take_while(|c| is_tag_char(*c))
-            .map(char::len_utf8)
-            .sum();
-        let name = rest[..len].trim_end_matches(['-', '/']);
-        let has_letter = name
-            .chars()
-            .any(|c| !c.is_numeric() && !matches!(c, '-' | '/' | '_'));
-        if has_letter && name.split('/').all(|part| !part.is_empty()) {
-            out.push(name.to_string());
-            for _ in 0..name.chars().count() {
-                chars.next();
-            }
-            previous = name.chars().last();
-        }
-    }
 }
 
 #[cfg(test)]

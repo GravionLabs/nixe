@@ -35,6 +35,27 @@ button; the rows stay until the new ones are there. It shows placeholders while 
 *No tags* for a vault without any, and an error with *Retry* when the read fails. It never writes a
 note.
 
+## Rename a tag
+
+The command `rename_tag` (#2108) renames a tag in all notes; the app has no menu entry for it yet.
+
+- In the body a tag changes wherever the index sees one. Code, comments, the targets of links and
+  headings such as `# work` stay. The index also reads a tag in the text of a Markdown link
+  (`[#work](a.md)`), so that one changes. A comment inside a tag stays, behind the new name.
+- In the frontmatter the properties `tags` and `tag` change (in any case). A text stays a text; a
+  list is written as a block list, its numbers as texts. When a tag of the frontmatter changes, no
+  tag is listed twice in these properties afterwards.
+- Nested tags follow (`work/next` becomes `job/next`), and case does not matter for finding.
+- With a new name below the old one (`work` to `work/old`), a tag that is already at or below the
+  new name stays, so a second run changes nothing.
+- Notes in hidden folders and ignored files are left out.
+- A note that is no UTF-8 text, cannot be written, or whose frontmatter cannot be changed without
+  damage stays as it is and is named in the result. This includes a frontmatter that is no valid
+  YAML and holds the old name anywhere.
+- In a Git vault it is one commit that Undo takes back. Without Git there is no undo.
+
+`.base` files, saved searches and the prompts of scripts keep the old name.
+
 ## Code
 
 `src/app/core/tags/tag-tree.ts` turns the rows into the tree (pure), `tags.service.ts` holds the
