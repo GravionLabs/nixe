@@ -158,7 +158,7 @@ describe("Tab and Shift+Tab (#1971)", () => {
     const box = view.dom.querySelector<HTMLInputElement>(".cm-live-task")!;
     box.focus();
     expect(press(view, "Tab", shift, box)).toBe(false);
-    expect(view.state.doc.toString()).toBe(text.replace("|", ""));
+    expect(view.state.doc.toString()).toBe(text.replaceAll("|", ""));
   });
 
   it("takes Tab again after another key", () => {
