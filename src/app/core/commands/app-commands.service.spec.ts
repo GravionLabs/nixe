@@ -2,7 +2,8 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setHxPlatform } from "@gravionlabs/helix-app";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { SavedSearchesService } from "../index/saved-searches.service";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
@@ -101,7 +102,9 @@ describe("the commands of the app by topic", () => {
   });
 
   it("opens the Tags view from Show tags on iOS too, only in a vault (#2107)", async () => {
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    // The commands read the platform from `data-platform`, and do so when they are built.
+    setHxPlatform("ios");
+    onTestFinished(() => document.documentElement.removeAttribute("data-platform"));
     let vault: string | null = null;
     const show = vi.fn();
     TestBed.overrideProvider(ShellService, { useValue: { show } });
@@ -112,7 +115,6 @@ describe("the commands of the app by topic", () => {
     expect(command.when?.()).toBe(true);
     await command.run();
     expect(show).toHaveBeenCalledWith("tags");
-    vi.restoreAllMocks();
   });
 
   it("saves the search, only in a vault, and says when it is empty", () => {
