@@ -39,6 +39,7 @@ When a key is added: the reading code, `KNOWN_KEYS`, the schema, the Zod schema 
 
 The three sections have the same keys. Those of `daily` configure the note of a day, `weekly` the
 note of `nixe weekly` and `monthly` the note of `nixe monthly` ([cli.md](cli.md)).
+The vault health report counts no note of these three sections as an orphan.
 
 | Key | Meaning | Missing |
 |---|---|---|
