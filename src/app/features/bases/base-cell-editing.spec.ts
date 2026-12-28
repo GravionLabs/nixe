@@ -1,26 +1,17 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
+import { backend } from "../../core/file/backend";
 import type { BaseResult } from "../../core/file/backend";
 import { fakeBackend, fakeFile, initBaseTests, render } from "./base.testing";
 
-const invokeMock = vi.mocked(invoke);
-
 describe("BaseComponent editing", () => {
   beforeAll(initBaseTests);
-  beforeEach(() => {
-    invokeMock.mockReset();
-  });
   const column = (id: string, property: string | null = id) => ({ id, label: id, property });
   const result = (): BaseResult => ({
     view: null,
@@ -95,7 +86,7 @@ Body
     return { ...view, disk, cell, control, open, press, type };
   }
 
-  const writes = () => invokeMock.mock.calls.filter(([c]) => c === "replace_text_file").length;
+  const writes = () => vi.mocked(backend.replaceTextFile).mock.calls.length;
 
   it("edits note properties only: the name and formulas are read-only", async () => {
     const view = await shown();

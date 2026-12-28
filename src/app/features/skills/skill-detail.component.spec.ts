@@ -3,14 +3,15 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const invoke = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 const openUrl = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
+import { backend } from "../../core/file/backend";
 import type { SkillInfo } from "../../core/file/backend";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import { SettingsService } from "../../core/settings/settings.service";
 import { SkillsService } from "../../core/skills/skills.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
@@ -42,6 +43,7 @@ let list: SkillInfo[];
 let examplesText = "";
 let skillText = "";
 const file = signal<string | null>(FILE);
+let fake: FakeBackend;
 
 beforeAll(() => {
   TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -52,14 +54,10 @@ beforeEach(() => {
   terminal.supported = true;
   list = [skill()];
   examplesText = "## Clip\n\n```\n/vault-clip https://a.example\n```\n";
-  invoke.mockReset().mockImplementation(async (command: string, args?: unknown) => {
-    if (command === "skills_list") return structuredClone(list);
-    if (command === "skill_agents") return [];
-    if (command === "read_text_file")
-      return (args as { path?: string } | undefined)?.path?.endsWith("SKILL.md")
-        ? skillText
-        : examplesText;
-    return undefined;
+  fake = fakeBackend({
+    skillsList: async () => structuredClone(list),
+    skillAgents: async () => [],
+    readTextFile: async (path) => (path.endsWith("SKILL.md") ? skillText : examplesText),
   });
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
@@ -72,6 +70,8 @@ beforeEach(() => {
     ],
   });
 });
+
+afterEach(() => fake.verify());
 
 const settle = async (fixture: { whenStable(): Promise<unknown>; detectChanges(): void }) => {
   await new Promise((resolve) => setTimeout(resolve));
@@ -170,7 +170,7 @@ describe("SkillDetailComponent", () => {
     const { fixture, el } = await detail();
     (el.querySelector("button.instructions-toggle") as HTMLButtonElement).click();
     await settle(fixture);
-    invoke.mockImplementation(async (command: string) => command === "is_file");
+    fake.answer({ isFile: async () => true });
     const [relative, web] = Array.from(el.querySelectorAll(selector)).map((link) => {
       const event = new MouseEvent("click", { bubbles: true, cancelable: true });
       link.dispatchEvent(event);
@@ -196,25 +196,21 @@ describe("SkillDetailComponent", () => {
     const { fixture, el } = await detail();
     (el.querySelector("button.instructions-toggle") as HTMLButtonElement).click();
     await settle(fixture);
-    invoke.mockImplementation(
-      async (command: string, args?: { path?: string }) =>
-        command === "is_file" && !!args?.path?.endsWith("setup.command"),
-    );
+    fake.answer({ isFile: async (path) => path.endsWith("setup.command") });
     el.querySelector<HTMLElement>(selector)!.click();
-    await vi.waitFor(() =>
-      expect(invoke.mock.calls.some(([command]) => command === "is_file")).toBe(true),
-    );
+    await vi.waitFor(() => expect(backend.isFile).toHaveBeenCalled());
     await settle(fixture);
-    expect(invoke.mock.calls.some(([command]) => command === "open_file")).toBe(false);
+    expect(backend.openFile).not.toHaveBeenCalled();
     expect(openUrl).not.toHaveBeenCalled();
     expect(tabsStub.openPreview).not.toHaveBeenCalled();
   });
 
   it("shows a message when SKILL.md cannot be read", async () => {
     const { fixture, el } = await detail();
-    invoke.mockImplementation(async (command: string) => {
-      if (command === "read_text_file") throw new Error("denied");
-      return [];
+    fake.answer({
+      readTextFile: async () => {
+        throw new Error("denied");
+      },
     });
     (el.querySelector("button.instructions-toggle") as HTMLButtonElement).click();
     await settle(fixture);
@@ -234,18 +230,15 @@ describe("SkillDetailComponent", () => {
   });
 
   it("shows an error with a retry, not the gone message, when the list cannot be read", async () => {
-    invoke.mockImplementation(async (command: string) => {
-      if (command === "skills_list") throw new Error("boom");
-      return [];
+    fake.answer({
+      skillsList: async () => {
+        throw new Error("boom");
+      },
     });
     const { fixture, el } = await detail();
     expect(el.querySelector(".gone")).toBeNull();
     expect(el.querySelector("hx-message[severity=error]")).not.toBeNull();
-    invoke.mockImplementation(async (command: string) => {
-      if (command === "skills_list") return structuredClone(list);
-      if (command === "read_text_file") return examplesText;
-      return [];
-    });
+    fake.answer({ skillsList: async () => structuredClone(list) });
     (el.querySelector("button.retry") as HTMLButtonElement).click();
     await settle(fixture);
     expect(el.querySelector(".call")?.textContent).toBe("/vault-clip");

@@ -3,12 +3,8 @@ import "@angular/compiler";
 import { Input, ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -17,8 +13,10 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   revealItemInDir: vi.fn(),
 }));
 
-import { invoke } from "@tauri-apps/api/core";
-import type { Highlight, NewHighlight } from "../../core/file/backend";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../../core/file/backend";
+import type { Highlight } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { FoldStateService } from "../../core/fold/fold-state.service";
 import { HighlightsNoteService } from "../../core/highlights/highlights-note.service";
@@ -35,8 +33,6 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { LINK_HIGHLIGHT_MESSAGES } from "./link-highlights";
 import { ViewerComponent } from "./viewer.component";
-
-const invokeMock = vi.mocked(invoke);
 
 // The specs compile with JIT, which does not register signal inputs and queries.
 Input({ isSignal: true } as Input)(ViewerComponent.prototype, "html");
@@ -90,29 +86,24 @@ function highlight(fields: Partial<Highlight> & { quote: string }): Highlight {
   };
 }
 
+let fake: FakeBackend;
+
 /** The highlight store in memory. */
-function fakeBackend(): void {
-  invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-    const a = args as Record<string, unknown>;
-    switch (command) {
-      case "highlight_list":
-        return stored.filter((h) => h.path === a["path"] || (a["url"] && h.url === a["url"]));
-      case "highlight_add": {
-        const added = highlight(a["highlight"] as NewHighlight);
-        stored.push(added);
-        return added;
-      }
-      case "highlight_set_comment": {
-        const h = stored.find((s) => s.id === a["id"])!;
-        h.comment = a["comment"] as string;
-        return { ...h };
-      }
-      case "highlight_remove":
-        stored = stored.filter((h) => h.id !== a["id"]);
-        return undefined;
-      default:
-        return undefined;
-    }
+function highlightStore(): void {
+  fake = fakeBackend({
+    listHighlights: async (_root, path, url) =>
+      stored.filter((h) => h.path === path || (url && h.url === url)),
+    addHighlight: async (fields) => {
+      const added = highlight(fields);
+      stored.push(added);
+      return added;
+    },
+    setHighlightComment: async (id, comment) => {
+      const h = stored.find((s) => s.id === id)!;
+      h.comment = comment;
+      return { ...h };
+    },
+    removeHighlight: async (id) => void (stored = stored.filter((h) => h.id !== id)),
   });
 }
 
@@ -231,8 +222,8 @@ function selectNth(el: HTMLElement, text: string, occurrence: number): void {
 }
 
 const written = () =>
-  invokeMock.mock.calls.filter(([c]) =>
-    ["write_text_file", "replace_text_file", "create_file"].includes(c),
+  [backend.writeTextFile, backend.replaceTextFile, backend.createFile].flatMap(
+    (method) => vi.mocked(method).mock.calls,
   );
 
 describe("ViewerComponent link highlights (#827)", () => {
@@ -242,12 +233,12 @@ describe("ViewerComponent link highlights (#827)", () => {
     (globalThis as { CSS?: unknown }).CSS ??= { escape: (s: string) => s };
   });
   beforeEach(() => {
-    invokeMock.mockReset();
     stored = [];
     nextId = 0;
-    fakeBackend();
+    highlightStore();
     document.getSelection()?.removeAllRanges();
   });
+  afterEach(() => fake.verify());
 
   it("loads the highlights of the link note by its root, path and URL and draws them across bold text, links and paragraphs", async () => {
     stored.push(
@@ -260,11 +251,11 @@ describe("ViewerComponent link highlights (#827)", () => {
     const view = render();
     await view.settle();
 
-    expect(invokeMock).toHaveBeenCalledWith("highlight_list", {
-      root: "vault",
-      path: "Links/Example Article.md",
-      url: "https://example.com/a",
-    });
+    expect(backend.listHighlights).toHaveBeenCalledWith(
+      "vault",
+      "Links/Example Article.md",
+      "https://example.com/a",
+    );
     const marks = view.marks();
     expect(marks.map((m) => m.textContent).join("|")).toBe(
       "mat and| read a |long article| today.|A task",
@@ -281,11 +272,11 @@ describe("ViewerComponent link highlights (#827)", () => {
     const view = render(NOTE, "/vault/Reading/Example Article.md");
     await view.settle();
 
-    expect(invokeMock).toHaveBeenCalledWith("highlight_list", {
-      root: "vault",
-      path: "Reading/Example Article.md",
-      url: "https://example.com/a",
-    });
+    expect(backend.listHighlights).toHaveBeenCalledWith(
+      "vault",
+      "Reading/Example Article.md",
+      "https://example.com/a",
+    );
     expect(view.marks().map((m) => m.textContent)).toEqual(["sofa"]);
   });
 
@@ -306,7 +297,7 @@ describe("ViewerComponent link highlights (#827)", () => {
 
     expect(view.marks()).toEqual([]);
     expect(stored).toHaveLength(1);
-    expect(invokeMock).not.toHaveBeenCalledWith("highlight_remove", expect.anything());
+    expect(backend.removeHighlight).not.toHaveBeenCalled();
     expect(written()).toEqual([]);
   });
 
@@ -411,7 +402,7 @@ describe("ViewerComponent link highlights (#827)", () => {
     select(view.el, "text");
     await view.viewer.linkHighlights.highlightSelection(false);
     expect(view.store.notice()?.text).toBe(LINK_HIGHLIGHT_MESSAGES.notLinkNote);
-    expect(invokeMock).not.toHaveBeenCalledWith("highlight_list", expect.anything());
+    expect(backend.listHighlights).not.toHaveBeenCalled();
   });
 
   it("edits the comment of and removes the highlight the selection overlaps", async () => {

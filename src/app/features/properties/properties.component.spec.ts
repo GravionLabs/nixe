@@ -3,13 +3,13 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { invoke } from "@tauri-apps/api/core";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import { SettingsService } from "../../core/settings/settings.service";
 import { DocumentService } from "../../core/file/document.service";
 import { PropertiesComponent } from "./properties.component";
@@ -22,16 +22,6 @@ function render(text: string) {
   const content = signal(text);
   const write = vi.fn(async (_path: string, _read: string, next: string) => content.set(next));
   const errors: string[] = [];
-  vi.mocked(invoke).mockImplementation(async (cmd: string) =>
-    cmd === "tags"
-      ? [
-          { tag: "idea", count: 2 },
-          { tag: "a", count: 1 },
-        ]
-      : cmd === "notes"
-        ? []
-        : null,
-  );
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -62,6 +52,18 @@ function render(text: string) {
 }
 
 describe("PropertiesComponent", () => {
+  let fake: FakeBackend;
+  beforeEach(() => {
+    fake = fakeBackend({
+      tags: async () => [
+        { tag: "idea", count: 2 },
+        { tag: "a", count: 1 },
+      ],
+      notes: async () => [],
+    });
+  });
+  afterEach(() => fake.verify());
+
   beforeAll(() => {
     Element.prototype.scrollIntoView ??= () => undefined;
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn() });
@@ -323,7 +325,6 @@ describe("PropertiesComponent", () => {
     function panel(text: string, display: "hidden" | "folded" | "visible" = "hidden") {
       const edits: string[] = [];
       TestBed.resetTestingModule();
-      vi.mocked(invoke).mockImplementation(async () => []);
       TestBed.configureTestingModule({
         providers: [{ provide: DocumentService, useValue: { path: signal("/v/n.md") } }],
       });
@@ -393,18 +394,9 @@ describe("PropertiesComponent", () => {
   // The open note changed on disk after it was shown (#1665): the edit must not write the old text.
   describe("after an external change", () => {
     async function shownThenChanged(changed: string) {
-      let disk = "---\ntitle: Hi\n---\nBody\n";
-      vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
-        const a = args as { expected?: string; content?: string };
-        if (cmd === "read_text_file") return disk;
-        if (cmd === "find_wiki_root") return "/v";
-        if (cmd === "write_text_file") disk = a.content!;
-        if (cmd === "replace_text_file") {
-          if (a.expected !== disk) throw "/v/n.md: the note changed on disk; nothing was written";
-          disk = a.content!;
-        }
-        return cmd === "tags" || cmd === "notes" ? [] : null;
-      });
+      const files = fake.useFiles({ "/v/n.md": "---\ntitle: Hi\n---\nBody\n" });
+      const disk = () => files.get("/v/n.md");
+      fake.answer({ findWikiRoot: async () => "/v" });
       TestBed.resetTestingModule();
       TestBed.overrideComponent(ScriptPropertiesComponent, { set: { styleUrl: undefined } });
       TestBed.overrideComponent(PropertiesComponent, { set: { styleUrl: undefined, styles: [] } });
@@ -415,14 +407,14 @@ describe("PropertiesComponent", () => {
       const errors: string[] = [];
       fixture.componentInstance.failed.subscribe((e) => errors.push(e));
       fixture.detectChanges();
-      disk = changed;
+      files.set("/v/n.md", changed);
       const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
         'input[aria-label="title"]',
       )!;
       input.value = "Bye";
       input.dispatchEvent(new Event("change"));
       await fixture.whenStable();
-      return { disk: () => disk, doc, errors };
+      return { disk, doc, errors };
     }
 
     it("keeps the external change and shows the note as it is on disk", async () => {

@@ -3,20 +3,13 @@ import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { parse } from "yaml";
 import { fakeFile, initBaseTests, menuItem, render } from "./base.testing";
-
-const invokeMock = vi.mocked(invoke);
 
 describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
   beforeAll(initBaseTests);
@@ -35,7 +28,6 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
-    invokeMock.mockClear();
     vi.mocked(ask).mockReset();
     document.body.querySelectorAll("hx-menu, .cdk-overlay-container").forEach((e) => e.remove());
   });
@@ -48,7 +40,7 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
         const views = (parse(source) as { views?: { name?: string; type: string }[] }).views;
         return (views ?? []).map((v) => ({ name: v.name ?? null, type: v.type }));
       },
-      commands: { backlinks: () => links },
+      answers: { backlinks: async () => links },
     });
   }
 

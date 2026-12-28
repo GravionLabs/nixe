@@ -2,14 +2,13 @@
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 import { EditorService } from "../editor/editor.service";
+import { backend } from "../file/backend";
 import type { VaultChange } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { IndexService } from "../index/index.service";
@@ -18,6 +17,8 @@ import { ShellService } from "../shell/shell.service";
 import { TabsService } from "../tabs/tabs.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import { enablePlugin, providePluginCodeStand } from "../../../testing/plugin-code";
 import type { PluginHost } from "./plugin-host";
 import type { ObsidianMetadataCache, ObsidianVault } from "./plugin-vault";
@@ -45,6 +46,7 @@ describe("plugin vault and metadata cache", () => {
   const trash = vi.fn<(path: string) => Promise<null>>();
   const relocate = vi.fn<(from: string, to: string) => Promise<boolean>>();
   let tabs: unknown[] = [];
+  let fake: FakeBackend;
   let host: PluginHost;
   let emit: (changes: VaultChange[]) => void;
 
@@ -52,8 +54,9 @@ describe("plugin vault and metadata cache", () => {
   const vault = () => demo().plugin.app.vault;
   const cache = () => demo().plugin.app.metadataCache;
   const file = (path: string) => vault().getAbstractFileByPath(path) as TFile;
-  const called = (command: string) =>
-    vi.mocked(invoke).mock.calls.filter(([name]) => name === command).length;
+  const called = (method: keyof typeof backend) => vi.mocked(backend[method]).mock.calls.length;
+  const allCalls = () =>
+    Object.values(backend).reduce((sum, method) => sum + vi.mocked(method).mock.calls.length, 0);
   /** Lets pending reads and batches of changes end. */
   const settle = async () => {
     for (let i = 0; i < 60; i++) await Promise.resolve();
@@ -104,33 +107,28 @@ describe("plugin vault and metadata cache", () => {
         }
       return Promise.resolve(true);
     });
-    vi.mocked(invoke).mockReset();
     // The refusals are those of the core.
-    vi.mocked(invoke).mockImplementation((command: string, args?: unknown) => {
-      const a = (args ?? {}) as { path: string; expected: string; content: string };
-      const text = disk.get(a.path);
-      switch (command) {
-        case "read_vault_file":
-          if (!a.path.startsWith(`${vaultRoot()}/`))
-            return Promise.reject(new Error("outside the vault"));
-          return text === undefined ? Promise.reject(new Error("missing")) : Promise.resolve(text);
-        case "read_text_file":
-          return text === undefined ? Promise.reject(new Error("missing")) : Promise.resolve(text);
-        case "create_file":
-          if (text !== undefined) return Promise.reject(new Error("already exists"));
-          disk.set(a.path, "");
-          return Promise.resolve();
-        case "replace_text_file":
-          if (text !== a.expected) return Promise.reject(new Error("changed on disk"));
-          disk.set(a.path, a.content);
-          return Promise.resolve();
-        case "is_dir":
-          return Promise.resolve([...disk.keys()].some((p) => p.startsWith(`${a.path}/`)));
-        case "index_status":
-          return Promise.resolve({ state: "ready", done: 0, total: 0, notes: 0, error: null });
-        default:
-          return Promise.resolve();
-      }
+    const read = (path: string) => {
+      const text = disk.get(path);
+      return text === undefined ? Promise.reject(new Error("missing")) : Promise.resolve(text);
+    };
+    fake = fakeBackend({
+      readVaultFile: (path) =>
+        path.startsWith(`${vaultRoot()}/`)
+          ? read(path)
+          : Promise.reject(new Error("outside the vault")),
+      readTextFile: read,
+      createFile: async (path) => {
+        if (disk.has(path)) throw new Error("already exists");
+        disk.set(path, "");
+      },
+      replaceTextFile: async (path, expected, content) => {
+        if (disk.get(path) !== expected) throw new Error("changed on disk");
+        disk.set(path, content);
+      },
+      createDir: async () => undefined,
+      isDir: async (path) => [...disk.keys()].some((p) => p.startsWith(`${path}/`)),
+      indexStatus: async () => ({ state: "ready", done: 0, total: 0, notes: 0, error: null }),
     });
     vi.mocked(listen).mockImplementation((name, handler) => {
       if (name === "vault-changed")
@@ -257,7 +255,7 @@ describe("plugin vault and metadata cache", () => {
       ];
       await vault().modify(file("a/Note.md"), "new");
       expect(text).toBe("new");
-      expect(called("replace_text_file")).toBe(0);
+      expect(called("replaceTextFile")).toBe(0);
     });
 
     it("creates a note once, with one event", async () => {
@@ -278,7 +276,7 @@ describe("plugin vault and metadata cache", () => {
       ["a text that is no string", "x.md", undefined, "must be a string"],
     ])("creates nothing for %s", async (_, path, data, error) => {
       await expect(vault().create(path, data as string)).rejects.toThrow(error);
-      expect(called("create_file")).toBe(0);
+      expect(called("createFile")).toBe(0);
     });
 
     it("deletes to the trash", async () => {
@@ -345,7 +343,7 @@ describe("plugin vault and metadata cache", () => {
 
     it.each(OUTSIDE)("refuses %j", async (path) => {
       const before = new Map(disk);
-      const calls = vi.mocked(invoke).mock.calls.length;
+      const calls = allCalls();
       const bad = new TFile(path);
       const good = file("Home.md");
       for (const attempt of [
@@ -359,7 +357,7 @@ describe("plugin vault and metadata cache", () => {
       ])
         await expect(attempt()).rejects.toThrow("Not a path of the vault");
       // Nothing reaches the core.
-      expect(vi.mocked(invoke).mock.calls).toHaveLength(calls);
+      expect(allCalls()).toBe(calls);
       expect(trash).not.toHaveBeenCalled();
       expect(relocate).not.toHaveBeenCalled();
       expect(disk).toEqual(before);
@@ -367,13 +365,9 @@ describe("plugin vault and metadata cache", () => {
     });
 
     it("writes nothing when the core refuses a link out of the vault", async () => {
-      vi.mocked(invoke).mockImplementation((command: string) =>
-        command === "read_vault_file"
-          ? Promise.reject(new Error("outside the vault"))
-          : Promise.resolve(),
-      );
+      fake.answer({ readVaultFile: () => Promise.reject(new Error("outside the vault")) });
       await expect(vault().modify(new TFile("link/out.md"), "x")).rejects.toThrow("outside");
-      expect(called("replace_text_file")).toBe(0);
+      expect(called("replaceTextFile")).toBe(0);
     });
 
     it.each([undefined, null, {}, 5])("refuses %j as a file", async (bad) => {
@@ -443,10 +437,10 @@ describe("plugin vault and metadata cache", () => {
       await change({ path: "Home.md", kind: "modify" });
       expect(seen).toEqual(["registered", "plain"]);
       await host.disable("demo");
-      const reads = called("read_vault_file");
+      const reads = called("readVaultFile");
       await change({ path: "Home.md", kind: "modify" });
       expect(seen).toHaveLength(2);
-      expect(called("read_vault_file")).toBe(reads);
+      expect(called("readVaultFile")).toBe(reads);
     });
   });
 
@@ -541,7 +535,7 @@ describe("plugin vault and metadata cache", () => {
 
     it("writes nothing when nothing changes", async () => {
       expect(await process(() => {})).toBe(NOTE);
-      expect(called("replace_text_file")).toBe(0);
+      expect(called("replaceTextFile")).toBe(0);
     });
 
     it("writes nothing and rejects when fn throws", async () => {
