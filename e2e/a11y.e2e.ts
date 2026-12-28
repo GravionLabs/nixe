@@ -153,7 +153,7 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
   "code-block": async (page) => {
     await ready(page, { fake: true, script: { ...FAKE_VAULT, read_text_file: CODE_NOTE } });
     await openNote(page, "Home.md");
-    await expect(page.locator(".cm-live-code-block")).toHaveCount(3);
+    await expect(page.locator(".cm-live-code-block")).toHaveCount(4);
     await expect(page.locator(".hljs-addition")).toBeVisible();
   },
   "phone-note": phoneNote,
