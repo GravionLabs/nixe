@@ -1,3 +1,5 @@
+import type { ConfigField } from "./vault-config-fields";
+import { FIELDS, SECTIONS } from "./vault-config-fields";
 import type { ConfigFault } from "./vault-config-schema";
 import { STANDARD_FOLDER_ROLES, vaultConfigSchema } from "./vault-config-schema";
 import { parseJson } from "./vault-config-text";
@@ -34,17 +36,7 @@ export interface FileFaults {
   description?: string;
 }
 
-/** The single fields of the form, each by its place in the file. */
-const FIELDS = [
-  "language",
-  "newNotes.folder",
-  "templates.folder",
-  "daily.folder",
-  "daily.format",
-  "daily.template",
-] as const;
-
-export type ConfigField = (typeof FIELDS)[number];
+export type { ConfigField };
 
 /** The faults of a draft: those of a field of a role, those of a single field, and the rest. */
 export interface FormFaults {
@@ -55,9 +47,6 @@ export interface FormFaults {
 }
 
 type Section = "folders" | "files";
-
-/** The members of the root that the form needs to be objects. */
-const SECTIONS = ["folders", "files", "newNotes", "templates", "daily"] as const;
 
 const isField = (path: string): path is ConfigField => (FIELDS as readonly string[]).includes(path);
 
