@@ -63,6 +63,8 @@ nixe tasks --json | jq -r '.[] | "\(.path):\(.line) \(.text)"'
 | `nixe append <note> [text]` | Adds the text at the end. Creates the note when it is missing |
 | `nixe append --inbox [text]` | Adds the text to `Inbox.md` in the inbox |
 | `nixe daily` | Opens today's daily note; `--append <text>` adds to it instead |
+| `nixe weekly` | Opens the note of this week and creates it when it is missing; `--append <text>` adds to it instead |
+| `nixe monthly` | The same for the note of this month |
 | `nixe clip <url>` | Saves a web page as a [link note](./web-links) |
 
 ```bash
@@ -70,8 +72,11 @@ nixe new "Trip to Rome" --folder Projects --open
 nixe append Ideas "A graph of the recipes"
 echo "Call the bakery" | nixe append --inbox
 nixe daily --append "- [ ] Water the plants"
+nixe weekly --append "- Finished the recipes"
 nixe clip https://example.com/article --tag reading
 ```
+
+Folder, name and template of the notes of a week and a month are the sections `weekly` and `monthly` of the [vault configuration](./vault-config).
 
 The command prints the path of the note. A Nixe window that shows the note picks up the change.
 

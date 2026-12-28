@@ -1,0 +1,1 @@
+{ "schemaVersion": 2, "weekly": { "folder": "Journal/Weeks", "format": "GGGG-[W]WW", "template": "Templates/Week.md" }, "monthly": { "folder": "Journal/Months", "format": "YYYY/MM", "template": "Templates/Month" } }
