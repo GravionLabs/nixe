@@ -152,6 +152,7 @@ macro_rules! command_handler {
             index::commands::unlinked_mentions,
             commands::vault_ops::link_mention,
             index::commands::tags,
+            index::commands::tag_tree,
             index::commands::properties,
             index::commands::notes_by_property,
             index::base_commands::base_views,

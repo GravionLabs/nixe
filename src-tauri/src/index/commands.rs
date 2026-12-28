@@ -13,6 +13,7 @@ use super::read::{self, UnlinkedMention};
 use super::reader::Reader;
 use super::search;
 use super::status::{finished, IndexStatus, Tracked};
+use super::tags::TagTreeRow;
 use super::tasks::{self, TaskFilter, TaskRow};
 use super::vault_watch::watch_vault;
 use super::{
@@ -262,6 +263,11 @@ pub async fn properties(
 #[tauri::command]
 pub async fn tags(state: State<'_, IndexState>) -> Result<Vec<TagCount>, CommandError> {
     state.read(read::tags).await
+}
+
+#[tauri::command]
+pub async fn tag_tree(state: State<'_, IndexState>) -> Result<Vec<TagTreeRow>, CommandError> {
+    state.read(super::tags::tag_tree).await
 }
 
 #[tauri::command]
