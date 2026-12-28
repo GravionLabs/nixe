@@ -86,6 +86,9 @@ fn what_is_no_such_tag_stays_byte_for_byte() {
         "- a\n\n      #work\n",
         "text\r\n\r\n\t#work\r\n",
         "> <a\n> href=\"#work\">x</a>",
+        "#\n    #work",
+        "| Key | Use |\n| --- | --- |\n| Ctrl+` | terminal |\n| x | `grep #work` |",
+        "| Key | Use |\n| --- | --- |\n| a | b |\n    #work",
         "---\ntitle: '#work'\ntopics: [work]\n---\ntext",
     ] {
         assert_eq!(renamed(text, "work", "job"), None, "{text}");

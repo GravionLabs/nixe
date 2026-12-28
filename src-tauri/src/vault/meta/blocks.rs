@@ -7,14 +7,18 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::code_lines::indent_to;
+use super::mask;
 use super::targets::links::definitions;
-use super::{heading, mask};
+use table::{is_header, starts_table, Table};
+
+mod table;
 
 /// For each number of quotes the columns, counted from the last `>`, where the content of the open
 /// list items and footnotes starts, the outermost first.
 type Items = Vec<Vec<usize>>;
 
 /// What stands in front of the content of a line.
+#[derive(Clone)]
 struct Markers {
     /// The places of the `>`.
     quotes: Vec<usize>,
@@ -30,6 +34,14 @@ struct Markers {
     items: Items,
 }
 
+impl Markers {
+    /// The column of the innermost item around the content.
+    fn item(&self) -> usize {
+        let around = self.items.get(self.quotes.len());
+        around.and_then(|items| items.last()).copied().unwrap_or(0)
+    }
+}
+
 /// What a line that is no fenced code is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -39,7 +51,9 @@ pub(super) enum Kind {
     Continues,
     /// A heading or a line of an HTML comment: a text of its own.
     Alone,
-    /// It is empty, a rule or the underline of a heading.
+    /// A row of a table: a text of its own that is no definition.
+    Row,
+    /// It is empty, a rule, the underline of a heading or the line below the header of a table.
     Ends,
     /// Indented code.
     Code,
@@ -71,23 +85,27 @@ pub(super) struct Blocks {
     definition: String,
     /// The number of quotes in front of the item when the line before is an empty one.
     empty_item: Option<usize>,
+    /// The table that the next line may go on with.
+    table: Option<Table>,
 }
 
 impl Blocks {
     /// Goes on behind a line of fenced code. `opening` is the line when it opens the fence.
     pub(super) fn fence(&mut self, opening: Option<&str>) {
         if let Some(line) = opening {
-            self.items = markers(line, self.open, &self.items).items;
+            self.items = markers(line, self.open, &self.items, self.table, None).items;
         }
         self.open = None;
         self.in_comment = false;
         self.html = None;
         self.definition.clear();
         self.empty_item = None;
+        self.table = None;
     }
 
-    /// What `line` is. `in_comment`: a comment of an earlier line is still open where it starts.
-    pub(super) fn next(&mut self, line: &str, in_comment: bool) -> Line {
+    /// What `line` is. `following`: the line below it, which decides whether a table starts;
+    /// `in_comment`: a comment of an earlier line is still open where it starts.
+    pub(super) fn next(&mut self, line: &str, following: Option<&str>, in_comment: bool) -> Line {
         self.in_comment &= in_comment;
         if self.in_comment {
             return Line {
@@ -97,7 +115,7 @@ impl Blocks {
                 is_far: false,
             };
         }
-        let mut markers = markers(line, self.open, &self.items);
+        let mut markers = markers(line, self.open, &self.items, self.table, following);
         let content = trim(&line[markers.end..]);
         let quotes = markers.quotes.len();
         let empty_item = self.empty_item.take();
@@ -107,7 +125,7 @@ impl Blocks {
             // An item starts with at most one empty line.
             markers.items[quotes].pop();
         }
-        let (kind, is_far) = self.kind(content, &markers, in_comment);
+        let (kind, is_far) = self.kind(content, &markers, following, in_comment);
         self.read_definition(kind, content);
         self.open = match kind {
             Kind::Starts => Some(markers.quotes.len()),
@@ -151,8 +169,23 @@ impl Blocks {
     }
 
     /// The kind of a line, and whether it is [`Line::is_far`].
-    fn kind(&mut self, content: &str, markers: &Markers, in_comment: bool) -> (Kind, bool) {
+    fn kind(
+        &mut self,
+        content: &str,
+        markers: &Markers,
+        following: Option<&str>,
+        in_comment: bool,
+    ) -> (Kind, bool) {
         let quotes = markers.quotes.len();
+        let table = self.table.take();
+        if let Some(table) = table.filter(|table| table.at_delimiter) {
+            self.table = Some(Table {
+                at_delimiter: false,
+                ..table
+            });
+            return (Kind::Ends, false);
+        }
+        let table = table.filter(|table| table.holds(markers));
         let open = self.open.filter(|&o| !markers.starts && quotes <= o);
         let around = if open.is_some() {
             &self.items
@@ -176,11 +209,25 @@ impl Blocks {
             return (Kind::Alone, is_far);
         }
 
+        // A line that goes on with the paragraph of a quote it does not stand in is no header.
+        let may_start = table.is_none() && !is_far && (open.is_none() || open == Some(quotes));
+        if may_start && following.is_some_and(|line| is_header(content, line, markers, item)) {
+            self.table = Some(Table {
+                quotes,
+                item: markers.item(),
+                at_delimiter: true,
+            });
+            return (Kind::Row, is_far);
+        }
+
         let is_underline = open == Some(quotes) && markers.column >= item && is_underline(content);
         let kind = if content.is_empty() || (!is_far && (is_rule(content) || is_underline)) {
             Kind::Ends
-        } else if !is_far && heading(content).is_some() {
+        } else if !is_far && is_heading(content) {
             Kind::Alone
+        } else if !is_far && table.is_some() {
+            self.table = table;
+            Kind::Row
         } else if open.is_some()
             && !((is_far || open > Some(quotes)) && self.ends_with_definition(content))
         {
@@ -208,6 +255,13 @@ fn trim(text: &str) -> &str {
     text.trim_matches([' ', '\t'])
 }
 
+/// Whether `content` is a heading, also one without a text.
+fn is_heading(content: &str) -> bool {
+    let rest = content.trim_start_matches('#');
+    (1..=6).contains(&(content.len() - rest.len()))
+        && (rest.is_empty() || rest.starts_with([' ', '\t']))
+}
+
 fn is_underline(content: &str) -> bool {
     !content.is_empty() && ["=", "-"].iter().any(|c| content.replace(c, "").is_empty())
 }
@@ -221,8 +275,15 @@ fn is_rule(content: &str) -> bool {
 }
 
 /// The markers of `line`. `open`: the quotes of the paragraph that the line before belongs to;
-/// `items`: those that the line before stands in.
-fn markers(line: &str, open: Option<usize>, items: &Items) -> Markers {
+/// `items`: those that the line before stands in; `table`: the one it belongs to; `following`: the
+/// line below it.
+fn markers(
+    line: &str,
+    open: Option<usize>,
+    items: &Items,
+    table: Option<Table>,
+    following: Option<&str>,
+) -> Markers {
     static ITEM: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^(?:[-*+]|([0-9]{1,9})[.)])(?:[ \t]|$)").expect("a valid pattern")
     });
@@ -265,7 +326,19 @@ fn markers(line: &str, open: Option<usize>, items: &Items) -> Markers {
             out.items.truncate(depth + 1);
             return out;
         }
-        if content.starts_with('>') {
+        let is_quote = content.starts_with('>');
+        // In an open quote or list the line goes on with it. Elsewhere a table comes first, and the
+        // marker is text of its header.
+        let goes_on = if is_quote {
+            out.items.len() > depth + 1 && out.column >= item
+        } else {
+            out.column < item
+        };
+        if is_quote && !goes_on && starts_table(&mut out, content, following) {
+            return out;
+        }
+        let around = &mut out.items[depth];
+        if is_quote {
             // Left of the item that holds the quote, it is another one.
             if out.column < item {
                 out.starts = true;
@@ -297,6 +370,14 @@ fn markers(line: &str, open: Option<usize>, items: &Items) -> Markers {
             around.retain(|item| *item <= out.column);
         }
         out.items.truncate(depth + 1);
+        if found.is_none() && table.is_some_and(|table| table.holds(&out)) {
+            // A footnote does not end a table.
+            return out;
+        }
+        let is_marker = found.is_some() || FOOTNOTE.is_match(content);
+        if is_marker && !goes_on && starts_table(&mut out, content, following) {
+            return out;
+        }
         let around = &mut out.items[depth];
         // Behind fewer quotes it goes on with the paragraph.
         let footnote = FOOTNOTE.find(content);

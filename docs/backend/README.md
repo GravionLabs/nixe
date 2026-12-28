@@ -119,7 +119,8 @@ What a tag is, is decided in one place too (`vault/meta/tags.rs`): the index and
 web addresses, HTML tags and comments, and the targets of links and link definitions, as the reader
 does. These may span the lines of one paragraph, also in a quote or a list
 (`targets/paragraphs.rs`, `targets/links.rs`). Where a paragraph ends follows from the lines as they stand in
-the note: one that holds only a code span or a comment is not blank and does not end it.
+the note: one that holds only a code span or a comment is not blank and does not end it. Each row of a table is a
+text of its own (`vault/meta/blocks/table.rs`), so nothing goes on from one row in the next.
 
 A rename or move rewrites every form that points to a moved file: `[[wikilinks]]` and
 `![[embeds]]`, Markdown links and images (`(dest)` and `(<dest>)`), link reference definitions

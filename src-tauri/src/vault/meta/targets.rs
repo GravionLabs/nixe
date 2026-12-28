@@ -21,6 +21,8 @@ pub(super) fn blank_targets(prose: &Prose) -> String {
     let (mut spans, html) = addresses_and_html(prose);
     for place in &prose.places {
         spans.extend(definitions(text, place));
+    }
+    for place in prose.places.iter().chain(&prose.rows) {
         spans.extend(link_targets(text, rest, place.clone(), &html));
     }
     // Their angle brackets stay, as a `#` right behind one starts no tag.
@@ -320,6 +322,51 @@ mod tests {
         }
     }
 
+    /// As above, the results are those of the reader.
+    #[test]
+    fn a_code_span_in_a_row_of_a_table_holds_no_tag() {
+        for text in [
+            "| a | b |\n| --- | --- |\n| Ctrl+` | c |\n| d | `e #x` |",
+            "| a ` | b |\n| --- | --- |\n| d | `e #x` |",
+            "text `\n| a | b |\n|:-:|--:|\n| d | `e #x` |",
+            "> a | b\n> --|--\n> ` | c\n> d | `e #x`",
+            "- a | b\n  --|--\n  ` | c\n  d | `e #x`",
+            "|a\n---\n`\n`#x`",
+            "a \\| b | c\r\n-|-\r\n`|\r\n`#x`|",
+            "[^1]: a | b\n    --|--\n    ` | c\n    d | `e #x`",
+            // No table: the columns differ, or the second line stands elsewhere.
+            "| a | b |\n| --- |\n| ` |\n| #x ` |",
+            "> | a |\n| - |\n| ` |\n| #x ` |",
+            "- a\n| b |\n| - |\n| ` |\n| #x ` |",
+            // Behind the table a paragraph starts.
+            "| a |\n| - |\n\n`\n#x `",
+        ] {
+            assert!(extract(text).tags.is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_row_of_a_table_is_a_text_of_its_own() {
+        for text in [
+            "| a | b |\n| --- | --- |\n| ` | tick #x |\n| c | ` |",
+            "| ` | #x |\n| --- | --- |\n| c | ` |",
+            "`\n| a | #x |\n| --- | --- |\n| c | ` |",
+            "| a |\n| - |\n`\n#x `",
+            "| a |\n| - |\n[b\nc](#x)",
+            "| a |\n| - |\n[b]: #x",
+            "| a |\n| - |\n[^1]: `\n#x `",
+            "| a |\n| - |\n[^1]: ```\n#x",
+            "| a |\n| - |\n2. b\n\n   #x",
+            "| a |\n| - |\n===\n[b\nc](#x)",
+            // The marker is text of the header, so the table stands around it.
+            "- a | b\n  -|-\n[a]: #x",
+            "> a | b\n-|-\n[a]: #x",
+            "[a]: #x|b\n-|-",
+        ] {
+            assert_eq!(extract(text).tags, ["x"], "{text}");
+        }
+    }
+
     #[test]
     fn indented_code_holds_no_tag() {
         for text in [
@@ -332,6 +379,13 @@ mod tests {
             "text\n\n    > #x",
             "# H\n    #x",
             "***\n    #x",
+            "#\n    #x",
+            "# \n    #x",
+            "> ###\n>     #x",
+            "text\n#\n    #x",
+            "| a | b |\n| --- | --- |\n| c | d |\n    #x",
+            "| a | b |\n| --- | --- |\n    #x",
+            "- | a |\n  | - |\n  | b |\n      #x",
             "- a\n\n      #x\n",
             "-     #x",
             "- a\n  - b\n\n        #x",

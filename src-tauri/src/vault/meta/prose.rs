@@ -15,6 +15,8 @@ pub(super) struct Prose {
     pub rest: String,
     /// Each paragraph and heading, from behind the markers of its first line.
     pub places: Vec<Range<usize>>,
+    /// Each row of a table, as above. It holds no definition.
+    pub rows: Vec<Range<usize>>,
     /// The paragraph that the next line may continue.
     open: Option<Range<usize>>,
     lines: Vec<ProseLine>,
@@ -42,7 +44,7 @@ impl Prose {
         let mut in_code = None;
         for (n, line) in lines.iter().enumerate() {
             let was_in_comment = in_comment;
-            let found = scan.next(line, in_comment);
+            let found = scan.next(line, lines.get(n + 1).copied(), in_comment);
             let mut masked = Masked::default();
             if let Some(found) = &found {
                 if found.kind != Kind::Continues {
@@ -102,6 +104,7 @@ impl Prose {
         match kind {
             Kind::Starts | Kind::Continues => self.open = Some(place),
             Kind::Alone | Kind::Comment => self.places.push(place),
+            Kind::Row => self.rows.push(place),
             Kind::Ends | Kind::Code => {}
         }
     }
@@ -166,16 +169,16 @@ struct Scan {
 }
 
 impl Scan {
-    /// What `line` is; `None` for one of fenced code.
-    fn next(&mut self, line: &str, in_comment: bool) -> Option<Line> {
+    /// What `line` is, with `following` below it; `None` for one of fenced code.
+    fn next(&mut self, line: &str, following: Option<&str>, in_comment: bool) -> Option<Line> {
         let was_open = self.code.is_open();
         if !was_open && (line.contains("```") || line.contains("~~~")) {
             // `CodeLines` knows no paragraphs: so far to the right no fence opens, nor
-            // behind the number of an item that cannot interrupt one.
+            // behind the number of an item that cannot interrupt one, nor behind a footnote in a table.
             let mut blocks = self.blocks.clone();
-            let found = blocks.next(line, in_comment);
+            let found = blocks.next(line, following, in_comment);
             let is_fence = line[content(line, &found)..].starts_with(['`', '~']);
-            if found.is_far || (found.kind == Kind::Continues && !is_fence) {
+            if found.is_far || (matches!(found.kind, Kind::Continues | Kind::Row) && !is_fence) {
                 self.blocks = blocks;
                 return Some(found);
             }
@@ -184,15 +187,15 @@ impl Scan {
             self.blocks.fence((!was_open).then_some(line));
             return None;
         }
-        Some(self.blocks.next(line, in_comment))
+        Some(self.blocks.next(line, following, in_comment))
     }
 
     /// Whether a run of exactly `run` backticks stands in the `lines` that go on with the paragraph.
     /// A length that has none is asked for only once in a paragraph.
     fn closes(&self, run: usize, lines: &[&str]) -> bool {
         let mut ahead = self.clone();
-        for line in lines {
-            match ahead.next(line, false) {
+        for (n, line) in lines.iter().enumerate() {
+            match ahead.next(line, lines.get(n + 1).copied(), false) {
                 Some(found) if found.kind == Kind::Continues => {
                     if find_backtick_run(&line[found.end..], run).is_some() {
                         return true;
