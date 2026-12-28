@@ -2,7 +2,7 @@
 //! refused and changes nothing.
 
 use super::*;
-use crate::git::{Git2Backend, GitBackend};
+use crate::git::Git2Backend;
 use git2::{BranchType, Oid, RepositoryState};
 
 /// `b` with `main` and the branch `other`, which changed the same line of `a.md`.

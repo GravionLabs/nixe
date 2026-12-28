@@ -1,5 +1,5 @@
 //! Clone, commit and pull as the tests of this crate need them; the app itself clones in
-//! `gitclone` and commits through `git::GitBackend`.
+//! `gitclone` and commits through `git::Git2Backend`.
 
 use std::path::Path;
 

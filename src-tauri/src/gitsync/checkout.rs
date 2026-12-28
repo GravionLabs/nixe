@@ -128,7 +128,7 @@ fn undo_partial_checkout(
 /// rebase.
 pub(super) fn commit_open_changes(dir: &Path) -> Result<(), git2::Error> {
     use crate::command_error::ErrorCode as Code;
-    use crate::git::{Git2Backend, GitBackend, Identity};
+    use crate::git::{Git2Backend, Identity};
     let backend = Git2Backend::open(dir)
         .ok_or_else(|| git2::Error::from_str("the vault is not a Git repository"))?;
     let nixe = Identity {
