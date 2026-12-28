@@ -1,12 +1,14 @@
 //! Commands that watch the open file and the further roots of the workspace.
 
 use crate::command_error::CommandError;
+use crate::{watcher, AppState, FILE_CHANGED_EVENT, ROOTS_CHANGED_EVENT};
+use notify::RecursiveMode;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, State};
 
 use crate::access::Access;
-use crate::*;
 
 /// True when a change at `path` below one of the watched `roots` shows in the file tree: not
 /// inside a hidden or skipped folder (judged by the part below the root).
