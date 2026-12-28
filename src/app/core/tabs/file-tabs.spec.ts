@@ -2,19 +2,25 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../file/backend";
 import type { EditorHandle } from "../editor/editor.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
 
-const FILES = new Set(["/v/a.md", "/v/b.md", "/v/d/x.md"]);
+const FILES: Record<string, string> = {
+  "/v/a.md": "# A",
+  "/v/b.md": "# B",
+  "/v/d/x.md": "# X",
+};
 
 describe("TabsService: the note tabs of a renamed or trashed file (#1595)", () => {
   let tabs: TabsService;
+  let fake: FakeBackend;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -22,19 +28,18 @@ describe("TabsService: the note tabs of a renamed or trashed file (#1595)", () =
 
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
-    invoke.mockReset().mockImplementation(async (cmd: string, args: { path: string }) => {
-      if (cmd === "read_text_file") {
-        if (!FILES.has(args.path)) throw new Error("missing");
-        return `# ${args.path}`;
-      }
-      if (cmd === "path_exists") return true;
-      if (cmd === "find_wiki_root") return "/v";
-      return undefined;
+    fake = fakeBackend({
+      findWikiRoot: async () => "/v",
+      isUtf8File: async () => true,
+      watchFile: async () => undefined,
     });
+    fake.useFiles(FILES);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [...ACTIVE_TAB_PROVIDERS] });
     tabs = TestBed.inject(TabsService);
   });
+
+  afterEach(() => fake.verify());
 
   it("the note tabs of both panes and their histories follow a renamed folder", async () => {
     const first = tabs.activeTab();
@@ -59,8 +64,7 @@ describe("TabsService: the note tabs of a renamed or trashed file (#1595)", () =
   it("the watcher follows the shown note, not a hidden one", async () => {
     await tabs.activeTab().doc.open("/v/d/x.md");
     await tabs.openInNewTab("/v/a.md");
-    const watched = () =>
-      invoke.mock.calls.filter(([cmd]) => cmd === "watch_file").map(([, args]) => args.path);
+    const watched = () => vi.mocked(backend.watchFile).mock.calls.map(([path]) => path);
     const before = watched();
 
     tabs.renameFileTabs("/v/d", "/v/e");

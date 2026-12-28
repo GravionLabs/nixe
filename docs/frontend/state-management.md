@@ -360,3 +360,27 @@ shows as active. The state is not stored: after a restart the field is hidden. T
 narrows the tree to the notes and folders whose name contains the text, case-insensitive. Matching
 parts are highlighted, the folders of the matches are expanded (`WorkspaceService.setTreeFilter`
 loads the folders from the vault file list) and Escape clears the filter, hides the field and returns the focus to the tree.
+
+## Faking the backend in a spec
+
+`src/testing/fake-backend.ts` replaces the methods of `backend` with spies, so no spec needs the
+command names. An answer is given by method name and typed by `typeof backend`; `useFiles` answers
+the file commands from files in memory (`replaceTextFile` over a changed text fails as in the core).
+A method without an answer rejects with its name, and `verify()` names it even when the code caught
+the rejection.
+
+```ts
+beforeEach(() => {
+  fake = fakeBackend({ findWikiRoot: async () => "/v", watchFile: async () => undefined });
+  files = fake.useFiles({ "/v/a.md": "# A" });
+});
+afterEach(() => fake.verify());
+
+it("writes the note", async () => {
+  await doc.write("/v/a.md", "new");
+  expect(files.get("/v/a.md")).toBe("new");
+  expect(backend.writeTextFile).toHaveBeenCalledWith("/v/a.md", "new");
+});
+```
+
+The fake of `src/demo/kit/` is another thing: it answers commands by their Tauri name, in the browser.

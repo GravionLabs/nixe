@@ -2,36 +2,42 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../file/backend";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
 
 const FILES: Record<string, string> = { "/o/x.md": "# X", "/v/a.md": "# A" };
 
-/** Like the core: outside the vault only the folder of the watched note may be written. */
-function core(): (cmd: string, args: { path: string }) => Promise<unknown> {
-  let watched = "";
-  return async (cmd, args) => {
-    if (cmd === "watch_file") watched = args.path;
-    if (cmd === "write_text_file") {
-      const folder = watched.slice(0, watched.lastIndexOf("/") + 1);
-      if (!args.path.startsWith("/v/") && !args.path.startsWith(folder))
-        throw "not allowed to write";
-    }
-    if (cmd === "read_text_file") return FILES[args.path];
-    if (cmd === "path_exists") return args.path in FILES;
-    if (cmd === "find_wiki_root") return "/v";
-    if (cmd === "is_utf8_file") return true;
-    return undefined;
-  };
-}
+/** The commands the tests order: the writes and the moves of the watch, as they happen. */
+let order: string[];
 
 describe("TabsService: leaving a note outside the vault with unsaved edits (#1597)", () => {
   let tabs: TabsService;
+  let fake: FakeBackend;
+
+  /** Like the core: outside the vault only the folder of the watched note may be written. */
+  function core(): void {
+    let watched = "";
+    fake = fakeBackend({ findWikiRoot: async () => "/v", isUtf8File: async () => true });
+    const files = fake.useFiles(FILES);
+    fake.answer({
+      watchFile: async (path) => {
+        order.push("watchFile");
+        watched = path;
+      },
+      writeTextFile: async (path, content) => {
+        order.push("writeTextFile");
+        const folder = watched.slice(0, watched.lastIndexOf("/") + 1);
+        if (!path.startsWith("/v/") && !path.startsWith(folder)) throw "not allowed to write";
+        files.set(path, content);
+      },
+    });
+  }
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -39,7 +45,8 @@ describe("TabsService: leaving a note outside the vault with unsaved edits (#159
 
   beforeEach(async () => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
-    invoke.mockReset().mockImplementation(core());
+    order = [];
+    core();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [...ACTIVE_TAB_PROVIDERS] });
     tabs = TestBed.inject(TabsService);
@@ -56,53 +63,48 @@ describe("TabsService: leaving a note outside the vault with unsaved edits (#159
     let saved!: Promise<unknown>;
     const flush = vi.fn(async () => {
       await started;
-      saved = invoke("write_text_file", { path, content: "typed" });
+      saved = backend.writeTextFile(path, "typed");
       await saved;
     });
     tabs.activeTab().editor.handle = { flush, topLine: () => 1, blocked: () => false };
     return { release, saved: () => saved };
   }
-  const order = () =>
-    invoke.mock.calls
-      .map(([cmd]) => cmd as string)
-      .filter((cmd) => cmd === "write_text_file" || cmd === "watch_file");
+  afterEach(() => fake.verify());
 
   it("writes the edits before a tab switch moves the watch to a vault note", async () => {
     const editor = typeInto("/o/x.md");
-    invoke.mockClear();
+    order = [];
     tabs.cycle(1);
-    expect(order()).toEqual([]);
+    expect(order).toEqual([]);
     editor.release();
-    await vi.waitFor(() => expect(order()).toEqual(["write_text_file", "watch_file"]));
+    await vi.waitFor(() => expect(order).toEqual(["writeTextFile", "watchFile"]));
     await expect(editor.saved()).resolves.toBeUndefined();
-    expect(invoke).toHaveBeenCalledWith("watch_file", { path: "/v/a.md" });
+    expect(backend.watchFile).toHaveBeenLastCalledWith("/v/a.md");
   });
 
   it("still moves the watch when the save fails", async () => {
     const editor = typeInto("/elsewhere/y.md");
-    invoke.mockClear();
+    order = [];
     tabs.cycle(1);
     editor.release();
-    await vi.waitFor(() => expect(order()).toEqual(["write_text_file", "watch_file"]));
+    await vi.waitFor(() => expect(order).toEqual(["writeTextFile", "watchFile"]));
     await expect(editor.saved()).rejects.toBe("not allowed to write");
   });
 
   it("keeps the order of several switches while a save is under way", async () => {
     const editor = typeInto("/o/x.md");
-    invoke.mockClear();
+    order = [];
     tabs.cycle(1);
     tabs.cycle(1);
     editor.release();
-    await vi.waitFor(() =>
-      expect(order()).toEqual(["write_text_file", "watch_file", "watch_file"]),
-    );
-    const watched = invoke.mock.calls.filter(([cmd]) => cmd === "watch_file");
-    expect(watched.map(([, args]) => args.path)).toEqual(["/v/a.md", "/o/x.md"]);
+    await vi.waitFor(() => expect(order).toEqual(["writeTextFile", "watchFile", "watchFile"]));
+    const watched = vi.mocked(backend.watchFile).mock.calls.slice(-2);
+    expect(watched.map(([path]) => path)).toEqual(["/v/a.md", "/o/x.md"]);
   });
 
   it("moves the watch at once when the left tab has no editor", () => {
-    invoke.mockClear();
+    order = [];
     tabs.cycle(1);
-    expect(order()).toEqual(["watch_file"]);
+    expect(order).toEqual(["watchFile"]);
   });
 });
