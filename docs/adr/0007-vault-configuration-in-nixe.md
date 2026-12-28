@@ -52,8 +52,9 @@ Nixe never writes `.obsidian/`.
 
 When a vault is opened and `.nixe/config.json` does not exist, Nixe imports once what `.obsidian/`
 holds and maps to a key: the new-note folder and link format (`app.json`), the template folder
-(`templates.json`), the daily note folder, format and template (`daily-notes.json`) and the
-bookmarks (`bookmarks.json`). It writes `.nixe/config.json` and `.nixe/bookmarks.json`; a file that
+(`templates.json`), the daily note folder, format and template (`daily-notes.json`), the weekly and
+monthly notes of the plugin Periodic Notes (`plugins/periodic-notes/data.json`, #2115; its daily note
+only when `daily-notes.json` sets none) and the bookmarks (`bookmarks.json`). It writes `.nixe/config.json` and `.nixe/bookmarks.json`; a file that
 exists is never replaced, so the import does not run twice. The import writes into the vault, so
 the new files appear in the next Git commit. Nixe says so when it imports. The import stays after
 the fallback has ended: it is the one way the values of `.obsidian/` reach Nixe. A file of
