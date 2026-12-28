@@ -355,6 +355,42 @@ describe("ConfigEditorComponent", () => {
     });
   });
 
+  it("shows the folder and template of the weekly and monthly notes each in its own field", async () => {
+    const disk =
+      '{"weekly": {"folder": "Weeks", "template": "Templates/Week.md"}, ' +
+      '"monthly": {"folder": "Months", "template": "Templates/Month.md"}}';
+    edit.text.set(disk);
+    const el = await render();
+    expect(input(el, "Folder of weekly notes").value).toBe("Weeks");
+    expect(input(el, "Template of weekly notes").value).toBe("Templates/Week.md");
+    expect(input(el, "Folder of monthly notes").value).toBe("Months");
+    expect(input(el, "Template of monthly notes").value).toBe("Templates/Month.md");
+  });
+
+  it("writes the folder and template of the weekly and monthly notes and takes them again after a reload", async () => {
+    edit.text.set("{}");
+    const el = await render();
+    await type(input(el, "Folder of weekly notes"), "Weeks");
+    await type(input(el, "Template of weekly notes"), "Templates/Week.md");
+    await type(input(el, "Folder of monthly notes"), "Months");
+    await type(input(el, "Template of monthly notes"), "Templates/Month.md");
+    expect(JSON.parse(edit.text()!)).toEqual({
+      weekly: { folder: "Weeks", template: "Templates/Week.md" },
+      monthly: { folder: "Months", template: "Templates/Month.md" },
+    });
+    const disk =
+      '{"weekly": {"folder": "WeeksDisk", "template": "W.md"}, ' +
+      '"monthly": {"folder": "MonthsDisk", "template": "M.md"}}';
+    edit.text.set(disk);
+    edit.revision.update((n) => n + 1);
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(input(el, "Folder of weekly notes").value).toBe("WeeksDisk");
+    expect(input(el, "Template of weekly notes").value).toBe("W.md");
+    expect(input(el, "Folder of monthly notes").value).toBe("MonthsDisk");
+    expect(input(el, "Template of monthly notes").value).toBe("M.md");
+    expect(edit.text()).toBe(disk);
+  });
+
   it("writes a folder of the notes and takes the one of the file after a reload", async () => {
     const el = await render();
     await type(input(el, "Template folder"), "Areas");
