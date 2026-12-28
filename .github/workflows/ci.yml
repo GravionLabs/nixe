@@ -72,7 +72,7 @@ jobs:
           pdf_inputs+='|src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json|capabilities/|\.cargo/)|\.cargo/'
           pdf_inputs+='|rust-toolchain\.toml|package\.json|pnpm-lock\.yaml|patches/|angular\.json|tsconfig[^/]*\.json'
           pdf_inputs+='|src-tauri/src/(lib|main|cli|cli_export|pdf_print|pdf)\.rs|src-tauri/src/commands/(export|mod)\.rs'
-          pdf_inputs+='|src-tauri/src/links/|src/app/core/(export|markdown|file|settings|workspace|i18n)/|src/[^/]+$)'
+          pdf_inputs+='|src-tauri/src/links/|src/app/core/(dialog|export|markdown|file|settings|workspace|i18n)/|src/[^/]+$)'
           # The files outside src-tauri/ that the crate embeds with `include_str!` or `include_bytes!`: a change
           # of one runs the crate tests. `src/testing/ci-changes.spec.ts` fails when an embed is missing here.
           crate_embeds='src/app/core/export/export-core\.ts|src/app/features/links/links-base\.json'
