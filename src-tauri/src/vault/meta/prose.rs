@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::blocks::table::borders;
 use super::blocks::{Blocks, Kind, Line};
-use super::{find_backtick_run, scan_links, CodeLines, NoteMeta};
+use super::{find_backtick_run, scan_links, NoteMeta};
 
 /// The prose lines of a body at their line offsets, those of code blocks empty.
 #[derive(Default)]
@@ -19,6 +19,8 @@ pub(super) struct Prose {
     pub places: Vec<Range<usize>>,
     /// Each cell of a table. It holds no definition.
     pub cells: Vec<Range<usize>>,
+    /// Each HTML comment that starts its line, up to its `-->`, else to the end of its block.
+    pub comments: Vec<Range<usize>>,
     /// The paragraph that the next line may continue.
     open: Option<Range<usize>>,
     lines: Vec<ProseLine>,
@@ -41,33 +43,31 @@ impl Prose {
     pub(super) fn new(body: &str) -> Self {
         let lines: Vec<&str> = body.lines().collect();
         let mut out = Self::default();
-        let mut scan = Scan::default();
+        let mut blocks = Blocks::default();
         let mut in_comment = false;
         // The length of the backticks of a code span that goes on in the next line.
         let mut in_code = None;
         for (n, line) in lines.iter().enumerate() {
             let was_in_comment = in_comment;
-            let found = scan.next(line, lines.get(n + 1).copied(), in_comment);
-            let mut masked = Masked::default();
-            if let Some(found) = &found {
-                if found.kind != Kind::Continues {
-                    in_code = None;
-                }
-                if found.kind != Kind::Code || in_comment {
-                    let closes = |run| scan.closes(run, &lines[n + 1..]);
-                    let start = if in_comment { 0 } else { content(line, found) };
-                    let borders = match found.kind {
-                        Kind::Row => borders(&line[start..]).map(|at| start + at).collect(),
-                        _ => Vec::new(),
-                    };
-                    masked = mask(line, start, &borders, &mut in_comment, &mut in_code, closes);
-                }
-                if found.kind == Kind::Code {
-                    // Only the end of a comment counts there.
-                    masked = Masked::default();
-                }
+            let found = blocks.next(line, lines.get(n + 1).copied(), in_comment);
+            if found.kind != Kind::Continues {
+                in_code = None;
             }
-            let found = found.filter(|found| found.kind != Kind::Code);
+            let mut masked = Masked::default();
+            if found.kind != Kind::Code || in_comment {
+                let closes = |run| closes(&blocks, run, &lines[n + 1..]);
+                let start = if in_comment { 0 } else { content(line, &found) };
+                let borders = match found.kind {
+                    Kind::Row => borders(&line[start..]).map(|at| start + at).collect(),
+                    _ => Vec::new(),
+                };
+                masked = mask(line, start, &borders, &mut in_comment, &mut in_code, closes);
+            }
+            if found.kind == Kind::Code {
+                // Only the end of a comment counts there.
+                masked = Masked::default();
+            }
+            let found = Some(found).filter(|found| found.kind != Kind::Code);
             out.push(line, found.as_ref(), was_in_comment, masked);
         }
         out.places.extend(out.open.take());
@@ -114,9 +114,12 @@ impl Prose {
             return;
         }
         self.places.extend(self.open.take());
+        if matches!(kind, Kind::OpensHtml | Kind::Html) {
+            self.push_html(kind, place.clone());
+        }
         match kind {
             Kind::Starts | Kind::Continues => self.open = Some(place),
-            Kind::Alone | Kind::Comment => self.places.push(place),
+            Kind::Alone | Kind::OpensHtml | Kind::Html | Kind::Comment => self.places.push(place),
             Kind::Row => {
                 let mut at = place.start;
                 for cell in self.text[place].split('\n') {
@@ -125,6 +128,19 @@ impl Prose {
                 }
             }
             Kind::Ends | Kind::Code => {}
+        }
+    }
+
+    /// Adds a line of an HTML comment with its content at `place`.
+    fn push_html(&mut self, kind: Kind, place: Range<usize>) {
+        let content = &self.text[place.clone()];
+        let end = content
+            .find("-->")
+            .map_or(place.end, |at| place.start + at + 3);
+        let indent = content.len() - content.trim_start().len();
+        match self.comments.last_mut().filter(|_| kind == Kind::Html) {
+            Some(comment) => comment.end = end,
+            None => self.comments.push(place.start + indent..end),
         }
     }
 
@@ -180,56 +196,20 @@ fn content(line: &str, found: &Line) -> usize {
     line.len() - line[found.end..].trim_start_matches([' ', '\t']).len()
 }
 
-/// The blocks of a body, read line by line.
-#[derive(Clone, Default)]
-struct Scan {
-    code: CodeLines,
-    blocks: Blocks,
-}
-
-impl Scan {
-    /// What `line` is, with `following` below it; `None` for one of fenced code.
-    fn next(&mut self, line: &str, following: Option<&str>, in_comment: bool) -> Option<Line> {
-        let was_open = self.code.is_open_at(line);
-        if !was_open && (line.contains("```") || line.contains("~~~")) {
-            // `CodeLines` knows no paragraphs: so far to the right no fence opens, nor
-            // behind the number of an item that cannot interrupt one, nor behind a footnote in a table.
-            let mut blocks = self.blocks.clone();
-            let found = blocks.next(line, following, in_comment);
-            let is_fence = line[content(line, &found)..].starts_with(['`', '~']);
-            let is_text = matches!(found.kind, Kind::Continues | Kind::Row) && !is_fence;
-            if found.is_far || found.kind == Kind::Code || is_text {
-                self.blocks = blocks;
-                // A block of a line before ended here.
-                self.code = CodeLines::default();
-                return Some(found);
-            }
+/// Whether a run of exactly `run` backticks stands in the `lines` that go on with the paragraph
+/// of `blocks`. A length that has none is asked for only once in a paragraph.
+fn closes(blocks: &Blocks, run: usize, lines: &[&str]) -> bool {
+    let mut ahead = blocks.clone();
+    for (n, line) in lines.iter().enumerate() {
+        let found = ahead.next(line, lines.get(n + 1).copied(), false);
+        if found.kind != Kind::Continues {
+            return false;
         }
-        if self.code.is_code(line, in_comment) {
-            if let Some((quotes, item)) = self.blocks.fence((!was_open).then_some(line)) {
-                self.code.opened_in(quotes, item);
-            }
-            return None;
+        if find_backtick_run(&line[found.end..], run).is_some() {
+            return true;
         }
-        Some(self.blocks.next(line, following, in_comment))
     }
-
-    /// Whether a run of exactly `run` backticks stands in the `lines` that go on with the paragraph.
-    /// A length that has none is asked for only once in a paragraph.
-    fn closes(&self, run: usize, lines: &[&str]) -> bool {
-        let mut ahead = self.clone();
-        for (n, line) in lines.iter().enumerate() {
-            match ahead.next(line, lines.get(n + 1).copied(), false) {
-                Some(found) if found.kind == Kind::Continues => {
-                    if find_backtick_run(&line[found.end..], run).is_some() {
-                        return true;
-                    }
-                }
-                _ => return false,
-            }
-        }
-        false
-    }
+    false
 }
 
 /// A line without its comments and code spans, see [`mask`].

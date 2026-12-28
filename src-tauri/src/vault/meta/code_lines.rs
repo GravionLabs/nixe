@@ -40,24 +40,6 @@ impl CodeLines {
         self.nested = NestedFence::open(line);
         self.nested.is_some()
     }
-
-    /// Whether `line` stands in a block that a line before it opened.
-    pub(super) fn is_open_at(&self, line: &str) -> bool {
-        let nested = self.nested.as_ref().map(|open| open.place(line));
-        self.fence.is_some() || !matches!(nested, None | Some(NestedLine::Outside))
-    }
-
-    /// Puts the block that the last line opened behind `quotes`, in the item or footnote whose
-    /// content starts at the column `item`. A single line does not show the list it stands in.
-    pub(super) fn opened_in(&mut self, quotes: usize, item: usize) {
-        let nested = self.nested.take().map(|open| open.fence);
-        self.nested = self.fence.take().or(nested).map(|fence| NestedFence {
-            fence,
-            quotes,
-            min_indent: item,
-            content: item,
-        });
-    }
 }
 
 #[derive(Clone)]
@@ -70,7 +52,8 @@ pub(crate) struct Fence {
 #[derive(Clone)]
 struct NestedFence {
     fence: Fence,
-    quotes: usize,
+    /// For each quote the smallest indent of its `>`: further to the left it is another quote.
+    quotes: Vec<usize>,
     /// A line with a smaller indent is no longer in the list item or the footnote.
     min_indent: usize,
     /// The column where the content of the quote, the list item or the footnote starts.
@@ -88,20 +71,13 @@ impl NestedFence {
     /// The fence that `line` opens after its quote, list and footnote markers.
     fn open(line: &str) -> Option<Self> {
         let mut rest = line;
-        let mut quotes = 0;
+        let mut quotes = Vec::new();
         let mut column = 0;
         let mut after_marker = false;
         // The column of the lines of the footnote that starts right before `rest`.
         let mut footnote = None;
         loop {
             let content = rest.trim_start();
-            if let Some(inner) = content.strip_prefix('>') {
-                quotes += 1;
-                (rest, column) = behind_quote(inner);
-                after_marker = false;
-                footnote = None;
-                continue;
-            }
             let before = column;
             column = indent_to(column, &rest[..rest.len() - content.len()]);
             // Five columns after a list marker start indented code.
@@ -111,6 +87,12 @@ impl NestedFence {
             // The opening line of a continued item may be indented by up to 3 more than it.
             let known = footnote.take().or(after_marker.then_some(column));
             let item = known.unwrap_or(column.saturating_sub(3));
+            if let Some(inner) = content.strip_prefix('>') {
+                quotes.push(item);
+                (rest, column) = behind_quote(inner);
+                after_marker = false;
+                continue;
+            }
             if let Some(len) = footnote_marker(content) {
                 let start = item + 4;
                 column = footnote_column(start, column + len, &content[len..]);
@@ -142,8 +124,10 @@ impl NestedFence {
     fn place(&self, line: &str) -> NestedLine {
         let (mut rest, mut column) = (line, 0);
         // A `>` beyond the quotes of the fence belongs to the code.
-        for _ in 0..self.quotes {
-            let Some(inner) = rest.trim_start().strip_prefix('>') else {
+        for min_indent in &self.quotes {
+            let content = rest.trim_start();
+            let indent = indent_to(column, &rest[..rest.len() - content.len()]);
+            let Some(inner) = content.strip_prefix('>').filter(|_| indent >= *min_indent) else {
                 return NestedLine::Outside;
             };
             (rest, column) = behind_quote(inner);

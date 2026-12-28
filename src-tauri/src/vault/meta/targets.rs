@@ -25,8 +25,12 @@ pub(super) fn blank_targets(prose: &Prose) -> String {
     for place in prose.places.iter().chain(&prose.cells) {
         spans.extend(link_targets(text, rest, place.clone(), &html));
     }
-    // Their angle brackets stay, as a `#` right behind one starts no tag.
-    spans.extend(html.into_iter().map(|tag| tag.start + 1..tag.end - 1));
+    // Their angle brackets stay, as a `#` right behind one starts no tag. A comment without an end
+    // has only the first.
+    spans.extend(html.into_iter().map(|tag| {
+        let has_end = text[tag.clone()].ends_with('>');
+        tag.start + 1..tag.end - usize::from(has_end)
+    }));
     for byte in spans.into_iter().flatten() {
         if out[byte] != b'\n' {
             out[byte] = b' ';
@@ -59,7 +63,7 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     let attribute =
         r#"\s+[a-zA-Z_:][a-zA-Z0-9:._-]*(?:\s*=\s*(?:[^"'=<>`\x00-\x20]+|'[^']*'|"[^"]*"))?"#;
     Regex::new(&format!(
-        r"(?s)\\.|(?P<comment><!--.*?-->)|(?P<tag><[a-zA-Z][a-zA-Z0-9-]*(?:{attribute})*\s*/?>|<[a-zA-Z][a-zA-Z0-9+.-]{{1,31}}:[^<>\x00-\x20]*>)|(?P<url>(?i:https?|ftp)://{host}{path})"
+        r"(?s)\\.|(?P<comment><!--)|(?P<tag><[a-zA-Z][a-zA-Z0-9-]*(?:{attribute})*\s*/?>|<[a-zA-Z][a-zA-Z0-9+.-]{{1,31}}:[^<>\x00-\x20]*>)|(?P<url>(?i:https?|ftp)://{host}{path})"
     ))
     .expect("a valid pattern")
 });
@@ -78,20 +82,30 @@ fn addresses_and_html(prose: &Prose) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
             if !before.is_some_and(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b)) {
                 addresses.push(whole);
             }
-        } else if found.name("comment").is_some() || found.name("tag").is_some() {
-            let is_block = prose.is_block(&whole);
-            // A comment that starts its line is a block of its own and goes on behind a blank line.
-            let is_one = if found.name("comment").is_some() && prose.starts_line(whole.start) {
-                is_block
-            } else {
-                prose.is_in_one(&whole) || (is_block && !has_blank_line(&text[whole.clone()]))
-            };
-            if is_one {
-                html.push(whole);
-            } else {
-                at = whole.start + 1;
-            }
+            continue;
         }
+        let is_tag = found.name("tag").is_some();
+        if !is_tag && found.name("comment").is_none() {
+            continue;
+        }
+        let block = prose
+            .comments
+            .binary_search_by_key(&whole.start, |c| c.start);
+        if let Ok(comment) = block.map(|n| &prose.comments[n]) {
+            at = comment.end;
+            html.push(comment.clone());
+            continue;
+        }
+        let end = match is_tag {
+            true => Some(whole.end),
+            false => text[whole.end..].find("-->").map(|n| whole.end + n + 3),
+        };
+        let one = end.map(|end| whole.start..end).filter(|one| {
+            let is_block = is_tag && prose.is_block(one) && !has_blank_line(&text[one.clone()]);
+            prose.is_in_one(one) || is_block
+        });
+        at = one.as_ref().map_or(whole.start + 1, |one| one.end);
+        html.extend(one);
     }
     (addresses, html)
 }
@@ -119,6 +133,13 @@ mod tests {
             "y <span title=\"#x\">#x</span>",
             "<!-- #x -->",
             "<!-- a\n\n#x -->",
+            // Without an end it goes on to the end of its block.
+            "<!-- #x",
+            "text\n\n<!-- a\n\n#x",
+            "text\n<!-- ä\n#x ä",
+            "> <!-- a\n>\n> #x",
+            "- <!-- a\n\n  #x",
+            "[^1]: <!-- a\n\n    #x",
             "https://x.org/(#x)",
             "HTTPS://x.org/(#x)",
             "**ftp://x.org/(#x)**",
@@ -149,6 +170,13 @@ mod tests {
             "y <a title=\"a\n\n#x\">",
             "y <!-- a\n\n#x -->",
             "<!-- a --> #x",
+            "y <!-- #x",
+            "y <!-- a\n#x",
+            "\\<!-- #x",
+            "- <!-- a\n\n#x",
+            "> <!-- a\n#x",
+            "<!-- a\n-->\n#x",
+            "<!-- `-->\n#x` -->",
             "<a href=\"b\"> #x</a>",
             "(https://x.org/a) (#x)",
             "https://x.org/a #x",
