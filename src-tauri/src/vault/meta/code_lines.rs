@@ -127,7 +127,7 @@ impl NestedFence {
 }
 
 /// The column after `whitespace` that starts at `column`, with tab stops of 4.
-fn indent_to(column: usize, whitespace: &str) -> usize {
+pub(super) fn indent_to(column: usize, whitespace: &str) -> usize {
     whitespace.chars().fold(column, |at, c| match c {
         '\t' => (at / 4 + 1) * 4,
         _ => at + 1,

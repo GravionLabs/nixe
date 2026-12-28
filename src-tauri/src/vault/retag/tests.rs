@@ -37,6 +37,7 @@ fn the_body_changes_where_the_index_sees_the_tag() {
             "[[Ä#work]] #job [a](b.md#work) #job",
         ),
         ("[#work](a.md#work)", "[#job](a.md#work)"),
+        ("1. [a\n2. b](#work)", "1. [a\n2. b](#job)"),
         (
             "%%c%%<a href=\"#work\">ä</a> #work https://x.org/(#work) #wo%%d%%rk\r\n\r\n[a]: #work\r\n#work",
             "%%c%%<a href=\"#work\">ä</a> #job https://x.org/(#work) #job%%d%%\r\n\r\n[a]: #work\r\n#job",
@@ -68,6 +69,10 @@ fn what_is_no_such_tag_stays_byte_for_byte() {
         "see [the part\nabout it](#work)",
         "[x](\r\n#work)",
         "[x\ny](a.md \"#work\")",
+        "see [the function\n`long_name`\nfor it](#work)",
+        "[the function\r\n`long_name`\r\nfor it](a.md \"#work\")",
+        "see [the function\n%%c%%\nfor it](#work)",
+        "- see [the year\n  2024. It was](#work)",
         "[a]:\n#work",
         "> <a\n> href=\"#work\">x</a>",
         "---\ntitle: '#work'\ntopics: [work]\n---\ntext",

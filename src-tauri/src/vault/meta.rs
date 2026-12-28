@@ -13,7 +13,7 @@ use super::resolve::parse_target;
 pub(crate) use code_lines::cases;
 pub(crate) use code_lines::{closes_fence, opens_fence, CodeLines};
 use file_links::{file_link, html_links, link_destination, markdown_link, reference_definition};
-use tags::{is_tag_key, Prose};
+use tags::{is_tag_key, Prose, Source};
 
 mod code_lines;
 pub(in crate::vault) mod file_links;
@@ -323,7 +323,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
         if code.is_code(line, in_comment) {
             continue;
         }
-        let commented = in_comment;
+        let source = Source { line, in_comment };
         let Masked { text, plain, .. } = mask(line, &mut in_comment);
         if let Some(heading) = heading(&text) {
             meta.headings.push(heading);
@@ -334,7 +334,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
         let (links, markdown_links) = (meta.links.len(), meta.markdown_links.len());
         let file_links = meta.file_links.len();
         meta.file_links.extend(reference_definition(&plain));
-        prose.push(offset, &plain, &scan_links(&plain, meta, false));
+        prose.push(offset, source, &plain, &scan_links(&plain, meta, false));
         let number = first_line + offset;
         meta.links[links..].iter_mut().for_each(|l| l.line = number);
         meta.markdown_links[markdown_links..]
@@ -343,7 +343,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
         meta.file_links[file_links..]
             .iter_mut()
             .for_each(|l| l.line = number);
-        if commented {
+        if source.in_comment {
             continue;
         }
         if let Some(found) = TASK_LINE.captures(line) {

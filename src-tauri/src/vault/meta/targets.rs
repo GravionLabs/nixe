@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::tags::Source;
 use links::{definitions, link_targets};
 use paragraphs::Paragraphs;
 
@@ -15,10 +16,11 @@ mod paragraphs;
 
 /// `rest` (the prose `text` with its links blanked, of the same length) with the insides of the
 /// addresses, HTML tags and comments and the targets of links and definitions blanked byte for byte.
+/// `sources` are the lines of `text` as they stand in the note.
 /// `scan_links` reads one line; here a link, a definition or a tag may span the lines of a paragraph.
-pub(super) fn blank_targets(text: &str, rest: &str) -> String {
+pub(super) fn blank_targets(text: &str, rest: &str, sources: &[Source]) -> String {
     let mut out = rest.as_bytes().to_vec();
-    let paragraphs = Paragraphs::new(text);
+    let paragraphs = Paragraphs::new(text, sources);
     let text = &paragraphs.text;
     let (mut spans, html) = addresses_and_html(&paragraphs);
     for place in &paragraphs.places {
@@ -230,5 +232,50 @@ mod tests {
         let tasks = extract("#a\n- [ ] one #b\n```\n#c\n```\n- [x] <a href=\"#d\">y</a> #e").tasks;
         let tags: Vec<_> = tasks.iter().map(|t| t.tags.join(" ")).collect();
         assert_eq!(tags, ["b", "e"]);
+    }
+
+    /// What a line is follows from the note, not from what is left without code and comments. As
+    /// above, the results are those of the reader.
+    #[test]
+    fn a_line_that_goes_on_with_its_paragraph_does_not_split_a_link() {
+        for text in [
+            "[a\n`b`\nc](#x)",
+            "[a\n`b`\nc](b.md \"#x\")",
+            "[a\n%%b%%\nc](#x)",
+            "[a\n`b` - c\nd](#x)",
+            "[a\n`b`# c\nd](#x)",
+            "[a\n`b` ***\nc](#x)",
+            "[a\n%%b%%# c\nd](#x)",
+            "> [a\n> `b`\n> c](#x)",
+            "[a\n* \nb](#x)",
+            "- [a\n  2024. b](#x)",
+            "1. [a\n   2. b](#x)",
+            "- a\n\n  [b\n  2. c](#x)",
+            "> - [a\n>   2. b](#x)",
+            "- [a\n      - b](#x)",
+            "- [a\n==\nb](#x)",
+            "> [a\n==\nb](#x)",
+            "%%a\n- b\n%%\n[c]: #x",
+        ] {
+            assert!(extract(text).tags.is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_line_that_ends_its_paragraph_splits_a_link() {
+        for text in [
+            "[a\n%%b\n\nc%%\nd](#x)",
+            "`a`\n[b]: #x",
+            "[a](\n`b`\n#x)",
+            "- [a\n2. b](#x)",
+            "1. a\n\n   [b\n2. c](#x)",
+            "> [a\n2. b](#x)",
+            "- [a\n  1. b](#x)",
+            "1.  [a\n    # b\nc](#x)",
+            "- [a\n  ==\n  b](#x)",
+            "> - [a\n> 2. b](#x)",
+        ] {
+            assert_eq!(extract(text).tags, ["x"], "{text}");
+        }
     }
 }
