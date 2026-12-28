@@ -13,6 +13,7 @@ mod check;
 mod cli;
 mod cli_eval;
 mod cli_search;
+mod cli_tasks;
 mod clip_crates;
 mod csp;
 mod ios_bundle;

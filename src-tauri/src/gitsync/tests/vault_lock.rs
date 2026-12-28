@@ -39,7 +39,7 @@ fn a_sync_and_a_commit_in_parallel_threads_run_one_after_the_other() {
         .name("sync".into())
         .spawn(move || {
             go.wait();
-            sync_vault(&root, Some(&ident()), &credentials::MemoryStore::default())
+            sync_vault(&root, Some(&ident()), Tokens::none())
         })
         .unwrap();
     let (root, go) = (b.clone(), Arc::clone(&start));
@@ -82,8 +82,8 @@ fn writers_that_wait_past_the_timeout_get_the_busy_error_and_change_nothing() {
     let holder = probe::hold(&b);
 
     probe::with_timeout(Duration::from_millis(50), || {
-        let store = credentials::MemoryStore::default();
-        assert!(busy(sync_vault(&b, Some(&ident()), &store)));
+        let tokens = Tokens::none();
+        assert!(busy(sync_vault(&b, Some(&ident()), tokens)));
         assert!(busy(crate::git::undo_operation(&b, None, Some(&ident()))));
         assert!(busy(crate::git::vault_commit(&b, None, Some(&ident()))));
         assert!(busy(crate::git::vault_commit_paths(

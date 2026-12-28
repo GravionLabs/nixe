@@ -85,7 +85,7 @@ fn a_silent_server_ends_fetch_push_and_clone_with_network() {
             crate::gitclone::clone_vault(
                 &from,
                 &into,
-                &credentials::MemoryStore::default(),
+                Tokens::none(),
                 &AtomicBool::new(false),
                 &mut |_| {},
             )
@@ -104,8 +104,8 @@ fn a_sync_that_stalls_frees_the_vault_for_a_commit() {
 
     let sync_dir = dir.clone();
     let error = within(move || {
-        let store = credentials::MemoryStore::default();
-        sync_vault(&sync_dir, Some(&ident()), &store)
+        let tokens = Tokens::none();
+        sync_vault(&sync_dir, Some(&ident()), tokens)
     })
     .unwrap_err();
     assert_eq!(error.code, ErrorCode::Network, "{error}");

@@ -48,8 +48,8 @@ fn upstream_of_main(dir: &Path) -> Option<String> {
 fn the_first_sync_of_a_new_vault_with_an_empty_remote_does_not_fail() {
     let (_bare, url) = empty_remote("first-empty");
     let vault = new_vault("first-empty-vault", &url);
-    let store = credentials::MemoryStore::default();
-    let result = sync_vault(&vault, Some(&ident()), &store);
+    let tokens = Tokens::none();
+    let result = sync_vault(&vault, Some(&ident()), tokens);
     assert!(result.is_ok(), "{result:?}");
 }
 
@@ -57,9 +57,9 @@ fn the_first_sync_of_a_new_vault_with_an_empty_remote_does_not_fail() {
 fn the_first_sync_pushes_the_branch_sets_the_upstream_and_later_syncs_push() {
     let (bare, url) = empty_remote("first-push");
     let vault = new_vault("first-push-vault", &url);
-    let store = credentials::MemoryStore::default();
+    let tokens = Tokens::none();
 
-    let report = sync_vault(&vault, Some(&ident()), &store).unwrap();
+    let report = sync_vault(&vault, Some(&ident()), tokens).unwrap();
 
     assert_eq!(
         report,
@@ -73,12 +73,12 @@ fn the_first_sync_pushes_the_branch_sets_the_upstream_and_later_syncs_push() {
 
     // A later local change is pushed by the next sync.
     fs::write(vault.join("c.md"), "c").unwrap();
-    let report = sync_vault(&vault, Some(&ident()), &store).unwrap();
+    let report = sync_vault(&vault, Some(&ident()), tokens).unwrap();
     assert!(report.committed && report.pushed && !report.pulled);
     assert_eq!(remote_main(&bare), local_head(&vault));
     // Nothing new: nothing is pushed.
     assert_eq!(
-        sync_vault(&vault, Some(&ident()), &store).unwrap(),
+        sync_vault(&vault, Some(&ident()), tokens).unwrap(),
         SyncReport::default()
     );
 }
@@ -88,9 +88,9 @@ fn the_first_sync_onto_a_remote_with_the_branch_rebases_then_pushes() {
     let (bare, url) = remote("first-diverged");
     let remote_before = remote_main(&bare);
     let vault = new_vault("first-diverged-vault", &url);
-    let store = credentials::MemoryStore::default();
+    let tokens = Tokens::none();
 
-    let report = sync_vault(&vault, Some(&ident()), &store).unwrap();
+    let report = sync_vault(&vault, Some(&ident()), tokens).unwrap();
 
     assert!(report.pulled && report.pushed && !report.committed);
     assert!(report.conflicts.is_empty());
