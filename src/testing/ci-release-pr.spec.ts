@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 /**
  * #1203: the release pull request (release/next -> main) runs no check again. Skipped jobs count as
@@ -17,6 +18,24 @@ describe("ci of the release pull request", () => {
   it("needs the checks in the ci job, whose skipped result counts as passed (#1701)", () => {
     expect(job("ci")).toMatch(/^ {4}needs: \[[^\]]*\bchecks\b[^\]]*\]\n/m);
     expect(job("ci")).toContain("success|skipped) ;;");
+  });
+
+  // #2060: the run of the newest push goes to its end and one waits for it.
+  it("cancels the older run of every ref but release/next", () => {
+    expect((parse(ci) as { concurrency: unknown }).concurrency).toEqual({
+      group: "ci-${{ github.workflow }}-${{ github.ref }}",
+      "cancel-in-progress": "${{ github.ref != 'refs/heads/release/next' }}",
+    });
+  });
+
+  // #2060: a run of release/next (up to 24 minutes) may first wait for an older one.
+  it("waits at least 90 minutes for that run and ends before the timeout of the job", () => {
+    const polls = Number(/for i in \$\(seq (\d+)\); do/.exec(job("ci"))![1]);
+    const seconds = Number(/^ +sleep (\d+)$/m.exec(job("ci"))![1]);
+    const timeout = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(job("ci"))![1]);
+    const waited = (polls * seconds) / 60;
+    expect(waited).toBeGreaterThanOrEqual(90);
+    expect(timeout).toBeGreaterThan(waited);
   });
 
   it("waits for the run on release/next and never only looks at the skipped jobs", () => {
