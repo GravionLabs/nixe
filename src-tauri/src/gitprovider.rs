@@ -3,24 +3,25 @@
 //! The token is stored in the keychain `TokenStore`. It never goes to a log, a settings file, an
 //! error text or the webview.
 //!
-//! This module also holds the list of hosts that may receive a token: `github.com` plus the
-//! GitHub Enterprise Server host the user configured.
+//! Which hosts may receive a token is in `hosts`: `github.com` plus the GitHub Enterprise Server host
+//! the user configured.
 
 use crate::command_error::CommandError;
 use std::io::{BufRead, BufReader, Write};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, RwLock};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::credentials::{self, TokenStore, PLATFORM_STORE};
-
 pub mod device;
+mod hosts;
 
 use device::{DeviceFlow, UreqHttp};
+use hosts::clean_host;
+pub use hosts::{ConfiguredHosts, Hosts, Tokens};
 
 /// The public GitHub host; always allowed.
 pub const GITHUB_HOST: &str = "github.com";
@@ -35,77 +36,19 @@ pub const MISSING: &str = "The GitHub CLI (gh) is not installed. Install it from
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Configured hosts besides `github.com`, lower-case.
-static EXTRA_HOSTS: RwLock<Vec<String>> = RwLock::new(Vec::new());
-/// The client id of the OAuth app on the configured Enterprise host; empty when none is set.
-static EXTRA_CLIENT_ID: RwLock<String> = RwLock::new(String::new());
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
-/// A host name as typed: letters, digits, `.`, `-`, optional `:port`. No scheme, path or user.
-pub fn clean_host(host: &str) -> Option<String> {
-    let host = host.trim().to_ascii_lowercase();
-    let (name, port) = match host.split_once(':') {
-        Some((n, p)) => (n, Some(p)),
-        None => (host.as_str(), None),
-    };
-    let name_ok = !name.is_empty()
-        && !name.starts_with(['.', '-'])
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
-    let port_ok = port.is_none_or(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
-    (name_ok && port_ok).then_some(host)
+/// The configured hosts, as a copy for one operation.
+pub fn hosts_of(app: &AppHandle) -> Hosts {
+    app.state::<crate::AppState>().git_hosts.current()
 }
 
-/// Replaces the configured extra hosts. Invalid entries are dropped.
-pub fn set_extra_hosts(hosts: &[String]) {
-    let list: Vec<String> = hosts
-        .iter()
-        .filter_map(|h| clean_host(h))
-        .filter(|h| h != GITHUB_HOST)
-        .collect();
-    *EXTRA_HOSTS.write().unwrap() = list;
-}
-
-/// Replaces the client id of the configured Enterprise host.
-pub fn set_client_id(id: &str) {
-    *EXTRA_CLIENT_ID.write().unwrap() = id.trim().to_owned();
-}
-
-/// The OAuth client id to sign in to `host` with; `None` for an Enterprise host without one.
-pub fn client_id_for(host: &str) -> Option<String> {
-    if host == GITHUB_HOST {
-        return Some(GITHUB_CLIENT_ID.to_owned());
-    }
-    let id = EXTRA_CLIENT_ID.read().unwrap().clone();
-    (!id.is_empty()).then_some(id)
-}
-
-/// True when `host` is github.com or a configured host.
-pub fn host_allowed(host: &str) -> bool {
-    host == GITHUB_HOST || EXTRA_HOSTS.read().unwrap().iter().any(|h| h == host)
-}
-
-/// True for a plain `https://<allowed host>/...` URL without user info, whitespace or control
-/// characters. Only such URLs may ever receive a token.
-pub fn is_allowed_https(url: &str) -> bool {
-    let Some(host) = credentials::host_of(url) else {
-        return false;
-    };
-    let rest = &url["https://".len()..];
-    let path = &rest[rest.find(['/', '?', '#']).unwrap_or(rest.len())..];
-    host_allowed(&host)
-        && path.len() > 1
-        && !url.contains('@')
-        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
-}
-
-/// The hosts the webview may sign in to (command checks `host_allowed`) and the OAuth client id of
-/// the Enterprise host (empty when none is set).
+/// Replaces the hosts besides github.com that may receive a token and the OAuth client id of the
+/// Enterprise host (empty when none is set). The next operation uses them; a running one keeps
+/// the hosts it started with.
 #[tauri::command]
-pub fn git_set_hosts(hosts: Vec<String>, client_id: String) {
-    set_extra_hosts(&hosts);
-    set_client_id(&client_id);
+pub fn git_set_hosts(state: State<'_, crate::AppState>, hosts: Vec<String>, client_id: String) {
+    state.git_hosts.set(Hosts::new(&hosts, &client_id));
 }
 
 /// A way to get a token for one host.
@@ -323,13 +266,13 @@ pub enum SignInOutcome {
 /// the provider's host. Nothing is stored when the login fails or is cancelled.
 pub fn sign_in(
     provider: &dyn GitProvider,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
     on_code: &mut dyn FnMut(&str),
     cancel: &AtomicBool,
 ) -> Result<SignInOutcome, String> {
     let host = provider.host();
     log::info!("sign-in: started for {host}");
-    let result = sign_in_steps(provider, store, on_code, cancel);
+    let result = sign_in_steps(provider, tokens, on_code, cancel);
     match &result {
         Ok(outcome) => log::info!("sign-in: token stored for {host} ({outcome:?})"),
         Err(e) if e == CANCELLED => log::info!("sign-in: cancelled for {host}"),
@@ -340,12 +283,12 @@ pub fn sign_in(
 
 fn sign_in_steps(
     provider: &dyn GitProvider,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
     on_code: &mut dyn FnMut(&str),
     cancel: &AtomicBool,
 ) -> Result<SignInOutcome, String> {
     let host = provider.host();
-    if !host_allowed(host) {
+    if !tokens.hosts.allows(host) {
         return Err("this host is not configured".into());
     }
     if !provider.is_available() {
@@ -370,7 +313,7 @@ fn sign_in_steps(
             (token, SignInOutcome::LoggedIn)
         }
     };
-    store.set(host, &token)?;
+    tokens.store.set(host, &token)?;
     Ok(outcome)
 }
 
@@ -398,10 +341,11 @@ pub async fn git_provider_login(
     host: String,
 ) -> Result<SignInOutcome, CommandError> {
     let host = clean_host(&host).ok_or("invalid host")?;
+    let hosts = hosts_of(&app);
     CANCEL.store(false, Ordering::SeqCst);
     crate::command_error::blocking(move || {
         let gh = GitHubCli::new(&host, GhCommand);
-        let device = DeviceFlow::new(&host, client_id_for(&host), UreqHttp, |url: &str| {
+        let device = DeviceFlow::new(&host, &hosts, UreqHttp, |url: &str| {
             // The code stays on screen, so the user can still open the page by hand.
             if app.opener().open_url(url, None::<&str>).is_err() {
                 log::warn!("sign-in: the browser could not be opened");
@@ -410,7 +354,12 @@ pub async fn git_provider_login(
         let mut emit = |code: &str| {
             let _ = app.emit(CODE_EVENT, code.to_owned());
         };
-        sign_in(choose(&gh, &device), &PLATFORM_STORE, &mut emit, &CANCEL)
+        sign_in(
+            choose(&gh, &device),
+            hosts.platform_tokens(),
+            &mut emit,
+            &CANCEL,
+        )
     })
     .await
 }
@@ -422,13 +371,21 @@ pub fn git_provider_cancel() {
 }
 
 #[cfg(test)]
-pub(crate) static HOSTS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::credentials::MemoryStore;
+    use crate::credentials::{MemoryStore, TokenStore};
     use std::cell::{Cell, RefCell};
+
+    /// github.com only.
+    fn sign_in_with(
+        provider: &dyn GitProvider,
+        store: &dyn TokenStore,
+        on_code: &mut dyn FnMut(&str),
+        cancel: &AtomicBool,
+    ) -> Result<SignInOutcome, String> {
+        let hosts = &Hosts::default();
+        sign_in(provider, Tokens { hosts, store }, on_code, cancel)
+    }
 
     struct Fake {
         installed: bool,
@@ -481,7 +438,7 @@ mod tests {
     fn run(fake: &Fake, store: &MemoryStore) -> (Result<SignInOutcome, String>, Vec<String>) {
         let provider = GitHubCli::new("github.com", fake);
         let mut codes = Vec::new();
-        let result = sign_in(
+        let result = sign_in_with(
             &provider,
             store,
             &mut |c| codes.push(c.to_owned()),
@@ -553,7 +510,7 @@ mod tests {
         }
         let store = MemoryStore::default();
         let provider = GitHubCli::new("github.com", NoToken);
-        let result = sign_in(&provider, &store, &mut |_| {}, &AtomicBool::new(false));
+        let result = sign_in_with(&provider, &store, &mut |_| {}, &AtomicBool::new(false));
         assert!(result.is_err());
         assert_eq!(store.get("github.com").unwrap(), None);
     }
@@ -598,7 +555,7 @@ mod tests {
         let cancel = AtomicBool::new(true);
         let fake = Fake::new(true, None, Ok("tok-t410-x"));
         let provider = GitHubCli::new("github.com", &fake);
-        sign_in(&provider, &MemoryStore::default(), &mut |_| {}, &cancel).unwrap_err();
+        sign_in_with(&provider, &MemoryStore::default(), &mut |_| {}, &cancel).unwrap_err();
         assert!(crate::logging::capture::contains("sign-in: cancelled"));
 
         run(
@@ -633,48 +590,34 @@ mod tests {
             }
         }
         let provider = GitHubCli::new("github.com", &fake);
-        let err = sign_in(&provider, &Failing, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
+        let err =
+            sign_in_with(&provider, &Failing, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
         assert!(!err.contains("s3cret"));
     }
 
     #[test]
     fn an_unconfigured_host_is_refused_and_a_configured_one_works() {
-        let _guard = HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        set_extra_hosts(&[]);
         let fake = Fake::new(true, Some("tok"), Err("unused"));
         let store = MemoryStore::default();
         let provider = GitHubCli::new("ghe.example.com", &fake);
-        assert!(sign_in(&provider, &store, &mut |_| {}, &AtomicBool::new(false)).is_err());
+        let sign_in_to = |hosts: &Hosts| {
+            let store = &store;
+            let tokens = Tokens { hosts, store };
+            sign_in(&provider, tokens, &mut |_| {}, &AtomicBool::new(false))
+        };
+        assert_eq!(
+            sign_in_to(&Hosts::default()),
+            Err("this host is not configured".into())
+        );
         assert_eq!(store.get("ghe.example.com").unwrap(), None);
-        set_extra_hosts(&["GHE.example.com".into()]);
-        assert!(sign_in(&provider, &store, &mut |_| {}, &AtomicBool::new(false)).is_ok());
+        assert_eq!(
+            sign_in_to(&Hosts::new(&["GHE.example.com".into()], "")),
+            Ok(SignInOutcome::TakenOver)
+        );
         assert_eq!(
             store.get("ghe.example.com").unwrap().as_deref(),
             Some("tok")
         );
-        set_extra_hosts(&[]);
-    }
-
-    #[test]
-    fn the_allow_list_decides_which_urls_get_a_token() {
-        let _guard = HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        set_extra_hosts(&[
-            "ghe.example.com".into(),
-            "bad host".into(),
-            "github.com".into(),
-        ]);
-        assert!(is_allowed_https("https://github.com/a/b.git"));
-        assert!(is_allowed_https("https://ghe.example.com/a/b.git"));
-        assert!(!is_allowed_https("https://ghe.example.com:8443/a"));
-        assert!(!is_allowed_https("https://evil.example.com/a/b.git"));
-        assert!(!is_allowed_https("https://ghe.example.com.evil.com/a"));
-        assert!(!is_allowed_https("https://ghe.example.com@evil.com/a"));
-        assert!(!is_allowed_https("https://user:pw@ghe.example.com/a"));
-        assert!(!is_allowed_https("http://ghe.example.com/a"));
-        assert!(!is_allowed_https("https://github.com/"));
-        assert!(!is_allowed_https("https://github.com/a b"));
-        set_extra_hosts(&[]);
-        assert!(!is_allowed_https("https://ghe.example.com/a/b.git"));
     }
 
     #[test]
@@ -683,29 +626,6 @@ mod tests {
         let provider = GitHubCli::new("github.com", &fake);
         assert_eq!(provider.id(), "github-cli");
         assert_eq!(provider.host(), "github.com");
-    }
-
-    #[test]
-    fn hosts_are_cleaned() {
-        assert_eq!(
-            clean_host(" GHE.Example.com ").as_deref(),
-            Some("ghe.example.com")
-        );
-        assert_eq!(
-            clean_host("ghe.example.com:8443").as_deref(),
-            Some("ghe.example.com:8443")
-        );
-        for bad in [
-            "",
-            "https://x.com",
-            "x.com/a",
-            "a@x.com",
-            "x.com:",
-            "-x.com",
-            "x y",
-        ] {
-            assert_eq!(clean_host(bad), None, "{bad}");
-        }
     }
 
     #[test]

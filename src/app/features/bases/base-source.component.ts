@@ -10,7 +10,7 @@ import { HxMessage } from "@gravionlabs/helix-ui";
 
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import { changedRange } from "../../core/editor/editor-core";
-import { indexBackend } from "../../core/file/backend-index";
+import { backend } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
 import { editorTheme } from "../editor/editor-extensions";
 import { baseCompletionSource, baseDiagnostics, toLintDiagnostics } from "./base-completion";
@@ -66,7 +66,7 @@ export class BaseSourceComponent implements OnDestroy {
   }
 
   private create(host: HTMLElement): void {
-    indexBackend
+    backend
       .properties()
       .then((found) => (this.properties = found.map((p) => p.name)))
       .catch(() => undefined);

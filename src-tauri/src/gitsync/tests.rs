@@ -1,8 +1,10 @@
 use super::*;
 use crate::command_error::{CommandError, ErrorCode};
+use crate::credentials::TokenStore as _;
 use crate::test_dir::TestDir;
 use std::fs;
 
+mod allowed_hosts;
 mod already_applied;
 mod errors;
 mod fast_forward;
@@ -180,12 +182,12 @@ fn pull_rebase_reports_a_rebase_and_a_conflict_leaves_a_clean_repository() {
 #[test]
 fn sync_commits_pulls_and_pushes() {
     let (_dirs, a, b) = pair("sync");
-    let store = credentials::MemoryStore::default();
+    let tokens = Tokens::none();
     fs::write(a.join("x.md"), "x").unwrap();
     commit_all(&a, "add x").unwrap();
     push(&a, None).unwrap();
     fs::write(b.join("y.md"), "y").unwrap();
-    let report = sync_vault(&b, Some(&ident()), &store).unwrap();
+    let report = sync_vault(&b, Some(&ident()), tokens).unwrap();
     assert_eq!(
         report,
         SyncReport {
@@ -207,7 +209,7 @@ fn sync_commits_pulls_and_pushes() {
     assert_eq!(pull_rebase(&a, None).unwrap(), Pulled::FastForward);
     assert!(a.join("y.md").exists());
     assert_eq!(
-        sync_vault(&b, Some(&ident()), &store).unwrap(),
+        sync_vault(&b, Some(&ident()), tokens).unwrap(),
         SyncReport::default()
     );
 }
@@ -215,7 +217,7 @@ fn sync_commits_pulls_and_pushes() {
 #[test]
 fn a_push_the_remote_refuses_fails_the_sync_and_keeps_the_local_state() {
     let (dirs, _a, b) = pair("refused");
-    let store = credentials::MemoryStore::default();
+    let tokens = Tokens::none();
     // A lock file makes the remote refuse the update of `main` for this ref only.
     fs::write(dirs[0].join("refs/heads/main.lock"), "").unwrap();
     fs::write(b.join("y.md"), "y").unwrap();
@@ -226,7 +228,7 @@ fn a_push_the_remote_refuses_fails_the_sync_and_keeps_the_local_state() {
         .refname_to_id("refs/heads/main")
         .unwrap();
 
-    let error = sync_vault(&b, Some(&ident()), &store).unwrap_err();
+    let error = sync_vault(&b, Some(&ident()), tokens).unwrap_err();
 
     assert!(
         error.detail.starts_with("push-rejected:refs/heads/main:"),
@@ -254,12 +256,12 @@ fn a_push_the_remote_refuses_fails_the_sync_and_keeps_the_local_state() {
 #[test]
 fn sync_with_a_conflict_completes_and_pushes_both_files() {
     let (_dirs, a, b) = pair("sync-conflict");
-    let store = credentials::MemoryStore::default();
+    let tokens = Tokens::none();
     fs::write(a.join("a.md"), "from a").unwrap();
     commit_all(&a, "a").unwrap();
     push(&a, None).unwrap();
     fs::write(b.join("a.md"), "from b").unwrap();
-    let report = sync_vault(&b, Some(&ident()), &store).unwrap();
+    let report = sync_vault(&b, Some(&ident()), tokens).unwrap();
     assert_eq!(report.conflicts, vec!["a.md".to_owned()]);
     assert!(report.pushed && report.pulled && report.committed);
     assert!(clean(&b));
@@ -332,24 +334,24 @@ fn local_delete_against_remote_edit_keeps_the_remote_edit_and_a_copy() {
 
 #[test]
 fn sync_reports_a_missing_repository_and_an_unreachable_remote() {
-    let store = credentials::MemoryStore::default();
+    let tokens = Tokens::none();
     let plain = tmp("sync-plain");
-    assert!(sync_vault(&plain, None, &store).is_err());
+    assert!(sync_vault(&plain, None, tokens).is_err());
     let (_dirs, _a, b) = pair("sync-gone");
     let repo = Repository::open(&b).unwrap();
     repo.remote_set_url("origin", "file:///nonexistent/repo.git")
         .unwrap();
     fs::write(b.join("z.md"), "z").unwrap();
-    assert!(sync_vault(&b, Some(&ident()), &store).is_err());
+    assert!(sync_vault(&b, Some(&ident()), tokens).is_err());
     // The note is committed locally, nothing is left half done.
     assert!(clean(&b));
 }
 
 #[test]
 fn github_remote_without_token_asks_for_one_and_skips_the_operation() {
-    let store = credentials::MemoryStore::default();
+    let tokens = Tokens::none();
     let mut ran = false;
-    let result = with_auth("https://github.com/a/b.git", &store, |_| {
+    let result = with_auth("https://github.com/a/b.git", tokens, |_| {
         ran = true;
         Ok(())
     });
@@ -360,11 +362,22 @@ fn github_remote_without_token_asks_for_one_and_skips_the_operation() {
     assert!(!ran);
 }
 
+/// A store with `token` for github.com.
+fn stored(token: &str) -> credentials::MemoryStore {
+    let store = credentials::MemoryStore::default();
+    store.set("github.com", token).unwrap();
+    store
+}
+
 #[test]
 fn stored_token_is_handed_to_the_operation() {
-    let store = credentials::MemoryStore::default();
-    store.set("github.com", "secret").unwrap();
-    let seen = with_auth("https://github.com/a/b.git", &store, |auth| {
+    let store = stored("secret");
+    let hosts = Hosts::default();
+    let tokens = Tokens {
+        hosts: &hosts,
+        store: &store,
+    };
+    let seen = with_auth("https://github.com/a/b.git", tokens, |auth| {
         Ok(auth.map(|a| a.token.clone()))
     });
     assert_eq!(seen, Ok(Some("secret".to_owned())));
@@ -372,10 +385,14 @@ fn stored_token_is_handed_to_the_operation() {
 
 #[test]
 fn rejected_token_asks_again_without_leaking_it() {
-    let store = credentials::MemoryStore::default();
-    store.set("github.com", "secret").unwrap();
+    let store = stored("secret");
+    let hosts = Hosts::default();
+    let tokens = Tokens {
+        hosts: &hosts,
+        store: &store,
+    };
     let result: Result<(), CommandError> =
-        with_auth("https://github.com/a/b.git", &store, |auth| {
+        with_auth("https://github.com/a/b.git", tokens, |auth| {
             auth.unwrap().rejected.set(true);
             Err(git2::Error::from_str("authentication failed"))
         });
@@ -387,9 +404,13 @@ fn rejected_token_asks_again_without_leaking_it() {
 
 #[test]
 fn other_failures_keep_their_message() {
-    let store = credentials::MemoryStore::default();
-    store.set("github.com", "secret").unwrap();
-    let result: Result<(), CommandError> = with_auth("https://github.com/a/b.git", &store, |_| {
+    let store = stored("secret");
+    let hosts = Hosts::default();
+    let tokens = Tokens {
+        hosts: &hosts,
+        store: &store,
+    };
+    let result: Result<(), CommandError> = with_auth("https://github.com/a/b.git", tokens, |_| {
         Err(git2::Error::from_str("network down"))
     });
     let error = result.unwrap_err();
@@ -403,31 +424,9 @@ fn other_failures_keep_their_message() {
 
 #[test]
 fn local_remote_needs_no_token() {
-    let store = credentials::MemoryStore::default();
-    let result = with_auth("file:///tmp/x", &store, |auth| Ok(auth.is_none()));
+    let tokens = Tokens::none();
+    let result = with_auth("file:///tmp/x", tokens, |auth| Ok(auth.is_none()));
     assert_eq!(result, Ok(true));
-}
-
-#[test]
-fn github_https_urls_are_accepted() {
-    assert!(is_github_https("https://github.com/GravionLabs/nixe.git"));
-}
-
-#[test]
-fn non_github_or_credentialed_urls_are_rejected() {
-    for url in [
-        "https://user:PAT@github.com/a/b.git",
-        "https://github.com@evil.example/a/b",
-        "https://github.com/",
-        "https://github.com.evil.example/a/b",
-        "http://github.com/a/b",
-        "file:///tmp/repo",
-        "ssh://git@github.com/a/b.git",
-        "https://github.com/a/b\n.git",
-        "",
-    ] {
-        assert!(!is_github_https(url), "{url}");
-    }
 }
 
 #[test]
@@ -435,30 +434,6 @@ fn clone_of_missing_repository_fails() {
     let dest_dir = tmp("missing");
     let dest = dest_dir.join("v");
     assert!(clone("file:///nonexistent/repo.git", &dest, None).is_err());
-}
-
-#[test]
-fn a_configured_enterprise_host_gets_the_token_and_another_does_not() {
-    let _guard = crate::gitprovider::HOSTS_LOCK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    crate::gitprovider::set_extra_hosts(&["ghe.example.com".into()]);
-    let store = credentials::MemoryStore::default();
-    store.set("ghe.example.com", "ghe-secret").unwrap();
-    let seen = with_auth("https://ghe.example.com/a/b.git", &store, |auth| {
-        Ok(auth.map(|a| a.token.clone()))
-    });
-    assert_eq!(seen, Ok(Some("ghe-secret".to_owned())));
-    // A host that is not configured never gets a token: the operation runs without one.
-    let other = with_auth("https://other.example.com/a/b.git", &store, |auth| {
-        Ok(auth.is_none())
-    });
-    assert_eq!(other, Ok(true));
-    crate::gitprovider::set_extra_hosts(&[]);
-    let gone = with_auth("https://ghe.example.com/a/b.git", &store, |auth| {
-        Ok(auth.is_none())
-    });
-    assert_eq!(gone, Ok(true));
 }
 
 /// Renames `from` to `to` in `root` as one vault operation (its commit carries the trailers).
@@ -485,8 +460,8 @@ fn a_sync_leaves_out_a_nested_repository() {
     let (dirs, _a, b) = pair("sync-nested");
     crate::git::test_support::nested_repo(&b, "clone");
     fs::write(b.join("y.md"), "y").unwrap();
-    let store = credentials::MemoryStore::default();
-    let report = sync_vault(&b, Some(&ident()), &store).unwrap();
+    let tokens = Tokens::none();
+    let report = sync_vault(&b, Some(&ident()), tokens).unwrap();
     assert!(report.committed && report.pushed, "{report:?}");
     let remote = Repository::open(&dirs[0]).unwrap();
     let tree = remote

@@ -34,10 +34,11 @@ struct AppState {
     vault_root: Mutex<Option<PathBuf>>,
     open_file: Mutex<Option<PathBuf>>,
     clone_cancel: Arc<AtomicBool>,
+    git_hosts: ConfiguredHosts,
 }
 ```
 
-The state is behind a `Mutex` or an atomic because Tauri commands may run on any thread:
+The state is behind a lock or an atomic because Tauri commands may run on any thread:
 
 - `pending_file` — a path waiting to be picked up by `take_pending_file`, set by the CLI-args
   parser, the file-association handler or a second app instance.
@@ -49,6 +50,8 @@ The state is behind a `Mutex` or an atomic because Tauri commands may run on any
 - `vault_root` — the vault root that `find_vault_root` returned last; notes below it may be written.
 - `open_file` — the note last passed to `watch_file`; it and its siblings may be written.
 - `clone_cancel` — set by `git_clone_cancel`, stops the running clone.
+- `git_hosts` — the hosts that may receive a token and the client id of the Enterprise host, set by
+  `git_set_hosts`. A command takes a copy ([vault-git.md](../vault-git.md#hosts-that-may-receive-the-token)).
 
 A third watcher covers the whole vault and keeps the index current. It is not part of `AppState`
 but of the index state (`index_start`, `index/vault_watch.rs`); see

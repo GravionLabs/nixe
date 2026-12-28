@@ -61,7 +61,7 @@ fn the_repair_keeps_a_nested_repository() {
     interrupt_rebase(&b, 0);
     fs::write(b.join("z.md"), "z").unwrap();
 
-    let report = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap();
+    let report = sync_vault(&b, Some(&ident()), Tokens::none()).unwrap();
 
     assert_eq!(report.repaired, vec![Repair::InterruptedRebase]);
     assert_eq!(
@@ -82,7 +82,7 @@ fn a_sync_left_in_the_middle_of_its_rebase_is_cleaned_up_and_pushes_the_local_co
     interrupt_rebase(&b, 0);
 
     // Before the repair every sync failed with "there is an existing rebase in progress".
-    let report = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap();
+    let report = sync_vault(&b, Some(&ident()), Tokens::none()).unwrap();
 
     assert_eq!(report.repaired, vec![Repair::InterruptedRebase]);
     assert!(
@@ -95,7 +95,7 @@ fn a_sync_left_in_the_middle_of_its_rebase_is_cleaned_up_and_pushes_the_local_co
     assert_eq!(on_remote(&dirs[0], "remote.md").as_deref(), Some("remote"));
     // The next sync has nothing left to repair.
     assert_eq!(
-        sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap(),
+        sync_vault(&b, Some(&ident()), Tokens::none()).unwrap(),
         SyncReport::default()
     );
 }
@@ -116,7 +116,7 @@ fn what_was_written_and_committed_during_the_interruption_ends_up_on_the_branch(
     fs::write(b.join("y.md"), "y edited").unwrap();
     fs::write(b.join("new.md"), "new").unwrap();
 
-    let report = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap();
+    let report = sync_vault(&b, Some(&ident()), Tokens::none()).unwrap();
 
     assert_eq!(report.repaired, vec![Repair::InterruptedRebase]);
     assert!(report.committed && report.pushed, "{report:?}");
@@ -145,7 +145,7 @@ fn an_edit_during_the_interruption_that_meets_the_branch_keeps_both_versions() {
     // remote.md came with the rebase; the branch itself does not have it yet.
     fs::write(b.join("remote.md"), "edited while interrupted").unwrap();
 
-    let report = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap();
+    let report = sync_vault(&b, Some(&ident()), Tokens::none()).unwrap();
 
     assert_eq!(report.repaired, vec![Repair::InterruptedRebase]);
     assert!(report.pushed, "{report:?}");
@@ -174,7 +174,7 @@ fn commits_on_a_detached_head_end_up_on_the_branch_and_are_pushed() {
     commit_all(&b, "add x on the detached HEAD").unwrap();
     fs::write(b.join("open.md"), "open").unwrap();
 
-    let report = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap();
+    let report = sync_vault(&b, Some(&ident()), Tokens::none()).unwrap();
 
     assert_eq!(report.repaired, vec![Repair::DetachedHead]);
     assert!(report.committed && report.pushed, "{report:?}");
@@ -198,7 +198,7 @@ fn a_detached_head_that_continues_no_branch_fails_and_is_left_as_it_is() {
     commit_all(&b, "add other on the detached HEAD").unwrap();
     let detached = repo.refname_to_id("HEAD").unwrap();
 
-    let error = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap_err();
+    let error = sync_vault(&b, Some(&ident()), Tokens::none()).unwrap_err();
 
     assert!(error.detail.starts_with("repair-failed:"), "{error}");
     assert_eq!(error.code, crate::command_error::ErrorCode::RepairFailed);

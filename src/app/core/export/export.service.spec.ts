@@ -4,9 +4,7 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke,
   convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn(), ask: vi.fn() }));
@@ -18,6 +16,9 @@ import { SettingsService } from "../settings/settings.service";
 import { MermaidRenderer } from "../markdown/mermaid-renderer";
 import { ExportService } from "./export.service";
 import type { ExportOptions } from "./export-core";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../file/backend";
 
 const options: ExportOptions = { dark: false, pageSize: "A4", pageBreaks: true };
 
@@ -26,6 +27,8 @@ const NOTES: Record<string, string> = {
 };
 
 describe("ExportService", () => {
+  let fake: FakeBackend;
+
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
@@ -45,12 +48,12 @@ describe("ExportService", () => {
         },
       ],
     });
-    invoke.mockReset();
-    invoke.mockImplementation(async (cmd: string, args: Record<string, string>) => {
-      if (cmd === "read_text_file") return NOTES[args["path"]] ?? "";
-      if (cmd === "read_data_uri") return "data:image/png;base64,AAAA";
-      return null;
+    fake = fakeBackend({
+      readDataUri: async () => "data:image/png;base64,AAAA",
+      writeExportFile: async () => undefined,
+      listVaultFiles: async () => [],
     });
+    fake.answer({ readTextFile: async (path) => NOTES[path] ?? "" });
   });
 
   const build = (text: string) =>
@@ -112,10 +115,10 @@ describe("ExportService", () => {
       headless: true,
     });
     expect(file).toBe("/out/Note.html");
-    const write = invoke.mock.calls.find((c) => c[0] === "write_export_file")!;
-    expect(write[1].path).toBe("/out/Note.html");
-    expect(write[1].content).toContain('class="app-dark"');
-    expect(write[1].content).toContain("size: Letter");
+    const [path, content] = vi.mocked(backend.writeExportFile).mock.calls[0]!;
+    expect(path).toBe("/out/Note.html");
+    expect(content).toContain('class="app-dark"');
+    expect(content).toContain("size: Letter");
   });
 
   it("draws a timeline that is wider than the page vertically, without a script", async () => {
@@ -145,20 +148,16 @@ describe("ExportService", () => {
 
     it("asks for the folder and the target and exports", async () => {
       vi.mocked(open).mockResolvedValueOnce("/v/docs").mockResolvedValueOnce("/site");
-      invoke.mockImplementation(async (cmd: string) => (cmd === "export_site" ? 7 : null));
+      fake.answer({ exportSite: async () => 7 });
       const result = await withVault("/v").exportSite();
       expect(result).toEqual({ out: "/site", pages: 7 });
-      expect(invoke).toHaveBeenCalledWith("export_site", {
-        folder: "/v/docs",
-        out: "/site",
-        exclude: [],
-      });
+      expect(backend.exportSite).toHaveBeenCalledWith("/v/docs", "/site");
     });
 
     it("does nothing when a dialog is cancelled", async () => {
       vi.mocked(open).mockResolvedValueOnce("/v/docs").mockResolvedValueOnce(null);
       expect(await withVault("/v").exportSite()).toBeNull();
-      expect(invoke).not.toHaveBeenCalledWith("export_site", expect.anything());
+      expect(backend.exportSite).not.toHaveBeenCalled();
     });
 
     it("needs a vault", async () => {

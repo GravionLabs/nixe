@@ -51,7 +51,7 @@ fn a_review_finish_during_a_held_lock_waits_and_then_runs() {
             &[note("a.md", vec![accept(0), accept(1)])],
             true,
             None,
-            &MemoryStore::default(),
+            Tokens::none(),
         )
     });
     thread::sleep(Duration::from_millis(100));
