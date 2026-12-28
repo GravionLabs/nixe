@@ -85,7 +85,10 @@ await expect
 
 `pnpm e2e` runs `playwright test` (`playwright.config.ts`) against the demo dev server (it starts
 `pnpm start:demo` or reuses a running one) in Chromium, in a light and a dark project, with reduced
-motion. `e2e/epub.e2e.ts` and `e2e/pdf.e2e.ts` also run in a `webkit` project (the engine of the app
+motion. The light project runs every test. The dark project runs only the tests tagged `@theme`, those
+whose result depends on the theme (the comment in `playwright.config.ts` says when a test gets the tag);
+with `E2E_DARK_ALL=1` it runs every test. Only the release sets it: `release.yml` runs all tests of both
+themes on a push to `main`, and nothing is published when they fail ([releasing.md](../releasing.md#order-of-a-release)). `e2e/epub.e2e.ts` and `e2e/pdf.e2e.ts` also run in a `webkit` project (the engine of the app
 on Linux and macOS, see [epub.md](epub.md) "Keys" and [pdf.md](pdf.md) "Tests"). The first run needs
 `pnpm exec playwright install chromium webkit`. CI runs the tests in three
 parallel `e2e` jobs (Chromium 1/2, Chromium 2/2, WebKit; a matrix in `.github/workflows/ci.yml`), so that
@@ -148,7 +151,7 @@ screens of the demo build:
 | `phone-tab-overview` | The tab overview on a phone (390 px). The note behind it has no code block: axe reads the dimmed page as well. |
 
 The project `light` runs all rules of these tags. The project `dark` runs `color-contrast` alone, as
-only the colors differ; its key in the baseline ends in ` (dark)` (`"editor (dark)"`). A violation of
+only the colors differ; the scans are tagged `@theme`, so it scans every screen also outside of a release; its key in the baseline ends in ` (dark)` (`"editor (dark)"`). A violation of
 impact `serious` or `critical` fails the run. The helper is `e2e/a11y.ts`.
 
 The violations that already exist are in `e2e/a11y-baseline.json`, a list of rule ids per screen. It

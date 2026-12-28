@@ -239,16 +239,18 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
 const DARK = " (dark)";
 
 for (const [name, open] of Object.entries(SCREENS)) {
-  test(`the ${name} screen has no new serious accessibility violation`, async ({
-    page,
-  }, testInfo) => {
-    await ready(page);
-    await open(page);
-    // Only the colors differ between the themes, so `dark` checks the contrast alone.
-    const dark = testInfo.project.name === "dark";
-    const violations = await scan(page, dark ? ["color-contrast"] : undefined);
-    expect(compareWithBaseline(dark ? name + DARK : name, violations, baseline)).toEqual([]);
-  });
+  test(
+    `the ${name} screen has no new serious accessibility violation`,
+    { tag: "@theme" },
+    async ({ page }, testInfo) => {
+      await ready(page);
+      await open(page);
+      // Only the colors differ between the themes, so `dark` checks the contrast alone.
+      const dark = testInfo.project.name === "dark";
+      const violations = await scan(page, dark ? ["color-contrast"] : undefined);
+      expect(compareWithBaseline(dark ? name + DARK : name, violations, baseline)).toEqual([]);
+    },
+  );
 }
 
 test("the baseline names only scanned screens", () => {
@@ -278,13 +280,17 @@ test("a baselined violation passes and one that is gone fails as stale", async (
   ]);
 });
 
-test("the contrast scan sees the color theme of the project", async ({ page }, testInfo) => {
-  // Readable in the light theme, gray on near black in the dark one.
-  await page.setContent(
-    fixturePage(
-      "<style>body{background:#fff;color:#000}@media (prefers-color-scheme:dark){body{background:#111;color:#333}}</style><p>Text</p>",
-    ),
-  );
-  const rules = (await scan(page, ["color-contrast"])).map((v) => v.rule);
-  expect(rules).toEqual(testInfo.project.name === "dark" ? ["color-contrast"] : []);
-});
+test(
+  "the contrast scan sees the color theme of the project",
+  { tag: "@theme" },
+  async ({ page }, testInfo) => {
+    // Readable in the light theme, gray on near black in the dark one.
+    await page.setContent(
+      fixturePage(
+        "<style>body{background:#fff;color:#000}@media (prefers-color-scheme:dark){body{background:#111;color:#333}}</style><p>Text</p>",
+      ),
+    );
+    const rules = (await scan(page, ["color-contrast"])).map((v) => v.rule);
+    expect(rules).toEqual(testInfo.project.name === "dark" ? ["color-contrast"] : []);
+  },
+);

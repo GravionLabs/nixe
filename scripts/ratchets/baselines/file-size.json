@@ -1,5 +1,5 @@
 {
-  "e2e/epub.e2e.ts": 711,
+  "e2e/epub.e2e.ts": 558,
   "e2e/pdf.e2e.ts": 542,
   "scripts/screenshots/views.mjs": 676,
   "src-tauri/src/bases/date.rs": 655,
