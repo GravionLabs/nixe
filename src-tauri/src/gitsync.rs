@@ -410,7 +410,7 @@ fn sync_locked(
     fallback: Option<&crate::git::Identity>,
     store: &dyn TokenStore,
 ) -> Result<SyncReport, CommandError> {
-    use crate::git::{Git2Backend, GitBackend};
+    use crate::git::Git2Backend;
     let Ok(repo) = Repository::open(dir) else {
         return Err(crate::git::not_a_repository());
     };

@@ -7,7 +7,7 @@ use git2::Repository;
 use serde::Serialize;
 
 use super::commit::vault_commit;
-use super::{e, Git2Backend, GitBackend, Identity};
+use super::{e, Git2Backend, Identity};
 use crate::command_error::{CommandError, ErrorCode};
 
 /// Trailer of a commit that one structural operation wrote (#241): `Nixe-Operation: rename`.
