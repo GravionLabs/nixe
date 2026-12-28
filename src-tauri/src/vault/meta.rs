@@ -13,10 +13,12 @@ use super::resolve::parse_target;
 pub(crate) use code_lines::cases;
 pub(crate) use code_lines::{closes_fence, opens_fence, CodeLines};
 use file_links::{file_link, html_links, link_destination, markdown_link, reference_definition};
-use tags::{is_tag_key, Prose, Source};
+use tags::{is_tag_key, prose_tags};
 
+mod blocks;
 mod code_lines;
 pub(in crate::vault) mod file_links;
+mod prose;
 pub(in crate::vault) mod tags;
 mod targets;
 
@@ -317,14 +319,16 @@ static TASK_LINE: LazyLock<Regex> = LazyLock::new(|| {
 fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
     let mut code = CodeLines::default();
     let mut in_comment = false;
-    let mut prose = Prose::default();
+    // Without comments and code, each line at its offset.
+    let mut prose = String::new();
+    let mut breaks = 0;
 
     for (offset, line) in body.lines().enumerate() {
         if code.is_code(line, in_comment) {
             continue;
         }
-        let source = Source { line, in_comment };
-        let Masked { text, plain, .. } = mask(line, &mut in_comment);
+        let was_in_comment = in_comment;
+        let Masked { text, plain } = mask(line, &mut in_comment);
         if let Some(heading) = heading(&text) {
             meta.headings.push(heading);
         }
@@ -334,7 +338,10 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
         let (links, markdown_links) = (meta.links.len(), meta.markdown_links.len());
         let file_links = meta.file_links.len();
         meta.file_links.extend(reference_definition(&plain));
-        prose.push(offset, source, &plain, &scan_links(&plain, meta, false));
+        scan_links(&plain, meta, false);
+        prose.extend(std::iter::repeat_n('\n', offset - breaks));
+        breaks = offset;
+        prose.push_str(&plain);
         let number = first_line + offset;
         meta.links[links..].iter_mut().for_each(|l| l.line = number);
         meta.markdown_links[markdown_links..]
@@ -343,7 +350,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
         meta.file_links[file_links..]
             .iter_mut()
             .for_each(|l| l.line = number);
-        if source.in_comment {
+        if was_in_comment {
             continue;
         }
         if let Some(found) = TASK_LINE.captures(line) {
@@ -358,7 +365,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
             });
         }
     }
-    let inline_tags = prose.tags();
+    let inline_tags = prose_tags(body);
     for task in &mut meta.tasks {
         let line = task.line - first_line;
         let own = &inline_tags[inline_tags.partition_point(|t| t.line < line)..];
@@ -371,7 +378,7 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
     for tag in inline_tags {
         push_unique(&mut meta.tags, tag.name);
     }
-    html_links(&prose.text, first_line, &mut meta.file_links);
+    html_links(&prose, first_line, &mut meta.file_links);
 }
 
 /// The prose of a note for text search: `(line number, line)` for every line outside the
@@ -455,19 +462,6 @@ struct Masked {
     text: String,
     /// `text` with each code span as one space.
     plain: String,
-    /// `(offset in plain, bytes left out of the line before it)` wherever the second one changes.
-    left_out: Vec<(usize, usize)>,
-}
-
-impl Masked {
-    /// Appends `part` of the line, which starts at `at` there, to `plain`.
-    fn push_plain(&mut self, part: &str, at: usize) {
-        let left_out = at - self.plain.len();
-        if self.left_out.last().map_or(0, |(_, n)| *n) != left_out {
-            self.left_out.push((self.plain.len(), left_out));
-        }
-        self.plain.push_str(part);
-    }
 }
 
 /// One pass over a line. `in_comment` carries a comment across lines.
@@ -475,7 +469,6 @@ fn mask(line: &str, in_comment: &mut bool) -> Masked {
     let mut out = Masked {
         text: String::with_capacity(line.len()),
         plain: String::with_capacity(line.len()),
-        left_out: Vec::new(),
     };
     let mut i = 0;
     while i < line.len() {
@@ -494,12 +487,12 @@ fn mask(line: &str, in_comment: &mut bool) -> Masked {
                 Some(close) => {
                     let end = n + close + n;
                     out.text.push_str(&rest[..end]);
-                    out.push_plain(" ", i);
+                    out.plain.push(' ');
                     i += end;
                 }
                 None => {
                     out.text.push_str(&rest[..n]);
-                    out.push_plain(&rest[..n], i);
+                    out.plain.push_str(&rest[..n]);
                     i += n;
                 }
             }
@@ -509,7 +502,7 @@ fn mask(line: &str, in_comment: &mut bool) -> Masked {
         } else {
             let len = rest.chars().next().map_or(1, char::len_utf8);
             out.text.push_str(&rest[..len]);
-            out.push_plain(&rest[..len], i);
+            out.plain.push_str(&rest[..len]);
             i += len;
         }
     }

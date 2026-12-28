@@ -7,23 +7,19 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::tags::Source;
+use super::prose::Prose;
 use links::{definitions, link_targets};
-use paragraphs::Paragraphs;
 
-mod links;
-mod paragraphs;
+pub(super) mod links;
 
-/// `rest` (the prose `text` with its links blanked, of the same length) with the insides of the
-/// addresses, HTML tags and comments and the targets of links and definitions blanked byte for byte.
-/// `sources` are the lines of `text` as they stand in the note.
+/// The text of `prose` with its links, the insides of the addresses, HTML tags and comments and the
+/// targets of links and definitions blanked byte for byte.
 /// `scan_links` reads one line; here a link, a definition or a tag may span the lines of a paragraph.
-pub(super) fn blank_targets(text: &str, rest: &str, sources: &[Source]) -> String {
+pub(super) fn blank_targets(prose: &Prose) -> String {
+    let Prose { text, rest, .. } = prose;
     let mut out = rest.as_bytes().to_vec();
-    let paragraphs = Paragraphs::new(text, sources);
-    let text = &paragraphs.text;
-    let (mut spans, html) = addresses_and_html(&paragraphs);
-    for place in &paragraphs.places {
+    let (mut spans, html) = addresses_and_html(prose);
+    for place in &prose.places {
         spans.extend(definitions(text, place));
         spans.extend(link_targets(text, rest, place.clone(), &html));
     }
@@ -35,7 +31,7 @@ pub(super) fn blank_targets(text: &str, rest: &str, sources: &[Source]) -> Strin
         }
     }
     // The spans end at the borders of chars, so nothing is replaced here.
-    String::from_utf8(out).unwrap_or_else(|_| rest.to_string())
+    String::from_utf8(out).unwrap_or_else(|_| rest.clone())
 }
 
 /// An escaped char, which starts none of the others, or one of them: `comment`, `tag` (or an
@@ -67,8 +63,8 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The addresses, and the HTML tags, comments and `<addresses>`.
-fn addresses_and_html(paragraphs: &Paragraphs) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
-    let text = &paragraphs.text;
+fn addresses_and_html(prose: &Prose) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+    let text = &prose.text;
     let (mut addresses, mut html) = (Vec::new(), Vec::new());
     let mut at = 0;
     while let Some(found) = TOKEN.captures_at(text, at) {
@@ -81,12 +77,12 @@ fn addresses_and_html(paragraphs: &Paragraphs) -> (Vec<Range<usize>>, Vec<Range<
                 addresses.push(whole);
             }
         } else if found.name("comment").is_some() || found.name("tag").is_some() {
-            let is_block = paragraphs.is_block(&whole);
+            let is_block = prose.is_block(&whole);
             // A comment that starts its line is a block of its own and goes on behind a blank line.
-            let is_one = if found.name("comment").is_some() && paragraphs.starts_line(whole.start) {
+            let is_one = if found.name("comment").is_some() && prose.starts_line(whole.start) {
                 is_block
             } else {
-                paragraphs.is_in_one(&whole) || (is_block && !has_blank_line(&text[whole.clone()]))
+                prose.is_in_one(&whole) || (is_block && !has_blank_line(&text[whole.clone()]))
             };
             if is_one {
                 html.push(whole);
@@ -274,6 +270,109 @@ mod tests {
             "1.  [a\n    # b\nc](#x)",
             "- [a\n  ==\n  b](#x)",
             "> - [a\n> 2. b](#x)",
+        ] {
+            assert_eq!(extract(text).tags, ["x"], "{text}");
+        }
+    }
+
+    /// As above, the results are those of the reader.
+    #[test]
+    fn a_code_span_on_several_lines_holds_no_tag() {
+        for text in [
+            "run `git log\n--grep #x` now",
+            "`a\r\n#x b`",
+            "`a\n#x\nb`",
+            "``a ` b\n #x ` c``",
+            "> `a\n> #x b`",
+            "> `a\n#x b`",
+            "- `a\n  #x b`",
+            "`a\n    #x b`",
+            // The first backtick of the second line closes, so the next one opens.
+            "`a\nb` c `d #x`",
+            "`a %%\n#x b`",
+            "a ``` #x\n    ```",
+            "` #x\n12. ~~~\n`",
+            "> `a\n[^1]: #x `",
+            ">\t~~~\n>a #x",
+            "\\`a` #x `",
+        ] {
+            assert!(extract(text).tags.is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_tag_outside_of_a_code_span_on_several_lines_is_a_tag() {
+        for text in [
+            "`a\n\n#x b`",
+            "`a\n- #x b`",
+            "`a\n[^1]: #x b`",
+            "# `a\n#x b`",
+            "`a\n# b\n#x `",
+            "`a\n```\n```\n#x `",
+            "``a\n#x b`",
+            "`a\nb` #x `c`",
+            "`a\nb` #x",
+            "`a %%\nb` #x",
+            "%%`%%a\n#x b`",
+            "\\`a\n#x b`",
+        ] {
+            assert_eq!(extract(text).tags, ["x"], "{text}");
+        }
+    }
+
+    #[test]
+    fn indented_code_holds_no_tag() {
+        for text in [
+            "    #x",
+            "\t#x",
+            "text\n\n    #x\n",
+            "text\r\n\r\n    #x\r\n",
+            "text\n\n    a\n\n    #x",
+            "text\n\n    - #x",
+            "text\n\n    > #x",
+            "# H\n    #x",
+            "***\n    #x",
+            "- a\n\n      #x\n",
+            "-     #x",
+            "- a\n  - b\n\n        #x",
+            "1000000. a\n\n      #x",
+            "[a]: b\n    #x",
+            "> [a]:\n> b\n> 'c'\n>     #x",
+            "[a]: b\n[c]: d\n    #x",
+            "- <!-- a\n>     #x",
+            "- \n\n    #x",
+            "> - a\n      \n>     #x",
+            "- <!-- a\n-     #x",
+            ">     #x",
+            "> a\n>\n>     #x",
+            "> - a\n\n>     #x",
+            "> a\n    \n    #x",
+            "- a\n```\nb\n```\n\n    #x",
+            "[^1]: a\n\n        #x",
+            "%%a%%\n    #x",
+            "<!-- a -->\n    #x",
+            "<!--\n\n#x\n\n    -->",
+        ] {
+            assert!(extract(text).tags.is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_indented_line_that_is_no_code_keeps_its_tag() {
+        for text in [
+            "text\n    #x",
+            "> text\n    #x",
+            "- a\n      #x",
+            "   #x",
+            "- a\n\n    #x",
+            "1. a\n\n   - b\n\n        #x",
+            ">\t#x",
+            "> - a\n>\n>   #x",
+            "[^1]: a\n\n    #x",
+            "text\n\n    %% `\n\n#x `",
+            "text\n\n    a\n#x",
+            "[a]: b c\n    #x",
+            "- [a]: b\n    #x",
         ] {
             assert_eq!(extract(text).tags, ["x"], "{text}");
         }

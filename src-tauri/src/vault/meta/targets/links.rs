@@ -78,7 +78,7 @@ fn link_end(bytes: &[u8], at: usize) -> Option<usize> {
 }
 
 /// The targets and titles of the definitions `[label]: target "title"` at the start of `place`.
-pub(super) fn definitions(text: &str, place: &Range<usize>) -> Vec<Range<usize>> {
+pub(in crate::vault::meta) fn definitions(text: &str, place: &Range<usize>) -> Vec<Range<usize>> {
     let bytes = &text.as_bytes()[..place.end];
     let mut out = Vec::new();
     let mut at = place.start;

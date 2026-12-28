@@ -3,8 +3,9 @@
 
 use std::ops::Range;
 
+use super::prose::Prose;
+use super::split_frontmatter;
 use super::targets::blank_targets;
-use super::{mask, scan_links, split_frontmatter, CodeLines, NoteMeta};
 
 fn is_tag_char(c: char) -> bool {
     c.is_alphabetic() || c.is_numeric() || matches!(c, '_' | '-' | '/')
@@ -82,67 +83,32 @@ pub(in crate::vault) fn tag_name(name: &str) -> Result<&str, String> {
     Ok(name)
 }
 
-/// The prose lines of a body at their line offsets, the others empty: an HTML tag may span several.
-#[derive(Default)]
-pub(super) struct Prose<'a> {
-    /// The lines without comments and code.
-    pub text: String,
-    /// `text` with its links blanked, of the same length.
-    rest: String,
-    /// The same lines as they stand in the note; a line of code is empty.
-    sources: Vec<Source<'a>>,
-}
-
-/// A line of the body as it stands in the note.
-#[derive(Clone, Copy, Default)]
-pub(super) struct Source<'a> {
-    pub line: &'a str,
-    /// A comment of an earlier line is still open where it starts.
-    pub in_comment: bool,
-}
-
-/// A tag of [`Prose`].
+/// A tag of a body.
 pub(super) struct ProseTag {
     pub name: String,
     /// The offset of its line in the body.
     pub line: usize,
-    /// Where `name` stands in that line of the prose.
-    at: Range<usize>,
+    /// The places of `name` in that line, see [`BodyTag`].
+    places: Vec<Range<usize>>,
 }
 
-impl<'a> Prose<'a> {
-    /// Adds the line `offset` of the body: `source`, `plain` without its comments and code, and
-    /// `rest` with its links blanked too.
-    pub(super) fn push(&mut self, offset: usize, source: Source<'a>, plain: &str, rest: &str) {
-        let breaks = offset - self.sources.len().saturating_sub(1);
-        for (text, line) in [(&mut self.text, plain), (&mut self.rest, rest)] {
-            text.extend(std::iter::repeat_n('\n', breaks));
-            text.push_str(line);
-        }
-        self.sources.resize(offset, Source::default());
-        self.sources.push(source);
+/// The tags of `body` in the order of the text.
+pub(super) fn prose_tags(body: &str) -> Vec<ProseTag> {
+    if !body.contains('#') {
+        return Vec::new();
     }
-
-    /// The tags in the order of the text.
-    pub(super) fn tags(&self) -> Vec<ProseTag> {
-        if !self.rest.contains('#') {
-            return Vec::new();
-        }
-        let rest = blank_targets(&self.text, &self.rest, &self.sources);
-        let (mut line, mut line_start) = (0, 0);
-        scan_tags(&rest)
-            .map(|at| {
-                let between = &rest[line_start..at.start];
-                line += between.matches('\n').count();
-                line_start += between.rfind('\n').map_or(0, |i| i + 1);
-                ProseTag {
-                    name: rest[at.clone()].to_string(),
-                    line,
-                    at: at.start - line_start..at.end - line_start,
-                }
-            })
-            .collect()
-    }
+    let prose = Prose::new(body);
+    let rest = blank_targets(&prose);
+    scan_tags(&rest)
+        .map(|at| {
+            let line = prose.line(at.start);
+            ProseTag {
+                places: prose.places_in_note(line, &at),
+                name: rest[at].to_string(),
+                line,
+            }
+        })
+        .collect()
 }
 
 /// A tag in the body of a note.
@@ -157,52 +123,16 @@ pub(in crate::vault) struct BodyTag {
 pub(in crate::vault) fn body_tags(text: &str) -> Vec<BodyTag> {
     let bare = text.strip_prefix('\u{feff}').unwrap_or(text);
     let body = split_frontmatter(bare).map_or(bare, |(_, body)| body);
-    let mut prose = Prose::default();
-    // Where each line starts in the note, and what `mask` left out of it.
-    let mut lines = Vec::new();
-    let mut code = CodeLines::default();
-    let mut in_comment = false;
-    let mut start = text.len() - body.len();
-    for (offset, raw) in body.split_inclusive('\n').enumerate() {
-        // `lines` drops the line break as it does for the index.
-        let line = raw.lines().next().unwrap_or("");
-        let mut left_out = Vec::new();
-        if !code.is_code(line, in_comment) {
-            let source = Source { line, in_comment };
-            let masked = mask(line, &mut in_comment);
-            let rest = scan_links(&masked.plain, &mut NoteMeta::default(), false);
-            prose.push(offset, source, &masked.plain, &rest);
-            left_out = masked.left_out;
-        }
-        lines.push((start, left_out));
-        start += raw.len();
-    }
-    let tags = prose.tags().into_iter().map(|tag| {
-        let (start, left_out) = &lines[tag.line];
+    let body_start = text.len() - body.len();
+    let mut starts = vec![body_start];
+    starts.extend(body.match_indices('\n').map(|(at, _)| body_start + at + 1));
+    let tags = prose_tags(body).into_iter().map(|tag| {
+        let start = starts[tag.line];
+        let places = tag.places.iter();
         BodyTag {
-            places: places(left_out, &tag.at, *start),
+            places: places.map(|at| at.start + start..at.end + start).collect(),
             name: tag.name,
         }
     });
     tags.collect()
-}
-
-/// Where the bytes `range` of a masked line stand in the note, whose line starts at `start`;
-/// `left_out` is that of `Masked`.
-fn places(left_out: &[(usize, usize)], range: &Range<usize>, start: usize) -> Vec<Range<usize>> {
-    let mut shift = start;
-    let mut from = range.start;
-    let mut out = Vec::new();
-    for (at, left_out) in left_out {
-        if *at >= range.end {
-            break;
-        }
-        if *at > from {
-            out.push(from + shift..at + shift);
-            from = *at;
-        }
-        shift = start + left_out;
-    }
-    out.push(from + shift..range.end + shift);
-    out
 }

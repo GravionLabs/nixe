@@ -3,7 +3,7 @@
 //! (`site::comments`). Each of them reads a note line by line and asks `CodeLines`.
 
 /// The open code block, if any, while a note is read line by line.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct CodeLines {
     fence: Option<Fence>,
     nested: Option<NestedFence>,
@@ -40,14 +40,21 @@ impl CodeLines {
         self.nested = NestedFence::open(line);
         self.nested.is_some()
     }
+
+    /// Whether the last line left a block open.
+    pub(super) fn is_open(&self) -> bool {
+        self.fence.is_some() || self.nested.is_some()
+    }
 }
 
+#[derive(Clone)]
 pub(crate) struct Fence {
     marker: u8,
     len: usize,
 }
 
 /// A fence inside a quote or a list item, which `opens_fence` does not see.
+#[derive(Clone)]
 struct NestedFence {
     fence: Fence,
     quotes: usize,
@@ -73,8 +80,7 @@ impl NestedFence {
             let content = rest.trim_start();
             if let Some(inner) = content.strip_prefix('>') {
                 quotes += 1;
-                rest = inner.strip_prefix(' ').unwrap_or(inner);
-                column = 0;
+                (rest, column) = behind_quote(inner);
                 after_marker = false;
                 continue;
             }
@@ -106,16 +112,16 @@ impl NestedFence {
 
     /// The fence ends at its closing line, or where the quote or the list item ends.
     fn place(&self, line: &str) -> NestedLine {
-        let mut rest = line;
+        let (mut rest, mut column) = (line, 0);
         // A `>` beyond the quotes of the fence belongs to the code.
         for _ in 0..self.quotes {
             let Some(inner) = rest.trim_start().strip_prefix('>') else {
                 return NestedLine::Outside;
             };
-            rest = inner.strip_prefix(' ').unwrap_or(inner);
+            (rest, column) = behind_quote(inner);
         }
         let content = rest.trim_start();
-        let indent = indent_to(0, &rest[..rest.len() - content.len()]);
+        let indent = indent_to(column, &rest[..rest.len() - content.len()]);
         if !content.is_empty() && indent < self.min_indent {
             NestedLine::Outside
         } else if closes_fence(content, &self.fence) {
@@ -123,6 +129,15 @@ impl NestedFence {
         } else {
             NestedLine::Inside
         }
+    }
+}
+
+/// What follows the blank that belongs to a `>`, and its column behind it. A tab reaches further
+/// than that blank.
+fn behind_quote(inner: &str) -> (&str, usize) {
+    match inner.strip_prefix('\t') {
+        Some(rest) => (rest, 2),
+        None => (inner.strip_prefix(' ').unwrap_or(inner), 0),
     }
 }
 
