@@ -57,6 +57,33 @@ fn orphans_have_no_link_in_or_out_and_daily_notes_are_none() {
 }
 
 #[test]
+fn weekly_and_monthly_notes_are_no_orphans_and_stay_in_the_other_lists() {
+    let (_dir, conn) = indexed(&[
+        ("journal/2026-11-16.md", "day"),
+        ("journal/2026-W47.md", "[[Missing]]"),
+        ("journal/2026-11.md", "month"),
+        ("other/2026-11.md", "same name"),
+        ("journal/2026-W60.md", "no such week"),
+        ("journal/2026-13.md", "no such month"),
+        ("journal/2026-W05 Ideas.md", "ideas"),
+    ]);
+    let r = plain_report(&conn).unwrap();
+    assert_eq!(
+        orphan_paths(&r),
+        [
+            "journal/2026-13.md",
+            "journal/2026-W05 Ideas.md",
+            "journal/2026-W60.md"
+        ]
+    );
+    assert_eq!(r.broken_links[0].source, "journal/2026-W47.md");
+    assert_eq!(
+        r.duplicates[0].paths,
+        ["journal/2026-11.md", "other/2026-11.md"]
+    );
+}
+
+#[test]
 fn duplicate_basenames_are_grouped() {
     let (_dir, conn) = indexed(&[
         ("Note.md", ""),
@@ -109,7 +136,7 @@ fn excluded_folders_are_left_out_of_every_list() {
     assert_eq!(all.duplicates.len(), 1);
     assert_eq!(all.unused_attachments, ["archive/pic.png"]);
     let exclude = ["templates".to_string(), "archive/".to_string()];
-    let kept = report(&conn, &exclude, &DailyPattern::default()).unwrap();
+    let kept = report(&conn, &exclude, &DatedNotes::default()).unwrap();
     assert!(kept.broken_links.is_empty());
     assert!(kept.duplicates.is_empty());
     assert!(kept.unused_attachments.is_empty());
@@ -144,7 +171,7 @@ fn missing_anchors_are_reported_apart_from_missing_notes() {
     std::fs::write(vault.join("doc.pdf"), "pdf").unwrap();
     let mut conn = crate::index::open(&dir.join("index.db")).unwrap();
     crate::index::scan(&mut conn, &vault, |_| {}).unwrap();
-    let r = report(&conn, &["archive".to_string()], &DailyPattern::default()).unwrap();
+    let r = report(&conn, &["archive".to_string()], &DatedNotes::default()).unwrap();
     let got: Vec<_> = r
         .missing_anchors
         .iter()
@@ -178,7 +205,7 @@ fn large_attachments_are_listed_biggest_first() {
         &conn,
         &["archive".to_string()],
         1000,
-        &DailyPattern::default(),
+        &DatedNotes::default(),
     )
     .unwrap();
     let got: Vec<_> = r
@@ -200,7 +227,7 @@ fn orphans_leave_out_the_daily_notes_of_the_vaults_format() {
     std::fs::write(vault.join("2026-12-19.md"), "other").unwrap();
     let mut conn = crate::index::open(&dir.join("index.db")).unwrap();
     crate::index::scan(&mut conn, &vault, |_| {}).unwrap();
-    let daily = DailyPattern::of_vault(&vault);
+    let daily = DatedNotes::of_vault(&vault);
     let r = report_with(&conn, &[], LARGE_ATTACHMENT_BYTES, &daily).unwrap();
     let got: Vec<_> = r.orphans.iter().map(|n| n.path.as_str()).collect();
     assert_eq!(got, ["2026-12-19.md"]);

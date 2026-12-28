@@ -5,37 +5,32 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, FixedOffset, NaiveTime};
+use chrono::{DateTime, FixedOffset};
 
 use crate::cli::CliError;
 use crate::cli_write::{appended, open_in_viewer};
 use crate::daily;
 use crate::fileops::DailyNotesConfig;
-use crate::moment::{Locale, Period};
+use crate::moment::{midnight, Locale, Period};
 use crate::vault::config::Config;
-
-const WEEKLY_FORMAT: &str = "gggg-[W]ww";
-const MONTHLY_FORMAT: &str = "YYYY-MM";
 
 /// The section of `period`; a missing format is the default one.
 fn notes_config(config: &Config, period: Period) -> DailyNotesConfig {
-    let (folder, format, default, template) = match period {
+    let (folder, format, template) = match period {
         Period::Week => (
             config.weekly_folder(),
             config.weekly_format(),
-            WEEKLY_FORMAT,
             config.weekly_template(),
         ),
         Period::Month => (
             config.monthly_folder(),
             config.monthly_format(),
-            MONTHLY_FORMAT,
             config.monthly_template(),
         ),
     };
     DailyNotesConfig {
         folder,
-        format: Some(format.unwrap_or_else(|| default.to_string())),
+        format: Some(format.unwrap_or_else(|| period.default_format().to_string())),
         template,
     }
 }
@@ -46,8 +41,7 @@ fn ensure(root: &Path, period: Period, now: &DateTime<FixedOffset>) -> Result<Pa
     let config = notes_config(&Config::load(root), period);
     let format = config.format.as_deref().unwrap_or_default();
     let first = period.first_day(now.date_naive(), format, Locale::of_vault(root));
-    // The name depends on the day alone, so a token of the time or the offset does not split a period.
-    let named = first.and_time(NaiveTime::MIN).and_utc().fixed_offset();
+    let named = midnight(first);
     let filled = first
         .and_time(now.time())
         .and_local_timezone(*now.offset())

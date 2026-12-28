@@ -6,7 +6,7 @@ use std::path::Path;
 use super::{one_root, CliError, Parsed};
 use crate::index::{self, scan};
 use crate::links::dead::{self, DeadLink, LinkNote};
-use crate::moment::DailyPattern;
+use crate::moment::DatedNotes;
 
 /// `nixe check`: prints the health report; fails (exit 1) when a link, its heading or its block
 /// is missing, or a web link is dead or the web links could not be checked.
@@ -44,7 +44,7 @@ fn run_with(
     let root = one_root("check", p, cwd, app_data)?;
     let mut conn = index::open(&index::index_path(app_data, &root))?;
     scan(&mut conn, &root, |_| {})?;
-    let report = index::health::report(&conn, &p.exclude, &DailyPattern::of_vault(&root))?;
+    let report = index::health::report(&conn, &p.exclude, &DatedNotes::of_vault(&root))?;
     // Opt-in: the only part of `check` that uses the network.
     let mut offline = false;
     let dead = if p.links {
