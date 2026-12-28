@@ -427,3 +427,6 @@ fn markers(
         out.end = at + marker;
     }
 }
+
+#[cfg(test)]
+mod tests;
