@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
+import { hxFuzzyRank } from "@gravionlabs/helix-ui";
 import { ask } from "@tauri-apps/plugin-dialog";
 
 import { EditorService } from "../editor/editor.service";
@@ -7,7 +8,6 @@ import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { basename, joinPath } from "../markdown/paths";
 import { SettingsService } from "../settings/settings.service";
-import { fuzzyScore } from "../switcher/fuzzy";
 import { VaultUndoService } from "../workspace/vault-undo.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { describeChanges, headingLineAt, headingTextAt, targetNotePath } from "./composer-core";
@@ -46,13 +46,11 @@ export class ComposerService {
     const files = (this.workspace.vaultFiles() ?? []).filter((p) => /\.md$/iu.test(p));
     const source = this.relative(this.doc.path());
     const q = this.query().trim();
-    const notes = files
-      .filter((p) => p !== source)
-      .map((path) => ({ path, score: q ? fuzzyScore(q, path.replace(/\.md$/iu, "")) : 0 }))
-      .filter((m): m is { path: string; score: number } => m.score !== null)
-      .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    // Sorted by path first: equal matches keep that order, and so does an empty query.
+    const others = files.filter((p) => p !== source).sort((a, b) => a.localeCompare(b));
+    const notes = hxFuzzyRank(others, q, (path) => path.replace(/\.md$/iu, ""))
       .slice(0, MAX_OPTIONS)
-      .map((m): TargetOption => ({ path: m.path, create: false }));
+      .map(({ item }): TargetOption => ({ path: item, create: false }));
     const typed = this.job?.kind === "extract" && q ? targetNotePath(q, "") : null;
     if (typed && typed !== source && !files.some((p) => p.toLowerCase() === typed.toLowerCase())) {
       notes.push({ path: typed, create: true });

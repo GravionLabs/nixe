@@ -114,6 +114,37 @@ describe("noteOptions", () => {
   });
 });
 
+describe("options ranked with the matching of Helix", () => {
+  const headings = ["Release plan", "Plan", "Sample lane"].map((text) => ({ level: 2, text }));
+
+  it("orders headings by match, without chance matches when there are better ones", () => {
+    expect(headingOptions(headings, "plan").map((o) => o.label)).toEqual(["Plan", "Release plan"]);
+    expect(headingOptions(headings, "").map((o) => o.label)).toEqual([
+      "Release plan",
+      "Plan",
+      "Sample lane",
+    ]);
+  });
+
+  it("finds a block by its id or its text", () => {
+    const blocks = [
+      { id: "a1", text: "Release plan" },
+      { id: "plan", text: "Other" },
+      { id: "c3", text: "Nothing" },
+    ];
+    expect(blockOptions(blocks, "plan").map((o) => o.label)).toEqual(["plan", "a1"]);
+  });
+
+  it("keeps the tags in the order of their use", () => {
+    const tags = [
+      { tag: "work/plan", count: 9 },
+      { tag: "sample/lane", count: 5 },
+      { tag: "plan", count: 1 },
+    ];
+    expect(tagOptions(tags, "plan").map((o) => o.label)).toEqual(["work/plan", "plan"]);
+  });
+});
+
 describe("headingsOf and blocksOf", () => {
   const text = [
     "---",

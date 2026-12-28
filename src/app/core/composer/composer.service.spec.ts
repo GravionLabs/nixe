@@ -89,6 +89,18 @@ describe("ComposerService", () => {
     expect(composer.options()[0]).toEqual({ path: "Sub/Cee.md", create: false });
   });
 
+  it("orders the notes by match, equal ones by path", async () => {
+    workspace.vaultFiles.set(["z/Plan.md", "Release plan.md", "a/Plan.md", "Sample lane.md"]);
+    await composer.mergeInto();
+    composer.setQuery("plan");
+    expect(composer.options().map((o) => o.path)).toEqual([
+      "a/Plan.md",
+      "z/Plan.md",
+      "Release plan.md",
+    ]);
+    workspace.vaultFiles.set(["A.md", "B.md", "Sub/Cee.md", "img.png"]);
+  });
+
   it("offers only existing notes when merging", async () => {
     await composer.mergeInto();
     composer.setQuery("Fresh");

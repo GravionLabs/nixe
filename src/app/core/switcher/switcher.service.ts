@@ -33,13 +33,25 @@ export class SwitcherService {
 
   /** The notes and PDFs matching `query`, best first, cut to the list length; empty query: recent notes first. */
   search(query: string): { matches: SwitcherMatch[]; truncated: boolean } {
-    // `root:name` narrows the list to the notes of that root (#117).
-    const { roots, text } = splitRootFilter(query);
-    const entries = roots.length
-      ? this.entries().filter((e) => e.root && roots.includes(e.root.toLowerCase()))
-      : this.entries();
+    const { entries, text } = this.filtered(query);
     const ranked = rank(entries, text, this.recentNotes());
     return { matches: ranked.slice(0, MAX_RESULTS), truncated: ranked.length > MAX_RESULTS };
+  }
+
+  /**
+   * True when a note or PDF has the name of `query`: file name, path or alias, ignoring case. A
+   * typed `.md` counts as the extension of the file. All entries count, not only the listed ones:
+   * `search` does not match paths.
+   */
+  hasNoteNamed(query: string): boolean {
+    const { entries, text } = this.filtered(query);
+    const wanted = text.toLowerCase();
+    const wantedFile = withoutExtension(wanted);
+    return entries.some(
+      ({ path, aliases }) =>
+        [fileLabel(path), withoutExtension(path)].some((n) => n.toLowerCase() === wantedFile) ||
+        aliases.some((alias) => alias.toLowerCase() === wanted),
+    );
   }
 
   /** Loads the notes and PDFs of the vault (or of all roots of the workspace). */
@@ -53,6 +65,15 @@ export class SwitcherService {
     if (!root || !absolutePath.startsWith(`${root}/`)) return;
     const rel = absolutePath.slice(root.length + 1);
     this.settings.recentNotes.update((notes) => addRecentNote(notes, root, rel));
+  }
+
+  /** The entries the `root:name` filter of `query` leaves (#117), and the rest of the query. */
+  private filtered(query: string): { entries: readonly SwitcherEntry[]; text: string } {
+    const { roots, text } = splitRootFilter(query);
+    const entries = roots.length
+      ? this.entries().filter((e) => e.root && roots.includes(e.root.toLowerCase()))
+      : this.entries();
+    return { entries, text };
   }
 
   private async loadEntries(): Promise<SwitcherEntry[]> {
@@ -90,6 +111,11 @@ export class SwitcherService {
     );
     return perRoot.flat();
   }
+}
+
+/** `path` without a trailing `.md`. */
+function withoutExtension(path: string): string {
+  return path.replace(/\.md$/iu, "");
 }
 
 /** The files of `paths` that `wanted` takes, as entries without aliases. */

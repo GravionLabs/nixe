@@ -43,13 +43,15 @@ While the field is empty, the view lists your **Saved searches** and the **Recen
 
 ## Jump to a note
 
-Press `Ctrl/Cmd+O` or run **Quick switcher**, type a few letters of the name, press `Enter`. If no note matches, `Enter` creates a note with that name.
+Press `Ctrl/Cmd+O` or run **Quick switcher**, type a few letters of the name, press `Enter`. The list shows the matching notes and, below them, the matching commands. `Enter` runs the selected row, at first the first good match: when no note matches `zoom`, typing it selects the command **Zoom in**.
+
+If no note has the name you typed, the list also offers **Create "…"**, which creates a note with that name. It is selected at first only when no note and no command matches well; otherwise go to it with the arrow keys.
 
 The same box does more, depending on the first character you type:
 
 | First character | Finds |
 |---|---|
-| none | Notes |
+| none | Notes and commands |
 | `>` | Commands (`Ctrl/Cmd+P` opens it this way) |
 | `@` | Headings of the open note |
 | `#` | Tags; choosing one searches for it |
