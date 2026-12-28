@@ -24,7 +24,7 @@ import { isMobileLayout } from "../../core/shell/mobile-layout";
 
 /** Built per call, not at import: the translation is loaded before the app starts, but a constant would be fixed earlier. */
 const placeholders = (): Record<PaletteMode, string> => ({
-  notes: $localize`:@@palette.placeholder.notes:Open note…`,
+  notes: $localize`:@@palette.placeholder.notes:Open note or run command…`,
   commands: $localize`:@@palette.placeholder.commands:Run a command…`,
   headings: $localize`:@@palette.placeholder.headings:Go to heading…`,
   tags: $localize`:@@palette.placeholder.tags:Search a tag…`,
@@ -53,7 +53,7 @@ const noMatchTexts = (): Record<PaletteMode, string> => ({
   choices: $localize`:@@palette.noMatch.choices:Nothing matches`,
 });
 
-/** The one overlay: notes, `>` commands, `@` headings, `#` tags and `/` templates. */
+/** The one overlay: notes and commands, `>` commands only, `@` headings, `#` tags and `/` templates. */
 @Component({
   selector: "app-palette",
   templateUrl: "./palette.component.html",
@@ -82,7 +82,7 @@ export class PaletteComponent {
     effect(() => this.input()?.nativeElement.focus());
     // A changed query shows the list from its top.
     afterRenderEffect(() => {
-      this.palette.query();
+      this.palette.searched();
       const list = this.list?.nativeElement;
       if (list) list.scrollTop = 0;
     });
@@ -100,7 +100,7 @@ export class PaletteComponent {
   protected inputLabel(): string {
     return (
       this.palette.title() ??
-      $localize`:@@palette.input.label:Find a note, or type a prefix: > commands, @ headings, # tags, / templates`
+      $localize`:@@palette.input.label:Find a note or a command, or type a prefix: > commands, @ headings, # tags, / templates`
     );
   }
 
@@ -109,7 +109,7 @@ export class PaletteComponent {
     if (title !== null) return title;
     return this.palette.query() || this.palette.mode() === "choices"
       ? placeholders()[this.palette.mode()]
-      : $localize`:@@palette.placeholder.empty:Open note… (> commands, @ headings, # tags, / templates)`;
+      : $localize`:@@palette.placeholder.empty:Open note or run command… (> commands, @ headings, # tags, / templates)`;
   }
 
   protected emptyText(): string {
@@ -122,6 +122,8 @@ export class PaletteComponent {
         return `link:${item.url}`;
       case "note":
         return `${item.match.entry.rootPath ?? ""}${item.match.entry.path}`;
+      case "createNote":
+        return "createNote";
       case "command":
         return item.command.id;
       case "heading":
@@ -143,34 +145,40 @@ export class PaletteComponent {
       { keys: "↑↓", label: $localize`:@@palette.hint.move:move` },
       { keys: "Esc", label: $localize`:@@palette.hint.close:close` },
     ];
-    if (!this.palette.query() && this.palette.mode() !== "choices") {
+    if (!this.palette.searched() && this.palette.mode() !== "choices") {
       return [...PREFIX_HINTS.map((h) => ({ keys: h.prefix, label: h.label })), ...keys];
     }
     const mode = this.palette.mode();
-    if (mode === "notes" && this.palette.current()?.kind === "saveLink") {
+    const kind = this.palette.current()?.kind;
+    if (kind === "saveLink") {
       return [
         { keys: "Enter", label: $localize`:@@palette.hint.saveLink:save as link` },
         { keys: `${modKey()}+Enter`, label: $localize`:@@palette.hint.newLink:New link dialog` },
         ...keys,
       ];
     }
-    if (mode === "notes") {
-      const none = this.palette.items().length === 0;
+    if (kind === "createNote") {
+      return [{ keys: "Enter", label: $localize`:@@palette.hint.create:to create` }, ...keys];
+    }
+    if (mode === "notes" && kind !== "command") {
       return [
-        none
-          ? { keys: "Enter", label: $localize`:@@palette.hint.create:to create` }
-          : { keys: "Enter", label: $localize`:@@palette.hint.open:open` },
+        { keys: "Enter", label: $localize`:@@palette.hint.open:open` },
         { keys: `${modKey()}+Enter`, label: $localize`:@@palette.hint.newTab:new tab` },
         ...keys,
       ];
     }
     const label =
-      mode === "commands"
+      kind === "command" || mode === "commands"
         ? $localize`:@@palette.hint.run:run`
         : mode === "templates"
           ? $localize`:@@palette.hint.insert:insert`
           : $localize`:@@palette.hint.open:open`;
     return [{ keys: "Enter", label }, ...keys];
+  }
+
+  /** How many rows are results; *Create note* is an offer, not one. */
+  protected results(): number {
+    return this.palette.items().filter((item) => item.kind !== "createNote").length;
   }
 
   /** Live region text when nothing is listed; with results the template shows the count. */
@@ -193,9 +201,8 @@ export class PaletteComponent {
         this.palette.move(-1);
         break;
       case "Enter": {
-        const item = this.palette.current();
+        const item = this.palette.take();
         if (item) void this.run(item, isMac() ? event.metaKey : event.ctrlKey);
-        else void this.create();
         break;
       }
       case "Escape":
@@ -210,14 +217,6 @@ export class PaletteComponent {
   protected async run(item: PaletteItem, newTab = false): Promise<void> {
     try {
       await this.palette.run(item, newTab);
-    } catch (err) {
-      this.failed.emit(commandErrorMessage(err));
-    }
-  }
-
-  protected async create(): Promise<void> {
-    try {
-      await this.palette.createNote();
     } catch (err) {
       this.failed.emit(commandErrorMessage(err));
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SwitcherEntry } from "./fuzzy";
-import { fileLabel, fuzzyMatch, fuzzyScore, highlightParts, rank } from "./fuzzy";
+import { bestMatch, fileLabel, highlightParts, rank, withoutChance } from "./fuzzy";
 
 const entry = (path: string, aliases: string[] = []): SwitcherEntry => ({
   path,
@@ -10,36 +10,6 @@ const entry = (path: string, aliases: string[] = []): SwitcherEntry => ({
 });
 const paths = (query: string, entries: SwitcherEntry[], recent: string[] = []) =>
   rank(entries, query, recent).map((m) => m.entry.path);
-
-describe("fuzzyScore", () => {
-  it("needs every character in order", () => {
-    expect(fuzzyScore("abc", "a-b-c")).not.toBeNull();
-    expect(fuzzyScore("acb", "abc")).toBeNull();
-    expect(fuzzyScore("abcd", "abc")).toBeNull();
-  });
-
-  it("still matches when a word start would leave too little text", () => {
-    expect(fuzzyScore("oct", "Project Overview")).not.toBeNull();
-  });
-
-  it("ignores case", () => {
-    expect(fuzzyScore("READ", "readme")).toBe(fuzzyScore("read", "README"));
-  });
-
-  it("prefers exact, then prefix, then consecutive, then scattered", () => {
-    const exact = fuzzyScore("note", "note")!;
-    const prefix = fuzzyScore("note", "notebook")!;
-    const inner = fuzzyScore("note", "my notes")!;
-    const scattered = fuzzyScore("note", "n-o-t-e-s-x")!;
-    expect(exact).toBeGreaterThan(prefix);
-    expect(prefix).toBeGreaterThan(inner);
-    expect(inner).toBeGreaterThan(scattered);
-  });
-
-  it("rewards word starts", () => {
-    expect(fuzzyScore("pn", "project-notes")!).toBeGreaterThan(fuzzyScore("pn", "spinning")!);
-  });
-});
 
 describe("rank", () => {
   const all = [
@@ -99,31 +69,53 @@ describe("rank", () => {
   });
 });
 
-describe("fuzzyMatch", () => {
-  it("returns the positions of the matched characters", () => {
-    expect(fuzzyMatch("mn", "Meeting Notes")?.positions).toEqual([0, 8]);
-    expect(fuzzyMatch("note", "note")?.positions).toEqual([0, 1, 2, 3]);
+describe("rank with the matching of Helix", () => {
+  it("orders word starts by file name and alias, whatever the case", () => {
+    const list = [entry("Snmp.md"), entry("Home.md", ["Meeting Notes"]), entry("My Name.md")];
+    expect(paths("MN", list)).toEqual(["My Name.md", "Home.md"]);
   });
 
-  it("agrees with fuzzyScore and returns null without a match", () => {
-    expect(fuzzyMatch("abc", "a-b-c")?.score).toBe(fuzzyScore("abc", "a-b-c"));
-    expect(fuzzyMatch("xyz", "abc")).toBeNull();
+  it("lists a scattered match only when nothing matches better", () => {
+    expect(paths("tsb", [entry("Toggle sidebar.md")])).toEqual(["Toggle sidebar.md"]);
+    expect(paths("tsb", [entry("Toggle sidebar.md"), entry("Tsb.md")])).toEqual(["Tsb.md"]);
   });
 
-  it("has no positions for an empty query", () => {
-    expect(fuzzyMatch("", "abc")?.positions).toEqual([]);
+  it("finds words in any order", () => {
+    expect(paths("notes meeting", [entry("Meeting notes.md")])).toEqual(["Meeting notes.md"]);
   });
 
-  it("carries the positions of the best label into rank", () => {
+  it("carries the ranges of the best label", () => {
     const [match] = rank([entry("Home.md", ["Start page"])], "sp", []);
     expect(match?.isAlias).toBe(true);
-    expect(match?.positions).toEqual([0, 6]);
+    expect(match?.ranges).toEqual([
+      { start: 0, end: 1 },
+      { start: 6, end: 7 },
+    ]);
+  });
+});
+
+describe("bestMatch and withoutChance", () => {
+  it("takes the better of the texts and null without a match", () => {
+    expect(bestMatch("abc", ["xyz", "abc"])?.index).toBe(1);
+    expect(bestMatch("abc", ["xyz"])).toBeNull();
+    expect(bestMatch("abc", [])).toBeNull();
+  });
+
+  it("drops the chance matches only when there is another one", () => {
+    const scattered = (n: number) => n < 0;
+    expect(withoutChance([-1, 2], scattered)).toEqual([2]);
+    expect(withoutChance([-1, -2], scattered)).toEqual([-1, -2]);
+    expect(withoutChance([], scattered)).toEqual([]);
   });
 });
 
 describe("highlightParts", () => {
   it("splits a label into matched and unmatched runs", () => {
-    expect(highlightParts("Meeting", [0, 1, 4])).toEqual([
+    const ranges = [
+      { start: 0, end: 2 },
+      { start: 4, end: 5 },
+    ];
+    expect(highlightParts("Meeting", ranges)).toEqual([
       { text: "Me", matched: true },
       { text: "et", matched: false },
       { text: "i", matched: true },
@@ -131,7 +123,7 @@ describe("highlightParts", () => {
     ]);
   });
 
-  it("returns one unmatched run without positions", () => {
+  it("returns one unmatched run without ranges", () => {
     expect(highlightParts("abc", [])).toEqual([{ text: "abc", matched: false }]);
   });
 });

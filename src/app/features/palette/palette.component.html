@@ -31,8 +31,11 @@
     </div>
     <ul #list id="palette-list" role="listbox" [class.mobile]="mobile">
       @for (item of palette.items(); track key(item); let i = $index) {
-        @if (item.kind === "command" && item.heading) {
-          <li role="presentation" class="group">{{ item.heading }}</li>
+        @if (
+          (item.kind === "note" || item.kind === "createNote" || item.kind === "command") &&
+          item.section
+        ) {
+          <li role="presentation" class="group">{{ item.section }}</li>
         }
         <li
           role="option"
@@ -80,7 +83,7 @@
                 [title]="item.match.entry.path"
               >
                 <span class="name">
-                  @for (part of parts(item.match.label, item.match.positions); track $index) {
+                  @for (part of parts(item.match.label, item.match.ranges); track $index) {
                     <span [class.hit]="part.matched">{{ part.text }}</span>
                   }
                 </span>
@@ -95,6 +98,21 @@
                   }
                   {{ item.match.entry.path }}
                 </span>
+              </button>
+            }
+            @case ("createNote") {
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                severity="secondary"
+                size="small"
+                fluid
+                class="row"
+                tabindex="-1"
+                (click)="run(item)"
+              >
+                <span class="name" i18n="@@palette.createNote">Create “{{ item.name }}”</span>
               </button>
             }
             @case ("command") {
@@ -208,29 +226,11 @@
           }
         </li>
       } @empty {
-        <li class="empty">
-          @if (palette.mode() === "notes" && palette.text().trim()) {
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              severity="secondary"
-              size="small"
-              class="row"
-              (click)="create()"
-            >
-              <ng-container i18n="@@palette.create"
-                >Create “{{ palette.text().trim() }}” (Enter)</ng-container
-              >
-            </button>
-          } @else {
-            {{ palette.notice() ?? emptyText() }}
-          }
-        </li>
+        <li class="empty">{{ palette.notice() ?? emptyText() }}</li>
       }
     </ul>
     <div class="status" role="status" aria-live="polite">
-      @if (palette.items().length; as n) {
+      @if (results(); as n) {
         <ng-container i18n="@@palette.results">{n, plural,
           =1 {1 result}
           other {{{ n }} results}
