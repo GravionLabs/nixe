@@ -11,7 +11,8 @@ mod daily_pattern;
 mod period;
 mod period_pattern;
 #[cfg(desktop)]
-pub use period::{midnight, Period};
+pub use period::midnight;
+pub use period::Period;
 pub use period_pattern::DatedNotes;
 
 /// The locale of the locale tokens (`gggg`, `ww`, `e`, `L`, `LL`, `LT`): the `language` key of the
