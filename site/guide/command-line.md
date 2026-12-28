@@ -84,6 +84,7 @@ The command prints the path of the note. A Nixe window that shows the note picks
 | `nixe export <folder> --format pdf --out <dir>` | One PDF per note of the folder |
 | `nixe export <folder> --site <dir>` | The folder as a small website |
 | `nixe check` | The vault health report: broken links, orphan notes and more. `--links` also tests the web links |
+| `nixe eval <set.json>` | How often the search finds the note you expect, over a set of your own queries (a JSON file) |
 | `nixe vault profiles` | The [vault profiles](./own-profiles) there are |
 | `nixe vault setup <profile>` | Sets up a vault from a profile. `--dry-run` only shows what it would do |
 | `nixe version` | The version of Nixe |

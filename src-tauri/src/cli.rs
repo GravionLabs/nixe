@@ -13,6 +13,7 @@ use crate::workspace::WorkspaceRoot;
 use crate::APP_IDENTIFIER;
 
 mod check;
+mod eval;
 
 const SUBCOMMANDS: &[&str] = &[
     "search",
@@ -23,6 +24,7 @@ const SUBCOMMANDS: &[&str] = &[
     "tasks",
     "props",
     "check",
+    "eval",
     "new",
     "append",
     "clip",
@@ -45,6 +47,7 @@ usage: nixe <path>|-                       open the viewer
        nixe tasks [text] [--path <prefix>] [--tag <tag>]... [--done] [--vault <dir>] [--json]   open tasks; --done also the done ones
        nixe props <note> [--vault <dir>] [--json]
        nixe check [--exclude <dir>]... [--links [--force]] [--vault <dir>] [--json]   exit 1 on broken or dead links
+       nixe eval <set.json> [--vault <dir>] [--json]   hit rate of the search over an evaluation set
        nixe new <title> [--folder <dir>] [--open] [--vault <dir>]
        nixe clip <url> [--tag <t>]... [--folder <dir>] [--title <t>] [--html <file>|-] [--json] [--open] [--vault <dir>]
        nixe import-links <file> [--folder <dir>] [--fetch] [--json] [--vault <dir>]   bookmarks (Netscape HTML), Pocket, Raindrop CSV or Linkwarden JSON
@@ -681,13 +684,10 @@ pub fn execute_with(
         return export_site(&p, cwd, out);
     }
     if command == "check" {
-        if !p.positional.is_empty() {
-            return Err(CliError::Usage("`check` takes no arguments".into()));
-        }
-        if p.force && !p.links {
-            return Err(CliError::Usage("`--force` needs `--links`".into()));
-        }
         return check::run(&p, cwd, app_data, out);
+    }
+    if command == "eval" {
+        return eval::run(&p, cwd, app_data, out);
     }
     let needs_note = matches!(command, "backlinks" | "links" | "props");
     let needs_text = command == "search";
