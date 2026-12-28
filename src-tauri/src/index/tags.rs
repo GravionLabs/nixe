@@ -1,8 +1,11 @@
 //! Tags compare without regard to case.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
-use super::TagCount;
+use rusqlite::Connection;
+use serde::Serialize;
+
+use super::{TagCount, NOT_HIGHLIGHT};
 
 /// The case folding (Unicode rules) under which tags are compared. SQLite's `lower` and `LIKE` fold
 /// ASCII only, so the index stores folded tags and the operands are folded here too.
@@ -28,6 +31,71 @@ pub fn merge_tags(lists: impl IntoIterator<Item = Vec<TagCount>>) -> Vec<TagCoun
     let mut out: Vec<TagCount> = sums.into_values().collect();
     out.sort_by_key(|t| std::cmp::Reverse(t.count));
     out
+}
+
+/// A tag, or a parent of a nested tag, with the notes that carry it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TagTreeRow {
+    pub tag: String,
+    /// The notes with exactly this tag.
+    pub count: usize,
+    /// The notes with this tag or a tag below it, each once.
+    pub total: usize,
+}
+
+/// Every tag and every parent of a nested tag, ordered by the case-folded tag, so a parent stands
+/// before its children. Highlight files do not count.
+pub fn tag_tree(conn: &Connection) -> rusqlite::Result<Vec<TagTreeRow>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT t.tag, t.note_id FROM tags t JOIN notes n ON n.id = t.note_id WHERE {NOT_HIGHLIGHT}"
+    ))?;
+    let pairs = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(tree_rows(pairs))
+}
+
+/// The rows of [`tag_tree`] from pairs of a written tag and its note. Tags that differ only in case
+/// are one row, spelled like the first written one in byte order; a parent nobody writes is spelled
+/// as in its first child in byte order.
+fn tree_rows(pairs: Vec<(String, i64)>) -> Vec<TagTreeRow> {
+    #[derive(Default)]
+    struct Row<'a> {
+        written: Option<&'a str>,
+        /// The first tag below this one and this one's spelling in it.
+        child: Option<(&'a str, &'a str)>,
+        exact: HashSet<i64>,
+        all: HashSet<i64>,
+    }
+    let mut rows: BTreeMap<String, Row> = BTreeMap::new();
+    for (tag, note) in &pairs {
+        let row = rows.entry(fold_case(tag)).or_default();
+        row.written = Some(row.written.map_or(tag, |w| w.min(tag)));
+        row.exact.insert(*note);
+        row.all.insert(*note);
+        for (at, _) in tag.match_indices('/') {
+            let parent = &tag[..at];
+            // A frontmatter tag may hold empty levels (`/a`, `a//b`): they are no parents.
+            if parent.is_empty() || parent.ends_with('/') {
+                continue;
+            }
+            let row = rows.entry(fold_case(parent)).or_default();
+            let child = (tag.as_str(), parent);
+            row.child = Some(row.child.map_or(child, |c| c.min(child)));
+            row.all.insert(*note);
+        }
+    }
+    rows.into_values()
+        .map(|row| TagTreeRow {
+            tag: row
+                .written
+                .or(row.child.map(|(_, spelled)| spelled))
+                .unwrap_or_default()
+                .to_string(),
+            count: row.exact.len(),
+            total: row.all.len(),
+        })
+        .collect()
 }
 
 #[cfg(test)]

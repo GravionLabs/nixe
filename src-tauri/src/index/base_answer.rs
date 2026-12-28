@@ -1,5 +1,4 @@
-//! The bases of a vault and one view of a base asked for by name: for the command line, and later
-//! for MCP. `crate::bases` is the only evaluator; only `base_paths` reads the index and only
+//! The bases of a vault and one view of a base asked for by name: for the command line and MCP. `crate::bases` is the only evaluator; only `base_paths` reads the index and only
 //! `read_base` reads a file.
 
 use std::path::Path;
@@ -14,6 +13,9 @@ use crate::moment::Now;
 use crate::vault::resolve::{refuse_outside, resolve_link};
 
 const EXTENSION: &str = ".base";
+/// Most characters of a value in a capped answer, the `…` of a cut one included.
+const MAX_CHARS: usize = 200;
+const CUT: &str = "…";
 
 /// A base as the list shows it: a broken one has its message and no view.
 #[derive(Debug, PartialEq, Serialize)]
@@ -241,6 +243,97 @@ pub(crate) fn plain_answer(path: String, result: BaseResult) -> Answer {
                 .collect(),
         }),
         unsupported: result.unsupported,
+    }
+}
+
+/// `answer` with its first `limit` rows and every value of a cell or group cut at `MAX_CHARS`.
+/// `total` stays the number of rows of the view. The groups behind the last returned row of a cut
+/// answer are left out.
+pub(crate) fn cap(mut answer: Answer, limit: usize) -> Answer {
+    let cut_rows = answer.rows.len() > limit;
+    answer.rows.truncate(limit);
+    for row in &mut answer.rows {
+        row.cells.iter_mut().for_each(cap_value);
+    }
+    if let Some(grouping) = &mut answer.grouping {
+        if cut_rows {
+            let mut left = answer.rows.len();
+            let mut kept = 0;
+            for group in &mut grouping.groups {
+                if left == 0 {
+                    break;
+                }
+                group.rows = group.rows.min(left);
+                left -= group.rows;
+                kept += 1;
+            }
+            grouping.groups.truncate(kept);
+        }
+        grouping
+            .groups
+            .iter_mut()
+            .for_each(|group| cap_value(&mut group.value));
+    }
+    answer
+}
+
+/// Cuts a value of `cell_json`: a text, the `text` and `url` of a link, the message of a failed
+/// formula and a list. The `path` of a link stays whole. A mapping of the frontmatter that is too
+/// long becomes its cut JSON text.
+fn cap_value(value: &mut Value) {
+    match value {
+        Value::String(text) => cap_text(text),
+        Value::Array(items) => cap_list(items),
+        Value::Object(map) => {
+            let is_link =
+                map.len() == 3 && ["text", "path", "url"].iter().all(|k| map.contains_key(*k));
+            if is_link || (map.len() == 1 && map.contains_key("error")) {
+                for (key, part) in map.iter_mut() {
+                    if key != "path" {
+                        cap_value(part);
+                    }
+                }
+            } else {
+                let mut text = value.to_string();
+                if text.chars().count() > MAX_CHARS {
+                    cap_text(&mut text);
+                    *value = Value::String(text);
+                }
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
+/// A character is never split.
+fn cap_text(text: &mut String) {
+    if text.chars().nth(MAX_CHARS).is_none() {
+        return;
+    }
+    if let Some((end, _)) = text.char_indices().nth(MAX_CHARS - 1) {
+        text.truncate(end);
+        text.push_str(CUT);
+    }
+}
+
+/// The first items that have at most `MAX_CHARS` characters when joined with `, `, then `…`.
+fn cap_list(items: &mut Vec<Value>) {
+    let mut length = 0;
+    let fitting = items
+        .iter()
+        .enumerate()
+        .take_while(|(i, item)| {
+            let text = match item {
+                Value::String(s) => s.chars().count(),
+                other => other.to_string().chars().count(),
+            };
+            length += text + if *i == 0 { 0 } else { 2 };
+            length <= MAX_CHARS
+        })
+        .count();
+    if fitting < items.len() {
+        items.truncate(fitting);
+        items.push(CUT.into());
     }
 }
 

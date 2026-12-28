@@ -333,9 +333,20 @@ export const INDEX_EVENT = "index-status";
  */
 export const VAULT_RESCANNED_EVENT = "vault-rescanned";
 
+/** A tag or a parent of a nested tag (index/tags.rs `TagTreeRow`). */
+export interface TagTreeRow {
+  tag: string;
+  /** The notes with exactly this tag. */
+  count: number;
+  /** The notes with this tag or a tag below it, each once. */
+  total: number;
+}
+
 export const indexBackend = {
   /** Every tag of the vault with the number of notes using it, most used first. */
   tags: () => invoke<TagCount[]>("tags"),
+  /** Every tag and every parent of a nested tag, a parent before its children. */
+  tagTree: () => invoke<TagTreeRow[]>("tag_tree"),
   /**
    * The property names of the notes with the number of notes that have each and the type of its
    * values, most used first; `folder` limits it to the notes in it and below.

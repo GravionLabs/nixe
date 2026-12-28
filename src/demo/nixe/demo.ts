@@ -18,6 +18,7 @@ import { EMPTY_HEALTH } from "./health";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
 import { DEMO_EXAMPLES, DEMO_SKILLS, DEMO_SKILL_AGENTS } from "./skills";
 import { shellOutput } from "./shell";
+import { tagAnswers } from "./tags";
 import { DemoVault } from "./vault";
 
 const num = (args: Record<string, unknown> | undefined, key: string): number => {
@@ -147,9 +148,9 @@ export function createNixeDemo(): NixeDemo {
   ]);
 
   backend.fixed(FIXED);
-
   backend.answer({
     ...demoPlugins(),
+    ...tagAnswers(vault),
     scripts_list: () => scripts.list(),
     skills_list: () => DEMO_SKILLS,
     skill_agents: () => DEMO_SKILL_AGENTS,
@@ -290,7 +291,6 @@ export function createNixeDemo(): NixeDemo {
     note_meta: (a) => vault.meta(str(a, "path")),
     backlinks: (a) => vault.backlinks(str(a, "path")),
     notes_by_property: (a) => vault.notesByProperty(str(a, "key"), strOrNull(a, "value")),
-    tags: () => vault.tags(),
     properties: (a) =>
       strOrNull(a, "property") === null
         ? vault.properties(strOrNull(a, "folder"))

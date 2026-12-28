@@ -108,6 +108,7 @@ index::commands::related_notes
 index::commands::search_notes
 index::commands::search_workspace
 index::commands::tags
+index::commands::tag_tree
 index::commands::properties
 index::commands::unlinked_mentions
 index::health_commands::vault_health
