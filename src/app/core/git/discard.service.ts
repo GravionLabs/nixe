@@ -1,6 +1,6 @@
 import { Injectable, inject } from "@angular/core";
-import { ask } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import type { GitChange, VaultOperation } from "../file/backend";
 import { backend } from "../file/backend";
 import { EditorService } from "../editor/editor.service";
@@ -31,6 +31,7 @@ export class DiscardService {
   private readonly tabs = inject(TabsService);
   private readonly undo = inject(VaultUndoService);
   private readonly git = inject(GitService);
+  private readonly dialog = inject(DialogService);
 
   /**
    * Asks, then discards. Returns false when the user declines. Typing that is still pending is
@@ -40,7 +41,7 @@ export class DiscardService {
   async discard(change: GitChange): Promise<boolean> {
     const root = this.workspace.vaultRoot();
     if (!root) return false;
-    const ok = await ask(discardQuestion(change), {
+    const ok = await this.dialog.ask(discardQuestion(change), {
       title: $localize`:@@discard.title:Discard changes`,
       okLabel: $localize`:@@discard.ok:Discard`,
       kind: "warning",
