@@ -8,7 +8,7 @@ use regex::Regex;
 use super::{Locale, DEFAULT_FORMAT, GERMAN_MONTHS, MONTHS, TOKENS};
 use crate::fileops;
 
-/// Which vault paths are daily notes: `folder/format.md`, read like `parseDailyPath` in
+/// Which vault paths are daily notes: `folder/format.md`, read like `dailyReader` in
 /// `src/app/core/daily/daily-core.ts`. Without a daily folder the format may match below any folder.
 #[derive(Debug)]
 pub struct DailyPattern {
