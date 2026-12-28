@@ -29,8 +29,8 @@ pub(super) fn kind_of(s: Status) -> Option<ChangeKind> {
 }
 
 impl Git2Backend {
-    /// The status of the working tree; `GitBackend::status` calls it.
-    pub(super) fn read_status(&self) -> Result<GitStatus> {
+    /// The status of the working tree.
+    pub fn status(&self) -> Result<GitStatus> {
         let repo = &self.repo;
         let head = repo.head().ok();
         let branch: Option<String> = match &head {
@@ -156,7 +156,7 @@ impl Git2Backend {
 
 /// `None` when the vault is not a Git repository: the UI then shows nothing of Git.
 pub fn vault_status(root: &Path) -> Result<Option<GitStatus>> {
-    Git2Backend::open(root).map(|b| b.read_status()).transpose()
+    Git2Backend::open(root).map(|b| b.status()).transpose()
 }
 
 /// The `.gitignore` entries the vault needs, each with a path that must be ignored (#443).

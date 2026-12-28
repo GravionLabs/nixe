@@ -243,7 +243,6 @@ fn a_push_the_remote_refuses_fails_the_sync_and_keeps_the_local_state() {
             .unwrap(),
         remote_head
     );
-    use crate::git::GitBackend;
     let backend = crate::git::Git2Backend::open(&b).unwrap();
     assert_eq!(
         backend.status().unwrap().ahead,

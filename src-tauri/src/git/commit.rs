@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use git2::{Index, IndexAddOption, Repository, Signature};
 
-use super::{e, lfs, Git2Backend, GitBackend, Identity};
+use super::{e, lfs, Git2Backend, Identity};
 use crate::command_error::{CommandError, ErrorCode};
 
 /// `YYYY-MM-DD HH:MM:SS` in UTC.
@@ -162,8 +162,10 @@ fn follow_recased(repo: &Repository, index: &mut Index) -> Result<(), git2::Erro
 }
 
 impl Git2Backend {
-    /// Stages all changes and commits; `GitBackend::commit` calls it.
-    pub(super) fn commit_all(
+    /// Stages all changes and commits; returns the id of the commit. A change of an LFS file is
+    /// left out (`lfs`).
+    /// `message` defaults to `vault backup: <timestamp>`.
+    pub fn commit(
         &self,
         message: Option<&str>,
         fallback: Option<&Identity>,
@@ -194,7 +196,7 @@ impl Git2Backend {
     /// The changed files that a commit leaves out because of Git LFS.
     pub(crate) fn left_out(&self) -> Result<Vec<String>, CommandError> {
         Ok(self
-            .read_status()?
+            .status()?
             .changes
             .into_iter()
             .filter(|c| c.lfs)
@@ -202,8 +204,9 @@ impl Git2Backend {
             .collect())
     }
 
-    /// Commits only the given paths; `GitBackend::commit_paths` calls it.
-    pub(super) fn commit_selected(
+    /// Commits only the given paths (vault-relative; a changed, new or deleted note); every other
+    /// change stays in the working tree. Anything staged before is left out and stays staged.
+    pub fn commit_paths(
         &self,
         paths: &[String],
         message: Option<&str>,
