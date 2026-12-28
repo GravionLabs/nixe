@@ -206,3 +206,125 @@
     </hx-field>
   </div>
 </hx-fieldset>
+<hx-fieldset legend="Weekly notes" i18n-legend="@@vaultConfig.form.weekly">
+  <div class="fields">
+    <hx-field
+      label="Folder of weekly notes"
+      i18n-label="@@vaultConfig.form.weeklyFolder"
+      [error]="faults.fields['weekly.folder']"
+    >
+      <hx-auto-complete
+        dropdown
+        fluid
+        ariaLabel="Folder of weekly notes"
+        i18n-ariaLabel="@@vaultConfig.form.weeklyFolder"
+        emptyMessage="No such folder"
+        i18n-emptyMessage="@@vaultConfig.form.noFolder"
+        [suggestions]="suggestions"
+        [value]="values()['weekly.folder'] || null"
+        (complete)="searchFolders.emit($event.query)"
+        (valueChange)="setValue('weekly.folder', $event)"
+        (touch)="searchFolders.emit('')"
+      />
+    </hx-field>
+    <hx-field
+      label="Format of weekly notes"
+      i18n-label="@@vaultConfig.form.weeklyFormat"
+      hint="A date format, for example gggg-[W]ww. The week starts by the language of the vault; GGGG-[W]WW starts it on Monday."
+      i18n-hint="@@vaultConfig.form.weeklyFormat.hint"
+      [error]="faults.fields['weekly.format']"
+    >
+      <input
+        hx-input
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="gggg-[W]ww"
+        aria-label="Format of weekly notes"
+        i18n-aria-label="@@vaultConfig.form.weeklyFormat"
+        [value]="values()['weekly.format']"
+        (input)="set('weekly.format', $event)"
+      />
+    </hx-field>
+    <hx-field
+      label="Template of weekly notes"
+      i18n-label="@@vaultConfig.form.weeklyTemplate"
+      [error]="faults.fields['weekly.template']"
+    >
+      <hx-auto-complete
+        dropdown
+        fluid
+        ariaLabel="Template of weekly notes"
+        i18n-ariaLabel="@@vaultConfig.form.weeklyTemplate"
+        emptyMessage="No such file"
+        i18n-emptyMessage="@@vaultConfig.form.noFile"
+        [suggestions]="fileSuggestions()"
+        [value]="values()['weekly.template'] || null"
+        (complete)="searchFiles($event.query)"
+        (valueChange)="setValue('weekly.template', $event)"
+        (touch)="searchFiles('')"
+      />
+    </hx-field>
+  </div>
+</hx-fieldset>
+<hx-fieldset legend="Monthly notes" i18n-legend="@@vaultConfig.form.monthly">
+  <div class="fields">
+    <hx-field
+      label="Folder of monthly notes"
+      i18n-label="@@vaultConfig.form.monthlyFolder"
+      [error]="faults.fields['monthly.folder']"
+    >
+      <hx-auto-complete
+        dropdown
+        fluid
+        ariaLabel="Folder of monthly notes"
+        i18n-ariaLabel="@@vaultConfig.form.monthlyFolder"
+        emptyMessage="No such folder"
+        i18n-emptyMessage="@@vaultConfig.form.noFolder"
+        [suggestions]="suggestions"
+        [value]="values()['monthly.folder'] || null"
+        (complete)="searchFolders.emit($event.query)"
+        (valueChange)="setValue('monthly.folder', $event)"
+        (touch)="searchFolders.emit('')"
+      />
+    </hx-field>
+    <hx-field
+      label="Format of monthly notes"
+      i18n-label="@@vaultConfig.form.monthlyFormat"
+      hint="A date format, for example YYYY-MM."
+      i18n-hint="@@vaultConfig.form.monthlyFormat.hint"
+      [error]="faults.fields['monthly.format']"
+    >
+      <input
+        hx-input
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="YYYY-MM"
+        aria-label="Format of monthly notes"
+        i18n-aria-label="@@vaultConfig.form.monthlyFormat"
+        [value]="values()['monthly.format']"
+        (input)="set('monthly.format', $event)"
+      />
+    </hx-field>
+    <hx-field
+      label="Template of monthly notes"
+      i18n-label="@@vaultConfig.form.monthlyTemplate"
+      [error]="faults.fields['monthly.template']"
+    >
+      <hx-auto-complete
+        dropdown
+        fluid
+        ariaLabel="Template of monthly notes"
+        i18n-ariaLabel="@@vaultConfig.form.monthlyTemplate"
+        emptyMessage="No such file"
+        i18n-emptyMessage="@@vaultConfig.form.noFile"
+        [suggestions]="fileSuggestions()"
+        [value]="values()['monthly.template'] || null"
+        (complete)="searchFiles($event.query)"
+        (valueChange)="setValue('monthly.template', $event)"
+        (touch)="searchFiles('')"
+      />
+    </hx-field>
+  </div>
+</hx-fieldset>

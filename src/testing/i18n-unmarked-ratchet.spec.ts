@@ -71,6 +71,9 @@ describe("i18n-unmarked: texts that must not be translated (#1997)", () => {
     ["words with a product name", "<p>Open Nixe</p>", 1],
     ["words with a file name", "<p>Edit config.json</p>", 1],
     ["a literal next to a path", "<span>a.md {{ x ? 'Saved' : '' }}</span>", 1],
+    ["a date format with tokens", "<span>gggg-[W]ww</span>", 0],
+    ["a date format YYYY-MM", "<span>YYYY-MM</span>", 0],
+    ["a literal next to a date format", "<span>gggg-[W]ww {{ x ? 'Saved' : '' }}</span>", 1],
   ])("handles %s in a template", async (_, template, expected) => {
     const { countTemplate } = await load();
     expect(countTemplate(template)).toBe(expected);
@@ -84,6 +87,7 @@ describe("i18n-unmarked: texts that must not be translated (#1997)", () => {
       0,
     ],
     ["a list of file names", 'f({ placeholder: "CLAUDE.md, AGENTS.md" });', 0],
+    ["a date format", 'f({ placeholder: "Mmm DD, YYYY" }, { placeholder: "YYYY-MM-DD" });', 0],
     ["YAML for a file", "f({ text: `${a}views:${eol}  - type: table${eol}` });", 0],
     ["words that are no font list", 'f({ label: "Choose a font, then save" });', 1],
     ["words that only start like YAML", 'f({ label: "Note: save it" });', 1],

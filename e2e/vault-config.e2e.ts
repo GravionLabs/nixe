@@ -148,6 +148,23 @@ test("the language is changed in the form and is in the saved file", async ({ pa
   await expect(editor).toContainText('"language": "de"');
 });
 
+test("the format of the weekly and monthly notes is set in the form and is in the saved file", async ({
+  page,
+}) => {
+  await ready(page);
+  await openForm(page);
+  await page
+    .getByRole("textbox", { name: "Format of weekly notes", exact: true })
+    .fill("GGGG-[W]WW");
+  await page.getByRole("textbox", { name: "Format of monthly notes", exact: true }).fill("YYYY-MM");
+  await save(page).click();
+  await expect(save(page)).toBeDisabled();
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "JSON of .nixe/config.json" });
+  await expect(editor).toContainText('"format": "GGGG-[W]WW"');
+  await expect(editor).toContainText('"format": "YYYY-MM"');
+});
+
 test("at 400 px the form does not scroll sideways and works with the keyboard", async ({
   page,
 }) => {

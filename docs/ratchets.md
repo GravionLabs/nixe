@@ -36,7 +36,7 @@ The lists are in `scripts/ratchets/check-i18n-unmarked-ratchet.mts`. It is a heu
 reaches the user another way (a function's return value) is not counted. A text that must not be
 translated is not marked: a rule of `NOT_TRANSLATABLE` in the script leaves it out and names why
 (product names, the letter sample "Aa", CSS font-family lists, file names and paths, YAML that the
-app writes). The baseline is empty, so every new unmarked text fails. A new false positive gets a
+app writes, date formats such as `YYYY-MM-DD` or `gggg-[W]ww`). The baseline is empty, so every new unmarked text fails. A new false positive gets a
 rule, not a baseline entry.
 
 - A new file or a higher count fails: remove the violation. A baseline that grew against the base

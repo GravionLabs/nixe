@@ -57,6 +57,8 @@ Run the command **Edit vault configuration…**, or press that button under **Se
 | **File roles** | Single files with a role, for example the profile note of the vault. **Add file role** adds one |
 | **Language and notes** | **Language** of the notes (`en`, `de`, …), **Folder of new notes**, **Template folder** |
 | **Daily notes** | **Folder of daily notes**, **Format of daily notes** such as `YYYY-MM-DD`, **Template of daily notes** |
+| **Weekly notes** | **Folder of weekly notes**, **Format of weekly notes** such as `gggg-[W]ww` (the default; `GGGG-[W]WW` starts the week on Monday), **Template of weekly notes** |
+| **Monthly notes** | **Folder of monthly notes**, **Format of monthly notes** such as `YYYY-MM` (the default), **Template of monthly notes** |
 
 A folder or file field suggests what the vault has as you type.
 
