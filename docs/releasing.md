@@ -26,8 +26,9 @@ An installer costs many runner minutes, and all repositories of the account shar
   branch has to be in this repository, not in a fork.
 - The files are artifacts of the run (`installers-*`) for 7 days. macOS refuses an unsigned app that was downloaded,
   until `xattr -dr com.apple.quarantine <app>`, and Android installs no unsigned APK.
-- The job `test` runs on a push to `main` only. `ci.yml` runs the same tests for every pull request and every push to
-  `release/next`.
+- The jobs `test` and `e2e` run on a push to `main` only. `ci.yml` runs the same tests for every pull request and every
+  push to `release/next`, except that its browser tests run in the dark theme only those tagged `@theme`; `e2e` runs all
+  of them in both themes (#2063).
 
 A pre-release version (GitVersion label, for example `1.1.0-beta004`) builds the Windows installer as NSIS only
 (`--bundles nsis`): WiX accepts only a numeric pre-release identifier up to 65535 for an MSI. A stable version builds
@@ -101,7 +102,7 @@ Releases before #1638 used `Software\nixe\Nixe`. Upgrading from one of them:
 
 A push to `main` (the merge of the release pull request) builds first and tags and publishes last (#1600, #2047):
 
-1. `draft` (after `test` and `determine-version`): `GravionLabs/ci` `tauri/draft-release` creates the **draft** release
+1. `draft` (after `test`, `e2e` and `determine-version`): `GravionLabs/ci` `tauri/draft-release` creates the **draft** release
    of `v<version>`, without a git tag, or uses the draft of that version that exists. It writes no commit and no tag. A
    draft is visible only to people with write access: watchers are not notified, and
    `releases/latest/download/latest.json` still serves the previous release. For a version that is published already

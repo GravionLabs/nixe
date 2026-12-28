@@ -3,6 +3,12 @@ import { defineConfig } from "@playwright/test";
 // The UI tests (#401) run against the browser build of the app with the fake backend (#400):
 // `pnpm start:demo` serves it on port 1422. Chromium in a light and a dark project; the EPUB reader
 // and the PDF tab in WebKit as well.
+//
+// The project `light` runs every test, `dark` (#2063) only those tagged `@theme`; with E2E_DARK_ALL set
+// it runs every test as well, which the release does (release.yml) before it publishes anything.
+// Tag a new test `@theme` when its result depends on the theme of the project: it reads a color that the
+// theme sets, or compares something that differs between light and dark. A test that switches the theme
+// itself needs no tag.
 const URL = "http://localhost:1422";
 
 export default defineConfig({
@@ -27,7 +33,11 @@ export default defineConfig({
   },
   projects: [
     { name: "light", use: { browserName: "chromium", colorScheme: "light" } },
-    { name: "dark", use: { browserName: "chromium", colorScheme: "dark" } },
+    {
+      name: "dark",
+      grep: process.env["E2E_DARK_ALL"] ? /(?:)/ : /@theme/,
+      use: { browserName: "chromium", colorScheme: "dark" },
+    },
     // The WebKit of Playwright 1.65.1 delivers no events to the book frame (#615): the reader is checked there as well, and
     // PDF.js, which runs in WebKitGTK on Linux (#833).
     { name: "webkit", testMatch: /(epub|pdf)\.e2e\.ts$/, use: { browserName: "webkit" } },

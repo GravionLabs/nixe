@@ -164,7 +164,10 @@ const UPLOADING_JOBS: [&str; 3] = ["build", "extension", "android"];
 #[test]
 fn the_release_is_created_as_a_draft_and_found_as_one() {
     let workflow = parsed_workflow();
-    assert_eq!(needs(&workflow, "draft"), ["determine-version", "test"]);
+    assert_eq!(
+        needs(&workflow, "draft"),
+        ["determine-version", "test", "e2e"]
+    );
     assert_eq!(workflow["jobs"]["draft"]["if"].as_str(), Some(ON_MAIN));
     let draft = steps(&workflow, "draft");
     assert_eq!(draft.len(), 1, "the draft job does nothing else: {draft:?}");
