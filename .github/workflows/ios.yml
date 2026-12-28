@@ -26,9 +26,10 @@ on:
 
 # The event of a label has the ref of the pull request too. With the name of the label in the group (empty for any other
 # event) it cancels neither a run of ci.yml nor a build that build:mobile asked for.
+# A push to release/next cancels nothing (#2060): one run goes to its end and one waits, the newest.
 concurrency:
   group: ios-${{ github.ref }}-${{ github.event.label.name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release/next' }}
 
 permissions:
   contents: read

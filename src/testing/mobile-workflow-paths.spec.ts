@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { triggers } from "../../test/helpers/workflow-paths";
@@ -19,7 +19,7 @@ interface Workflow {
     pull_request: { types?: string[]; paths?: string[] };
     workflow_call: null;
   };
-  concurrency: { group: string };
+  concurrency: { group: string; "cancel-in-progress": string };
   jobs: Record<string, { if?: string }>;
 }
 
@@ -73,8 +73,16 @@ describe.each(WORKFLOWS)("triggers of %s", (file) => {
   });
 
   it("keeps the event of a label out of the group of any other run", () => {
-    expect(concurrency.group).toMatch(
-      /^(ios|android)-\$\{\{ github\.ref \}\}-\$\{\{ github\.event\.label\.name \}\}$/,
+    const platform = basename(file, ".yml");
+    expect(concurrency.group).toBe(
+      `${platform}-\${{ github.ref }}-\${{ github.event.label.name }}`,
+    );
+  });
+
+  // #2060: the run of the newest push goes to its end and one waits for it.
+  it("cancels the older run of every ref but release/next", () => {
+    expect(concurrency["cancel-in-progress"]).toBe(
+      "${{ github.ref != 'refs/heads/release/next' }}",
     );
   });
 });
