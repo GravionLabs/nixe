@@ -305,19 +305,14 @@ async fn tasks_filters_the_open_tasks_and_sees_new_ones() {
     assert_eq!(all[0]["heading"], Value::Null);
     assert_eq!(all[1], open);
 
-    for args in [
-        json!({"text": "ada"}),
-        json!({"path": "Work/"}),
-        json!({"tags": ["urgent"]}),
-    ] {
-        let found = call(&client, "tasks", args.clone()).await.unwrap();
-        assert_eq!(found, json!([open]), "{args}");
-    }
-    let done = call(&client, "tasks", json!({"tags": ["urgent"], "done": true}))
-        .await
-        .unwrap();
-    assert_eq!(done.as_array().unwrap().len(), 2, "{done}");
-    assert_eq!(done[1]["done"], true);
+    let found = call(
+        &client,
+        "tasks",
+        json!({"text": "ada", "path": "Work/", "tags": ["urgent"]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(found, json!([open]));
 
     let err = call(&client, "tasks", json!({"path": "../x"}))
         .await

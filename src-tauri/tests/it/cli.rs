@@ -1140,40 +1140,34 @@ fn tasks_json_shape() {
             row(10, "Call back #Urgent/now", false, json!("Later")),
         ])
     );
-}
-
-#[test]
-fn tasks_filter_by_tag_of_the_line_or_the_frontmatter() {
-    let base = task_vault("tasks-tag");
-    for (args, expected) in [
-        (vec!["--tag", "urgent"], CALL.to_string()),
-        (vec!["--tag", "#URGENT", "--done"], [READ, CALL].concat()),
-        (vec!["--tag", "project"], [WRITE, CALL].concat()),
-        (
-            vec!["--tag", "project/nixe", "--tag", "urgent"],
-            CALL.to_string(),
-        ),
-        (vec!["--tag", "\u{fc}ben"], HOME.to_string()),
-        (vec!["--tag", "idea"], String::new()),
-        (vec!["--tag", "urg"], String::new()),
-    ] {
-        assert_eq!(tasks(&base, &args).unwrap(), expected, "{args:?}");
-    }
-}
-
-#[test]
-fn tasks_filter_by_text_and_path() {
-    let base = task_vault("tasks-text");
-    for (args, expected) in [
-        (vec!["\u{fc}bung"], HOME),
-        (vec!["call", "BACK"], CALL),
-        (vec!["it", "--path", "./Work/"], WRITE),
-        (vec!["--path", "Home"], HOME),
-        (vec!["half"], ""),
-    ] {
-        assert_eq!(tasks(&base, &args).unwrap(), expected, "{args:?}");
-    }
     assert_eq!(tasks(&base, &["nothing", "--json"]).unwrap(), "[]\n");
+}
+
+#[test]
+fn tasks_hands_every_option_to_the_filter() {
+    let base = task_vault("tasks-options");
+    let got: Value = serde_json::from_str(
+        &tasks(
+            &base,
+            &[
+                "read", "--tag", "urgent", "--path", "./Work/", "--done", "--json",
+            ],
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(got.as_array().unwrap().len(), 1, "{got}");
+    assert_eq!(got[0]["path"], "Work/Plan.md");
+    assert_eq!(got[0]["line"], 9);
+    assert_eq!(got[0]["done"], true);
+    assert_eq!(
+        tasks(
+            &base,
+            &["read", "--tag", "urgent", "--path", "./Work/", "--done"]
+        )
+        .unwrap(),
+        READ
+    );
 }
 
 #[test]
