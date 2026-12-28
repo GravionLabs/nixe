@@ -23,7 +23,6 @@ import type {
   PropertyType,
   PropertyValueCount,
   SearchHit,
-  TagCount,
   TaskFilter,
   TaskRow,
   VaultGraph,
@@ -506,18 +505,6 @@ export class DemoVault {
         });
     }
     return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line));
-  }
-
-  tags(): TagCount[] {
-    const counts = new Map<string, number>();
-    for (const rel of this.notePaths()) {
-      const seen = new Set<string>();
-      for (const m of this.read(`${this.root}/${rel}`).matchAll(TAG)) seen.add(m[1]!);
-      for (const tag of seen) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-    }
-    return [...counts]
-      .map(([tag, count]) => ({ tag, count }))
-      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
   }
 
   baseViews(source: string): BaseView[] {
