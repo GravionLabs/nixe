@@ -41,7 +41,7 @@ jobs:
   debug:
     name: android (debug build)
     if: github.event.action != 'labeled' || github.event.label.name == 'build:mobile'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
       # The NDK that docs/android.md names; installed below.

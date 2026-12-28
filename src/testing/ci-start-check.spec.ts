@@ -44,7 +44,7 @@ describe("ci start-check", () => {
   });
 
   it("runs the script on Linux with a session bus and a display of its own", () => {
-    expect(startCheck).toContain("    runs-on: ubuntu-24.04\n");
+    expect(startCheck).toContain("    runs-on: ubuntu-26.04\n");
     expect(startCheck).toContain('          WEBKIT_DISABLE_DMABUF_RENDERER: "1"\n');
     expect(startCheck).toContain(
       "        run: dbus-run-session -- xvfb-run -a node scripts/start-check-e2e.mjs src-tauri/target/debug/nixe\n",
