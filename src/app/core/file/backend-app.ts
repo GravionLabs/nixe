@@ -3,6 +3,8 @@
 import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { ScriptReason } from "../scripts/script-reason";
 import type { CssFile } from "../appearance/appearance-core";
+import type { Period } from "../daily/period-core";
+import type { DailyNotesConfig } from "./backend-vault";
 
 /** A declared input of an agent script. */
 export interface ScriptInput {
@@ -367,6 +369,9 @@ export const appBackend = {
   /** Deletes the file of a highlight. */
   removeHighlight: (id: string) => invoke<void>("highlight_remove", { id }),
   /** False when reading the file would replace invalid UTF-8 bytes (editing would lose them). */
+  /** The `weekly` or `monthly` settings of `.nixe/config.json`; the format is always set (#2111). */
+  periodicNotesConfig: (period: Period) =>
+    invoke<DailyNotesConfig>("periodic_notes_config", { period }),
   /** Writes the captured text to the daily note or the inbox (#118); returns the note. */
   captureSave: (text: string) => invoke<string>("capture_save", { text }),
   /** Saves a URL as a link note (#507); `created` is false for a duplicate, `warning` names a failed fetch. */

@@ -1,6 +1,6 @@
 //! The first day of a week or a month: a note of a period is named after it (#2110).
 
-use chrono::{Datelike, Days, NaiveDate, Weekday};
+use chrono::{DateTime, Datelike, Days, FixedOffset, NaiveDate, NaiveTime, Weekday};
 
 use super::{pieces, Locale, Piece};
 
@@ -8,13 +8,28 @@ use super::{pieces, Locale, Piece};
 const ISO_WEEK_TOKENS: [&str; 5] = ["GGGG", "GG", "WW", "W", "Wo"];
 
 /// A span of days that has one note.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Period {
     Week,
     Month,
 }
 
+/// The moment a note is named after: the name depends on the day alone, so a token of the time or
+/// the offset does not split a period.
+pub fn midnight(first: NaiveDate) -> DateTime<FixedOffset> {
+    first.and_time(NaiveTime::MIN).and_utc().fixed_offset()
+}
+
 impl Period {
+    /// The format of a vault that names none.
+    pub fn default_format(self) -> &'static str {
+        match self {
+            Period::Week => "gggg-[W]ww",
+            Period::Month => "YYYY-MM",
+        }
+    }
+
     /// The first day of the period of `date`. A week starts on the day of `locale`; on Monday when
     /// `format` holds a token of the ISO week.
     pub fn first_day(self, date: NaiveDate, format: &str, locale: Locale) -> NaiveDate {
@@ -44,32 +59,20 @@ mod tests {
         text.parse().unwrap()
     }
 
+    /// The table the app runs too (`period-core.spec.ts`).
     #[test]
     fn the_week_starts_on_the_day_of_the_language_or_of_the_iso_token() {
-        // 2026-12-27 and 2027-01-03 are Sundays.
-        for (date, format, english, german) in [
-            ("2026-12-26", "gggg-[W]ww", "2026-12-20", "2026-12-21"),
-            ("2026-12-27", "gggg-[W]ww", "2026-12-27", "2026-12-21"),
-            ("2026-12-28", "gggg-[W]ww", "2026-12-27", "2026-12-28"),
-            ("2027-01-01", "gggg-[W]ww", "2026-12-27", "2026-12-28"),
-            ("2027-01-03", "gggg-[W]ww", "2027-01-03", "2026-12-28"),
-            ("2027-01-04", "gggg-[W]ww", "2027-01-03", "2027-01-04"),
-            ("2027-01-03", "GGGG", "2026-12-28", "2026-12-28"),
-            ("2027-01-03", "GG", "2026-12-28", "2026-12-28"),
-            ("2027-01-03", "YYYY WW", "2026-12-28", "2026-12-28"),
-            ("2027-01-03", "YYYY W", "2026-12-28", "2026-12-28"),
-            ("2027-01-03", "YYYY Wo", "2026-12-28", "2026-12-28"),
-            // Text in brackets is no token; after a bracket that stays open it is.
-            ("2027-01-03", "[W GGGG] ww", "2027-01-03", "2026-12-28"),
-            ("2027-01-03", "[W", "2026-12-28", "2026-12-28"),
-            // The week that holds the change of the month.
-            ("2026-10-02", "YYYY-MM-DD", "2026-09-27", "2026-09-28"),
-        ] {
-            for (locale, expected) in [(Locale::En, english), (Locale::De, german)] {
+        let shared: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/periodic-notes.json")).unwrap();
+        let cases = shared["weekStarts"].as_array().unwrap();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let text = |at: usize| case[at].as_str().unwrap();
+            for (locale, expected) in [(Locale::En, text(2)), (Locale::De, text(3))] {
                 assert_eq!(
-                    Period::Week.first_day(day(date), format, locale),
+                    Period::Week.first_day(day(text(0)), text(1), locale),
                     day(expected),
-                    "{date} {format} {locale:?}"
+                    "{case} {locale:?}"
                 );
             }
         }

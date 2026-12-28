@@ -171,6 +171,19 @@ export function fileCommands(): Command[] {
       when: inVault,
       run: () => run(() => daily.next()),
     },
+    // Offered without a vault too: the message then says to open one.
+    {
+      id: "weekly-note",
+      group: "File",
+      title: $localize`:@@command.openThisWeeksNote:Open this week's note`,
+      run: () => run(() => daily.openPeriod("week")),
+    },
+    {
+      id: "monthly-note",
+      group: "File",
+      title: $localize`:@@command.openThisMonthsNote:Open this month's note`,
+      run: () => run(() => daily.openPeriod("month")),
+    },
     {
       id: "insert-template",
       icon: "M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6",

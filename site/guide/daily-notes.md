@@ -61,6 +61,33 @@ YYYY/MM/YYYY-MM-DD
 
 The note of 9 December 2026 is then `2026/12/2026-12-09.md`. Nixe creates the folders.
 
+## Weekly and monthly notes
+
+Besides the daily note you can keep one note per week and one per month. Run **Open this week's note** or **Open this month's note** in the command palette, on the computer and on the phone. Nixe creates the note first if it does not exist yet; an existing note is opened as it is. Neither command has a shortcut; you can give each one.
+
+`nixe weekly` and `nixe monthly` open the same files from the [command line](./command-line).
+
+Set them in the [vault configuration](./vault-config), in the file `.nixe/config.json`, under `weekly` and `monthly`:
+
+```json
+{
+  "weekly": { "folder": "Journal/Weeks", "format": "gggg-[W]ww", "template": "Templates/Week" },
+  "monthly": { "folder": "Journal/Months", "format": "YYYY-MM", "template": "Templates/Month" }
+}
+```
+
+| Key | Without it |
+|---|---|
+| `folder` | The folder of the journal role, else the top of the vault |
+| `format` | `gggg-[W]ww` for a week (`2026-W10`), `YYYY-MM` for a month (`2026-03`) |
+| `template` | The new note is empty |
+
+The settings of the app have no weekly or monthly values. The format takes the letters of [the daily notes](#where-the-daily-notes-go), and a change counts the next time you run a command.
+
+**The first day of the week** follows the `language` of the vault configuration: Monday for German, else Sunday. With a letter of the ISO week in the format (`GGGG`, `GG`, `WW`, `W`, `Wo`) it is Monday in every language.
+
+The name of a note comes from the first day of its week or month. In its template, `{{title}}` is the name of the note, `{{date}}` that first day and `{{time}}` the time now.
+
 ## Templates
 
 A template is a normal note in your template folder. Insert one into the note you are writing:
@@ -161,6 +188,7 @@ Captured {{date}} at {{time}}
 | What you see | What to do |
 |---|---|
 | **Daily note template not found** | The template of daily notes does not exist. Fix its path in the vault configuration |
+| **Weekly note template not found** / **Monthly note template not found** | The template named in the message does not exist. Fix `template` under `weekly` or `monthly` |
 | **No previous daily note.** / **No next daily note.** | There is none in that direction, or the format has no year, month and day |
 | **Insert template** lists nothing | No template folder is set, or it has no notes |
 | The capture shortcut does nothing | A message said the shortcut is not valid, or another program uses it. Try another one |

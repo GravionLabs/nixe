@@ -11,6 +11,7 @@ mod android_workflow;
 mod changelog;
 mod check;
 mod cli;
+mod cli_bases;
 mod cli_eval;
 mod cli_periodic;
 mod cli_search;
