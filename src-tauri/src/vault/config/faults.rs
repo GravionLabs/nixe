@@ -77,6 +77,10 @@ pub fn validate(text: &str) -> Vec<Fault> {
         ("templates", "folder"),
         ("daily", "folder"),
         ("daily", "template"),
+        ("weekly", "folder"),
+        ("weekly", "template"),
+        ("monthly", "folder"),
+        ("monthly", "template"),
     ] {
         let Some(raw) = json
             .get(section)

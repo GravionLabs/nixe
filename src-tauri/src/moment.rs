@@ -8,7 +8,11 @@ use chrono::{DateTime, Datelike, Days, FixedOffset, Timelike};
 use crate::vault::config::Config;
 
 mod daily_pattern;
+#[cfg(desktop)]
+mod period;
 pub use daily_pattern::DailyPattern;
+#[cfg(desktop)]
+pub use period::Period;
 
 /// The locale of the locale tokens (`gggg`, `ww`, `e`, `L`, `LL`, `LT`): the `language` key of the
 /// vault. Names of days and months are English in every other token.
@@ -289,35 +293,42 @@ fn token(t: &str, d: &DateTime<FixedOffset>, locale: Locale) -> String {
     }
 }
 
+/// A part of a date format.
+enum Piece<'a> {
+    /// One of [`TOKENS`].
+    Token(&'a str),
+    /// Text that stays as it is, without its `[brackets]`.
+    Text(&'a str),
+}
+
+/// The parts of `format` in their order.
+fn pieces(format: &str) -> impl Iterator<Item = Piece<'_>> {
+    let mut rest = format;
+    std::iter::from_fn(move || {
+        let first = rest.chars().next()?;
+        let token = TOKENS.iter().find(|t| rest.starts_with(**t));
+        let (piece, length) = match (token, rest.find(']')) {
+            (Some(&"["), Some(end)) => (Piece::Text(&rest[1..end]), end + 1),
+            (Some(&"["), None) | (None, _) => {
+                let length = first.len_utf8();
+                (Piece::Text(&rest[..length]), length)
+            }
+            (Some(t), _) => (Piece::Token(&rest[..t.len()]), t.len()),
+        };
+        rest = &rest[length..];
+        Some(piece)
+    })
+}
+
 /// Formats a date with Moment.js tokens (English names; the locale tokens follow `locale`); text in
 /// `[brackets]` stays as it is.
 pub fn format_moment(date: &DateTime<FixedOffset>, format: &str, locale: Locale) -> String {
-    let mut out = String::new();
-    let mut rest = format;
-    while !rest.is_empty() {
-        let Some(t) = TOKENS.iter().find(|t| rest.starts_with(**t)) else {
-            let c = rest.chars().next().unwrap();
-            out.push(c);
-            rest = &rest[c.len_utf8()..];
-            continue;
-        };
-        if *t == "[" {
-            match rest.find(']') {
-                Some(end) => {
-                    out.push_str(&rest[1..end]);
-                    rest = &rest[end + 1..];
-                }
-                None => {
-                    out.push('[');
-                    rest = &rest[1..];
-                }
-            }
-        } else {
-            out.push_str(&token(t, date, locale));
-            rest = &rest[t.len()..];
-        }
-    }
-    out
+    pieces(format)
+        .map(|piece| match piece {
+            Piece::Token(t) => token(t, date, locale),
+            Piece::Text(text) => text.to_string(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
