@@ -21,7 +21,7 @@ import { VaultOpsService } from "../workspace/vault-ops.service";
 import { NewLinkService } from "../links/new-link.service";
 import { LinkPasteService } from "../../features/links/link-paste.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import { CommandRegistry } from "./command-registry";
+import { type CommandGroup, CommandRegistry } from "./command-registry";
 import { PaletteService, parseQuery } from "./palette.service";
 
 const tick = () => new Promise((r) => setTimeout(r));
@@ -61,6 +61,20 @@ describe("PaletteService", () => {
   const vaultRoot = signal<string | null>("/v");
   const paste = vi.fn();
   const openCollection = vi.fn();
+  const createNoteForLink = vi.fn();
+  /** A typed text with the pause over. */
+  const type = (text: string) => {
+    palette.setQuery(text);
+    palette.flush();
+  };
+  const note = (path: string) => ({
+    entry: { path, title: path, aliases: [] },
+    label: path.replace(/\.md$/u, ""),
+    isAlias: false,
+    score: 0,
+    ranges: [],
+    scattered: false,
+  });
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -79,7 +93,8 @@ describe("PaletteService", () => {
               label: "Alpha",
               isAlias: false,
               score: 0,
-              positions: [],
+              ranges: [],
+              scattered: false,
             },
           ],
       truncated: false,
@@ -105,7 +120,7 @@ describe("PaletteService", () => {
         { provide: DocumentService, useValue: { open: docOpen, pendingLine } },
         { provide: EditorService, useValue: { editing: () => true, handle: { scrollToLine } } },
         { provide: TabsService, useValue: { openInNewTab: newTab, openPreview: docOpen, openPdf } },
-        { provide: VaultOpsService, useValue: { createNoteForLink: vi.fn() } },
+        { provide: VaultOpsService, useValue: { createNoteForLink } },
         { provide: SearchService, useValue: { setQuery: searchQuery, remember: searchRemember } },
         { provide: ShellService, useValue: { show } },
       ],
@@ -139,7 +154,7 @@ describe("PaletteService", () => {
   it("offers Save as link first for one http(s) URL, only in a vault", async () => {
     palette.open("https://example.com/a");
     expect(kinds()).toEqual(["saveLink"]);
-    palette.setQuery(" https://example.com/a ");
+    type(" https://example.com/a ");
     const item = palette.current()!;
     expect(item).toEqual({ kind: "saveLink", url: "https://example.com/a" });
     await palette.run(item);
@@ -171,7 +186,7 @@ describe("PaletteService", () => {
       "toggle-sidebar",
       "zoom-in",
     ]);
-    palette.setQuery(">tsb");
+    type(">tsb");
     expect(palette.items().map((i) => (i.kind === "command" ? i.command.id : ""))).toEqual([
       "toggle-sidebar",
     ]);
@@ -184,7 +199,7 @@ describe("PaletteService", () => {
     palette.open(">");
     const rows = palette
       .items()
-      .map((i) => (i.kind === "command" ? [i.command.id, i.heading, i.label] : []));
+      .map((i) => (i.kind === "command" ? [i.command.id, i.section, i.label] : []));
     expect(rows).toEqual([
       ["open", "File", undefined],
       ["toggle-sidebar", "View", undefined],
@@ -196,10 +211,10 @@ describe("PaletteService", () => {
 
   it("ranks a query by match and labels the group instead of headings", () => {
     registry.register({ id: "zoom-out", group: "Edit", title: "Zoom out", run: () => {} });
-    palette.setQuery(">zoom");
+    type(">zoom");
     const rows = palette
       .items()
-      .map((i) => (i.kind === "command" ? [i.command.id, i.heading, i.label] : []));
+      .map((i) => (i.kind === "command" ? [i.command.id, i.section, i.label] : []));
     expect(rows).toEqual([
       ["zoom-in", undefined, "View"],
       ["zoom-out", undefined, "Edit"],
@@ -231,7 +246,7 @@ describe("PaletteService", () => {
       "Intro",
       "Details",
     ]);
-    palette.setQuery("@det");
+    type("@det");
     await palette.run(palette.current()!);
     expect(scrollToLine).toHaveBeenCalledWith(5);
     expect(palette.visible()).toBe(false);
@@ -244,7 +259,7 @@ describe("PaletteService", () => {
       "todo",
       "idea",
     ]);
-    palette.setQuery("#ide");
+    type("#ide");
     await palette.run(palette.current()!);
     expect(show).toHaveBeenCalledWith("search");
     expect(searchQuery).toHaveBeenCalledWith("tag:#idea");
@@ -273,7 +288,7 @@ describe("PaletteService", () => {
     await tick();
     expect(palette.items()).toEqual([]);
     expect(palette.notice()).toBe("No template folder.");
-    palette.setQuery("");
+    type("");
     expect(palette.notice()).toBeNull();
   });
 
@@ -297,10 +312,10 @@ describe("PaletteService", () => {
   it("switches the mode when the prefix is deleted, without closing", () => {
     palette.open(">zoom");
     expect(palette.mode()).toBe("commands");
-    palette.setQuery("zoom");
+    type("zoom");
     expect(palette.mode()).toBe("notes");
     expect(palette.visible()).toBe(true);
-    palette.setQuery("@");
+    type("@");
     expect(palette.mode()).toBe("headings");
     expect(palette.visible()).toBe(true);
   });
@@ -322,14 +337,16 @@ describe("PaletteService", () => {
           label: "Doc.PDF",
           isAlias: false,
           score: 0,
-          positions: [],
+          ranges: [],
+          scattered: false,
         },
         {
           entry: { path: "spec.pdf", title: "spec.pdf", aliases: [], root: "W", rootPath: "/w" },
           label: "spec.pdf",
           isAlias: false,
           score: 0,
-          positions: [],
+          ranges: [],
+          scattered: false,
         },
       ],
       truncated: false,
@@ -351,8 +368,145 @@ describe("PaletteService", () => {
     expect(palette.selected()).toBe(1);
     palette.move(1);
     expect(palette.selected()).toBe(0);
-    palette.setQuery(">zzzz");
+    type(">zzzz");
     expect(palette.current()).toBeNull();
+  });
+
+  describe("without a prefix", () => {
+    /** The rows as `section:name`, the selected one marked with `*`. */
+    const rows = () =>
+      palette.items().map((item, i) => {
+        const name =
+          item.kind === "note"
+            ? item.match.entry.path
+            : item.kind === "createNote"
+              ? `+${item.name}`
+              : item.kind === "command"
+                ? item.command.title
+                : item.kind;
+        const section = "section" in item && item.section ? `${item.section}:` : "";
+        return `${section}${name}${i === palette.selected() ? "*" : ""}`;
+      });
+    const command = (title: string, group: CommandGroup = "Other", run = () => {}) =>
+      registry.register({ id: title, group, title, run });
+    const notes = (...paths: string[]) =>
+      search.mockReturnValue({ matches: paths.map(note), truncated: false });
+
+    beforeEach(() => {
+      search.mockReturnValue({ matches: [], truncated: false });
+    });
+
+    it("lists notes and commands under two headings, the create row ending the notes", () => {
+      notes("Zoo.md");
+      palette.open("zoo");
+      expect(rows()).toEqual(["Notes:Zoo.md*", "Commands:Zoom in"]);
+      type("zoom");
+      expect(rows()).toEqual(["Notes:Zoo.md*", "+zoom", "Commands:Zoom in"]);
+    });
+
+    it("lists only the notes with an empty input, without headings", () => {
+      notes("Alpha.md");
+      palette.open();
+      expect(rows()).toEqual(["Alpha.md*"]);
+    });
+
+    it("selects a matching command before Create note, which still creates the note", async () => {
+      palette.open("zoom");
+      expect(rows()).toEqual(["Notes:+zoom", "Commands:Zoom in*"]);
+      palette.move(-1);
+      await palette.run(palette.current()!);
+      expect(createNoteForLink).toHaveBeenCalledWith("zoom");
+    });
+
+    it("selects Create note when commands match only by chance", () => {
+      palette.open("tsb");
+      expect(rows()).toEqual(["Notes:+tsb*", "Commands:Toggle sidebar"]);
+    });
+
+    it.each(["of", "OF", ">of", ">Of"])("lists Open file and Open folder first for %s", (typed) => {
+      for (const title of ["Show tasks of the folder", "Open folder", "Zoom off", "Open file"])
+        command(title, "File");
+      palette.open(typed);
+      const titles = palette.items().flatMap((i) => (i.kind === "command" ? i.command.title : []));
+      expect(titles.slice(0, 2)).toEqual(["Open file", "Open folder"]);
+    });
+
+    it("finds words in any order", () => {
+      command("Close tab", "View");
+      palette.open(">tab close");
+      expect(rows()).toEqual(["Close tab*"]);
+    });
+
+    it("finds commands by their group, not by chance letters of a title", () => {
+      command("Sync with the remote", "Git");
+      command("Toggle formatting toolbox", "View");
+      palette.open(">git");
+      expect(rows()).toEqual(["Sync with the remote*"]);
+    });
+
+    it("ranks a title match before a group match", () => {
+      command("Sync with the remote", "Git");
+      command("Ignore in Git", "Other");
+      palette.open(">git");
+      expect(rows()).toEqual(["Ignore in Git*", "Sync with the remote"]);
+    });
+
+    it("offers no Create note for a name or alias that a note has", () => {
+      search.mockReturnValue({
+        matches: [
+          { ...note("a/Plan.md"), entry: { path: "a/Plan.md", title: "Plan", aliases: ["Map"] } },
+        ],
+        truncated: false,
+      });
+      for (const typed of ["plan", "a/plan", "MAP"]) {
+        palette.open(typed);
+        expect(palette.items().map((i) => i.kind)).not.toContain("createNote");
+      }
+    });
+
+    it("searches no commands with a root: filter, and names no note after the filter alone", () => {
+      palette.open("root:w zoom");
+      expect(rows()).toEqual(["Notes:+root:w zoom*"]);
+      palette.open("root:w");
+      expect(rows()).toEqual([]);
+    });
+
+    it("follows the input 100 ms after the last key", () => {
+      vi.useFakeTimers();
+      try {
+        palette.open();
+        palette.setQuery("zo");
+        vi.advanceTimersByTime(60);
+        palette.setQuery("zoom");
+        vi.advanceTimersByTime(99);
+        expect(palette.query()).toBe("zoom");
+        expect(rows()).toEqual([]);
+        vi.advanceTimersByTime(1);
+        expect(rows()).toEqual(["Notes:+zoom", "Commands:Zoom in*"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("gives Enter the entry of the typed text before the pause ends", () => {
+      palette.open(">toggle");
+      palette.setQuery(">zoom");
+      const item = palette.take();
+      expect(item?.kind === "command" && item.command.id).toBe("zoom-in");
+    });
+
+    it("drops the pause when the palette closes", () => {
+      vi.useFakeTimers();
+      try {
+        palette.open(">");
+        palette.setQuery(">zoom");
+        palette.close();
+        vi.advanceTimersByTime(200);
+        expect(palette.searched()).toBe(">");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe("choices", () => {
@@ -370,7 +524,7 @@ describe("PaletteService", () => {
         "Alpha",
         "Gamma",
       ]);
-      palette.setQuery("alp");
+      type("alp");
       expect(palette.mode()).toBe("choices");
       expect(palette.items()).toHaveLength(1);
       await palette.run(palette.items()[0]!);

@@ -108,9 +108,27 @@ The sidebar has the splitter of `hx-app-shell`; its two lines are hidden (`src/s
 Every action of the app is a `Command` (`id`, `title`, optional `shortcut`, optional `when`
 condition) in the `CommandRegistry` (`src/app/core/commands/`). `AppComponent` registers the
 built-in ones. The native menu only emits a command id (`menu` event), the webview key handler
-runs the commands that declare `keys`, and the palette (⌘/Ctrl+P, the `>` mode of the one overlay) lists the commands whose
-`when` holds, ranked by fuzzy match on the title, with their shortcuts; the ones run last come first. Plugins will register
-into the same registry.
+runs the commands that declare `keys`, and the palette lists the commands whose `when` holds, with
+their shortcuts. Plugins register into the same registry.
+
+The overlay (`PaletteService`) opens without a prefix with the quick
+switcher (⌘/Ctrl+O): with an empty input it lists the
+notes (recent ones first); with a text it lists **Notes** and **Commands** under their headings. The
+first character of the input picks a mode instead: `>` commands only (⌘/Ctrl+P), `@` headings of
+the open note, `#` tags, `/` templates, `~` recent vaults; a command may open a second step that lists
+its choices. A mode with nothing to list says why. `core/commands/palette-search.ts` makes the list:
+
+- All modes match with `hxFuzzyMatch` of Helix: initials, any order of the words, upper or lower
+  case. A `scattered` match (letters spread over the text) is listed only when nothing matches better.
+- Commands rank by their title first and by group and title after that, so `>git` finds the group
+  *Git*. With an empty `>` query the recently run ones lead, the rest follows by group.
+- Notes match by file name and alias (ties: recently opened, then path); `root:name` limits them to a
+  workspace root and lists no commands. The notes end with **Create “…”** when no note has the typed
+  name or alias, and a URL is offered as **Save as link** first.
+- The selected row is the first real match: *Create note* and scattered matches give way to a later
+  note or command that matches.
+- The list follows the input 100 ms after the last key (`SEARCH_PAUSE_MS`); Enter and the arrow keys
+  first bring it up to the typed text.
 
 The overlay sits at the top of the window, so its top edge does not move while typing. It is at most
 60% of the window height and shrinks to its content with few results. Only the list scrolls: the search
