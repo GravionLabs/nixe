@@ -10,8 +10,13 @@ import { vaultDateLocale } from "../templates/template.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { DailyConfig } from "./daily-core";
 import { dailyPath, neighborDaily, parseDailyPath, trimSlashes } from "./daily-core";
+import type { Period } from "./period-core";
+import { periodNote } from "./period-core";
 
-/** The daily notes: today's note, created from its template, and the ones before and after. */
+/**
+ * The daily notes: today's note, created from its template, and the ones before and after. And the
+ * note of this week and of this month.
+ */
 @Injectable({ providedIn: "root" })
 export class DailyService {
   private readonly workspace = inject(WorkspaceService);
@@ -35,8 +40,38 @@ export class DailyService {
     const root = this.vaultRoot();
     const config = await this.config();
     const path = joinPath(root, dailyPath(now, config));
-    if (!(await backend.isFile(path))) await this.create(root, path, config, now);
+    if (!(await backend.isFile(path)))
+      await this.create(root, path, config, now, (file) => {
+        return $localize`:@@daily.error.templateMissing:Daily note template not found: ${file}:file:`;
+      });
     await this.open(path);
+  }
+
+  /** Opens the note of this week or month; a missing one is created from its template first. */
+  async openPeriod(period: Period, now: Date = new Date()): Promise<void> {
+    const root = this.workspace.vaultRoot();
+    if (!root)
+      throw new Error(
+        $localize`:@@periodic.error.noVault:Open a vault to use weekly and monthly notes.`,
+      );
+    // Read on every call; the core fills in the defaults, so there are none here.
+    const vault = await backend.periodicNotesConfig(period);
+    const locale = await vaultDateLocale();
+    const { path, filled } = periodNote(period, now, {
+      folder: vault.folder ?? "",
+      format: vault.format ?? "",
+      locale,
+    });
+    const file = joinPath(root, path);
+    if (!(await backend.isFile(file))) {
+      const config = { template: vault.template ?? "", locale };
+      await this.create(root, file, config, filled, (template) =>
+        period === "week"
+          ? $localize`:@@periodic.error.weeklyTemplateMissing:Weekly note template not found: ${template}:file:`
+          : $localize`:@@periodic.error.monthlyTemplateMissing:Monthly note template not found: ${template}:file:`,
+      );
+    }
+    await this.open(file);
   }
 
   /** Opens the nearest daily note before the open one (or today when the open note is none). */
@@ -71,14 +106,18 @@ export class DailyService {
     return root;
   }
 
-  private async create(root: string, path: string, config: DailyConfig, now: Date): Promise<void> {
+  private async create(
+    root: string,
+    path: string,
+    config: Pick<DailyConfig, "template" | "locale">,
+    now: Date,
+    missing: (file: string) => string,
+  ): Promise<void> {
     let text = "";
     if (config.template) {
       const file = /\.md$/iu.test(config.template) ? config.template : `${config.template}.md`;
       text = await backend.readTextFile(joinPath(root, file)).catch(() => {
-        throw new Error(
-          $localize`:@@daily.error.templateMissing:Daily note template not found: ${file}:file:`,
-        );
+        throw new Error(missing(file));
       });
     }
     const title = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/iu, "");

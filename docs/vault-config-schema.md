@@ -63,8 +63,9 @@ note of `nixe weekly` and `monthly` the note of `nixe monthly` ([cli.md](cli.md)
 - A path outside the vault counts as unset and is a fault of the check. `weekly` and `monthly` have
   no fallback in the settings of the app.
 
-The rules are in `src-tauri/src/moment/period.rs` (the first day) and `src-tauri/src/periodic.rs`
-(the defaults).
+The rules are in `src-tauri/src/moment/period.rs` (the first day) and `src-tauri/src/fileops.rs`
+(the defaults, `periodic_notes_config`). The app repeats the first day and the name in
+`src/app/core/daily/period-core.ts`; both run the cases of `src-tauri/tests/fixtures/periodic-notes.json`.
 
 ## Versions
 
