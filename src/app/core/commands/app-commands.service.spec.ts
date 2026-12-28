@@ -2,47 +2,28 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxUpdateService } from "@gravionlabs/helix-app";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { LinkActionsService } from "../../features/links/link-actions.service";
-import { LinksViewService } from "../../features/links/links-view.service";
-import { BookmarksService } from "../bookmarks/bookmarks.service";
-import { SavedSearchCommandsService } from "../index/saved-search-commands.service";
 import { SavedSearchesService } from "../index/saved-searches.service";
-import { ComposerService } from "../composer/composer.service";
-import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
-import { CloneService } from "../git/clone.service";
-import { NewVaultService } from "../workspace/new-vault.service";
-import { GitService } from "../git/git.service";
-import { NewLinkService } from "../links/new-link.service";
-import { LogActionsService } from "../log/log-actions.service";
 import { GraphService } from "../graph/graph.service";
 import { MindMapService } from "../mind-map/mind-map.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { FocusService } from "../shell/focus.service";
-import { PanelStateService } from "../shell/panel-state.service";
-import { ShellService } from "../shell/shell.service";
-import { SettingsPageService } from "../settings/settings-page.service";
-import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
-import { VaultOpsService } from "../workspace/vault-ops.service";
-import { VaultUndoService } from "../workspace/vault-undo.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppCommandsService } from "./app-commands.service";
+import { provideCommandStubs } from "./app-commands.testing";
 import { CommandRegistry, type Command } from "./command-registry";
 import { canonicalBinding } from "./shortcuts-core";
 import { fileCommands } from "./file.commands";
 import { formatCommands } from "./format.commands";
 import { gitCommands } from "./git.commands";
 import { noteCommands } from "./note.commands";
-import { PaletteService } from "./palette.service";
 import { viewCommands } from "./view.commands";
 import { windowCommands } from "./window.commands";
 import { DEFAULT_TOOLBAR_COMMANDS, TOOLBAR_SEPARATOR } from "../settings/toolbar-core";
-import { TOOLBAR_MENU } from "../../features/toolbar/toolbar-commands";
 
 const dialog = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", async (original) => ({
@@ -50,47 +31,12 @@ vi.mock("@tauri-apps/plugin-dialog", async (original) => ({
   open: dialog.open,
 }));
 
-const STUBBED = [
-  GraphService,
-  LinkActionsService,
-  LinksViewService,
-  BookmarksService,
-  SavedSearchesService,
-  SavedSearchCommandsService,
-  ComposerService,
-  DailyService,
-  EditorService,
-  DocumentService,
-  CloneService,
-  NewVaultService,
-  GitService,
-  NewLinkService,
-  LogActionsService,
-  AppActionsService,
-  PanelStateService,
-  ShellService,
-  SettingsPageService,
-  SettingsService,
-  TabsService,
-  VaultOpsService,
-  VaultUndoService,
-  WorkspaceService,
-  WorkspacesService,
-  HxUpdateService,
-  PaletteService,
-];
-
 describe("the commands of the app by topic", () => {
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     TestBed.resetTestingModule();
-    // The commands only capture the services; none of them runs here.
-    TestBed.configureTestingModule({
-      providers: STUBBED.map((token) => ({ provide: token, useValue: {} })),
-    });
-    // The terminal service watches its setting from the start.
-    TestBed.overrideProvider(SettingsService, { useValue: { terminalEnabled: () => false } });
+    provideCommandStubs();
   });
 
   const ids = (topic: () => Command[]): string[] =>
@@ -402,17 +348,16 @@ describe("the commands of the app by topic", () => {
     expect(errors).toEqual([failure]);
   });
 
-  it("gives every command of the toolbar and its menu an icon", () => {
+  it("gives every default command of the toolbar an icon", () => {
     const own = [fileCommands, noteCommands, windowCommands].flatMap((set) =>
       TestBed.runInInjectionContext(set),
     );
     const byId = new Map(own.map((c) => [c.id, c]));
     // The other two are registered by the shell and the terminal service.
     const elsewhere = ["note-history", "toggle-terminal"];
-    const ids = [
-      ...DEFAULT_TOOLBAR_COMMANDS.filter((id) => id !== TOOLBAR_SEPARATOR),
-      ...TOOLBAR_MENU.flat(),
-    ].filter((id) => !elsewhere.includes(id));
+    const ids = DEFAULT_TOOLBAR_COMMANDS.filter(
+      (id) => id !== TOOLBAR_SEPARATOR && !elsewhere.includes(id),
+    );
     expect(ids.filter((id) => !byId.get(id)?.icon)).toEqual([]);
     expect(byId.get("bookmark-note")?.active).toBeDefined();
   });

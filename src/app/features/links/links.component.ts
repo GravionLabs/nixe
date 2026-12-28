@@ -43,10 +43,10 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { coverImage } from "../bases/cover-image";
 import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
 import { CollectionActionsService } from "./collection-actions.service";
-import { colorOf, swatch, type CollectionColor } from "./collection-colors";
-import { LinkActionsService } from "./link-actions.service";
+import { colorOf, swatch, type CollectionColor } from "../../core/links/collection-colors";
+import { LinkActionsService } from "../../core/links/link-actions.service";
 import { pasteKeys } from "./link-paste-hint";
-import { LinkPasteService } from "./link-paste.service";
+import { LinkPasteService } from "../../core/links/link-paste.service";
 import {
   archiveBadges,
   withStates,
@@ -70,18 +70,18 @@ import {
   tagRows,
   type LinkItem,
   type LinkStatus,
-} from "./link-list";
+} from "../../core/links/link-list";
 import { TagInput } from "./tag-input";
 import { CollectionMoveDialogComponent } from "./collection-move-dialog.component";
 import { COLLECTION_RULES, LinkDrag } from "./link-drag";
-import { linkMenu, moveAllMenu } from "./link-menu";
+import { linkMenu, moveAllMenu } from "../../core/links/link-menu";
 import base from "./links-base.json";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
-import { LinksViewService } from "./links-view.service";
+import { LinksViewService } from "../../core/links/links-view.service";
 import { linkPathOfRow, SelectedRowDirective } from "./selected-row.directive";
 import { commandErrorMessage } from "../../core/i18n/command-error";
-import { noAddress } from "./link-action-texts";
+import { noAddress } from "../../core/links/link-action-texts";
 import { linksTexts } from "./links-texts";
 
 /** The base that lists the link notes. */

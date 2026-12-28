@@ -12,7 +12,7 @@ import {
   screenshotPath,
   withStates,
 } from "./link-card";
-import type { LinkItem } from "./link-list";
+import type { LinkItem } from "../../core/links/link-list";
 
 const link = (change: Partial<LinkItem> = {}): LinkItem => ({
   path: "Links/Recipes/Soup.md",

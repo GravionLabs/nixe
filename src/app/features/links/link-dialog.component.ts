@@ -16,8 +16,8 @@ import { joinPath } from "../../core/markdown/paths";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
 import { CollectionChoice } from "./collection-choice";
-import { LinkActionsService } from "./link-actions.service";
-import type { LinkChanges, LinkNote } from "./link-note";
+import { LinkActionsService } from "../../core/links/link-actions.service";
+import type { LinkChanges, LinkNote } from "../../core/links/link-note";
 import { TagInput } from "./tag-input";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 

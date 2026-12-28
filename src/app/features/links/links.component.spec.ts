@@ -32,11 +32,11 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
 import { TagActionsService } from "./tag-actions.service";
-import { LinkActionsService } from "./link-actions.service";
-import { LinkPasteService } from "./link-paste.service";
+import { LinkActionsService } from "../../core/links/link-actions.service";
+import { LinkPasteService } from "../../core/links/link-paste.service";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
-import { LinksViewService } from "./links-view.service";
+import { LinksViewService } from "../../core/links/links-view.service";
 import { CollectionMoveDialogComponent } from "./collection-move-dialog.component";
 import { LinksComponent } from "./links.component";
 

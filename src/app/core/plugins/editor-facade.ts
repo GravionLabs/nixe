@@ -6,7 +6,7 @@ import {
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
-import { textChange } from "../../features/editor/text-change";
+import { textChange } from "../editor/text-change";
 
 /** A position as Obsidian names it: 0-based line and character. */
 export interface EditorPosition {

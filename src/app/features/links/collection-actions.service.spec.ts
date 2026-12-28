@@ -17,9 +17,9 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService, collectionName } from "./collection-actions.service";
-import { LinkActionsService } from "./link-actions.service";
+import { LinkActionsService } from "../../core/links/link-actions.service";
 import { collectionMenu } from "./collection-menu";
-import { LinksViewService } from "./links-view.service";
+import { LinksViewService } from "../../core/links/links-view.service";
 
 describe("CollectionActionsService", () => {
   let colors: Record<string, string>;

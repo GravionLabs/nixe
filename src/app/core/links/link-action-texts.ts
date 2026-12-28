@@ -1,6 +1,6 @@
 // The texts of the actions on a link (`LinkActionsService`). Functions, not constants: `$localize`
 // needs the translation, which is loaded after the modules are evaluated.
-import { pluralForm } from "../../core/i18n/ui-locale";
+import { pluralForm } from "../i18n/ui-locale";
 import type { LinkStatus } from "./link-list";
 
 /** "1 link" or "3 links". */

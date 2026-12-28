@@ -1,5 +1,5 @@
-import type { Command } from "../../core/commands/command-registry";
-import type { NewLinkService } from "../../core/links/new-link.service";
+import type { Command } from "../commands/command-registry";
+import type { NewLinkService } from "./new-link.service";
 import type { LinksViewService } from "./links-view.service";
 
 /** The command "New link": the dialog, with the collection chosen in the Links view. */

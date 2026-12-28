@@ -2,7 +2,7 @@
 // needs the translation, which is loaded after the modules are evaluated.
 import { pluralForm } from "../../core/i18n/ui-locale";
 import type { ArchiveBadge } from "./link-card";
-import type { LinkItem, LinkStatus } from "./link-list";
+import type { LinkItem, LinkStatus } from "../../core/links/link-list";
 
 export const linksTexts = {
   /** The label of an archive badge: what it opens or why it does not. */

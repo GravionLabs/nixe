@@ -2,10 +2,10 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Component, EventEmitter, Input, Output, type TemplateRef, inject } from "@angular/core";
 import { HxButton, HxKbd } from "@gravionlabs/helix-ui";
 
-import { swatch } from "./collection-colors";
-import type { Dashboard, LinkItem } from "./link-list";
+import { swatch } from "../../core/links/collection-colors";
+import type { Dashboard, LinkItem } from "../../core/links/link-list";
 import { pasteKeys } from "./link-paste-hint";
-import { LinksViewService } from "./links-view.service";
+import { LinksViewService } from "../../core/links/links-view.service";
 
 /** A part of the navigation column that a tile leads to. */
 export type NavigationSection = "collections" | "tags";
