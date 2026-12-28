@@ -16,16 +16,7 @@ fn a_review_finish_during_an_unfinished_merge_changes_nothing() {
         .unwrap()
         .to_string();
 
-    let error = review_finish(
-        &dir,
-        "claude/x",
-        &tip,
-        &[],
-        true,
-        None,
-        &MemoryStore::default(),
-    )
-    .unwrap_err();
+    let error = review_finish(&dir, "claude/x", &tip, &[], true, None, Tokens::none()).unwrap_err();
 
     assert_eq!(error, crate::git::UNFINISHED_MERGE);
     assert_eq!(repo.head().unwrap().target().unwrap(), head);

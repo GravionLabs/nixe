@@ -1,6 +1,6 @@
 use super::super::{fetch, open_or_init, DOWNLOAD_LIMIT};
 use super::transfer;
-use crate::credentials::MemoryStore;
+use crate::gitprovider::Tokens;
 use crate::test_dir::TestDir;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::TcpListener;
@@ -11,7 +11,7 @@ fn fetch_through(proxy: &str, url: &str) -> String {
     let dir = TestDir::new("nixe-remote-proxy-");
     let repo = open_or_init(&dir.join("clone")).unwrap();
     repo.config().unwrap().set_str("http.proxy", proxy).unwrap();
-    fetch(&repo, url, &MemoryStore::default(), DOWNLOAD_LIMIT).unwrap_err()
+    fetch(&repo, url, Tokens::none(), DOWNLOAD_LIMIT).unwrap_err()
 }
 
 /// A proxy that refuses one request; returns its URL and the request line it got.

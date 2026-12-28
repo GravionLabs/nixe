@@ -16,8 +16,8 @@ use serde_json::Value;
 use transport::{refuse_redirect, transfer};
 
 use super::{core_block, parse, validator, Fault, Fetched, Profile, Texts, OWN_HEADING, SKILLS};
-use crate::credentials::TokenStore;
-use crate::gitsync::{is_github_https, proxy, with_auth};
+use crate::gitprovider::{Hosts, Tokens};
+use crate::gitsync::{proxy, with_auth};
 
 /// The folder of the clones below the app data folder, and the file there that lists them.
 const FOLDER: &str = "profile-repos";
@@ -148,8 +148,8 @@ fn git(e: git2::Error) -> String {
 
 /// The id of the repository at `url`, which must be a plain https URL of an allowed host. This is
 /// the only gate before the network.
-fn repository_of(url: &str) -> Result<String, String> {
-    if is_github_https(url) {
+fn repository_of(url: &str, hosts: &Hosts) -> Result<String, String> {
+    if hosts.is_allowed_https(url) {
         if let Some(id) = id_of(url) {
             return Ok(id);
         }
@@ -695,19 +695,14 @@ fn open_or_init(folder: &Path) -> Result<Repository, String> {
 
 /// Fetches the default branch of `url` into [`CANDIDATE`] and returns its commit. Redirects are not
 /// followed, and the transfer stops at `limit` bytes.
-fn fetch(
-    repo: &Repository,
-    url: &str,
-    store: &dyn TokenStore,
-    limit: usize,
-) -> Result<String, String> {
+fn fetch(repo: &Repository, url: &str, tokens: Tokens<'_>, limit: usize) -> Result<String, String> {
     if let Ok(mut old) = repo.find_reference(CANDIDATE) {
         old.delete().map_err(git)?;
     }
     let too_large = Cell::new(false);
-    let fetched = with_auth(url, store, |auth| {
+    let fetched = with_auth(url, tokens, |auth| {
         let route = proxy::detect(Some(repo), None, url);
-        refuse_redirect(url, store, &route).map_err(|e| git2::Error::from_str(&e))?;
+        refuse_redirect(url, tokens, &route).map_err(|e| git2::Error::from_str(&e))?;
         transfer(repo, url, auth, limit, &too_large)
     });
     if too_large.get() {
@@ -726,21 +721,21 @@ fn candidate(repo: &Repository) -> Option<String> {
 }
 
 /// Fetches the repository at `url`, to be confirmed. Nothing of it is offered yet.
-pub fn add(app_data: Option<&Path>, url: &str, store: &dyn TokenStore) -> Result<Review, String> {
+pub fn add(app_data: Option<&Path>, url: &str, tokens: Tokens<'_>) -> Result<Review, String> {
     let url = url.trim();
-    let id = repository_of(url)?;
-    add_from(&base_of(app_data)?, &id, url, store)
+    let id = repository_of(url, tokens.hosts)?;
+    add_from(&base_of(app_data)?, &id, url, tokens)
 }
 
 /// [`add`] below the check of the URL.
-fn add_from(base: &Path, id: &str, url: &str, store: &dyn TokenStore) -> Result<Review, String> {
+fn add_from(base: &Path, id: &str, url: &str, tokens: Tokens<'_>) -> Result<Review, String> {
     check_room(&read_index(base)?, id)?;
     fs::create_dir_all(base).map_err(|e| format!("{}: {e}", base.display()))?;
     let folder = clone_of(base, id)?;
     remove_clone(&folder)?;
     let review = (|| {
         let repo = open_or_init(&folder)?;
-        let commit = fetch(&repo, url, store, DOWNLOAD_LIMIT)?;
+        let commit = fetch(&repo, url, tokens, DOWNLOAD_LIMIT)?;
         let contents = read_commit(&repo, id, &commit)?;
         if contents.profiles.is_empty() && contents.faults.is_empty() {
             return Err("the repository has no profile".to_string());
@@ -795,20 +790,20 @@ fn entry_of(index: &Index, id: &str) -> Result<Entry, String> {
 
 /// Fetches the repository `id` again and returns what its newest commit changes. The confirmed
 /// commit stays in use.
-pub fn update(app_data: Option<&Path>, id: &str, store: &dyn TokenStore) -> Result<Review, String> {
+pub fn update(app_data: Option<&Path>, id: &str, tokens: Tokens<'_>) -> Result<Review, String> {
     let base = base_of(app_data)?;
-    repository_of(&entry_of(&read_index(&base)?, id)?.url)?;
-    update_from(&base, id, store)
+    repository_of(&entry_of(&read_index(&base)?, id)?.url, tokens.hosts)?;
+    update_from(&base, id, tokens)
 }
 
 /// [`update`] below the check of the URL.
-fn update_from(base: &Path, id: &str, store: &dyn TokenStore) -> Result<Review, String> {
+fn update_from(base: &Path, id: &str, tokens: Tokens<'_>) -> Result<Review, String> {
     let entry = entry_of(&read_index(base)?, id)?;
     let confirmed = entry
         .commit
         .ok_or_else(|| format!("unknown repository: {id}"))?;
     let repo = open_or_init(&clone_of(base, id)?)?;
-    let commit = fetch(&repo, &entry.url, store, DOWNLOAD_LIMIT)?;
+    let commit = fetch(&repo, &entry.url, tokens, DOWNLOAD_LIMIT)?;
     let new = read_commit(&repo, id, &commit)?;
     // A clone that was lost has no old side: everything is shown as new.
     let old = read_commit(&repo, id, &confirmed).unwrap_or_default();

@@ -11,7 +11,7 @@ fn an_undone_operation_is_not_offered_again_after_a_sync_rebased_it() {
     let undo_before = repo.refname_to_id("HEAD").unwrap();
     push_remote_commit(&a);
 
-    let report = sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap();
+    let report = sync_vault(&b, Some(&ident()), Tokens::none()).unwrap();
 
     // The rename and its undo were replayed on the remote commit: both have new ids.
     assert!(report.pulled && report.pushed, "{report:?}");
@@ -32,7 +32,7 @@ fn after_a_rebased_undo_the_older_operation_is_the_next_to_undo() {
     rename_operation(&b, "a.md", "renamed.md");
     crate::git::undo_operation(&b, None, Some(&ident())).unwrap();
     push_remote_commit(&a);
-    sync_vault(&b, Some(&ident()), &credentials::MemoryStore::default()).unwrap();
+    sync_vault(&b, Some(&ident()), Tokens::none()).unwrap();
     let next = crate::git::last_operation(&b).unwrap().unwrap();
     assert_eq!(next.message, "rename: c.md -> d.md");
     crate::git::undo_operation(&b, None, Some(&ident())).unwrap();
