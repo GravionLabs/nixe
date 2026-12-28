@@ -24,11 +24,15 @@ passes it on reacts to its own reads forever. A batch is delivered once no chang
 delay, at the latest after four delays.
 
 A batch also says when events were lost (`Batch.rescan`): `notify` set its rescan flag (the inotify
-queue on Linux overflowed, FSEvents dropped events on macOS) or reported an error. Such a batch
-waits for the burst to end, at the latest after forty delays, so that one burst leads to one read of
-the folder. The single-file watcher then announces the file, the watcher of the further roots
-`roots-changed`. On Windows notify 8.2.0 reports an overflow of the change notifications neither
-way, so it goes unnoticed there.
+queue on Linux overflowed, FSEvents dropped events on macOS, the change notifications of Windows
+overflowed) or reported an error (on Windows for example a failed read of the notifications). Such a
+batch waits for the burst to end, at the latest after forty delays, so that one burst leads to one
+read of the folder. The single-file watcher then announces the file, the watcher of the further roots
+`roots-changed`.
+
+On Linux, a folder below a recursively watched one that cannot be watched (no permission to read it,
+a symbolic link that leads back to a folder above it) does not stop the watch: `notify` watches the
+rest and reports an error, so a rescan follows.
 
 The 250 ms debounce absorbs editors that emit several filesystem events per save.
 
