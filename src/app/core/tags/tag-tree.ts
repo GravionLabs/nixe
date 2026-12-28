@@ -55,6 +55,41 @@ export function tagTree(rows: readonly TagTreeRow[]): TagNode[] {
   return roots;
 }
 
+/** The orders of the Tags view; the first is the default. */
+export const TAG_SORTS = ["name", "count"] as const;
+export type TagSort = (typeof TAG_SORTS)[number];
+
+/**
+ * The tree with the siblings of every level in order. By name case does not count and numbers go by
+ * value, in the language of `locale`; by count the most notes (`total`) stand first, then the name.
+ */
+export function sortTags(tree: readonly TagNode[], sort: TagSort, locale: string): TagNode[] {
+  const names = new Intl.Collator(locale, { sensitivity: "accent", numeric: true });
+  const byName = (a: TagNode, b: TagNode) => names.compare(a.name, b.name);
+  const compare =
+    sort === "count" ? (a: TagNode, b: TagNode) => b.total - a.total || byName(a, b) : byName;
+  const ordered = (list: readonly TagNode[]): TagNode[] =>
+    list.map((node) => ({ ...node, children: ordered(node.children) })).sort(compare);
+  return ordered(tree);
+}
+
+/** What a filter text looks for: lower-cased, without a leading `#`; empty filters nothing. */
+export function tagNeedle(text: string): string {
+  return text.replace(/^#/, "").toLowerCase();
+}
+
+/** The tags whose full name contains the text, and their parents; all of them without a text. */
+export function filterTags(tree: readonly TagNode[], text: string): TagNode[] {
+  const needle = tagNeedle(text);
+  if (!needle) return [...tree];
+  const matching = (list: readonly TagNode[]): TagNode[] =>
+    list.flatMap((node) => {
+      const children = matching(node.children);
+      return children.length > 0 || node.key.includes(needle) ? [{ ...node, children }] : [];
+    });
+  return matching(tree);
+}
+
 /** The rows that show: the children of a node only when its key is in `unfolded`. */
 export function visibleTags(tree: readonly TagNode[], unfolded: ReadonlySet<string>): TagNode[] {
   return tree.flatMap((node) => [
