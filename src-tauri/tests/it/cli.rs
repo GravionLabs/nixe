@@ -1143,9 +1143,29 @@ fn tasks_json_shape() {
     assert_eq!(tasks(&base, &["nothing", "--json"]).unwrap(), "[]\n");
 }
 
+/// A vault where each option alone excludes some task, and only the one done task in `Work/`
+/// that matches all four options is kept.
+fn option_vault(name: &str) -> TestDir {
+    let base = data_dir(name);
+    for (path, text) in [
+        (
+            "Work/Plan.md",
+            // line 1: only the text `read` excludes it; line 2: only `--tag`; line 3: kept.
+            "- [x] Write it #urgent\n- [x] Read later\n- [x] Read it #urgent\n",
+        ),
+        // only `--path` excludes it
+        ("Home.md", "- [x] Read home #urgent\n"),
+    ] {
+        let file = base.join("vault").join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    base
+}
+
 #[test]
 fn tasks_hands_every_option_to_the_filter() {
-    let base = task_vault("tasks-options");
+    let base = option_vault("tasks-options");
     let got: Value = serde_json::from_str(
         &tasks(
             &base,
@@ -1156,17 +1176,18 @@ fn tasks_hands_every_option_to_the_filter() {
         .unwrap(),
     )
     .unwrap();
-    assert_eq!(got.as_array().unwrap().len(), 1, "{got}");
-    assert_eq!(got[0]["path"], "Work/Plan.md");
-    assert_eq!(got[0]["line"], 9);
-    assert_eq!(got[0]["done"], true);
+    assert_eq!(
+        got,
+        json!([{"path": "Work/Plan.md", "title": "Plan", "line": 3, "text": "Read it #urgent",
+            "done": true, "heading": Value::Null, "source": "- [x] Read it #urgent"}])
+    );
     assert_eq!(
         tasks(
             &base,
             &["read", "--tag", "urgent", "--path", "./Work/", "--done"]
         )
         .unwrap(),
-        READ
+        "Work/Plan.md:3  [x] Read it #urgent\n"
     );
 }
 

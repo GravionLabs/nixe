@@ -288,19 +288,23 @@ async fn tasks_filters_the_open_tasks_and_sees_new_ones() {
     std::fs::write(vault.join("Templates/Todo.md"), "- [ ] from a template\n").unwrap();
     assert_eq!(call(&client, "tasks", json!({})).await.unwrap(), json!([]));
 
-    // Written after the server started and answered once: the index follows.
+    // Written after the server started and answered once: the index follows. Each filter alone
+    // excludes one task: `Send report` the text, `Call Ada` the tag, `Ada calls` the path.
     std::fs::write(
         vault.join("Work/Plan.md"),
-        "# Week\n- [ ] Call Ada #urgent\n- [x] Send report #urgent\n",
+        "# Week\n- [ ] Call Ada #urgent\n- [ ] Send report #urgent\n- [ ] Call Ada\n- [x] Ada signed it #urgent\n",
     )
     .unwrap();
-    std::fs::write(vault.join("Home.md"), "- [ ] water plants\n").unwrap();
+    std::fs::write(vault.join("Home.md"), "- [ ] Ada calls #urgent\n").unwrap();
 
     let open = json!({"path": "Work/Plan.md", "title": "Plan", "line": 2,
         "text": "Call Ada #urgent", "done": false, "heading": "Week",
         "source": "- [ ] Call Ada #urgent"});
+    let done = json!({"path": "Work/Plan.md", "title": "Plan", "line": 5,
+        "text": "Ada signed it #urgent", "done": true, "heading": "Week",
+        "source": "- [x] Ada signed it #urgent"});
     let all = call(&client, "tasks", json!({})).await.unwrap();
-    assert_eq!(all.as_array().unwrap().len(), 2, "{all}");
+    assert_eq!(all.as_array().unwrap().len(), 4, "{all}");
     assert_eq!(all[0]["path"], "Home.md");
     assert_eq!(all[0]["heading"], Value::Null);
     assert_eq!(all[1], open);
@@ -308,11 +312,11 @@ async fn tasks_filters_the_open_tasks_and_sees_new_ones() {
     let found = call(
         &client,
         "tasks",
-        json!({"text": "ada", "path": "Work/", "tags": ["urgent"]}),
+        json!({"text": "ada", "path": "Work/", "tags": ["urgent"], "done": true}),
     )
     .await
     .unwrap();
-    assert_eq!(found, json!([open]));
+    assert_eq!(found, json!([open, done]));
 
     let err = call(&client, "tasks", json!({"path": "../x"}))
         .await
