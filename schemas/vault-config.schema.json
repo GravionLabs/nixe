@@ -25,7 +25,10 @@
           "$ref": "#/$defs/folderEntry",
           "description": "Where new notes and captures land."
         },
-        "journal": { "$ref": "#/$defs/folderEntry", "description": "The daily notes." },
+        "journal": {
+          "$ref": "#/$defs/folderEntry",
+          "description": "The daily, weekly and monthly notes."
+        },
         "templates": { "$ref": "#/$defs/folderEntry", "description": "The note templates." },
         "attachments": {
           "$ref": "#/$defs/folderEntry",
@@ -127,6 +130,48 @@
         "template": {
           "title": "Template",
           "description": "The vault-relative path of the template of a daily note.",
+          "type": "string"
+        }
+      }
+    },
+    "weekly": {
+      "title": "Weekly notes",
+      "type": "object",
+      "properties": {
+        "folder": {
+          "title": "Folder",
+          "description": "The vault-relative folder of weekly notes; without it the role journal decides, else the vault root.",
+          "type": "string"
+        },
+        "format": {
+          "title": "Format",
+          "description": "The date format of the file name of a weekly note, made from the first day of the week. Default gggg-[W]ww.",
+          "type": "string"
+        },
+        "template": {
+          "title": "Template",
+          "description": "The vault-relative path of the template of a weekly note; without it a new note is empty.",
+          "type": "string"
+        }
+      }
+    },
+    "monthly": {
+      "title": "Monthly notes",
+      "type": "object",
+      "properties": {
+        "folder": {
+          "title": "Folder",
+          "description": "The vault-relative folder of monthly notes; without it the role journal decides, else the vault root.",
+          "type": "string"
+        },
+        "format": {
+          "title": "Format",
+          "description": "The date format of the file name of a monthly note, made from the first day of the month. Default YYYY-MM.",
+          "type": "string"
+        },
+        "template": {
+          "title": "Template",
+          "description": "The vault-relative path of the template of a monthly note; without it a new note is empty.",
           "type": "string"
         }
       }

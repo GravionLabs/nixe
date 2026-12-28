@@ -14,6 +14,7 @@ use crate::APP_IDENTIFIER;
 
 mod check;
 mod eval;
+mod periodic;
 
 const SUBCOMMANDS: &[&str] = &[
     "search",
@@ -31,6 +32,8 @@ const SUBCOMMANDS: &[&str] = &[
     "import-links",
     "export-links",
     "daily",
+    "weekly",
+    "monthly",
     "mcp",
     "native-host",
     "vault",
@@ -55,6 +58,8 @@ usage: nixe <path>|-                       open the viewer
        nixe append <note> [text] [--vault <dir>]   text from stdin when omitted
        nixe append --inbox [text] [--vault <dir>]
        nixe daily [--append <text>] [--vault <dir>]   open today's daily note, or append to it
+       nixe weekly [--append <text>] [--vault <dir>]   open the note of this week, or append to it
+       nixe monthly [--append <text>] [--vault <dir>]   open the note of this month, or append to it
        nixe export <note> --format html|pdf [--out <file>] [--dark|--light] [--page-size A4] [--vault <dir>]
        nixe export <folder> --format pdf --out <dir> [--include <glob>]... [--exclude <dir>]... [--dark|--light] [--page-size A4] [--vault <dir>]   one PDF per note
        nixe export <folder> --site <out> [--exclude <dir>]... [--vault <dir>]   a folder as a static website
@@ -668,17 +673,8 @@ pub fn execute_with(
         let root = one_root(command, &p, cwd, app_data)?;
         return export_links(&p, &root, app_data, cwd, out);
     }
-    if command == "daily" {
-        if !p.positional.is_empty() {
-            return Err(CliError::Usage("`daily` takes no arguments".into()));
-        }
-        let root = one_root(command, &p, cwd, app_data)?;
-        return crate::daily::run(
-            &root,
-            p.append.as_deref(),
-            chrono::Local::now().fixed_offset(),
-            out,
-        );
+    if matches!(command, "daily" | "weekly" | "monthly") {
+        return periodic::run(command, &p, cwd, app_data, out);
     }
     if command == "export" {
         return export_site(&p, cwd, out);
