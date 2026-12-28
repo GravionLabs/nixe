@@ -29,6 +29,7 @@ import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppActionsService } from "./app-actions.service";
 import { CloseCoordinatorService } from "./close-coordinator.service";
 import { FocusService } from "./focus.service";
+import { ReleaseNotesService } from "../updater/release-notes.service";
 
 const sharedSaved = (count: number): string =>
   count === 1
@@ -53,6 +54,7 @@ export class AppEventsService {
   private readonly editor = inject(EditorService);
   private readonly settings = inject(SettingsService);
   private readonly recent = inject(RecentPickerService);
+  private readonly releaseNotes = inject(ReleaseNotesService);
 
   readonly windowWidth = signal(window.innerWidth);
 
@@ -120,6 +122,8 @@ export class AppEventsService {
 
     // A headless `nixe export` shows no window and needs nothing else to start.
     if ((await actions.runPendingExport())?.headless) return;
+    // After the headless export, which nobody sees: the notice would count as shown.
+    this.releaseNotes.announce();
 
     // A file or folder passed on the command line may already be waiting;
     // otherwise the last opened folder is restored.

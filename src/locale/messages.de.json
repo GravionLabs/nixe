@@ -2384,6 +2384,19 @@
     "statusbar.update.upToDate": "Aktuell",
     "app.sidebar.resize": "Größe der Seitenleiste ändern",
     "mobile.menu.close": "Schließen",
-    "workspaces.tab.unread": "Ungelesen"
+    "workspaces.tab.unread": "Ungelesen",
+    "command.showReleaseNotes": "Versionshinweise anzeigen",
+    "command.showReleaseNotes.detail": "Von GitHub",
+    "settings.about.releaseNotes.label": "Versionshinweise",
+    "settings.about.releaseNotes.description": "Was jede Version geändert hat. Wird von GitHub gelesen, wenn du sie öffnest.",
+    "releaseNotes.updated": "Nixe wurde auf {$version} aktualisiert",
+    "releaseNotes.whatsNew": "Neuigkeiten (von GitHub)",
+    "releaseNotes.title": "Versionshinweise",
+    "releaseNotes.close": "Schließen",
+    "releaseNotes.all": "Alle Versionen auf GitHub",
+    "releaseNotes.source": "Diese Hinweise kommen von GitHub.",
+    "releaseNotes.loading": "Wird von GitHub geladen …",
+    "releaseNotes.failed": "Die Versionshinweise konnten nicht von GitHub gelesen werden. Ohne Netzwerk lies sie später auf der Release-Seite.",
+    "releaseNotes.empty": "Es gibt keine Versionshinweise zum Anzeigen."
   }
 }

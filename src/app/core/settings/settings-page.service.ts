@@ -27,6 +27,7 @@ import { TerminalService } from "../terminal/terminal.service";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { HxUpdateService } from "@gravionlabs/helix-app";
 import { LicensesService } from "./licenses.service";
+import { ReleaseNotesService } from "../updater/release-notes.service";
 import { LocationsService } from "./locations.service";
 import type { SettingRowTemplates } from "./setting-rows";
 import { RETIRED_PAGES, builtinSettings } from "./builtin-sections";
@@ -70,6 +71,7 @@ export class SettingsPageService {
     const locations = inject(LocationsService);
     this.locations = locations;
     const licenses = inject(LicensesService);
+    const releaseNotes = inject(ReleaseNotesService);
     const settings = inject(SettingsService);
     const addPlugin = {
       available: () => this.plugins.vault() !== null,
@@ -149,6 +151,7 @@ export class SettingsPageService {
             ? () => void updater.check({ manual: true })
             : undefined,
         licenses: () => licenses.visible.set(true),
+        releaseNotes: () => void releaseNotes.show(),
         logFolder: () => logActions.folder(),
         phoneLog: {
           active: () => mobileShell.active(),

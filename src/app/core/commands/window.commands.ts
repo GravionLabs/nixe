@@ -7,6 +7,7 @@ import { reopenClosedTab } from "../tabs/reopen-tab";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { SettingsService } from "../settings/settings.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { ReleaseNotesService } from "../updater/release-notes.service";
 import { detectPlatform } from "../appearance/appearance-core";
 import { isMobileLayout } from "../shell/mobile-layout";
 import { AppActionsService } from "../shell/app-actions.service";
@@ -19,6 +20,7 @@ export function windowCommands(): Command[] {
   const tabs = inject(TabsService);
   const settings = inject(SettingsService);
   const logActions = inject(LogActionsService);
+  const releaseNotes = inject(ReleaseNotesService);
   const actions = inject(AppActionsService);
   const injector = inject(Injector);
   const run = (action: () => Promise<unknown>) => actions.run(action);
@@ -151,6 +153,13 @@ export function windowCommands(): Command[] {
       // No file manager of a phone opens the storage of the app (#2013).
       when: () => !phone(),
       run: () => logActions.reveal(),
+    },
+    {
+      id: "show-release-notes",
+      group: "Other",
+      title: $localize`:@@command.showReleaseNotes:Show release notes`,
+      detail: $localize`:@@command.showReleaseNotes.detail:From GitHub`,
+      run: () => releaseNotes.show(),
     },
   ];
 }

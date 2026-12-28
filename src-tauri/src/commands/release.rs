@@ -1,6 +1,7 @@
-//! The newest release of Nixe on GitHub, for the manual update check of the Android app (#1627):
-//! the APK is installed by hand, so the app only says that there is a newer one and where it is.
-//! Read-only, and only when the user asks ([updater.md](../../../docs/updater.md)).
+//! The releases of Nixe on GitHub: the newest one for the manual update check of the Android app
+//! (#1627), where the APK is installed by hand, so the app only says that there is a newer one and
+//! where it is; and the notes of the recent ones for *Show release notes* (#1990). Read-only, and
+//! only when the user asks ([updater.md](../../../docs/updater.md)).
 
 use std::time::Duration;
 
@@ -11,10 +12,14 @@ use crate::command_error::{blocking, CommandError};
 
 /// The newest release that is no draft and no pre-release.
 const LATEST_RELEASE: &str = "https://api.github.com/repos/GravionLabs/nixe/releases/latest";
+/// The newest releases; older ones are on the releases page.
+const RECENT_RELEASES: &str = "https://api.github.com/repos/GravionLabs/nixe/releases?per_page=30";
 /// Where the packages of a release are; a link elsewhere is not offered.
 const DOWNLOADS: &str = "https://github.com/GravionLabs/nixe/releases/download/";
 /// The answer of the API is read only up to here.
 const MAX_ANSWER_BYTES: u64 = 2 * 1024 * 1024;
+/// The same for the list: each release names all its files.
+const MAX_LIST_BYTES: u64 = 8 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A release newer than the running app.
@@ -32,7 +37,22 @@ pub(crate) async fn android_release_check(
     app: AppHandle,
 ) -> Result<Option<AndroidRelease>, CommandError> {
     let current = app.package_info().version.to_string();
-    blocking(move || newer_release(&fetch()?, &current)).await
+    blocking(move || newer_release(&fetch(LATEST_RELEASE, MAX_ANSWER_BYTES)?, &current)).await
+}
+
+/// The notes of one release.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct ReleaseNote {
+    pub version: String,
+    /// Markdown, as git-cliff wrote it.
+    pub notes: String,
+}
+
+/// The notes of the recent releases newer than the version `since` (all of them without one),
+/// newest first. Reaches the network, and only when the user opens the release notes.
+#[tauri::command]
+pub(crate) async fn release_notes(since: Option<String>) -> Result<Vec<ReleaseNote>, CommandError> {
+    blocking(move || notes_since(&fetch(RECENT_RELEASES, MAX_LIST_BYTES)?, since.as_deref())).await
 }
 
 #[derive(Deserialize)]
@@ -47,22 +67,30 @@ struct Asset {
     browser_download_url: String,
 }
 
-/// The body of the answer to [`LATEST_RELEASE`].
-fn fetch() -> Result<String, String> {
+#[derive(Deserialize)]
+struct ListedRelease {
+    tag_name: String,
+    draft: bool,
+    prerelease: bool,
+    body: Option<String>,
+}
+
+/// The body of the answer to `url`, read up to `limit` bytes.
+fn fetch(url: &str, limit: u64) -> Result<String, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(TIMEOUT))
         .user_agent("nixe")
         .build()
         .into();
     agent
-        .get(LATEST_RELEASE)
+        .get(url)
         .header("Accept", "application/vnd.github+json")
         .call()
         .and_then(|mut answer| {
             answer
                 .body_mut()
                 .with_config()
-                .limit(MAX_ANSWER_BYTES)
+                .limit(limit)
                 .read_to_string()
         })
         .map_err(|e| format!("network: {e}"))
@@ -91,6 +119,42 @@ fn newer_release(answer: &str, current: &str) -> Result<Option<AndroidRelease>, 
         version: version.to_string(),
         url: apk.browser_download_url,
     }))
+}
+
+/// The notes of the releases of `answer` that are newer than `since`, newest first, without drafts,
+/// pre-releases and tags that are no version.
+fn notes_since(answer: &str, since: Option<&str>) -> Result<Vec<ReleaseNote>, String> {
+    let releases: Vec<ListedRelease> = serde_json::from_str(answer)
+        .map_err(|e| format!("the answer is no list of releases: {e}"))?;
+    let since = since
+        .map(|v| order(v).ok_or_else(|| format!("not a version: {v}")))
+        .transpose()?;
+    let mut found: Vec<_> = releases
+        .into_iter()
+        .filter(|release| !release.draft && !release.prerelease)
+        .filter_map(|release| {
+            let tag = &release.tag_name;
+            let version = tag.strip_prefix('v').unwrap_or(tag).to_string();
+            let key = order(&version)?;
+            since.is_none_or(|since| key > since).then(|| {
+                let notes = notes_of(release.body.as_deref().unwrap_or_default());
+                (key, ReleaseNote { version, notes })
+            })
+        })
+        .collect();
+    found.sort_by_key(|(key, _)| std::cmp::Reverse(*key));
+    Ok(found.into_iter().map(|(_, note)| note).collect())
+}
+
+/// The sections of a release body: git-cliff puts the header of the changelog and a heading with
+/// the version and date before them, which the view does not repeat.
+fn notes_of(body: &str) -> String {
+    let lines: Vec<&str> = body.lines().collect();
+    let start = lines
+        .iter()
+        .position(|line| line.starts_with("## ["))
+        .map_or(0, |heading| heading + 1);
+    lines[start..].join("\n").trim().to_string()
 }
 
 /// What a version `major.minor.patch[-pre]` is ordered by: a pre-release (`1.2.0-rc011`) comes
@@ -163,6 +227,67 @@ mod tests {
                 "{error}"
             );
         }
+    }
+
+    fn listed(tag: &str, draft: bool, prerelease: bool, body: &str) -> serde_json::Value {
+        serde_json::json!({
+            "tag_name": tag, "draft": draft, "prerelease": prerelease, "body": body,
+        })
+    }
+
+    fn list() -> String {
+        serde_json::json!([
+            listed("v1.9.0", false, false, "nine"),
+            listed(
+                "v1.10.0",
+                false,
+                false,
+                "# Changelog\r\n\r\n---\r\n\r\n## [1.10.0] — 2026-12-01\r\n\r\n### Features\r\n- ten\r\n\r\n"
+            ),
+            listed("v1.11.0", true, false, "draft"),
+            listed("v1.12.0-rc001", false, true, "pre"),
+            listed("nightly", false, false, "no version"),
+            { "tag_name": "v1.8.0", "draft": false, "prerelease": false, "body": null },
+        ])
+        .to_string()
+    }
+
+    fn note(version: &str, notes: &str) -> ReleaseNote {
+        ReleaseNote {
+            version: version.into(),
+            notes: notes.into(),
+        }
+    }
+
+    #[test]
+    fn the_notes_after_a_version_are_listed_newest_first_without_drafts_and_pre_releases() {
+        assert_eq!(
+            notes_since(&list(), Some("1.8.0")),
+            Ok(vec![
+                note("1.10.0", "### Features\n- ten"),
+                note("1.9.0", "nine")
+            ])
+        );
+        assert_eq!(notes_since(&list(), Some("1.10.0")), Ok(vec![]));
+    }
+
+    #[test]
+    fn without_a_version_every_published_release_is_listed() {
+        assert_eq!(
+            notes_since(&list(), None),
+            Ok(vec![
+                note("1.10.0", "### Features\n- ten"),
+                note("1.9.0", "nine"),
+                note("1.8.0", ""),
+            ])
+        );
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_is_an_error() {
+        assert!(notes_since(r#"{"message":"rate limit"}"#, None).is_err());
+        assert!(notes_since("", None).is_err());
+        assert!(notes_since("[]", Some("x")).is_err());
     }
 
     #[test]

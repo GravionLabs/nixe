@@ -10,10 +10,25 @@ describe("about page", () => {
     const licenses = vi.fn();
     const src = { version: () => "1.0.0", licenses } as unknown as SectionSources;
     const page = aboutPage(src, {} as SettingsService);
-    const entry = page.sections().flatMap((s) => s.items)[1];
+    const entry = page.sections().flatMap((s) => s.items)[2];
     expect(entry).toMatchObject({ id: "licenses", kind: "action", label: "Licenses" });
     (entry as unknown as { run(): void }).run();
     expect(licenses).toHaveBeenCalledOnce();
+  });
+
+  it("has a Release notes entry that opens them (#1990)", () => {
+    const releaseNotes = vi.fn();
+    const src = { version: () => "1.0.0", releaseNotes } as unknown as SectionSources;
+    const page = aboutPage(src, {} as SettingsService);
+    const entry = page.sections().flatMap((s) => s.items)[1];
+    expect(entry).toMatchObject({
+      id: "release-notes",
+      kind: "action",
+      buttonLabel: "Show release notes",
+      description: expect.stringContaining("from GitHub"),
+    });
+    (entry as unknown as { run(): void }).run();
+    expect(releaseNotes).toHaveBeenCalledOnce();
   });
 
   it("has a check for updates only where the app gives one (#1627)", () => {
@@ -48,18 +63,19 @@ describe("about page", () => {
     const phone = items({ phoneLog: { active: () => true, show, copy } });
     expect(phone.map((i) => i.id)).toEqual([
       "version",
+      "release-notes",
       "licenses",
       "show-log",
       "copy-log",
       "log-level",
     ]);
-    expect(phone[2]).toMatchObject({ kind: "action", buttonLabel: "Show log" });
-    expect(phone[3]).toMatchObject({ kind: "action", buttonLabel: "Copy log" });
+    expect(phone[3]).toMatchObject({ kind: "action", buttonLabel: "Show log" });
+    expect(phone[4]).toMatchObject({ kind: "action", buttonLabel: "Copy log" });
 
-    (phone[2] as unknown as { run(): void }).run();
+    (phone[3] as unknown as { run(): void }).run();
     expect(show).toHaveBeenCalledOnce();
     expect(copy).not.toHaveBeenCalled();
-    (phone[3] as unknown as { run(): void }).run();
+    (phone[4] as unknown as { run(): void }).run();
     expect(copy).toHaveBeenCalledOnce();
     expect(show).toHaveBeenCalledOnce();
   });
@@ -68,6 +84,7 @@ describe("about page", () => {
     const phoneLog = { active: () => false, show: vi.fn(), copy: vi.fn() };
     expect(items({ phoneLog }).map((i) => i.id)).toEqual([
       "version",
+      "release-notes",
       "licenses",
       "log-folder",
       "log-level",
@@ -80,15 +97,16 @@ describe("about page", () => {
     const phone = items({ phoneLog, shareLog });
     expect(phone.map((i) => i.id)).toEqual([
       "version",
+      "release-notes",
       "licenses",
       "show-log",
       "copy-log",
       "share-log",
       "log-level",
     ]);
-    expect(phone[4]).toMatchObject({ kind: "action", buttonLabel: "Share log" });
+    expect(phone[5]).toMatchObject({ kind: "action", buttonLabel: "Share log" });
     expect(shareLog).not.toHaveBeenCalled();
-    (phone[4] as unknown as { run(): void }).run();
+    (phone[5] as unknown as { run(): void }).run();
     expect(shareLog).toHaveBeenCalledOnce();
 
     // The wide layout of the iPad keeps it.
