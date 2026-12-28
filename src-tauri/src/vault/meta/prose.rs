@@ -197,13 +197,18 @@ impl Scan {
             let mut blocks = self.blocks.clone();
             let found = blocks.next(line, following, in_comment);
             let is_fence = line[content(line, &found)..].starts_with(['`', '~']);
-            if found.is_far || (matches!(found.kind, Kind::Continues | Kind::Row) && !is_fence) {
+            let is_text = matches!(found.kind, Kind::Continues | Kind::Row) && !is_fence;
+            if found.is_far || found.kind == Kind::Code || is_text {
                 self.blocks = blocks;
+                // A block of a line before ended here.
+                self.code = CodeLines::default();
                 return Some(found);
             }
         }
         if self.code.is_code(line, in_comment) {
-            self.blocks.fence((!was_open).then_some(line));
+            if let Some((quotes, item)) = self.blocks.fence((!was_open).then_some(line)) {
+                self.code.opened_in(quotes, item);
+            }
             return None;
         }
         Some(self.blocks.next(line, following, in_comment))

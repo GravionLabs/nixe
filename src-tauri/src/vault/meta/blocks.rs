@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::code_lines::{footnote_marker, indent_to};
+use super::code_lines::{footnote_column, footnote_marker, indent_to, opens_fence};
 use super::mask;
 use super::targets::links::definitions;
 use table::{is_header, is_html_block, starts_table, Table};
@@ -90,10 +90,17 @@ pub(super) struct Blocks {
 }
 
 impl Blocks {
-    /// Goes on behind a line of fenced code. `opening` is the line when it opens the fence.
-    pub(super) fn fence(&mut self, opening: Option<&str>) {
+    /// Goes on behind a line of fenced code. `opening` is the line when it opens the fence;
+    /// then the result is the number of its quotes and the column of the item around it, unless more
+    /// markers stand behind that of a footnote.
+    pub(super) fn fence(&mut self, opening: Option<&str>) -> Option<(usize, usize)> {
+        let mut place = None;
         if let Some(line) = opening {
-            self.items = markers(line, self.open, &self.items, self.table, None).items;
+            let markers = markers(line, self.open, &self.items, self.table, None);
+            if trim(&line[markers.end..]).starts_with(['`', '~']) {
+                place = Some((markers.quotes.len(), markers.item()));
+            }
+            self.items = markers.items;
         }
         self.open = None;
         self.in_comment = false;
@@ -101,6 +108,7 @@ impl Blocks {
         self.definition.clear();
         self.empty_item = None;
         self.table = None;
+        place
     }
 
     /// What `line` is. `following`: the line below it, which decides whether a table starts;
@@ -228,6 +236,12 @@ impl Blocks {
         } else if !is_far && table.is_some() && !is_html_block(content) {
             self.table = table;
             Kind::Row
+        } else if !is_far
+            && markers.column >= markers.item() + 4
+            && (opens_fence(content).is_some() || is_quote_or_footnote(content))
+        {
+            // It ends the paragraph of an item it stands left of, and is code behind that item.
+            Kind::Code
         } else if open.is_some()
             && !((is_far || open > Some(quotes)) && self.ends_with_definition(content))
         {
@@ -260,6 +274,11 @@ fn is_heading(content: &str) -> bool {
     let rest = content.trim_start_matches('#');
     (1..=6).contains(&(content.len() - rest.len()))
         && (rest.is_empty() || rest.starts_with([' ', '\t']))
+}
+
+/// Whether `content` starts with the marker of a quote or a footnote.
+fn is_quote_or_footnote(content: &str) -> bool {
+    content.starts_with('>') || footnote_marker(content).is_some()
 }
 
 fn is_underline(content: &str) -> bool {
@@ -309,15 +328,20 @@ fn markers(
         if out.items.len() == depth {
             out.items.push(Vec::new());
         }
+        let has_quote = out.items.len() > depth + 1;
         let around = &mut out.items[depth];
         let item = around.last().copied().unwrap_or(0);
         let open = open.filter(|_| !out.starts);
-        if open.is_some() && !content.is_empty() && out.column >= item + 4 {
+        // An open quote goes on at any `>` that is not left of its item.
+        let in_quote = content.starts_with('>') && has_quote && out.column >= item;
+        if open.is_some() && !content.is_empty() && !in_quote && out.column >= item + 4 {
             // So far to the right a paragraph goes on, whatever stands there.
             return out;
         }
         let holds = around.iter().rev().find(|item| **item <= out.column);
-        if open.is_none() && !content.is_empty() && out.column >= holds.copied().unwrap_or(0) + 4 {
+        let is_far = out.column >= holds.copied().unwrap_or(0) + 4;
+        let ends_item = open == Some(depth) && is_quote_or_footnote(content);
+        if (open.is_none() || ends_item) && !content.is_empty() && !in_quote && is_far {
             // Indented code, whatever stands there.
             around.retain(|item| *item <= out.column);
             out.items.truncate(depth + 1);
@@ -327,7 +351,7 @@ fn markers(
         // In an open quote or list the line goes on with it. Elsewhere a table comes first, and the
         // marker is text of its header.
         let goes_on = if is_quote {
-            out.items.len() > depth + 1 && out.column >= item
+            in_quote
         } else {
             out.column < item
         };
@@ -379,9 +403,10 @@ fn markers(
         let around = &mut out.items[depth];
         // Behind fewer quotes it goes on with the paragraph.
         if let Some(len) = footnote.filter(|_| open.is_none_or(|open| open <= depth)) {
-            // It holds the lines that are indented by 4 below it.
-            out.column += 4;
-            around.push(out.column);
+            // It holds the lines below it that are indented by 4 more than the item around it.
+            let start = around.last().copied().unwrap_or(0) + 4;
+            around.push(start);
+            out.column = footnote_column(start, column + len, &content[len..]);
             out.starts = true;
             out.end = at + len;
             return out;

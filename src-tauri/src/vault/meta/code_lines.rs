@@ -46,6 +46,18 @@ impl CodeLines {
         let nested = self.nested.as_ref().map(|open| open.place(line));
         self.fence.is_some() || !matches!(nested, None | Some(NestedLine::Outside))
     }
+
+    /// Puts the block that the last line opened behind `quotes`, in the item or footnote whose
+    /// content starts at the column `item`. A single line does not show the list it stands in.
+    pub(super) fn opened_in(&mut self, quotes: usize, item: usize) {
+        let nested = self.nested.take().map(|open| open.fence);
+        self.nested = self.fence.take().or(nested).map(|fence| NestedFence {
+            fence,
+            quotes,
+            min_indent: item,
+            content: item,
+        });
+    }
 }
 
 #[derive(Clone)]
@@ -61,6 +73,8 @@ struct NestedFence {
     quotes: usize,
     /// A line with a smaller indent is no longer in the list item or the footnote.
     min_indent: usize,
+    /// The column where the content of the quote, the list item or the footnote starts.
+    content: usize,
 }
 
 /// Where a line stands relative to an open `NestedFence`.
@@ -95,29 +109,17 @@ impl NestedFence {
                 return None;
             }
             // The opening line of a continued item may be indented by up to 3 more than it.
-            let item = footnote.take().unwrap_or(if after_marker {
-                column
-            } else {
-                column.saturating_sub(3)
-            });
+            let known = footnote.take().or(after_marker.then_some(column));
+            let item = known.unwrap_or(column.saturating_sub(3));
             if let Some(len) = footnote_marker(content) {
-                let inner = content[len..].trim_start();
-                let behind = column + len;
-                let blanks = &content[len..content.len() - inner.len()];
-                let blanks = indent_to(behind, blanks) - behind;
                 let start = item + 4;
-                // Fewer blanks count from the indent of the footnote on, more from the marker on.
-                column = if blanks < start {
-                    start + blanks
-                } else {
-                    blanks
-                };
+                column = footnote_column(start, column + len, &content[len..]);
                 if column >= start + 4 {
                     // Indented code.
                     return None;
                 }
                 footnote = Some(start);
-                rest = inner;
+                rest = content[len..].trim_start();
                 after_marker = false;
                 continue;
             }
@@ -127,6 +129,7 @@ impl NestedFence {
                     fence,
                     quotes,
                     min_indent: item,
+                    content: known.unwrap_or(column),
                 });
             };
             column += len;
@@ -149,7 +152,7 @@ impl NestedFence {
         let indent = indent_to(column, &rest[..rest.len() - content.len()]);
         if !content.is_empty() && indent < self.min_indent {
             NestedLine::Outside
-        } else if closes_fence(content, &self.fence) {
+        } else if indent < self.content + 4 && closes_fence(content, &self.fence) {
             NestedLine::Closes
         } else {
             NestedLine::Inside
@@ -179,6 +182,19 @@ pub(super) fn footnote_marker(content: &str) -> Option<usize> {
     let label = content.strip_prefix("[^")?;
     let end = label.find([']', ' ', '\t'])?;
     (end > 0 && label[end..].starts_with("]:")).then_some(end + 4)
+}
+
+/// The column of the text `inner` behind a footnote marker that ends at the column `behind`.
+/// `start`: the column of the lines of the footnote.
+pub(super) fn footnote_column(start: usize, behind: usize, inner: &str) -> usize {
+    let blanks = &inner[..inner.len() - inner.trim_start_matches([' ', '\t']).len()];
+    let blanks = indent_to(behind, blanks) - behind;
+    // Fewer blanks count from the indent of the footnote on, more from the marker on.
+    if blanks < start {
+        start + blanks
+    } else {
+        blanks
+    }
 }
 
 /// The length of the list marker that `content` starts with, when whitespace follows it.
