@@ -165,6 +165,10 @@ impl Config {
         self.section_text("weekly", "format")
     }
 
+    pub fn weekly_template(&self) -> Option<String> {
+        self.section_path("weekly", "template")
+    }
+
     /// The folder of monthly notes: `monthly.folder`, else the role `journal`.
     pub fn monthly_folder(&self) -> Option<String> {
         self.section_path("monthly", "folder")
@@ -173,6 +177,10 @@ impl Config {
 
     pub fn monthly_format(&self) -> Option<String> {
         self.section_text("monthly", "format")
+    }
+
+    pub fn monthly_template(&self) -> Option<String> {
+        self.section_path("monthly", "template")
     }
 
     /// The attachment folder: `attachments.folder`, else the role `attachments`. A value relative
@@ -285,18 +293,6 @@ impl Config {
             files: self.files(),
             inbox_convert: self.inbox_convert(),
         }
-    }
-}
-
-/// The sections of the command line, which mobile does not have.
-#[cfg(desktop)]
-impl Config {
-    pub fn weekly_template(&self) -> Option<String> {
-        self.section_path("weekly", "template")
-    }
-
-    pub fn monthly_template(&self) -> Option<String> {
-        self.section_path("monthly", "template")
     }
 }
 

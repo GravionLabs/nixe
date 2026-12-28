@@ -64,8 +64,10 @@ The vault health report counts no note of these three sections as an orphan.
 - A path outside the vault counts as unset and is a fault of the check. `weekly` and `monthly` have
   no fallback in the settings of the app.
 
-The rules are in `src-tauri/src/moment/period.rs` (the first day) and `src-tauri/src/periodic.rs`
-(the defaults).
+The rules are in `src-tauri/src/moment/period.rs` (the first day, the default formats) and
+`src-tauri/src/fileops.rs` (the sections with their defaults, `periodic_notes_config`). The app repeats
+the first day and the name in `src/app/core/daily/period-core.ts`; both run the cases of
+`src-tauri/tests/fixtures/periodic-notes.json`.
 
 ## Versions
 

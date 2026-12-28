@@ -5,6 +5,8 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import shared from "../../../../src-tauri/tests/fixtures/periodic-notes.json";
+
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { EditorService } from "../editor/editor.service";
@@ -166,5 +168,103 @@ describe("DailyService", () => {
     await daily.previous(now);
     expect(open).toHaveBeenLastCalledWith("/v/2026-02-27.md");
     await expect(daily.next(now)).rejects.toThrow(/No next daily note/);
+  });
+
+  describe("the note of this week and month", () => {
+    const calls: string[] = [];
+    const writes: [string, string][] = [];
+    const files = new Map<string, string>();
+    let config: { folder: string | null; format: string; template: string | null };
+    let language: string;
+
+    beforeEach(() => {
+      calls.length = writes.length = 0;
+      files.clear();
+      files.set("/v/Template.md", shared.template);
+      config = { folder: null, format: "gggg-[W]ww", template: "Template" };
+      language = "en";
+      vi.spyOn(backend, "periodicNotesConfig").mockImplementation(async () => config);
+      vi.spyOn(backend, "vaultLayout").mockImplementation(
+        async () => ({ language }) as Awaited<ReturnType<typeof backend.vaultLayout>>,
+      );
+      vi.spyOn(backend, "isFile").mockImplementation(async (path) => files.has(path));
+      vi.spyOn(backend, "readTextFile").mockImplementation(async (path) => {
+        const text = files.get(path);
+        if (text === undefined) throw new Error("missing");
+        return text;
+      });
+      vi.spyOn(backend, "createDir").mockResolvedValue();
+      vi.spyOn(backend, "createFile").mockImplementation(async (path) => {
+        files.set(path, "");
+      });
+      vi.spyOn(backend, "writeTextFile").mockImplementation(async (path, text) => {
+        writes.push([path, text]);
+        files.set(path, text);
+      });
+      open.mockImplementation(async (path: string) => void calls.push(`open ${path}`));
+    });
+
+    // The cases `periodic.rs` runs too.
+    it.each(shared.notes)("builds the note the command line builds: %o", async (entry) => {
+      language = entry.language;
+      config.format = entry.format;
+      await daily.openPeriod(entry.period as "week" | "month", new Date(entry.now));
+      expect(writes).toEqual([[`/v/${entry.path}`, entry.text]]);
+      expect(calls).toEqual([`open /v/${entry.path}`]);
+    });
+
+    it("opens an existing note without changing it", async () => {
+      await daily.openPeriod("week", now);
+      writes.length = 0;
+      await daily.openPeriod("week", now);
+      expect(writes).toEqual([]);
+      expect(open).toHaveBeenCalledTimes(2);
+    });
+
+    it("creates the folder and an empty note without a template", async () => {
+      config = { folder: "J", format: "YYYY-MM", template: null };
+      await daily.openPeriod("month", now);
+      expect(backend.createDir).toHaveBeenCalledWith("/v/J");
+      expect(backend.createFile).toHaveBeenCalledWith("/v/J/2026-03.md");
+      expect(writes).toEqual([]);
+      expect(reloadTree).toHaveBeenCalledOnce();
+    });
+
+    it("takes a changed configuration at the next call", async () => {
+      config = { folder: null, format: "YYYY-MM", template: null };
+      await daily.openPeriod("month", now);
+      config = { folder: "M", format: "YYYY-MM", template: null };
+      await daily.openPeriod("month", now);
+      expect(calls).toEqual(["open /v/2026-03.md", "open /v/M/2026-03.md"]);
+    });
+
+    it("writes the open note before the other one opens", async () => {
+      TestBed.inject(EditorService).handle = {
+        flush: async () => void calls.push("flush"),
+      } as unknown as EditorService["handle"];
+      config.template = null;
+      await daily.openPeriod("month", now);
+      expect(calls).toEqual(["flush", "open /v/2026-W10.md"]);
+      TestBed.inject(EditorService).handle = null;
+    });
+
+    it.each([
+      ["week", "Weekly note template not found: Nope.md"],
+      ["month", "Monthly note template not found: Nope.md"],
+    ] as const)(
+      "names a missing template of the %s and creates no note",
+      async (period, message) => {
+        config.template = "Nope";
+        await expect(daily.openPeriod(period, now)).rejects.toThrow(message);
+        expect(backend.createFile).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
+      },
+    );
+
+    it("says to open a vault", async () => {
+      TestBed.inject(WorkspaceService).vaultRoot = signal(null) as never;
+      await expect(daily.openPeriod("week", now)).rejects.toThrow("Open a vault");
+      expect(backend.periodicNotesConfig).not.toHaveBeenCalled();
+    });
   });
 });

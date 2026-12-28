@@ -4,18 +4,14 @@ import type { BaseSort, TaskFilter } from "../../app/core/file/backend";
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
 import { openPath, revealItemInDir } from "../tauri/opener";
-import type {
-  MindMapStart,
-  NewHighlight,
-  OwnLocations,
-  Workspace,
-} from "../../app/core/file/backend";
+import type { MindMapStart, OwnLocations, Workspace } from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { FIXED } from "./fixed";
 import { DemoGit } from "./git";
 import { DEMO_PROFILES, previewProfiles } from "./profiles";
-import { DemoHighlights } from "./highlights";
+import { DemoHighlights, demoHighlightAnswers } from "./highlights";
+import { demoPeriodicNotes } from "./periodic";
 import { DEMO_PDF } from "./pdf";
 import { demoPlugins } from "./plugins";
 import { EMPTY_HEALTH } from "./health";
@@ -183,11 +179,8 @@ export function createNixeDemo(): NixeDemo {
     write_epub_position: (a) => void positions.set(str(a, "key"), str(a, "content")),
     read_pdf_position: (a) => pdfPositions.get(str(a, "key")) ?? null,
     write_pdf_position: (a) => void pdfPositions.set(str(a, "key"), str(a, "content")),
-    highlight_add: (a) => highlights.add(a?.["highlight"] as NewHighlight),
-    highlight_list: (a) => highlights.list(str(a, "root"), str(a, "path"), strOrNull(a, "url")),
-    highlight_get: (a) => highlights.get(str(a, "id")),
-    highlight_set_comment: (a) => highlights.setComment(str(a, "id"), str(a, "comment")),
-    highlight_remove: (a) => highlights.remove(str(a, "id")),
+    ...demoHighlightAnswers(highlights),
+    ...demoPeriodicNotes(),
     read_folds: () => folds,
     write_folds: (a) => void (folds = str(a, "content")),
     vault_layout: () => layout(),

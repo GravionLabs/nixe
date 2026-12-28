@@ -10,35 +10,13 @@ use chrono::{DateTime, FixedOffset};
 use crate::cli::CliError;
 use crate::cli_write::{appended, open_in_viewer};
 use crate::daily;
-use crate::fileops::DailyNotesConfig;
+use crate::fileops;
 use crate::moment::{midnight, Locale, Period};
-use crate::vault::config::Config;
-
-/// The section of `period`; a missing format is the default one.
-fn notes_config(config: &Config, period: Period) -> DailyNotesConfig {
-    let (folder, format, template) = match period {
-        Period::Week => (
-            config.weekly_folder(),
-            config.weekly_format(),
-            config.weekly_template(),
-        ),
-        Period::Month => (
-            config.monthly_folder(),
-            config.monthly_format(),
-            config.monthly_template(),
-        ),
-    };
-    DailyNotesConfig {
-        folder,
-        format: Some(format.unwrap_or_else(|| period.default_format().to_string())),
-        template,
-    }
-}
 
 /// Creates the note of the period of `now` from its template when it does not exist; returns its
 /// path.
 fn ensure(root: &Path, period: Period, now: &DateTime<FixedOffset>) -> Result<PathBuf, CliError> {
-    let config = notes_config(&Config::load(root), period);
+    let config = fileops::periodic_notes_config(root, period);
     let format = config.format.as_deref().unwrap_or_default();
     let first = period.first_day(now.date_naive(), format, Locale::of_vault(root));
     let named = midnight(first);
@@ -124,6 +102,32 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .filter(|name| name != ".nixe")
             .collect()
+    }
+
+    /// The cases the app runs too (`daily.service.spec.ts`).
+    #[test]
+    fn the_app_and_the_command_line_share_these_cases() {
+        let shared: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/periodic-notes.json")).unwrap();
+        let template = shared["template"].as_str().unwrap();
+        for case in shared["notes"].as_array().unwrap() {
+            let text = |key: &str| case[key].as_str().unwrap();
+            let (section, period) = match text("period") {
+                "week" => ("weekly", Period::Week),
+                _ => ("monthly", Period::Month),
+            };
+            let config = serde_json::json!({
+                "language": text("language"),
+                section: { "format": text("format"), "template": "Template" },
+            });
+            let root = vault(&config.to_string());
+            std::fs::write(root.join("Template.md"), template).unwrap();
+            let now = format!("{}+01:00", text("now"));
+            let path = note(&root, period, &now);
+            assert_eq!(path, text("path"), "{case}");
+            let written = std::fs::read_to_string(root.join(path)).unwrap();
+            assert_eq!(written, text("text"), "{case}");
+        }
     }
 
     #[test]
