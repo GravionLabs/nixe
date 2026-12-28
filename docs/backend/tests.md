@@ -16,6 +16,18 @@ The integration tests are one binary, `it`: `src-tauri/tests/it/main.rs` declare
 
 Debug and test builds keep line tables only for the crate and no debuginfo for dependencies (`[profile.dev]` in `src-tauri/Cargo.toml`): a backtrace names file and line of the crate, a debugger shows no variables. For one session with full debuginfo set `CARGO_PROFILE_DEV_DEBUG=true`.
 
+## What belongs in `tests/it/`
+
+A rule is tested once, at the cheapest layer that owns it: usually a unit test next to the function in `src/`. A test belongs in `tests/it/` when it shows something a unit test cannot:
+
+- the protocol of `nixe mcp` (the listed tools, their annotations, their arguments and results),
+- flags and how the command line reads its arguments (one search with a leading minus shows that the term is not read as an option),
+- exit codes (`CliError::Usage`, `CliError::Failed`, the process of `nixe mcp`) and output formats,
+- that a tool or a command calls its guard: one refusal per writing MCP tool through the server, which leaves the vault unchanged. The list of bad paths or values is in the unit test of the guard,
+- the parts working together (a write, then a search that finds it), or a check of the whole crate or repository.
+
+A rule that can only be reached through the process becomes a function with its own unit test first.
+
 ## End to end in a real web view
 
 The unit tests use a fake renderer. The web views are checked with a built app by the `pdf-export` job of `ci.yml` (`pnpm tauri build --debug --no-bundle`, then `node scripts/pdf-export-e2e.mjs src-tauri/target/debug/nixe [folder for the PDFs]`; on Linux with `dbus-run-session -- xvfb-run -a`: on the user bus of a CI runner every app start waits 25 s for `xdg-desktop-portal`, #1704). On a pull request the job runs only when the `changes` job sets `pdf=true` (#1700): a changed input of the export or of the platform build (`ci.yml`, these scripts, `Cargo.toml`/`Cargo.lock`/`build.rs`/`tauri*.json`/`capabilities/`, the toolchain, `package.json`/`pnpm-lock.yaml`/`patches/`/`angular.json`/`tsconfig*.json`, the export path of the crate and `links/`, the core folders the frontend export imports, the top-level `src/*` files), a changed non-test `.rs` file below `src-tauri/src/` with a platform `cfg` (it is the only job that builds the app on macOS and Windows), or an error while listing the files. A new import of `core/export/` from another core folder fails `src/testing/ci-changes.spec.ts` until the folder is in the list of `ci.yml`. Pushes and manual runs always run it.
