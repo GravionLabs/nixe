@@ -2,7 +2,7 @@
 
 `nixe <path>` and `nixe -` open the viewer. The subcommands below read the vault index
 instead: they start no window, print to stdout and report errors on stderr. Without `--json`
-the output is plain text; with it, a JSON array whose shape is listed below.
+the output is plain text; with it, JSON whose shape is listed below.
 
 The first argument decides: `nixe search` is the subcommand, `nixe ./search` opens a file
 named `search`.
@@ -16,6 +16,7 @@ named `search`.
 | `nixe notes [--tag <tag>]… [--path <prefix>]` | Notes carrying every given tag (nested tags match) below the vault-relative path prefix, sorted by path. |
 | `nixe tasks [text] [--path <prefix>] [--tag <tag>]… [--done]` | The open tasks as `path:line  [ ] text`, sorted by path and line; see [Tasks](#tasks). |
 | `nixe props <note>` | The typed frontmatter properties of the note. |
+| `nixe eval <set.json>` | The hit rate of the search over an evaluation set; see [Search evaluation](#search-evaluation). |
 
 ## Query syntax
 
@@ -53,6 +54,26 @@ folder are left out.
 - `--done`: also the done tasks (`[x]`).
 
 No task prints nothing (`[]` with `--json`) and exits with `0`.
+
+## Search evaluation
+
+`nixe eval <set.json> [--vault <dir>] [--json]` runs every query of an evaluation set through the
+same search as the app and `nixe search` over one vault, and reports for each case the rank of the
+expected note and, in total, how many cases have it in the first 5 and in the first 10. A note
+that the search does not return (it returns at most 50) is `not found`. The format of a set and
+where to keep one is in [evals/README.md](../evals/README.md#search).
+
+```
+        1  Index.md  vault index
+not found  Links/Unread Page.md  bookmark to read later
+in the first 5: 1/2 (50.0 %)
+in the first 10: 1/2 (50.0 %)
+```
+
+It exits with `0` when it ran, whatever the rates are; with `1` when the set cannot be read or
+does not fit its schema (the message names the case); with `2` for wrong arguments. `--json` prints
+one object ([shape](#eval)), with the cases in the order of the set, so two runs can be compared
+with `diff`.
 
 ## Version
 
@@ -386,5 +407,21 @@ it is in the note.
 
 `type` is the property type of the index (`text`, `number`, `checkbox`, `date` or
 `list`); `value` is the typed JSON value.
+
+### `eval`
+
+```json
+{
+  "cases": [
+    { "query": "vault index", "expected": "Index.md", "rank": 1 },
+    { "query": "bookmark to read later", "expected": "Links/Unread Page.md", "rank": null }
+  ],
+  "total": 2,
+  "top5": { "hits": 1, "rate": 0.5 },
+  "top10": { "hits": 1, "rate": 0.5 }
+}
+```
+
+`rank` is 1-based, `null` when the note is not found; `rate` is `hits / total`, from 0 to 1.
 
 `nixe mcp` serves the same queries to agents over MCP: see [mcp.md](mcp.md).

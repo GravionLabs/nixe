@@ -16,6 +16,12 @@ pub(super) fn run(
     app_data: &Path,
     out: &mut dyn Write,
 ) -> Result<(), CliError> {
+    if !p.positional.is_empty() {
+        return Err(CliError::Usage("`check` takes no arguments".into()));
+    }
+    if p.force && !p.links {
+        return Err(CliError::Usage("`--force` needs `--links`".into()));
+    }
     run_with(p, cwd, app_data, out, |notes, cache, force| {
         dead::check(
             notes,
