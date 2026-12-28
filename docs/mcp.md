@@ -46,8 +46,8 @@ Query the vault with the `nixe` MCP server (see docs/mcp.md) before reading many
 serves several roots. `search` then covers all of them; each hit has `root` and `rootPath`, and
 `root:name` in the query, or the argument `roots: ["name"]`, narrows it. `tags` adds up the counts
 and `notes_by_property` lists all roots (each row with its `root`); `backlinks`, `outgoing_links`,
-`read_note`, `resolve_link` and `tasks` need the argument `root` as soon as there are several. With one
-vault nothing changes.
+`read_note`, `resolve_link`, `tasks`, `bases` and `base_rows` need the argument `root` as soon as there
+are several. With one vault nothing changes.
 
 ## Tools
 
@@ -65,10 +65,30 @@ All tools are read-only (`readOnlyHint`), except `clip_link`, which exists only 
 | `read_note` | `note` | `{path, content}`: the Markdown text. |
 | `resolve_link` | `target` | `{path}`: the note a wikilink target names, or `null`. |
 | `tasks` | optional `text`, `path`, `tags` (a list), `done`, `root` | `[{path, title, line, text, done, heading, source}]`, as `nixe tasks --json`: without arguments all open tasks. `text` is a part of the task text, `path` a folder or path prefix, `tags` must all match (on the line or in the frontmatter), `done: true` adds the done tasks. Notes in the template folder are left out. |
+| `bases` | optional `root` | `[{path, views: [{name, type}], error}]`, as [`nixe bases --json`](cli.md#bases): every [base](bases.md) with its views; a broken one has its `error`. |
+| `base_rows` | `base`, optional `view`, `limit`, `root` | The rows of one view in the shape of [`nixe base --json`](cli.md#bases), capped (see [Rows of a base](#rows-of-a-base)). |
 
 `note` is a vault-relative path (with or without `.md`) or a unique note name. Every path in
 an argument or a result is vault-relative. An absolute path, a path containing `..` or a note
 whose file lies outside the vault (a symlink) is refused with an error result.
+
+## Rows of a base
+
+`base` and `view` are resolved as for [`nixe base`](cli.md#bases); without `view` it is the view the
+app starts with. Formulas, filter errors, `this`, the language of the vault and `unsupported` are as
+there, and so are the messages for a path outside the vault, an unknown base or view and invalid
+YAML. So that a large base does not fill the context of the agent, the answer is capped (`nixe base`
+is not):
+
+- **Rows**: at most 50; `limit` takes 1 to 200, another number is an error. `total` is the number of
+  rows of the view. There is no paging: a view with a filter or `limit` gives fewer rows,
+  `nixe base --json` all of them.
+- **Groups**: when rows are cut, `rows` of a group counts the returned rows only, and the groups
+  behind the last returned row are left out.
+- **Values** of a cell or group are cut at 200 characters: a longer text, the `text` and `url` of a
+  link and the message of a failed formula end in `…`; a list keeps its first items that fit (joined
+  with `, `) and ends with the item `…`; a longer mapping of the frontmatter becomes its cut JSON
+  text. A `path` is never cut.
 
 ## Saving links
 
