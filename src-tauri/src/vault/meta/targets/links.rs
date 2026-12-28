@@ -78,7 +78,7 @@ fn link_end(bytes: &[u8], at: usize) -> Option<usize> {
 }
 
 /// The targets and titles of the definitions `[label]: target "title"` at the start of `place`.
-pub(in crate::vault::meta) fn definitions(text: &str, place: &Range<usize>) -> Vec<Range<usize>> {
+pub(super) fn definitions(text: &str, place: &Range<usize>) -> Vec<Range<usize>> {
     let bytes = &text.as_bytes()[..place.end];
     let mut out = Vec::new();
     let mut at = place.start;
@@ -87,6 +87,36 @@ pub(in crate::vault::meta) fn definitions(text: &str, place: &Range<usize>) -> V
         out.push(found);
     }
     out
+}
+
+/// The end of the definition at the start of `text`.
+pub(in crate::vault::meta) fn definition_end(text: &str) -> Option<usize> {
+    definition(text.as_bytes(), 0).map(|found| found.end)
+}
+
+/// Whether the definition at the `[` that `text` starts with may go on in the next line.
+pub(in crate::vault::meta) fn definition_may_go_on(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let is_open = |at, close| closing(bytes, at, close, b"").is_none();
+    let Some(close) = closing(bytes, 1, b']', b"[") else {
+        return is_open(1, b'[');
+    };
+    if bytes.get(close + 1) != Some(&b':') {
+        return false;
+    }
+    let start = skip_blanks(bytes, close + 2);
+    let Some(target) = target_end(bytes, start) else {
+        return false;
+    };
+    let title = skip_blanks(bytes, target);
+    match bytes.get(title) {
+        // Its target or its title may stand in the next line.
+        None => true,
+        Some(_) if title == target => false,
+        Some(b'(') => is_open(title + 1, b')') && is_open(title + 1, b'('),
+        Some(quote @ (b'"' | b'\'')) => is_open(title + 1, *quote),
+        Some(_) => false,
+    }
 }
 
 fn definition(bytes: &[u8], at: usize) -> Option<Range<usize>> {

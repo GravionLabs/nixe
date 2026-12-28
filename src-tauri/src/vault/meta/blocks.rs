@@ -8,7 +8,7 @@ use regex::Regex;
 
 use super::code_lines::{closes_fence, footnote_marker, opens_fence, Fence};
 use super::mask;
-use super::targets::links::definitions;
+use super::targets::links::{definition_end, definition_may_go_on};
 use containers::{list_marker, Containers, Item, Place};
 use table::{is_header, is_html_block};
 
@@ -52,6 +52,10 @@ enum Open {
     #[default]
     Nothing,
     Paragraph,
+    /// A link definition that goes on in this number of lines.
+    Definition(usize),
+    /// Text that may turn out to be a definition, only in the look ahead of `definition_lines`.
+    MaybeDefinition,
     Fence(Fence),
     /// An HTML comment that starts its line.
     Html,
@@ -67,8 +71,6 @@ pub(super) struct Blocks {
     open: Open,
     /// In a `%%comment%%` that no paragraph holds.
     in_comment: bool,
-    /// The open paragraph from its last definition on, when it starts with a `[`.
-    definition: String,
     /// The line before holds nothing but the marker of an item.
     empty_item: bool,
 }
@@ -77,14 +79,17 @@ pub(super) struct Blocks {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Before {
     Paragraph,
+    /// A link definition, which any item ends.
+    Definition,
     /// A quote whose `>` the line does not have, or a table.
     Other,
 }
 
 impl Blocks {
-    /// What `line` is. `following`: the line below it, which decides whether a table starts;
-    /// `in_comment`: a comment of an earlier line is still open where it starts.
-    pub(super) fn next(&mut self, line: &str, following: Option<&str>, in_comment: bool) -> Line {
+    /// What `line` is. `following`: the lines below it, which decide whether a table starts and how
+    /// far a definition goes; `in_comment`: a comment of an earlier line is still open where it
+    /// starts.
+    pub(super) fn next(&mut self, line: &str, following: &[&str], in_comment: bool) -> Line {
         self.in_comment &= in_comment;
         if self.in_comment {
             return Line {
@@ -95,9 +100,8 @@ impl Blocks {
         }
         let (mut place, is_inside) = self.containers.walk(line);
         let kind = self
-            .goes_on(&place, is_inside, following, in_comment)
+            .goes_on(&place, is_inside, following.first().copied(), in_comment)
             .unwrap_or_else(|| self.starts(&mut place, following, in_comment));
-        self.read_definition(kind, place.content());
         Line {
             kind,
             end: place.start,
@@ -148,6 +152,10 @@ impl Blocks {
             return Some(Kind::Ends);
         }
         match open {
+            Open::Definition(lines) if lines > 0 => {
+                self.open = Open::Definition(lines - 1);
+                Some(Kind::Continues)
+            }
             Open::Table => {
                 let holds = is_in_item
                     && !is_far
@@ -158,11 +166,15 @@ impl Blocks {
                     Kind::Row
                 })
             }
-            Open::Paragraph => {
-                let is_mark = is_underline(content);
-                if is_in_item && !is_far && is_mark && !self.ends_with_definition(content) {
+            Open::Paragraph | Open::MaybeDefinition => {
+                let is_paragraph = matches!(open, Open::Paragraph);
+                if is_paragraph && is_in_item && !is_far && is_underline(content) {
                     return Some(Kind::Ends);
                 }
+                let before = match is_paragraph {
+                    true => Before::Paragraph,
+                    false => Before::Definition,
+                };
                 let ends = if !is_inside {
                     // The reader looks at the line again for each quote inside of the first one
                     // that it does not stand in, and no longer knows its indent there.
@@ -171,15 +183,13 @@ impl Blocks {
                         || (is_nested && starts_block(content, in_comment))
                 } else {
                     !is_far
-                        && (self.ends(Before::Paragraph, place, in_comment)
+                        && (self.ends(before, place, in_comment)
                             || is_header(place, following, &self.containers))
                 };
-                let may_leave = !is_in_item || is_far || is_mark || list_marker(content).is_some();
-                if ends || (may_leave && self.ends_with_definition(content)) {
-                    return None;
-                }
-                self.open = Open::Paragraph;
-                Some(Kind::Continues)
+                (!ends).then(|| {
+                    self.open = open;
+                    Kind::Continues
+                })
             }
             _ => None,
         }
@@ -197,16 +207,18 @@ impl Blocks {
             if is_left && item.list.is_some_and(|list| place.column >= list + 4) {
                 return false;
             }
-            return before == Before::Other || is_left || marker.interrupts;
+            return before != Before::Paragraph || is_left || marker.interrupts;
         }
         starts_block(content, in_comment)
-            || (before == Before::Paragraph && footnote_marker(content).is_some())
+            || (before != Before::Other && footnote_marker(content).is_some())
+            || (before == Before::Definition && is_html_block(content))
     }
 
     /// The kind of a line that starts a block at `place`, which moves behind its markers.
-    fn starts(&mut self, place: &mut Place, following: Option<&str>, in_comment: bool) -> Kind {
+    fn starts(&mut self, place: &mut Place, following: &[&str], in_comment: bool) -> Kind {
         self.containers.leave_quotes(place.quotes.len());
         let mut left = self.containers.leave_items(place.column);
+        let below = following.first().copied();
         loop {
             let content = place.content();
             if content.is_empty() {
@@ -218,7 +230,7 @@ impl Blocks {
             // The next item of an open list comes before a table.
             let last = left.take().and_then(|item| item.marker);
             let is_next = marker.is_some_and(|marker| last == Some(marker.sign));
-            if !is_far && !is_next && is_header(place, following, &self.containers) {
+            if !is_far && !is_next && is_header(place, below, &self.containers) {
                 self.open = Open::Header;
                 return Kind::Row;
             }
@@ -251,13 +263,13 @@ impl Blocks {
                     ..item
                 });
             } else {
-                return self.text(content, in_comment);
+                return self.text(content, following, in_comment);
             }
         }
     }
 
     /// The kind of a line that starts with `content`, which is no marker and no code.
-    fn text(&mut self, content: &str, in_comment: bool) -> Kind {
+    fn text(&mut self, content: &str, following: &[&str], in_comment: bool) -> Kind {
         if !in_comment && content.starts_with("<!--") {
             if !content.contains("-->") {
                 self.open = Open::Html;
@@ -269,34 +281,37 @@ impl Blocks {
             self.in_comment = true;
             Kind::Ends
         } else {
-            self.open = Open::Paragraph;
+            self.open = match self.definition_lines(content, following, in_comment) {
+                0 => Open::Paragraph,
+                lines => Open::Definition(lines - 1),
+            };
             Kind::Starts
         }
     }
 
-    /// Keeps the text that may be a definition.
-    fn read_definition(&mut self, kind: Kind, content: &str) {
-        if kind != Kind::Continues {
-            self.definition.clear();
+    /// The number of lines of the link definition that starts with `content`, 0 when it is none.
+    fn definition_lines(&self, content: &str, following: &[&str], in_comment: bool) -> usize {
+        if !content.starts_with('[') {
+            return 0;
         }
-        if kind == Kind::Starts && content.starts_with('[') {
-            self.definition.push_str(content);
-        } else if kind == Kind::Continues && !self.definition.is_empty() {
-            if content.starts_with('[') && is_definitions(&self.definition) {
-                self.definition.clear();
-            } else {
-                self.definition.push('\n');
+        let mut ahead = self.clone();
+        ahead.open = Open::MaybeDefinition;
+        let mut text = content.to_string();
+        for (n, line) in following.iter().enumerate() {
+            // Not at each line, as it reads the text from the start.
+            if (n + 1).is_power_of_two() && !definition_may_go_on(&text) {
+                break;
             }
-            self.definition.push_str(content);
+            // One line below is enough for a table, and keeps this from looking ahead again.
+            let below = following.get(n + 1..n + 2).unwrap_or_default();
+            let found = ahead.next(line, below, in_comment);
+            if found.kind != Kind::Continues {
+                break;
+            }
+            text.push('\n');
+            text.push_str(trim(&line[found.end..]));
         }
-    }
-
-    /// Whether the open paragraph ends before `content`, as it holds nothing but definitions and
-    /// `content` is no title of the last one.
-    fn ends_with_definition(&self, content: &str) -> bool {
-        is_definitions(&self.definition)
-            && (content.starts_with('[')
-                || !is_definitions(&format!("{}\n{content}", self.definition)))
+        definition_end(&text).map_or(0, |end| text[..end].matches('\n').count() + 1)
     }
 }
 
@@ -308,12 +323,6 @@ fn starts_block(content: &str, in_comment: bool) -> bool {
         || is_rule(content)
         || is_heading(content)
         || (!in_comment && (opens_fence(content).is_some() || content.starts_with("<!--")))
-}
-
-/// Whether `text` holds link reference definitions and nothing else.
-fn is_definitions(text: &str) -> bool {
-    let last = definitions(text, &(0..text.len())).pop();
-    last.is_some_and(|last| trim(&text[last.end..]).is_empty())
 }
 
 /// `text` without the blanks around it; other white space is text.

@@ -38,7 +38,7 @@ pub(in crate::vault::meta) fn borders(row: &str) -> impl Iterator<Item = usize> 
 }
 
 /// Whether `content` starts a block of HTML that ends a table.
-pub(super) fn is_html_block(content: &str) -> bool {
+pub(in crate::vault::meta) fn is_html_block(content: &str) -> bool {
     static HTML: LazyLock<Regex> = LazyLock::new(|| {
         let names = "address|article|aside|base|basefont|blockquote|body|caption|center|col|\
             colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|\

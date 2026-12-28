@@ -123,7 +123,8 @@ web addresses, HTML tags and comments, and the targets of links and link definit
 does. An HTML comment that starts its line and has no end goes on to the end of its quote, item,
 footnote or note. The others may span the lines of one paragraph, also in a quote or a list
 (`blocks.rs`, `targets/links.rs`). Where a paragraph ends follows from the lines as they stand in
-the note: one that holds only a code span or a comment is not blank and does not end it. Each cell of a table is a
+the note: one that holds only a code span or a comment is not blank and does not end it. A link
+definition is a block of its own: it ends with its target or, when that closes, its title. Each cell of a table is a
 text of its own (`vault/meta/blocks/table.rs`), so no code span or link goes on from one cell in the next.
 
 A rename or move rewrites every form that points to a moved file: `[[wikilinks]]` and

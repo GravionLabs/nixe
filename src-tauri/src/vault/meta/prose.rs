@@ -49,7 +49,7 @@ impl Prose {
         let mut in_code = None;
         for (n, line) in lines.iter().enumerate() {
             let was_in_comment = in_comment;
-            let found = blocks.next(line, lines.get(n + 1).copied(), in_comment);
+            let found = blocks.next(line, &lines[n + 1..], in_comment);
             if found.kind != Kind::Continues {
                 in_code = None;
             }
@@ -201,7 +201,7 @@ fn content(line: &str, found: &Line) -> usize {
 fn closes(blocks: &Blocks, run: usize, lines: &[&str]) -> bool {
     let mut ahead = blocks.clone();
     for (n, line) in lines.iter().enumerate() {
-        let found = ahead.next(line, lines.get(n + 1).copied(), false);
+        let found = ahead.next(line, &lines[n + 1..], false);
         if found.kind != Kind::Continues {
             return false;
         }

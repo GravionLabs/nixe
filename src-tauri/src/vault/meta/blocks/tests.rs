@@ -209,3 +209,65 @@ fn a_table_behind_another_list_marker_stands_around_that_marker() {
         assert_eq!(extract(text).tags, tags, "{text}");
     }
 }
+
+/// As above, the results are those of the reader.
+#[test]
+fn a_title_of_a_definition_goes_on_left_of_its_container() {
+    for text in [
+        "- [a]: b\n\"t\n#x\"",
+        "> [a]: b\n'see the\n#x tag'",
+        "- [a]:\nb\n'\n#x'",
+        "[a]: b\n    \"t\n#x\"",
+        "[a]: b\n\"t\n===\n#x\"",
+        "[a]: b \"t\n===\n#x\"",
+        "[a]: b\n\"t\n#x\"\n    #x",
+    ] {
+        assert!(extract(text).tags.is_empty(), "{text}");
+    }
+    for text in [
+        // The title never closes, or something follows it.
+        "- [a]: b\n\"t\n#x",
+        "> [a]: b\n'see the\n#x tag",
+        "- [a]: b\n\"t\n#x\" c",
+        "- [a]: b\n\"t\n\n#x\"",
+        // Any item ends a definition, and so does a block of HTML.
+        "[a]: b\n\"t\n2. #x\"",
+        "[a]: b\n\"#x\n<div>\"",
+        "[a]: b\n(t\n#x (\n)",
+    ] {
+        assert_eq!(extract(text).tags, ["x"], "{text}");
+    }
+}
+
+/// As above, the results are those of the reader.
+#[test]
+fn a_comment_behind_a_definition_is_a_block_of_its_own() {
+    for text in [
+        "[a]: b\n%%c%%\n    #x",
+        "[a]: b\n%%\nnote\n%%\n    #x",
+        "[a]: b 't'\n[c]: d\n%%c%%\n    #x",
+        "> [a]: b\n> %%c%%\n>     #x",
+    ] {
+        assert!(extract(text).tags.is_empty(), "{text}");
+    }
+    for text in [
+        "text\n%%c%%\n    #x",
+        "[a]: b c\n%%c%%\n    #x",
+        "[a]: b\n%%c%% d\n    #x",
+        "[a]: b\n%%c%%\n#x",
+    ] {
+        assert_eq!(extract(text).tags, ["x"], "{text}");
+    }
+}
+
+#[test]
+fn many_definitions_and_a_long_title_are_read_quickly() {
+    let start = std::time::Instant::now();
+    let many = "[a]: b\n".repeat(20_000);
+    let long = format!("[a]: b\n\"{}#x\"", "t\n".repeat(20_000));
+    let open = format!("[a]: b\n(t\n{}#x", "[a]: b\n".repeat(20_000));
+    assert!(extract(&format!("{many}\n    #x")).tags.is_empty());
+    assert!(extract(&long).tags.is_empty());
+    assert_eq!(extract(&open).tags, ["x"]);
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+}

@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::blocks::table::is_html_block;
 use super::prose::Prose;
 use links::{definitions, link_targets};
 
@@ -96,6 +97,19 @@ fn addresses_and_html(prose: &Prose) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
             html.push(comment.clone());
             continue;
         }
+        // A comment that starts a line ends the block before it, so no tag reaches over its start.
+        let next = block.unwrap_or_else(|next| next);
+        let inner = prose.comments.get(next).filter(|c| c.start < whole.end);
+        if let Some(comment) = inner.filter(|_| is_tag) {
+            let line = text[whole.clone()].lines().next().unwrap_or_default();
+            // The reader shows a block of HTML as it is, with the start of the tag.
+            at = whole.start + 1;
+            if prose.starts_line(whole.start) && is_html_block(line) {
+                at = comment.start;
+                html.push(whole.start..at);
+            }
+            continue;
+        }
         let end = match is_tag {
             true => Some(whole.end),
             false => text[whole.end..].find("-->").map(|n| whole.end + n + 3),
@@ -133,6 +147,10 @@ mod tests {
             "y <span title=\"#x\">#x</span>",
             "<!-- #x -->",
             "<!-- a\n\n#x -->",
+            // A comment block starts inside of what looks like a tag.
+            "<a title=\"\n<!-- \">\n#x -->",
+            "> <a title='\n> <!-- '>\n> #x -->",
+            "<div title=\"#x\n<!-- \">\n#x -->",
             // Without an end it goes on to the end of its block.
             "<!-- #x",
             "text\n\n<!-- a\n\n#x",
@@ -170,6 +188,8 @@ mod tests {
             "y <a title=\"a\n\n#x\">",
             "y <!-- a\n\n#x -->",
             "<!-- a --> #x",
+            "<a title=\"#x\n<!-- \"> -->",
+            "<a title=\"\n<!-- \">\n-->\n#x",
             "y <!-- #x",
             "y <!-- a\n#x",
             "\\<!-- #x",
