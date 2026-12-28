@@ -2,40 +2,37 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
-
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import type { EditorHandle } from "../editor/editor.service";
 import { TabsService } from "../tabs/tabs.service";
+import { backend } from "./backend";
 import { NoteEditService } from "./note-edit.service";
 
-const invokeMock = vi.mocked(invoke);
 const PATH = "/v/a.md";
 const NOTE = "---\ncount: 1 # c\ntags: [a]\n---\nBody\n";
 
-/** A disk behind the commands; `replace_text_file` refuses like the core. */
+let fake: FakeBackend;
+
+/** A disk with the note; `replaceTextFile` refuses like the core. */
 function fakeDisk(text = NOTE) {
-  const disk = { text };
-  invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-    const a = args as Record<string, string>;
-    if (command === "read_text_file") return disk.text;
-    if (command === "find_wiki_root") return "/v";
-    if (command === "replace_text_file") {
-      if (disk.text !== a["expected"])
-        throw "/v/a.md: the note changed on disk; nothing was written";
-      disk.text = a["content"]!;
-    }
-    return undefined;
-  });
-  return disk;
+  const files = fake.useFiles({ [PATH]: text });
+  return {
+    get text() {
+      return files.get(PATH)!;
+    },
+    set text(next: string) {
+      files.set(PATH, next);
+    },
+  };
 }
 
-const writes = () => invokeMock.mock.calls.filter(([c]) => c === "replace_text_file");
+const writes = () => vi.mocked(backend.replaceTextFile).mock.calls;
 
 /** An open editor of a tab, holding `text`. */
 function fakeEditor(text: string, dirty = false) {
@@ -70,14 +67,21 @@ describe("NoteEditService", () => {
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
-  beforeEach(() => invokeMock.mockReset());
+  beforeEach(() => {
+    fake = fakeBackend({
+      findWikiRoot: async () => "/v",
+      isUtf8File: async () => true,
+      watchFile: async () => undefined,
+    });
+  });
+  afterEach(() => fake.verify());
 
   it("reads a note that is not open, changes it and writes it against what was read", async () => {
     const disk = fakeDisk();
     const { edits } = setup();
     await expect(edits.editProperty(PATH, "count", () => 2)).resolves.toBe(2);
     expect(disk.text).toBe(NOTE.replace("count: 1", "count: 2"));
-    expect(writes()[0]![1]).toEqual({ path: PATH, expected: NOTE, content: disk.text });
+    expect(writes()[0]).toEqual([PATH, NOTE, disk.text]);
   });
 
   it("writes nothing when the value stays", async () => {
@@ -95,7 +99,7 @@ describe("NoteEditService", () => {
         disk.text = "changed elsewhere";
         return 2;
       }),
-    ).rejects.toContain("changed on disk");
+    ).rejects.toMatchObject({ detail: expect.stringContaining("changed on disk") });
     expect(disk.text).toBe("changed elsewhere");
   });
 
