@@ -178,7 +178,7 @@ describe("SkillDetailComponent", () => {
     });
     expect(relative).toBe(true);
     expect(web).toBe(true);
-    expect(openUrl).toHaveBeenCalledWith("https://example.com");
+    expect(openUrl).toHaveBeenCalledWith("https://example.com", undefined);
     await vi.waitFor(() =>
       expect(tabsStub.openPreview).toHaveBeenCalledWith("/v/.agents/skills/vault-clip/other.md", {
         anchor: null,

@@ -1,6 +1,6 @@
 import { Injectable, Injector, inject } from "@angular/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { OpenerService } from "../dialog/opener.service";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { highlightIdOf } from "../highlights/highlight-link";
@@ -47,6 +47,7 @@ export interface LinkClickContext {
  */
 @Injectable({ providedIn: "root" })
 export class LinkClickService {
+  private readonly opener = inject(OpenerService);
   private readonly injector = inject(Injector);
 
   // Read at the click only: a place that shows Markdown does not start these services.
@@ -112,7 +113,7 @@ export class LinkClickService {
       case "external":
         if (context.readingView && isRemoteEpubUrl(href.url))
           await this.openReader(href.url, null, context);
-        else await openUrl(href.url);
+        else await this.opener.openUrl(href.url);
         break;
       case "local": {
         const from = context.from;

@@ -10,7 +10,6 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { HighlightsService } from "../highlights/highlights.service";
 import { WorkspaceService } from "../workspace/workspace.service";

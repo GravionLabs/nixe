@@ -6,11 +6,9 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
-import { ask } from "@tauri-apps/plugin-dialog";
-
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { EditorService } from "../editor/editor.service";
 import { backend } from "../file/backend";
@@ -55,7 +53,9 @@ describe("VaultOpsService", () => {
 
   const localNote = { renamed: vi.fn() };
 
+  let dialog: DialogFake;
   beforeEach(() => {
+    dialog = new DialogFake();
     vi.restoreAllMocks();
     doc.open = vi.fn().mockResolvedValue(undefined);
     doc.close = vi.fn();
@@ -77,13 +77,13 @@ describe("VaultOpsService", () => {
     vi.spyOn(backend, "pathExists").mockResolvedValue(false);
     vi.spyOn(backend, "isDir").mockResolvedValue(false);
     vi.spyOn(backend, "relinkPreview").mockResolvedValue([]);
-    vi.mocked(ask).mockReset();
-    vi.mocked(ask).mockResolvedValue(true);
+    dialog.yes = true;
     vi.spyOn(backend, "trashPath").mockResolvedValue({ value: "/v/.trash/x", operation: null });
     vi.spyOn(backend, "lastVaultOperation").mockResolvedValue(null);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialog },
         { provide: WorkspaceService, useValue: workspace },
         { provide: DocumentService, useValue: doc },
         { provide: EditorService, useValue: editor },
@@ -276,14 +276,14 @@ describe("VaultOpsService", () => {
     vi.spyOn(backend, "relinkPreview").mockResolvedValue([{ path: "a.md", links: 2 }]);
     await expect(ops.rename("/v/d", "e")).resolves.toBe("/v/e");
     expect(backend.relinkPreview).toHaveBeenCalledWith("/v/d", "/v/e");
-    expect(vi.mocked(ask).mock.calls[0][0]).toContain("a.md (2)");
+    expect(dialog.asked[0]!.message).toContain("a.md (2)");
     expect(backend.renamePath).toHaveBeenCalledWith("/v/d", "/v/e", undo.author());
   });
 
   it("does not rename a folder when the user declines the confirmation", async () => {
     vi.spyOn(backend, "isDir").mockResolvedValue(true);
     vi.spyOn(backend, "relinkPreview").mockResolvedValue([{ path: "a.md", links: 1 }]);
-    vi.mocked(ask).mockResolvedValue(false);
+    dialog.yes = false;
     await expect(ops.rename("/v/d", "e")).resolves.toBe("/v/d");
     expect(backend.renamePath).not.toHaveBeenCalled();
     expect(workspace.reloadTree).not.toHaveBeenCalled();
@@ -292,28 +292,28 @@ describe("VaultOpsService", () => {
   it("renames a folder without asking when no link changes", async () => {
     vi.spyOn(backend, "isDir").mockResolvedValue(true);
     await ops.rename("/v/d", "e");
-    expect(ask).not.toHaveBeenCalled();
+    expect(dialog.asked).toEqual([]);
     expect(backend.renamePath).toHaveBeenCalled();
   });
 
   it("renames a note without asking when no link changes", async () => {
     await ops.rename("/v/a.md", "b");
     expect(backend.relinkPreview).toHaveBeenCalledWith("/v/a.md", "/v/b.md");
-    expect(ask).not.toHaveBeenCalled();
+    expect(dialog.asked).toEqual([]);
     expect(backend.renamePath).toHaveBeenCalled();
   });
 
   it("lists the notes a single note rename changes first", async () => {
     vi.spyOn(backend, "relinkPreview").mockResolvedValue([{ path: "x.md", links: 3 }]);
     await expect(ops.rename("/v/a.md", "b")).resolves.toBe("/v/b.md");
-    const [text, options] = vi.mocked(ask).mock.calls[0];
+    const { message: text, options } = dialog.asked[0]!;
     expect(text).toContain("x.md (3)");
     expect(options).toMatchObject({ title: "Rename note" });
   });
 
   it("does not rename a note when the user declines the list", async () => {
     vi.spyOn(backend, "relinkPreview").mockResolvedValue([{ path: "x.md", links: 3 }]);
-    vi.mocked(ask).mockResolvedValue(false);
+    dialog.yes = false;
     await expect(ops.rename("/v/a.md", "b")).resolves.toBe("/v/a.md");
     expect(backend.renamePath).not.toHaveBeenCalled();
     expect(undo.offer).not.toHaveBeenCalled();
@@ -366,17 +366,17 @@ describe("VaultOpsService", () => {
         ops.relocate("/v/a.md", "/v/b.md", async () => void order.push("write")),
       ).resolves.toBe(true);
       expect(order).toEqual(["write", "rename"]);
-      expect(ask).not.toHaveBeenCalled();
+      expect(dialog.asked).toEqual([]);
     });
 
     it("changes nothing when the user declines to update the links", async () => {
       vi.spyOn(backend, "relinkPreview").mockResolvedValue(changed);
-      vi.mocked(ask).mockResolvedValue(false);
+      dialog.yes = false;
       const before = vi.fn();
       await expect(ops.relocate("/v/a.md", "/v/d/a.md", before)).resolves.toBe(false);
       expect(before).not.toHaveBeenCalled();
       expect(backend.renamePath).not.toHaveBeenCalled();
-      expect(vi.mocked(ask).mock.calls[0]![1]).toMatchObject({ okLabel: "Move" });
+      expect(dialog.asked[0]!.options).toMatchObject({ okLabel: "Move" });
     });
   });
 
@@ -406,8 +406,8 @@ describe("VaultOpsService", () => {
       );
       const batch = vi.spyOn(backend, "moveLinks").mockResolvedValue(moved);
       await expect(ops.moveLinks(moves)).resolves.toEqual(moved);
-      expect(ask).toHaveBeenCalledTimes(1);
-      const [text] = vi.mocked(ask).mock.calls[0]!;
+      expect(dialog.asked).toHaveLength(1);
+      const { message: text } = dialog.asked[0]!;
       expect(text).toContain("Index.md (2)");
       expect(text).toContain("Other.md (2)");
       expect(backend.relinkPreview).toHaveBeenCalledWith("/v/Links/A.md", "/v/Links/R/A.md");
@@ -422,12 +422,12 @@ describe("VaultOpsService", () => {
     it("moves nothing when the user declines, and asks nothing for Undo", async () => {
       vi.spyOn(backend, "relinkPreview").mockResolvedValue([{ path: "Index.md", links: 1 }]);
       const batch = vi.spyOn(backend, "moveLinks").mockResolvedValue(moved);
-      vi.mocked(ask).mockResolvedValue(false);
+      dialog.yes = false;
       await expect(ops.moveLinks(moves)).resolves.toBeNull();
       expect(batch).not.toHaveBeenCalled();
-      vi.mocked(ask).mockClear();
+      dialog.asked.length = 0;
       await ops.moveLinks([{ from: "Links/R/A.md", to: "Links/A.md", archive: [] }], false);
-      expect(ask).not.toHaveBeenCalled();
+      expect(dialog.asked).toEqual([]);
       expect(batch).toHaveBeenCalledTimes(1);
     });
 
@@ -486,9 +486,9 @@ describe("VaultOpsService", () => {
 
     it("lists the notes with rewritten links and moves nothing when declined", async () => {
       vi.spyOn(backend, "relinkPreview").mockResolvedValue([{ path: "/v/n.md", links: 2 }]);
-      vi.mocked(ask).mockResolvedValue(false);
+      dialog.yes = false;
       await expect(ops.move(["/v/a.md"], "/v/d")).resolves.toEqual([]);
-      expect(vi.mocked(ask).mock.calls[0][0]).toContain("/v/n.md (2)");
+      expect(dialog.asked[0]!.message).toContain("/v/n.md (2)");
       expect(backend.renamePath).not.toHaveBeenCalled();
     });
 
@@ -525,7 +525,7 @@ describe("VaultOpsService", () => {
       tabs.savedHook?.(config);
       await settle();
       expect(backend.renameRoleFolder).toHaveBeenCalled();
-      expect(vi.mocked(ask).mock.calls[0][0]).toContain("Areas");
+      expect(dialog.asked[0]!.message).toContain("Areas");
       expect(backend.renameRoleFolder).toHaveBeenCalledWith(
         "areas",
         "Bereiche",
@@ -535,10 +535,10 @@ describe("VaultOpsService", () => {
     });
 
     it("leaves the mapping on no", async () => {
-      vi.mocked(ask).mockResolvedValue(false);
+      dialog.yes = false;
       tabs.savedHook?.(config);
       await settle();
-      expect(ask).toHaveBeenCalled();
+      expect(dialog.asked).not.toEqual([]);
       expect(backend.renameRoleFolder).not.toHaveBeenCalled();
     });
 
@@ -546,7 +546,7 @@ describe("VaultOpsService", () => {
       vi.spyOn(backend, "pathExists").mockResolvedValue(true);
       tabs.savedHook?.(config);
       await settle();
-      expect(ask).not.toHaveBeenCalled();
+      expect(dialog.asked).toEqual([]);
     });
 
     it("asks once for the path the typing ended on, not for a half-typed one", async () => {
@@ -557,8 +557,8 @@ describe("VaultOpsService", () => {
       await vi.advanceTimersByTimeAsync(1000);
       tabs.savedHook?.(config);
       await settle();
-      expect(ask).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(ask).mock.calls[0][0]).toContain("Bereiche");
+      expect(dialog.asked).toHaveLength(1);
+      expect(dialog.asked[0]!.message).toContain("Bereiche");
       expect(backend.renameRoleFolder).toHaveBeenCalledWith(
         "areas",
         "Bereiche",

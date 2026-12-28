@@ -1,9 +1,9 @@
-import { ask } from "@tauri-apps/plugin-dialog";
-
+import type { DialogService } from "../dialog/dialog.service";
 import type { RelinkChange } from "../file/backend";
 
 /** Lists the notes whose links a rename or move rewrites and asks whether to go on. */
 export function confirmRelink(
+  dialog: DialogService,
   changes: RelinkChange[],
   verb = "Rename",
   folder = true,
@@ -13,7 +13,7 @@ export function confirmRelink(
     shown.push(
       $localize`:@@workspace.relink.more:… and ${changes.length - shown.length}:count: more`,
     );
-  return ask(
+  return dialog.ask(
     $localize`:@@workspace.relink.message:Links in ${changes.length}:count: note(s) will be updated:\n\n${shown.join("\n")}:list:`,
     {
       title:
