@@ -2,7 +2,7 @@
 
 use crate::access::Access;
 use crate::command_error::{blocking, blocking_coded, CommandError};
-use crate::{attachments, credentials, fileops, git, vault, AppState};
+use crate::{attachments, fileops, git, gitprovider, vault, AppState};
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, State};

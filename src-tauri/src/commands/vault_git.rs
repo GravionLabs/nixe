@@ -1,6 +1,6 @@
 //! Commands of the Git state of the vault: status, history, review, commit and sync.
 
-use crate::{credentials, git, gitsync, review, AppState};
+use crate::{git, gitsync, review, AppState};
 use tauri::State;
 
 use super::files::vault_root_of;
