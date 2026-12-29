@@ -110,7 +110,7 @@ describe("PluginHost", () => {
     const paletteTitles = () => {
       const palette = TestBed.inject(PaletteService);
       palette.open(">");
-      return palette.items().map((i) => (i.kind === "command" ? i.command.title : i.kind));
+      return palette.rows("commands", "").map((row) => row.label);
     };
 
     it("registers its commands", () => {

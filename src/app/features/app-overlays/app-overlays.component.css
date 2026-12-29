@@ -2,3 +2,33 @@
 :host {
   display: contents;
 }
+
+/*
+ * The command palette (#1881), rendered in an overlay: the first row scrolls up to the top of the
+ * list, its padding included; below the first heading also past the 2rem of that heading of Helix.
+ */
+::ng-deep .hx-command-palette .hx-quick-pick-list > .hx-quick-pick-option:first-child {
+  scroll-margin-block-start: var(--h-space-3);
+}
+
+::ng-deep
+  .hx-command-palette
+  .hx-quick-pick-list
+  > .hx-quick-pick-group:first-child
+  > .hx-quick-pick-heading
+  + .hx-quick-pick-option {
+  scroll-margin-block-start: calc(2rem + var(--h-space-3));
+}
+
+/* The name of a row keeps its width; the path after it is what gets cut off. */
+::ng-deep .hx-command-palette .hx-quick-pick-label {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+::ng-deep .hx-command-palette .hx-quick-pick-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

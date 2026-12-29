@@ -9,15 +9,17 @@ for (const height of [800, 500]) {
     await ready(page);
     await openPalette(page);
     const field = page.getByRole("combobox");
-    const list = page.getByRole("listbox");
-    const hints = page.locator(".palette-panel app-key-hints");
+    // The box that scrolls; the listbox inside it grows with its rows.
+    const list = page.locator(".hx-command-palette .hx-quick-pick-scroll");
+    const hints = page.locator(".hx-command-palette-mode-hints");
     const scrollTop = () => list.evaluate((el) => el.scrollTop);
     // The selected row lies in the list, below the heading that sticks to its top.
     const selectedInView = () =>
       list.evaluate((el) => {
         const row = el.querySelector("[aria-selected=true]")!.getBoundingClientRect();
         const box = el.getBoundingClientRect();
-        const heading = el.querySelector(".group")?.getBoundingClientRect().height ?? 0;
+        const heading =
+          el.querySelector(".hx-quick-pick-heading")?.getBoundingClientRect().height ?? 0;
         const top = el.scrollTop === 0 ? box.top : box.top + heading;
         return row.top >= top - 1 && row.bottom <= box.bottom + 1;
       });
@@ -34,7 +36,7 @@ for (const height of [800, 500]) {
     expect(
       await list.evaluate((el) => {
         const top = el.getBoundingClientRect().top;
-        return [...el.querySelectorAll(".group")].some(
+        return [...el.querySelectorAll(".hx-quick-pick-heading")].some(
           (group) => Math.abs(group.getBoundingClientRect().top - top) < 1,
         );
       }),
@@ -72,4 +74,27 @@ test("a command is found without a prefix and runs with Enter", async ({ page })
   await field.press("Enter");
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByRole("tablist")).toHaveCount(2);
+});
+
+test("the first match is selected, also before Create note, and the field keeps the focus", async ({
+  page,
+}) => {
+  await ready(page);
+  await openPalette(page);
+  const field = page.getByRole("combobox");
+  const selected = page.locator('[role="option"][aria-selected="true"]');
+  await field.fill("split right");
+  await expect(page.getByRole("option").first()).toContainText("Create");
+  await expect(selected).toContainText(/Split.*right/);
+  await field.press("ArrowUp");
+  await expect(selected).toContainText("Create");
+  await expect(field).toBeFocused();
+});
+
+test("on a phone the palette ends above the room of the keyboard", async ({ page }) => {
+  await ready(page);
+  await page.setViewportSize({ width: 390, height: 740 });
+  await openPalette(page);
+  const dialog = (await page.getByRole("dialog").boundingBox())!;
+  expect(dialog.y + dialog.height).toBeLessThanOrEqual(740 - 100);
 });
