@@ -34,7 +34,6 @@
   "src-tauri/src/vault/profile/remote.rs": 999,
   "src-tauri/src/vault/profile/remote/tests.rs": 895,
   "src-tauri/src/vault/profile/tests.rs": 930,
-  "src-tauri/src/write.rs": 509,
   "src-tauri/tests/it/cli.rs": 998,
   "src-tauri/tests/it/mcp.rs": 843,
   "src/app/core/editor/format-core.ts": 731,

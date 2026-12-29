@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use git2::{Repository, Signature};
 
 use super::{e, Action};
-use crate::write::write_temp;
+use crate::write::{create_parents_in_root, resolve_in_root, write_temp};
 
 /// What a finish did with the notes it wrote.
 pub(super) struct Applied {
@@ -102,9 +102,11 @@ struct NoteWrites {
 
 impl NoteWrites {
     /// Reads what every note holds now and writes the new texts to temp files. No note changes.
+    /// A path that a link leads out of the vault is an error.
     fn prepare(&mut self, root: &Path, actions: &[(String, Action)]) -> Result<(), String> {
         for (path, action) in actions {
-            let abs = root.join(path);
+            let abs =
+                resolve_in_root(root, &root.join(path)).map_err(|err| format!("{path}: {err}"))?;
             let before = match fs::read(&abs) {
                 Ok(bytes) => {
                     let meta = fs::metadata(&abs).map_err(|err| format!("{path}: {err}"))?;
@@ -123,7 +125,8 @@ impl NoteWrites {
                             dir = d.parent();
                         }
                         self.dirs.extend(missing.into_iter().rev());
-                        fs::create_dir_all(parent).map_err(|err| format!("{path}: {err}"))?;
+                        create_parents_in_root(root, &root.join(path))
+                            .map_err(|err| format!("{path}: {err}"))?;
                     }
                     let tmp = write_temp(&abs, text.as_bytes())
                         .map_err(|err| format!("{path}: {err}"))?;

@@ -43,6 +43,8 @@ a local branch.
    branch (`review: accept changes from claude/tidy-inbox`) and deletes the branch locally and on
    the remote. If you rejected everything, nothing is committed and the branch is just deleted. If
    the remote cannot be reached, the commit and the local deletion stand and Nixe says so.
+   An accepted note whose path a link (a linked folder or the note itself) leads out of the vault
+   stops the whole finish with an error that names it: nothing is written, read or committed.
 7. A note you changed since the agent cut its branch is merged line by line. When your changes and
    the accepted ones overlap, Nixe writes nothing and shows both versions of that note: *Keep mine*
    or *Use branch version*, then finish again.

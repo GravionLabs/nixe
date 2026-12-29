@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::git::{notes_changed, review_range, signature, ChangeKind, Identity};
 use crate::gitprovider::Tokens;
 use crate::gitsync;
+use crate::write::resolve_in_root;
 
 mod apply;
 mod state;
@@ -340,7 +341,9 @@ fn finish_locked(
         } else {
             Some(text)
         };
-        let abs = root.join(&d.path);
+        // Before any note changes: a linked folder must not lead the review out of the vault.
+        let abs = resolve_in_root(root, &root.join(&d.path))
+            .map_err(|err| format!("{}: {err}", d.path))?;
         let read = fs::read_to_string(&abs);
         // Only a file that does not exist is gone; an unreadable one is still the user's.
         let gone = matches!(&read, Err(err) if err.kind() == ErrorKind::NotFound);
