@@ -27,6 +27,8 @@ interface DemoView {
   image?: string;
   imageAspectRatio?: number;
   cardSize?: number;
+  columnWidth?: number;
+  groupOrder?: unknown[];
   markers?: "bullet" | "number" | "none";
   indentProperties?: boolean;
   separator?: string;
@@ -57,23 +59,26 @@ export function demoBaseViews(source: string): BaseView[] {
   return (base.views ?? []).map((v) => ({ name: v.name ?? null, type: v.type ?? "" }));
 }
 
-/** The rows group by group, the group without a value last. */
+/** The rows group by group, the group without a value last; with `order` in its order. */
 function grouped(
   rows: { row: BaseRow; group: BaseCell }[],
   by: NonNullable<DemoView["groupBy"]>,
   label: (id: string) => string,
+  order?: unknown[],
 ): Pick<BaseResult, "rows" | "grouping"> {
   const property = typeof by === "string" ? by : (by.property ?? "");
   const direction = typeof by !== "string" && by.direction === "DESC" ? -1 : 1;
   const groups = new Map<string, { value: BaseCell; rows: BaseRow[] }>();
+  for (const value of (order ?? []).map(demoCell)) groups.set(cellText(value), { value, rows: [] });
   for (const { row, group } of rows) {
     const text = cellText(group);
-    if (!groups.has(text)) groups.set(text, { value: group, rows: [] });
-    groups.get(text)!.rows.push(row);
+    if (!groups.has(text) && !order) groups.set(text, { value: group, rows: [] });
+    groups.get(text)?.rows.push(row);
   }
-  const ordered = [...groups]
-    .sort(([a], [b]) => (a && b ? direction * a.localeCompare(b) : a ? -1 : b ? 1 : 0))
-    .map(([, group]) => group);
+  const entries = [...groups];
+  if (!order)
+    entries.sort(([a], [b]) => (a && b ? direction * a.localeCompare(b) : a ? -1 : b ? 1 : 0));
+  const ordered = entries.map(([, group]) => group);
   return {
     rows: ordered.flatMap((group) => group.rows),
     grouping: {
@@ -86,7 +91,7 @@ function grouped(
 /**
  * The view at `index` (default: the first table view) with `file.name` and note properties; only a
  * clicked column sorts and nothing is limited. A cards view needs a `type == "…"` filter (the Links
- * view).
+ * view); a `groupOrder` counts for a kanban view only.
  */
 export function demoBaseQuery(
   vault: DemoVault,
@@ -97,7 +102,10 @@ export function demoBaseQuery(
   const base = (parse(source) ?? {}) as DemoBase;
   const type = TYPE_FILTER.exec(String(base.filters))?.[1];
   const wanted = (v: DemoView) =>
-    v.type === "table" || v.type === "list" || (type !== undefined && v.type === "cards");
+    v.type === "table" ||
+    v.type === "list" ||
+    v.type === "kanban" ||
+    (type !== undefined && v.type === "cards");
   const view =
     index === null
       ? (base.views?.find((v) => v.type === "table") ?? base.views?.find(wanted))
@@ -142,7 +150,9 @@ export function demoBaseQuery(
       label: label(id),
       property: id.startsWith("file.") ? null : key(id),
     })),
-    ...(by ? grouped(rows, by, label) : { rows: rows.map((r) => r.row), grouping: null }),
+    ...(by
+      ? grouped(rows, by, label, view.type === "kanban" ? view.groupOrder : undefined)
+      : { rows: rows.map((r) => r.row), grouping: null }),
     cards:
       view.type === "cards"
         ? {
@@ -150,6 +160,15 @@ export function demoBaseQuery(
             imageFit: "cover",
             imageAspectRatio: view.imageAspectRatio ?? 1,
             cardSize: view.cardSize ?? 200,
+          }
+        : null,
+    kanban:
+      view.type === "kanban"
+        ? {
+            image: view.image !== undefined,
+            imageFit: "cover",
+            imageAspectRatio: view.imageAspectRatio ?? 1,
+            columnWidth: view.columnWidth ?? 260,
           }
         : null,
     list:

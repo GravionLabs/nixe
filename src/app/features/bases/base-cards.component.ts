@@ -1,15 +1,14 @@
 import { Component, EventEmitter, Input, Output } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
 
 import type { BaseCards } from "../../core/file/backend";
+import { BaseCardComponent } from "./base-card.component";
 import type { BaseCovers } from "./base-covers";
 import type { ViewRow } from "./base-rows";
-import { BaseValueComponent } from "./base-value.component";
 
 /** The cards view of a base. */
 @Component({
   selector: "app-base-cards",
-  imports: [BaseValueComponent, HxButton],
+  imports: [BaseCardComponent],
   templateUrl: "./base-cards.component.html",
   styleUrl: "./base-cards.component.css",
 })

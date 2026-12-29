@@ -72,7 +72,8 @@ export interface BaseHandle {
 }
 
 /** The parts of a base that take their own events; elsewhere a click shows the source. */
-const BASE_OWN_EVENTS = "a, button, input, textarea, .views, .table, .cards-scroll, .list-scroll";
+const BASE_OWN_EVENTS =
+  "a, button, input, textarea, .views, .table, .cards-scroll, .list-scroll, .board-scroll";
 
 /** A base; its component lives as long as the DOM of the widget. */
 class BaseWidget extends WidgetType {

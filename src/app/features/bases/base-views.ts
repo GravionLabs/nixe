@@ -80,6 +80,7 @@ export class BaseViews {
       { type: "table", label: $localize`:@@base.view.showTable:Show as table` },
       { type: "cards", label: $localize`:@@base.view.showCards:Show as cards` },
       { type: "list", label: $localize`:@@base.view.showList:Show as list` },
+      { type: "kanban", label: $localize`:@@base.view.showKanban:Show as kanban` },
     ] as const;
     return [
       {
@@ -243,7 +244,7 @@ export class BaseViews {
     this.beginRename(index + 1);
   }
 
-  async setType(index: number, type: "table" | "cards" | "list"): Promise<void> {
+  async setType(index: number, type: "table" | "cards" | "list" | "kanban"): Promise<void> {
     await this.context.writer.apply({ kind: "setViewType", view: index, type });
   }
 

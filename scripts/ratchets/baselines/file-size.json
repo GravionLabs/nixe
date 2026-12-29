@@ -1,7 +1,7 @@
 {
   "e2e/epub.e2e.ts": 558,
   "e2e/pdf.e2e.ts": 542,
-  "scripts/screenshots/views.mjs": 669,
+  "scripts/screenshots/views.mjs": 633,
   "src-tauri/src/bases/date.rs": 655,
   "src-tauri/src/bases/tests.rs": 2009,
   "src-tauri/src/cli.rs": 899,

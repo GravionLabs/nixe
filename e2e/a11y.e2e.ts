@@ -27,7 +27,7 @@ const phoneNote = async (page: Page): Promise<void> => {
   await expect(page.locator("app-note-bar")).toBeVisible();
 };
 
-/** Two books and their base with a table, a cards and a list view; the demo vault has no base. */
+/** Two books and their base with a table, a cards, a list and a kanban view; the demo vault has no base. */
 const BOOKS: Record<string, string> = {
   "Books.base": `filters: type == "book"
 views:
@@ -40,6 +40,10 @@ views:
     order: [file.name, author]
   - type: list
     name: Reading list
+    order: [file.name, author]
+  - type: kanban
+    name: Board
+    groupBy: { property: author, direction: ASC }
     order: [file.name, author]
 `,
   "Books/Emma.md": `---\ntype: book\nauthor: Jane Austen\ncover: "#7a5c99"\n---\n\n# Emma\n`,
@@ -206,6 +210,12 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     await page.getByText("Reading list", { exact: true }).click();
     const list = page.getByRole("region", { name: "Books.base" });
     await expect(list.getByRole("listitem")).toHaveCount(2);
+  },
+  "base-kanban": async (page) => {
+    await openBase(page);
+    await page.getByText("Board", { exact: true }).click();
+    const board = page.getByRole("region", { name: "Books.base" });
+    await expect(board.getByRole("article")).toHaveCount(2);
   },
   "vault-health": async (page) => {
     await ready(page, { fake: true, script: { ...FAKE_VAULT, vault_health: HEALTH } });

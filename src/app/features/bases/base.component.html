@@ -316,6 +316,19 @@
       (opened)="links.open($event)"
       (openedUrl)="links.openExternal($event)"
     />
+  } @else if (table.kanban; as kanban) {
+    <app-base-kanban
+      [kanban]="kanban"
+      [rows]="rows()"
+      [labels]="labels()"
+      [grouped]="!!table.grouping"
+      [canEdit]="!block"
+      [name]="name()"
+      [covers]="covers"
+      (opened)="links.open($event)"
+      (openedUrl)="links.openExternal($event)"
+      (editBase)="toggleSource()"
+    />
   } @else {
     <app-base-table
       [rows]="rows()"

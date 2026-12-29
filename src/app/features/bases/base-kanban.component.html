@@ -1,0 +1,57 @@
+@if (!grouped) {
+  <p class="message" role="status">
+    <span i18n="@@base.kanban.noGroupBy"
+      >The board needs a property to group by: set <code>groupBy</code> in the view.</span
+    >
+    @if (canEdit) {
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="secondary"
+        size="small"
+        aria-label="Edit base"
+        i18n-aria-label="@@base.edit"
+        (click)="editBase.emit()"
+      >
+        <ng-container i18n="@@base.edit">Edit base</ng-container>
+      </button>
+    }
+  </p>
+}
+
+<div
+  class="board-scroll"
+  role="region"
+  [attr.aria-label]="name"
+  [style.--column-width]="kanban.columnWidth + 'px'"
+>
+  @for (column of columns; track column.key) {
+    <section
+      class="board-column"
+      role="region"
+      [attr.aria-label]="column.group ? column.group.value : allCards"
+    >
+      @if (column.group; as group) {
+        <h3>
+          {{ group.value }} <span class="count">{{ group.count }}</span>
+        </h3>
+      }
+      <ul>
+        @for (row of column.cards; track row.key) {
+          <li>
+            <app-base-card
+              [row]="row"
+              [settings]="kanban"
+              [covers]="covers"
+              (opened)="opened.emit($event)"
+              (openedUrl)="openedUrl.emit($event)"
+            />
+          </li>
+        }
+      </ul>
+    </section>
+  } @empty {
+    <p class="message" i18n="@@base.noFiles">No files</p>
+  }
+</div>

@@ -17,7 +17,9 @@ import type { BaseChoice } from "../../core/tabs/tabs.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { BaseCardComponent } from "./base-card.component";
 import { BaseCardsComponent } from "./base-cards.component";
+import { BaseKanbanComponent } from "./base-kanban.component";
 import { BaseCellComponent } from "./base-cell.component";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { BaseListComponent } from "./base-list.component";
@@ -37,7 +39,9 @@ import { DialogFake, OpenerFake } from "../../../testing/dialog-fake";
 export function overrideBaseComponents(): void {
   for (const component of [
     BaseComponent,
+    BaseCardComponent,
     BaseCardsComponent,
+    BaseKanbanComponent,
     BaseCellComponent,
     BaseFilterBarComponent,
     BaseListComponent,

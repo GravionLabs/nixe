@@ -23,7 +23,7 @@ export interface ListSection {
 }
 
 /** A checkbox and an error are values, an empty text is none. */
-const hasValue = (cell: ViewCell): boolean =>
+export const hasValue = (cell: ViewCell): boolean =>
   cell.text !== "" || cell.checked !== null || cell.failed;
 
 const fileCell = (row: ViewRow): ViewCell => ({

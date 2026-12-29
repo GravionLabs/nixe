@@ -33,7 +33,7 @@ Quarterly and yearly notes are not supported. The variables of the plugin for we
 - `[[Wiki links]]`, links to headings, `![[embeds]]` and Markdown links. Hover a link with `Ctrl/Cmd` held to preview the note.
 - Properties (frontmatter), tags, nested tags, callouts, task lists, footnotes, math and Mermaid diagrams.
 - The [Tags view](./tags) with nested tags as a tree. You can [rename a tag](./tags#rename-a-tag) in all notes at once.
-- [Bases](./bases): `.base` files with table, card and list views. Nixe supports the first part of Obsidian's syntax.
+- [Bases](./bases): `.base` files with table, card, list and kanban views. Nixe supports the first part of Obsidian's syntax.
 - Templates, filled in with the date, the time and the title of the note, and [daily notes](./daily-notes).
 - Rename or move a note: Nixe lists the notes whose links it will update and asks first.
 - Deleted notes go to the `.trash` folder of the vault.
