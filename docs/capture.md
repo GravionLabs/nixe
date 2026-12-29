@@ -12,7 +12,7 @@ Settings, page **Capture** (group Vault; keys in `settings.json`):
 | `captureShortcut` | Global shortcut as a Tauri accelerator, for example `CommandOrControl+Shift+Space`. Empty (the default) turns capture off. |
 | `captureTarget` | `daily` (default): appended to today's daily note. `inbox`: a new note per capture. |
 | `captureInbox` | Vault-relative inbox folder. Empty: the new-note folder of the vault, else `Inbox`. |
-| `captureTemplate` | Vault-relative template note of a new inbox note. `{{content}}` marks the text; without it the text follows the template. `{{title}}`, `{{date}}` and `{{time}}` work too. |
+| `captureTemplate` | Vault-relative template note of a new inbox note. `{{content}}` marks the text; without it the text follows the template. `{{title}}`, `{{date}}` and `{{time}}` work too. A template that is a link out of the vault is refused. |
 
 The daily note is found like `nixe daily` does: `.nixe/config.json` (`daily`) first, the daily
 notes keys of the app settings for what it leaves out. A missing daily note is created from its

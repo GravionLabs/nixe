@@ -12,6 +12,9 @@ use crate::command_error::{CommandError, ErrorCode};
 use crate::moment::Period;
 use crate::vault::config::Config;
 
+mod template;
+pub(crate) use template::read_template;
+
 /// Where a new note goes: `newNotes.location` `current` of `.nixe/config.json` for the folder of
 /// the current note, else `newNotes.folder` or the role `inbox`, else the vault root.
 /// `.obsidian/app.json` is not read (ADR 0007).

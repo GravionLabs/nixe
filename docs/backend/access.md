@@ -49,6 +49,9 @@ capture and the asset protocol. The app serves that protocol itself (`asset.rs`)
 as a read, in place of Tauri's, whose scope canonicalizes a path before matching it (a sign-in to the
 server of a network path) and serves hidden files.
 
+The template of a daily note or an inbox note is read only when its file, with links resolved, lies in
+the vault (`fileops::read_template`); else the command fails and creates no note.
+
 Note HTML cannot name an asset address itself: the sanitizer drops it (`src/app/core/markdown/asset-refs.ts`),
 and only the app writes the ones of a note's images.
 

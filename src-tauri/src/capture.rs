@@ -105,20 +105,6 @@ fn daily_config(root: &Path, config: &Config) -> fileops::DailyNotesConfig {
     }
 }
 
-fn read_template(root: &Path, template: &str) -> Result<String, String> {
-    let rel = template.replace('\\', "/");
-    let rel = rel.trim_matches('/');
-    if rel.split('/').any(|c| c == "..") || rel.contains(':') {
-        return Err(format!("{template}: outside the vault"));
-    }
-    let rel = if rel.to_lowercase().ends_with(".md") {
-        rel.to_string()
-    } else {
-        format!("{rel}.md")
-    };
-    std::fs::read_to_string(root.join(&rel)).map_err(|e| format!("template {rel}: {e}"))
-}
-
 /// The content of a new inbox note: the template with `{{content}}` replaced by the text, or the
 /// template followed by the text when it has no such mark.
 fn inbox_content(
@@ -213,7 +199,7 @@ fn save_with(
             let template = if config.template.is_empty() {
                 String::new()
             } else {
-                read_template(&root, &config.template)?
+                fileops::read_template(&root, &config.template)?
             };
             let target = free_note_path(&dir, &stem);
             let content = inbox_content(&template, &stem, text, now, locale);
@@ -397,6 +383,41 @@ mod tests {
         );
         c.template = "Templates/Missing".into();
         assert!(save(&root, &c, "hello", &at()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_template_linked_from_outside_the_vault_is_refused() {
+        use std::os::unix::fs::symlink;
+        let base = tmp("linked");
+        let root = base.join("vault");
+        std::fs::create_dir_all(root.join("Shared")).unwrap();
+        std::fs::create_dir_all(base.join("outside")).unwrap();
+        std::fs::write(base.join("outside/Key.md"), "PRIVATE KEY").unwrap();
+        std::fs::write(root.join("Shared/Ok.md"), "ok").unwrap();
+        symlink(base.join("outside/Key.md"), root.join("File.md")).unwrap();
+        symlink(base.join("outside"), root.join("Folder")).unwrap();
+        symlink("Shared/Ok.md", root.join("Inside.md")).unwrap();
+        for template in ["File", "Folder/Key"] {
+            let mut inbox = config(Target::Inbox);
+            inbox.template = template.into();
+            let mut daily = config(Target::Daily);
+            daily.daily.template = Some(template.into());
+            for (c, dir) in [(inbox, root.join("Inbox")), (daily, root.clone())] {
+                let err = save(&root, &c, "x", &at()).unwrap_err();
+                assert!(err.contains(template) && err.contains("outside"), "{err}");
+                let notes = std::fs::read_dir(&dir)
+                    .unwrap()
+                    .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                    .filter(|n| n.starts_with("2026"))
+                    .count();
+                assert_eq!(notes, 0, "{template}");
+            }
+        }
+        let mut c = config(Target::Inbox);
+        c.template = "Inside".into();
+        let note = save(&root, &c, "x", &at()).unwrap();
+        assert_eq!(std::fs::read_to_string(note).unwrap(), "ok\nx\n");
     }
 
     #[test]

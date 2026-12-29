@@ -19,7 +19,7 @@
   "src-tauri/src/links/note.rs": 507,
   "src-tauri/src/links/render.rs": 765,
   "src-tauri/src/mcp.rs": 548,
-  "src-tauri/src/mcp_write.rs": 641,
+  "src-tauri/src/mcp_write.rs": 622,
   "src-tauri/src/native_host.rs": 537,
   "src-tauri/src/photo.rs": 801,
   "src-tauri/src/scripts/mod.rs": 866,

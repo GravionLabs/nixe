@@ -290,3 +290,15 @@ fn the_daily_note_needs_its_template_inside_the_vault_and_a_visible_folder() {
         assert_eq!(fs::read_dir(&vault).unwrap().count(), 1, "{config}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn the_daily_note_takes_no_template_through_a_link_out_of_the_vault() {
+    let dir = daily_vault("daily-link", r#"{"daily": {"template": "Daily"}}"#);
+    let outside = TestDir::new("nixe-mcp-write-daily-outside-");
+    fs::write(outside.join("key"), "PRIVATE KEY").unwrap();
+    std::os::unix::fs::symlink(outside.join("key"), dir.join("Daily.md")).unwrap();
+    let err = append_daily(&Target::WorkingTree, &dir, "x", &noon()).err();
+    assert!(err.is_some_and(|e| e.contains("outside the vault")));
+    assert!(!dir.join("2026-03-02.md").exists());
+}
