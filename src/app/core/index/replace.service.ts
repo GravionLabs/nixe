@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
-import { ask } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import { EditorService } from "../editor/editor.service";
 import type {
   NoteReplacements,
@@ -38,6 +38,7 @@ export function describeReplace(notes: number, replacements: number): string {
  */
 @Injectable({ providedIn: "root" })
 export class ReplaceService {
+  private readonly dialog = inject(DialogService);
   private readonly workspace = inject(WorkspaceService);
   private readonly doc = inject(DocumentService);
   private readonly editor = inject(EditorService);
@@ -140,7 +141,7 @@ export class ReplaceService {
     const { notes, replacements } = this.totals();
     if (!find || notes === 0) return null;
     if (
-      !(await ask(describeReplace(notes, replacements), {
+      !(await this.dialog.ask(describeReplace(notes, replacements), {
         title: $localize`:@@replace.dialog.title:Replace in the vault`,
         okLabel: $localize`:@@replace.dialog.ok:Replace`,
       }))

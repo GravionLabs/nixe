@@ -125,7 +125,7 @@ describe("DiffComponent", () => {
     it("opens a web link in the system browser", () => {
       const click = links('<a href="https://example.com">web</a>');
       expect(click().defaultPrevented).toBe(true);
-      expect(openUrl).toHaveBeenCalledWith("https://example.com");
+      expect(openUrl).toHaveBeenCalledWith("https://example.com", undefined);
     });
 
     it("keeps the target of a wikilink through Angular's sanitizer", async () => {

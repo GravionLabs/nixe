@@ -7,10 +7,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn(), ask: vi.fn() }));
 
 import { signal } from "@angular/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { SettingsService } from "../settings/settings.service";
 import { MermaidRenderer } from "../markdown/mermaid-renderer";
@@ -31,10 +31,14 @@ describe("ExportService", () => {
 
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
+  let dialog: DialogFake;
+
   beforeEach(() => {
+    dialog = new DialogFake();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialog },
         {
           provide: SettingsService,
           useValue: {
@@ -147,7 +151,7 @@ describe("ExportService", () => {
     }
 
     it("asks for the folder and the target and exports", async () => {
-      vi.mocked(open).mockResolvedValueOnce("/v/docs").mockResolvedValueOnce("/site");
+      vi.spyOn(dialog, "open").mockResolvedValueOnce("/v/docs").mockResolvedValueOnce("/site");
       fake.answer({ exportSite: async () => 7 });
       const result = await withVault("/v").exportSite();
       expect(result).toEqual({ out: "/site", pages: 7 });
@@ -155,7 +159,7 @@ describe("ExportService", () => {
     });
 
     it("does nothing when a dialog is cancelled", async () => {
-      vi.mocked(open).mockResolvedValueOnce("/v/docs").mockResolvedValueOnce(null);
+      vi.spyOn(dialog, "open").mockResolvedValueOnce("/v/docs").mockResolvedValueOnce(null);
       expect(await withVault("/v").exportSite()).toBeNull();
       expect(backend.exportSite).not.toHaveBeenCalled();
     });

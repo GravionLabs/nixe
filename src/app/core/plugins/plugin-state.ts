@@ -1,7 +1,7 @@
 import { Injectable, effect, inject, signal, untracked } from "@angular/core";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
-import { open } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import { backend } from "../file/backend";
 import { commandErrorMessage } from "../i18n/command-error";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -13,6 +13,7 @@ import { type PluginEntry, pluginEntry } from "./plugin-discovery";
  */
 @Injectable({ providedIn: "root" })
 export class PluginState {
+  private readonly dialog = inject(DialogService);
   private readonly workspace = inject(WorkspaceService);
   private readonly confirmation = inject(HxConfirmationService);
 
@@ -73,7 +74,7 @@ export class PluginState {
     if (vault === null) return;
     let failure: string | null = null;
     try {
-      const folder = await open({ directory: true, multiple: false });
+      const folder = await this.dialog.open({ directory: true, multiple: false });
       if (typeof folder !== "string") return;
       await backend.pluginAdd(vault, folder);
     } catch (err) {

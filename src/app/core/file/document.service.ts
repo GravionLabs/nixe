@@ -1,6 +1,6 @@
-import { Injectable, computed, signal } from "@angular/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { Injectable, computed, signal, inject } from "@angular/core";
 
+import { DialogService } from "../dialog/dialog.service";
 import { basename, toSlashes } from "../markdown/paths";
 import { remapPath } from "../workspace/file-ops";
 import { backend } from "./backend";
@@ -25,6 +25,7 @@ export interface HistoryEntry {
 /** The displayed document: path, content and navigation history. */
 @Injectable({ providedIn: "root" })
 export class DocumentService {
+  private readonly dialog = inject(DialogService);
   readonly path = signal<string | null>(null);
   readonly wikiRoot = signal<string | null>(null);
   readonly content = signal("");
@@ -175,7 +176,11 @@ export class DocumentService {
   }
 
   async openWithDialog(): Promise<void> {
-    const selected = await open({ multiple: false, directory: false, filters: [MARKDOWN_FILTER] });
+    const selected = await this.dialog.open({
+      multiple: false,
+      directory: false,
+      filters: [MARKDOWN_FILTER],
+    });
     if (typeof selected === "string") await this.open(selected);
   }
 

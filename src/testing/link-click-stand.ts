@@ -1,3 +1,4 @@
+import { OpenerService } from "../app/core/dialog/opener.service";
 import { DocumentService } from "../app/core/file/document.service";
 import { EpubTabsService } from "../app/core/epub/epub-tabs.service";
 import { LinkClickService } from "../app/core/links/link-click.service";
@@ -24,6 +25,7 @@ export function linkClicksOf(self: Record<string, unknown>): LinkClickService {
   ]);
   const links = Object.create(LinkClickService.prototype);
   links.injector = { get: (token: unknown) => self[members.get(token)!] };
+  links.opener = new OpenerService();
   return links as LinkClickService;
 }
 

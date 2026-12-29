@@ -1,6 +1,6 @@
 import { inject } from "@angular/core";
-import { open } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import { EditorService } from "../editor/editor.service";
 import type { FormatAction, InsertAction } from "../editor/format-core";
 import { needsOneSelection } from "../editor/format-core";
@@ -27,6 +27,7 @@ const ICONS: Readonly<Record<string, string>> = {
 
 /** The formatting and insert commands of the editor. They have no default shortcut (`Mod+B` is the sidebar). */
 export function formatCommands(): Command[] {
+  const dialog = inject(DialogService);
   const doc = inject(DocumentService);
   const editor = inject(EditorService);
   const actions = inject(AppActionsService);
@@ -50,7 +51,7 @@ export function formatCommands(): Command[] {
     // The editor of the note the command ran in, whatever is active when the dialog closes.
     const handle = editor.handle;
     return actions.run(async () => {
-      const paths = await open({ multiple: true, directory: false });
+      const paths = await dialog.open({ multiple: true, directory: false });
       if (paths?.length) await handle?.attachPaths(paths, { belowFrontmatter: true });
     });
   };

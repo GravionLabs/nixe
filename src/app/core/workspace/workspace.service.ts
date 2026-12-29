@@ -1,9 +1,9 @@
 import { DEFAULT_PANEL_WIDTH, DEFAULT_TOC_WIDTH } from "../panel/panel-width";
 import type { WritableSignal } from "@angular/core";
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
-import { open } from "@tauri-apps/plugin-dialog";
 
 import { isMobileOs } from "../appearance/appearance-core";
+import { DialogService } from "../dialog/dialog.service";
 import type { TreeFilter, VaultChange } from "../file/backend";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -29,6 +29,7 @@ const DEFAULT_INBOX = "Inbox";
 /** The opened folder and its (lazily loaded) file tree. */
 @Injectable({ providedIn: "root" })
 export class WorkspaceService {
+  private readonly dialog = inject(DialogService);
   private readonly doc = inject(DocumentService);
   private readonly settings = inject(SettingsService);
   private readonly tabs = inject(TabsService);
@@ -231,10 +232,7 @@ export class WorkspaceService {
     return moved;
   }
 
-  /**
-   * Opens a vault of the recent list. A folder that no longer exists is removed from the list and
-   * false is returned.
-   */
+  /** Opens a recent vault; a folder that is gone leaves the list and gives false. */
   async openRecent(path: string): Promise<boolean> {
     const found = await this.locate(path);
     if (found === null) {
@@ -275,7 +273,7 @@ export class WorkspaceService {
   }
 
   async openFolderWithDialog(): Promise<void> {
-    const selected = await open({ directory: true, multiple: false });
+    const selected = await this.dialog.open({ directory: true, multiple: false });
     if (typeof selected === "string") await this.openFolder(selected);
   }
 
