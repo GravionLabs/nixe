@@ -1,7 +1,7 @@
 //! The YAML of a `.base` file (<https://obsidian.md/help/bases/syntax>). The keys `filters`,
 //! `formulas`, `properties`, `summaries` and `views` are read, every other key is ignored. What is
-//! read but not applied yet is only checked for being there, so the query can name it. Filters are
-//! kept as written and compiled (`filter`) for the shown view only.
+//! read but not applied yet is kept as written, so the query can name it. Filters are kept as
+//! written and compiled (`filter`) for the shown view only.
 
 use std::collections::HashMap;
 
@@ -15,8 +15,8 @@ pub struct Base {
     /// The `formulas`, name and expression in the order of the file; `None` for an entry that is
     /// not a text.
     pub formulas: Vec<(String, Option<String>)>,
-    /// Custom summary formulas; not evaluated yet.
-    pub summaries: bool,
+    /// The summary formulas of `summaries`, as `formulas`.
+    pub summaries: Vec<(String, Option<String>)>,
     /// `displayName` of `properties`, by property id as written in the file.
     pub display_names: HashMap<String, String>,
     pub views: Vec<View>,
@@ -25,7 +25,7 @@ pub struct Base {
 /// One entry of `views`.
 #[derive(Debug, Default, PartialEq)]
 pub struct View {
-    /// `type`: `table`, `cards`, …
+    /// `type`: `table`, `cards`, `list`, …
     pub kind: String,
     pub name: Option<String>,
     /// The columns, as property ids; empty when the view has no `order`.
@@ -39,13 +39,20 @@ pub struct View {
     pub group_order: Option<Value>,
     pub limit: Option<Value>,
     /// `image`, `imageFit`, `imageAspectRatio` and `cardSize` as written; read (`cards`) for a
-    /// shown `cards` view only.
+    /// shown `cards` view only, the first three (`kanban`) also for a shown `kanban` view.
     pub image: Option<Value>,
     pub image_fit: Option<Value>,
     pub image_aspect_ratio: Option<Value>,
     pub card_size: Option<Value>,
-    /// The keys of the view that are there but not applied yet.
-    pub unsupported: Vec<&'static str>,
+    /// `columnWidth` as written; read (`kanban`) for a shown `kanban` view only.
+    pub column_width: Option<Value>,
+    /// `markers`, `indentProperties` and `separator` as written; read (`list`) for a shown `list`
+    /// view only.
+    pub markers: Option<Value>,
+    pub indent_properties: Option<Value>,
+    pub separator: Option<Value>,
+    /// `summaries` as written; read (`summary`) for a shown table view only.
+    pub summaries: Option<Value>,
 }
 
 /// Reads the source of a `.base` file; the error is the message the tab shows.
@@ -65,8 +72,8 @@ pub fn parse(source: &str) -> Result<Base, String> {
     };
     Ok(Base {
         filters: map.get("filters").cloned(),
-        formulas: formulas(map.get("formulas"))?,
-        summaries: is_set(map.get("summaries")),
+        formulas: expressions(map.get("formulas"), "formulas")?,
+        summaries: expressions(map.get("summaries"), "summaries")?,
         display_names: display_names(map.get("properties"))?,
         views,
     })
@@ -101,10 +108,11 @@ fn view(value: &Value) -> Result<View, String> {
         image_fit: map.get("imageFit").cloned(),
         image_aspect_ratio: map.get("imageAspectRatio").cloned(),
         card_size: map.get("cardSize").cloned(),
-        unsupported: is_set(map.get("summaries"))
-            .then_some("view summaries")
-            .into_iter()
-            .collect(),
+        column_width: map.get("columnWidth").cloned(),
+        markers: map.get("markers").cloned(),
+        indent_properties: map.get("indentProperties").cloned(),
+        separator: map.get("separator").cloned(),
+        summaries: map.get("summaries").cloned(),
     })
 }
 
@@ -123,11 +131,14 @@ fn display_names(value: Option<&Value>) -> Result<HashMap<String, String>, Strin
         .collect())
 }
 
-fn formulas(value: Option<&Value>) -> Result<Vec<(String, Option<String>)>, String> {
+/// The names and expressions of the mapping at `key`; an empty list or text holds none.
+fn expressions(value: Option<&Value>, key: &str) -> Result<Vec<(String, Option<String>)>, String> {
     let map = match value {
         None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Sequence(items)) if items.is_empty() => return Ok(Vec::new()),
+        Some(Value::String(s)) if s.trim().is_empty() => return Ok(Vec::new()),
         Some(Value::Mapping(map)) => map,
-        Some(_) => return Err("Invalid base: `formulas` must be a mapping.".into()),
+        Some(_) => return Err(format!("Invalid base: `{key}` must be a mapping.")),
     };
     Ok(map
         .iter()
@@ -147,17 +158,6 @@ fn formulas(value: Option<&Value>) -> Result<Vec<(String, Option<String>)>, Stri
 
 fn text(map: &Mapping, key: &str) -> Option<String> {
     map.get(key).and_then(Value::as_str).map(str::to_string)
-}
-
-/// True when the key holds something: not missing, null or an empty string, list or mapping.
-fn is_set(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::String(s)) => !s.trim().is_empty(),
-        Some(Value::Sequence(s)) => !s.is_empty(),
-        Some(Value::Mapping(m)) => !m.is_empty(),
-        Some(_) => true,
-    }
 }
 
 #[cfg(test)]
@@ -198,7 +198,9 @@ unknown: { nested: true }
     #[test]
     fn reads_every_key_and_ignores_unknown_ones() {
         let base = parse(FULL).unwrap();
-        assert!(base.filters.is_some() && base.summaries);
+        assert!(base.filters.is_some());
+        let average = Some("values.mean().round(3)".to_string());
+        assert_eq!(base.summaries, [("customAverage".to_string(), average)]);
         assert_eq!(
             base.formulas,
             [("ppu".into(), Some("(price / age).toFixed(2)".into()))]
@@ -211,12 +213,12 @@ unknown: { nested: true }
         assert_eq!(table.kind, "table");
         assert_eq!(table.name.as_deref(), Some("My table"));
         assert_eq!(table.order, ["file.name", "note.age"]);
-        assert_eq!(table.unsupported, ["view summaries"]);
+        assert!(table.summaries.is_some());
         assert_eq!(table.limit, Some(Value::from(10)));
         assert!(table.sort.is_some() && table.group_by.is_some() && table.group_order.is_some());
         assert_eq!(table.filters, Some(Value::from("status != \"done\"")));
         assert_eq!(base.views[1].kind, "cards");
-        assert!(base.views[1].order.is_empty() && base.views[1].unsupported.is_empty());
+        assert!(base.views[1].order.is_empty() && base.views[1].summaries.is_none());
     }
 
     #[test]
@@ -225,7 +227,8 @@ unknown: { nested: true }
         assert_eq!(parse("# only a comment\n").unwrap(), Base::default());
         let base = parse("\u{feff}filters:\nformulas: {}\nsummaries: []\nviews:\n").unwrap();
         assert_eq!(base.filters, Some(Value::Null));
-        assert!(base.formulas.is_empty() && !base.summaries && base.views.is_empty());
+        assert!(base.formulas.is_empty() && base.summaries.is_empty());
+        assert!(base.views.is_empty());
     }
 
     #[test]
@@ -265,6 +268,7 @@ unknown: { nested: true }
             ("views: [{ type: table, order: [1] }]", "`order` must be"),
             ("properties: [a]", "`properties` must be a mapping"),
             ("formulas: [a]", "`formulas` must be a mapping"),
+            ("summaries: [a]", "`summaries` must be a mapping"),
         ] {
             let error = parse(source).unwrap_err();
             assert!(error.contains(wanted), "{source}: {error}");

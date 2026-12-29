@@ -2,12 +2,9 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import type { EditorHandle } from "../editor/editor.service";
@@ -34,10 +31,6 @@ describe("VaultOpsService with the tabs of both panes (#1595)", () => {
     } as unknown as EditorHandle;
   };
   const historyPaths = (tab: Tab) => tab.doc.historyState().history.map((e) => e.path);
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     vi.restoreAllMocks();

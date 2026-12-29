@@ -22,6 +22,7 @@ const LOCK_TAKERS: &[&str] = &[
     "ops::rename(",
     "ops::rename_operation(",
     "ops::rename_role_folder(",
+    "retag::rename_tag(",
     "_in_git(",
     "review_finish(",
 ];

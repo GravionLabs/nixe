@@ -1,6 +1,7 @@
 //! The `cards` view: its settings (`image`, `imageFit`, `imageAspectRatio`, `cardSize`, the keys
 //! Obsidian writes into a `.base` file) and the cover image of a note. A cover is resolved like an
-//! image in a note; the frontend only loads it.
+//! image in a note; the frontend only loads it. The cover settings are those of a `kanban` view too,
+//! and `image()` of a formula names an image by the same rules.
 
 use serde::Serialize;
 use serde_yaml_ng::Value as Yaml;
@@ -59,12 +60,24 @@ pub enum BaseCover {
 /// A compiled `cards` view.
 pub(super) struct Cards {
     pub settings: BaseCards,
+    pub covers: Covers,
+}
+
+/// Where the covers of a view with cards come from.
+pub(super) struct Covers {
     /// The property the covers come from.
     image: Option<Source>,
 }
 
+/// The cover settings of a view with cards: `image`, `imageFit` and `imageAspectRatio`.
+pub(super) struct CoverSettings {
+    pub covers: Covers,
+    pub image_fit: ImageFit,
+    pub image_aspect_ratio: f64,
+}
+
 /// A number of the view, kept in `range`; `default` when left out.
-fn number(
+pub(super) fn number(
     value: &Option<Yaml>,
     key: &str,
     default: f64,
@@ -80,9 +93,12 @@ fn number(
     }
 }
 
-/// Reads the settings of a `cards` view; the error is the message the tab shows. An `image` that
+/// Reads the cover settings of a view; the error is the message the tab shows. An `image` that
 /// cannot be used is named in `unsupported`.
-pub(super) fn compile(view: &View, unsupported: &mut Vec<String>) -> Result<Cards, String> {
+pub(super) fn cover_settings(
+    view: &View,
+    unsupported: &mut Vec<String>,
+) -> Result<CoverSettings, String> {
     let property = match &view.image {
         None | Some(Yaml::Null) => None,
         Some(Yaml::String(s)) => Some(s.as_str()).filter(|s| !s.is_empty()),
@@ -107,26 +123,36 @@ pub(super) fn compile(view: &View, unsupported: &mut Vec<String>) -> Result<Card
             }
         },
     };
-    Ok(Cards {
-        settings: BaseCards {
-            image: image.is_some(),
-            image_fit,
-            image_aspect_ratio: number(&view.image_aspect_ratio, "imageAspectRatio", 1.0, RATIOS)?,
-            card_size: number(&view.card_size, "cardSize", SIZE, SIZES)?,
-        },
-        image,
+    Ok(CoverSettings {
+        covers: Covers { image },
+        image_fit,
+        image_aspect_ratio: number(&view.image_aspect_ratio, "imageAspectRatio", 1.0, RATIOS)?,
     })
 }
 
-impl Cards {
+/// Reads the settings of a `cards` view; the error is the message the tab shows.
+pub(super) fn compile(view: &View, unsupported: &mut Vec<String>) -> Result<Cards, String> {
+    let cover = cover_settings(view, unsupported)?;
+    Ok(Cards {
+        settings: BaseCards {
+            image: cover.covers.shown(),
+            image_fit: cover.image_fit,
+            image_aspect_ratio: cover.image_aspect_ratio,
+            card_size: number(&view.card_size, "cardSize", SIZE, SIZES)?,
+        },
+        covers: cover.covers,
+    })
+}
+
+impl Covers {
+    /// Whether the cards have a cover.
+    pub(super) fn shown(&self) -> bool {
+        self.image.is_some()
+    }
+
     /// The cover of the note; `None` without a value that names an image or a color, also when its
-    /// formula fails. `files` are the files of the vault, sorted.
-    pub(super) fn cover(
-        &self,
-        context: &Context,
-        resolver: &Resolver,
-        files: &[String],
-    ) -> Option<BaseCover> {
+    /// formula fails. The files of `resolver` are sorted.
+    pub(super) fn cover(&self, context: &Context, resolver: &Resolver) -> Option<BaseCover> {
         let value = match self.image.as_ref()? {
             Source::FileName => Value::Text(super::shown_name(context.note)),
             Source::File(field) => context.field(*field),
@@ -135,13 +161,28 @@ impl Cards {
                 .map_or(Value::Null, eval::property_value),
             Source::Formula(name) => context.formula(name).unwrap_or(Value::Null),
         };
-        match value {
-            Value::Text(text) => cover_of(&text, &context.note.path, resolver, files),
-            Value::Link(link) if link.url => web(&link.target),
-            Value::Link(link) => link.path.filter(|p| is_image(p)).map(BaseCover::Path),
-            _ => None,
-        }
+        named(&value, &context.note.path, resolver)
     }
+}
+
+/// The cover a value names, seen from the note at `note`.
+fn named(value: &Value, note: &str, resolver: &Resolver) -> Option<BaseCover> {
+    match value {
+        Value::Text(text) => cover_of(text, note, resolver),
+        Value::Link(link) if link.url => web(&link.target),
+        Value::Link(link) => link
+            .path
+            .clone()
+            .filter(|p| is_image(p))
+            .map(BaseCover::Path),
+        Value::Image(image) => image.found.clone(),
+        _ => None,
+    }
+}
+
+/// The image a value names: what names a cover, but a color.
+pub(super) fn named_image(value: &Value, note: &str, resolver: &Resolver) -> Option<BaseCover> {
+    named(value, note, resolver).filter(|cover| !matches!(cover, BaseCover::Color(_)))
 }
 
 fn web(address: &str) -> Option<BaseCover> {
@@ -184,7 +225,7 @@ fn relative(note: &str, target: &str) -> Option<String> {
 /// The cover a text names: a hex color, a web address, a wikilink or embed (resolved like one in a
 /// note, then as a path) or a path (seen from the note like a Markdown image, then resolved like a
 /// link).
-fn cover_of(text: &str, note: &str, resolver: &Resolver, files: &[String]) -> Option<BaseCover> {
+fn cover_of(text: &str, note: &str, resolver: &Resolver) -> Option<BaseCover> {
     let text = text.trim();
     if text.is_empty() || text.len() > MAX_IMAGE {
         return None;
@@ -207,7 +248,7 @@ fn cover_of(text: &str, note: &str, resolver: &Resolver, files: &[String]) -> Op
         spellings
             .iter()
             .filter_map(|t| relative(note, t))
-            .find(|path| files.binary_search(path).is_ok())
+            .find(|path| resolver.files().binary_search(path).is_ok())
     };
     let as_link = || spellings.iter().find_map(|t| resolver.resolve(t));
     let path = if wikilink {

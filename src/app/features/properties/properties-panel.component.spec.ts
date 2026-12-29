@@ -2,12 +2,10 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
@@ -79,7 +77,6 @@ function render(opts: {
 describe("PropertiesPanelComponent", () => {
   beforeAll(() => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn() });
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
   it("writes a change into the file while the note is not edited", async () => {

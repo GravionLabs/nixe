@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { ApplicationRef, ElementRef } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FocusService } from "../../core/shell/focus.service";
 import { panelFocus } from "./terminal-panel-focus";
@@ -22,8 +21,6 @@ describe("panelFocus", () => {
   const press = (target: Element) =>
     target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
   const inPanel = () => panel.appendChild(document.createElement("textarea"));
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     focusNote.mockClear();
@@ -49,7 +46,7 @@ describe("panelFocus", () => {
 
   it("counts the focus the panel had before the palette took it", () => {
     inPanel().focus();
-    const search = field("palette-panel");
+    const search = field("hx-command-palette-panel");
     press(search);
     search.focus();
     expect(focus.inPanel()).toBe(true);

@@ -235,12 +235,7 @@ fn append_daily(
         });
     }
     let start = match target {
-        Target::WorkingTree => {
-            if let Some(template) = &config.template {
-                confined_template(root, template)?;
-            }
-            daily::new_text(root, &config, &path, now).map_err(message)?
-        }
+        Target::WorkingTree => daily::new_text(root, &config, &path, now).map_err(message)?,
         Target::Branch(b) => {
             let template = match &config.template {
                 Some(t) => {
@@ -267,20 +262,6 @@ fn append_daily(
         created: true,
         review: None,
     })
-}
-
-/// Refuses a daily note template outside the vault: its text would reach a note the agent reads.
-/// A missing template is left to the caller, which reports it.
-fn confined_template(root: &Path, template: &str) -> Result<(), String> {
-    refuse_outside(template)?;
-    let mut file = root.join(template);
-    if !template.to_lowercase().ends_with(".md") {
-        file = root.join(format!("{template}.md"));
-    }
-    match dunce::canonicalize(file) {
-        Ok(file) if !file.starts_with(fileops::canonical_root(root)?) => Err(outside(template)),
-        _ => Ok(()),
-    }
 }
 
 /// The vault-relative path of the new note `name`: in `folder`, else in the new-note folder of the

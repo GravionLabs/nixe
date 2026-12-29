@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -22,7 +21,10 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { LinkPasteService } from "../links/link-paste.service";
 import { type CommandGroup, CommandRegistry } from "./command-registry";
+import { HxPaletteRegistry } from "@gravionlabs/helix-app";
 import { PaletteService } from "./palette.service";
+import { firstChoice } from "./palette-search";
+import { paletteDriver } from "./palette.testing";
 
 describe("PaletteService without a prefix", () => {
   let registry: CommandRegistry;
@@ -30,11 +32,8 @@ describe("PaletteService without a prefix", () => {
   const search = vi.fn();
   const hasNoteNamed = vi.fn();
   const createNoteForLink = vi.fn();
-  /** A typed text with the pause over. */
-  const type = (text: string) => {
-    palette.setQuery(text);
-    palette.flush();
-  };
+  let driver: ReturnType<typeof paletteDriver>;
+  const type = (text: string) => driver.type(text);
   const note = (path: string) => ({
     entry: { path, title: path, aliases: [] },
     label: path.replace(/\.md$/u, ""),
@@ -42,10 +41,6 @@ describe("PaletteService without a prefix", () => {
     score: 0,
     ranges: [],
     scattered: false,
-  });
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
   /** The palette over `switcher`; null for the real `SwitcherService`. */
@@ -74,6 +69,7 @@ describe("PaletteService without a prefix", () => {
     });
     registry = TestBed.inject(CommandRegistry);
     palette = TestBed.inject(PaletteService);
+    driver = paletteDriver(palette, TestBed.inject(HxPaletteRegistry));
     registry.register({
       id: "toggle-sidebar",
       group: "View",
@@ -92,7 +88,7 @@ describe("PaletteService without a prefix", () => {
 
   /** The rows as `section:name`, the selected one marked with `*`. */
   const rows = () =>
-    palette.items().map((item, i) => {
+    driver.items().map((item, i, all) => {
       const name =
         item.kind === "note"
           ? item.match.entry.path
@@ -102,7 +98,7 @@ describe("PaletteService without a prefix", () => {
               ? item.command.title
               : item.kind;
       const section = "section" in item && item.section ? `${item.section}:` : "";
-      return `${section}${name}${i === palette.selected() ? "*" : ""}`;
+      return `${section}${name}${i === firstChoice(all) ? "*" : ""}`;
     });
   const command = (title: string, group: CommandGroup = "Other", run = () => {}) =>
     registry.register({ id: title, group, title, run });
@@ -126,8 +122,7 @@ describe("PaletteService without a prefix", () => {
   it("selects a matching command before Create note, which still creates the note", async () => {
     palette.open("zoom");
     expect(rows()).toEqual(["Notes:+zoom", "Commands:Zoom in*"]);
-    palette.move(-1);
-    await palette.run(palette.current()!);
+    await palette.run(driver.items()[0]!);
     expect(createNoteForLink).toHaveBeenCalledWith("zoom");
   });
 
@@ -140,7 +135,7 @@ describe("PaletteService without a prefix", () => {
     for (const title of ["Show tasks of the folder", "Open folder", "Zoom off", "Open file"])
       command(title, "File");
     palette.open(typed);
-    const titles = palette.items().flatMap((i) => (i.kind === "command" ? i.command.title : []));
+    const titles = driver.items().flatMap((i) => (i.kind === "command" ? i.command.title : []));
     expect(titles.slice(0, 2)).toEqual(["Open file", "Open folder"]);
   });
 
@@ -183,42 +178,5 @@ describe("PaletteService without a prefix", () => {
     expect(rows()).toEqual(["Notes:+root:w zoom*"]);
     palette.open("root:w");
     expect(rows()).toEqual([]);
-  });
-
-  it("follows the input 100 ms after the last key", () => {
-    vi.useFakeTimers();
-    try {
-      palette.open();
-      palette.setQuery("zo");
-      vi.advanceTimersByTime(60);
-      palette.setQuery("zoom");
-      vi.advanceTimersByTime(99);
-      expect(palette.query()).toBe("zoom");
-      expect(rows()).toEqual([]);
-      vi.advanceTimersByTime(1);
-      expect(rows()).toEqual(["Notes:+zoom", "Commands:Zoom in*"]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("gives Enter the entry of the typed text before the pause ends", () => {
-    palette.open(">toggle");
-    palette.setQuery(">zoom");
-    const item = palette.take();
-    expect(item?.kind === "command" && item.command.id).toBe("zoom-in");
-  });
-
-  it("drops the pause when the palette closes", () => {
-    vi.useFakeTimers();
-    try {
-      palette.open(">");
-      palette.setQuery(">zoom");
-      palette.close();
-      vi.advanceTimersByTime(200);
-      expect(palette.searched()).toBe(">");
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });

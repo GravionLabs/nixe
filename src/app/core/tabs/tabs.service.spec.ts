@@ -3,10 +3,7 @@ import "@angular/compiler";
 import { Component, inject } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { NgComponentOutlet } from "@angular/common";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeBackend } from "../../../testing/fake-backend";
 import type { FakeBackend } from "../../../testing/fake-backend";
@@ -24,10 +21,6 @@ let files: Map<string, string>;
 describe("TabsService", () => {
   let tabs: TabsService;
   let fake: FakeBackend;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     // The settings read the color scheme.

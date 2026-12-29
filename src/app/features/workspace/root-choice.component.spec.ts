@@ -3,11 +3,9 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import type { RootChoice } from "../../core/workspace/workspaces.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
@@ -59,10 +57,6 @@ const pending: RootChoice = {
 };
 
 describe("RootChoiceComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   const radios = (el: HTMLElement) => [
     ...el.querySelectorAll<HTMLInputElement>("input[type=radio]"),
   ];

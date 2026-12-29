@@ -2,29 +2,27 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-const openUrl = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
 import { ReleaseNotesService } from "../../core/updater/release-notes.service";
 import type { ReleaseNotesView } from "../../core/updater/release-notes.service";
 import { RELEASES_URL, ReleaseNotesDialogComponent } from "./release-notes-dialog.component";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { OpenerFake } from "../../../testing/dialog-fake";
 
 describe("ReleaseNotesDialogComponent (#1990)", () => {
   const view = signal<ReleaseNotesView | null>(null);
   const close = vi.fn();
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
+  let opener: OpenerFake;
 
   beforeEach(() => {
-    openUrl.mockClear();
+    opener = new OpenerFake();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: OpenerService, useValue: opener },
         { provide: ReleaseNotesService, useValue: { view, close } },
         { provide: MarkdownService, useValue: { render: (text: string) => text } },
         { provide: AppActionsService, useValue: { run: (action: () => unknown) => action() } },
@@ -68,7 +66,7 @@ describe("ReleaseNotesDialogComponent (#1990)", () => {
       link.dispatchEvent(click);
       expect(click.defaultPrevented).toBe(true);
     }
-    expect(openUrl).toHaveBeenCalledExactlyOnceWith("https://example.org/a");
+    expect(opener.urls).toEqual(["https://example.org/a"]);
     fixture.destroy();
   });
 
@@ -80,7 +78,7 @@ describe("ReleaseNotesDialogComponent (#1990)", () => {
     const { fixture, dialog } = render(shown as ReleaseNotesView);
     expect(dialog().textContent).toContain(text);
     dialog().querySelector<HTMLElement>("button.all")!.click();
-    expect(openUrl).toHaveBeenCalledExactlyOnceWith(RELEASES_URL);
+    expect(opener.urls).toEqual([RELEASES_URL]);
     dialog().querySelector<HTMLElement>("button.close")!.click();
     expect(close).toHaveBeenCalled();
     fixture.destroy();

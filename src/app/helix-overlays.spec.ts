@@ -56,7 +56,7 @@ describe("helix overlays", () => {
     expect(own.map(({ path }) => rel(path))).toEqual([]);
   });
 
-  it.each(["palette", "clone", "composer"])("shows %s in an hx-dialog", (name) => {
+  it.each(["clone", "composer"])("shows %s in an hx-dialog", (name) => {
     const html = readFileSync(resolve(root, `features/${name}/${name}.component.html`), "utf8");
     expect(html).toMatch(/^<hx-dialog\s/);
     expect(html.trimEnd()).toMatch(/<\/hx-dialog>$/);
@@ -79,7 +79,6 @@ describe("helix overlays", () => {
     "app/features/links/link-dialog.component.html": "md",
     "app/features/links/new-link.component.html": "md",
     "app/features/note-bar/note-bar.component.html": "md",
-    "app/features/palette/palette.component.html": "md",
     "app/features/plugin-modal/plugin-modal.component.html": "md",
     "app/features/release-notes/release-notes-dialog.component.html": "lg",
     "app/features/scripts/script-inputs-dialog.component.html": "md",
@@ -87,6 +86,7 @@ describe("helix overlays", () => {
     "app/features/scripts/script-offered-dialog.component.html": "lg",
     "app/features/scripts/script-trust-dialog.component.html": "lg",
     "app/features/skills/skill-run-dialog.component.html": "md",
+    "app/features/tags/tag-rename-dialog.component.html": "md",
     "app/features/workspace/root-choice.component.html": "md",
   };
   const dialogs = sources.flatMap(({ path, text }) =>

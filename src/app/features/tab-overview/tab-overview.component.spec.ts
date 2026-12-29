@@ -3,10 +3,7 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeBackend } from "../../../testing/fake-backend";
 import type { FakeBackend } from "../../../testing/fake-backend";
@@ -25,10 +22,6 @@ describe("TabOverviewComponent (#1667)", () => {
   let overview: TabOverviewService;
   const showToast = vi.fn();
   let fake: FakeBackend;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;

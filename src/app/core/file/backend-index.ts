@@ -2,6 +2,8 @@
 
 import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { HighlightKind } from "./backend-app";
+import type { Done, GitAuthor } from "./backend-git";
+import type { GraphMatch, MindMap, MindMapStart, VaultGraph } from "./backend-graph";
 import type { NoteRecord, NoteSummary, RootArg, WorkspaceNote } from "./backend-vault";
 
 export interface IndexStatus {
@@ -209,8 +211,32 @@ export interface BaseLink {
  * the message, that of a `link` cell a `BaseLink`.
  */
 export interface BaseCell {
-  type: "text" | "number" | "checkbox" | "date" | "list" | "link" | "error" | null;
+  /**
+   * `html`: the value is the source as the base wrote it, not cleaned. `image`: the value is a
+   * `BaseImage`. `icon`: the value is the name of a Lucide icon.
+   */
+  type:
+    | "text"
+    | "number"
+    | "checkbox"
+    | "date"
+    | "list"
+    | "link"
+    | "html"
+    | "image"
+    | "icon"
+    | "error"
+    | null;
   value: unknown;
+}
+
+/**
+ * The value of an `image` cell: `text` is the path in the vault or the address, the source of the
+ * formula when it names no image; `image` is what may be loaded.
+ */
+export interface BaseImage {
+  text: string;
+  image: BaseCover | null;
 }
 
 export interface BaseRow {
@@ -241,24 +267,61 @@ export interface BaseCards {
   cardSize: number;
 }
 
+/** The settings of a `list` view (bases/list.rs `BaseList`). */
+export interface BaseList {
+  markers: "bullet" | "number" | "none";
+  /** Whether the further values are indented items of their own. */
+  indentProperties: boolean;
+  /** Divides the values that follow the main text, as written. */
+  separator: string;
+}
+
+/** The settings of a `kanban` view (bases/kanban.rs `BaseKanban`). */
+export interface BaseKanban {
+  /** Whether the cards have a cover. */
+  image: boolean;
+  imageFit: "cover" | "contain";
+  /** The height of the cover as a multiple of its width. */
+  imageAspectRatio: number;
+  /** The width of a column in pixels. */
+  columnWidth: number;
+}
+
+/** The summary of a column of a base table (bases/result.rs `BaseSummary`). */
+export interface BaseSummary {
+  /** The name of the built-in summary. */
+  name: string;
+  /** Empty without a value that fits the summary. */
+  value: BaseCell;
+}
+
 /** One group of a grouped base table. */
 export interface BaseGroup {
   /** The value the rows of the group share. */
   value: BaseCell;
   /** How many of the rows belong to it; they follow those of the groups before it. */
   rows: number;
+  /**
+   * What the property of the grouping gets when a card is moved here; `null` for the group without a
+   * value. Absent when no card can be moved here or from here.
+   */
+  write?: unknown;
+  /** The summaries of those rows, as `BaseResult.summaries`. */
+  summaries?: (BaseSummary | null)[] | null;
 }
 
 export interface BaseGrouping {
   /** The header of the property the rows are grouped by. */
   label: string;
+  /** The note property the rows are grouped by; null for a `file.` field and a formula. */
+  property?: string | null;
   groups: BaseGroup[];
 }
 
 /** A view of a `.base` file (bases/mod.rs `BaseView`). */
 export interface BaseView {
   name: string | null;
-  /** `table`, `cards`, … */
+  /** `table`, `cards`, `list`, `kanban`, … */
   type: string;
 }
 
@@ -275,54 +338,16 @@ export interface BaseResult {
   /** In the order they show: group by group when the view groups them. */
   rows: BaseRow[];
   grouping: BaseGrouping | null;
+  /** One entry per column over all rows; null when no column of a table has a summary. */
+  summaries?: (BaseSummary | null)[] | null;
   /** Set for a view of type `cards`. */
   cards: BaseCards | null;
+  /** Set for a view of type `list`. */
+  list?: BaseList | null;
+  /** Set for a view of type `kanban`. */
+  kanban?: BaseKanban | null;
   /** Parts of the file that are not supported yet and therefore not applied. */
   unsupported: string[];
-}
-
-/** Where a mind map starts: a note (`root` is the folder of its root) or a search query. */
-export type MindMapStart = { note: { root: string; path: string } } | { query: string };
-
-/** A node of a mind map; `rootPath` and `path` are null for the topic of a query. */
-export interface MindMapNode {
-  kind: "topic" | "note" | "heading";
-  label: string;
-  rootPath: string | null;
-  path: string | null;
-  heading: string | null;
-  children: MindMapNode[];
-}
-
-export interface MindMap {
-  root: MindMapNode;
-  /** Something was left out because of a limit. */
-  truncated: boolean;
-}
-
-/** A node of the vault graph (index/graph.rs `GraphNode`). */
-export interface GraphNode {
-  /** Position of its root in `VaultGraph.roots`. */
-  root: number;
-  /** Relative to that root; null for an unresolved target. */
-  path: string | null;
-  /** Title of a note, name of an attachment, written target of an unresolved link. */
-  title: string;
-  kind: "note" | "attachment" | "unresolved";
-  tags: string[];
-}
-
-export interface VaultGraph {
-  roots: RootArg[];
-  nodes: GraphNode[];
-  /** `[source, target]`, positions in `nodes`. */
-  edges: [number, number][];
-}
-
-/** A note that matches a graph filter; `root` is the position of its root in the sent roots. */
-export interface GraphMatch {
-  root: number;
-  path: string;
 }
 
 /** Emitted with an `IndexStatus` while the vault index is built. */
@@ -333,9 +358,35 @@ export const INDEX_EVENT = "index-status";
  */
 export const VAULT_RESCANNED_EVENT = "vault-rescanned";
 
+/** A tag or a parent of a nested tag (index/tags.rs `TagTreeRow`). */
+export interface TagTreeRow {
+  tag: string;
+  /** The notes with exactly this tag. */
+  count: number;
+  /** The notes with this tag or a tag below it, each once. */
+  total: number;
+}
+
+/** What the rename of a tag did (vault/retag.rs `Renamed`); all paths are vault-relative. */
+export interface TagRenamed {
+  /** The number of changed notes. */
+  notes: number;
+  paths: string[];
+  /** Notes that were left as they are. */
+  skipped: { path: string; reason: string }[];
+}
+
 export const indexBackend = {
   /** Every tag of the vault with the number of notes using it, most used first. */
   tags: () => invoke<TagCount[]>("tags"),
+  /** Every tag and every parent of a nested tag, a parent before its children. */
+  tagTree: () => invoke<TagTreeRow[]>("tag_tree"),
+  /**
+   * Renames a tag and the ones nested below it in every note, as one operation; rejects, with
+   * nothing written, when `to` is no tag. Only `TagRenameService` calls it.
+   */
+  renameTag: (from: string, to: string, author?: GitAuthor) =>
+    invoke<Done<TagRenamed>>("rename_tag", { from, to, ...author }),
   /**
    * The property names of the notes with the number of notes that have each and the type of its
    * values, most used first; `folder` limits it to the notes in it and below.

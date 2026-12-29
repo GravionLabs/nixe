@@ -9,7 +9,6 @@ import { test, expect } from "./fixtures";
 import { openNote, openPalette, ready } from "./steps";
 
 const ID = "number-headings-obsidian";
-const COMMAND = "Number Headings: Number all headings in document, Other";
 
 /** `main.js` of the released build, wrapped as `wrap` of `src-tauri/src/plugins/code.rs` does. */
 async function servePlugin(page: Page) {
@@ -40,7 +39,10 @@ async function paletteCommand(page: Page) {
   await openNote(page, "Ideas.md");
   await openPalette(page);
   await page.getByRole("combobox").fill(">Number all headings in document");
-  return page.getByRole("option", { name: COMMAND, exact: true });
+  return page.getByRole("option", {
+    name: "Number Headings: Number all headings in document",
+    exact: true,
+  });
 }
 
 test("Number Headings runs its command while it is enabled", async ({ page }) => {

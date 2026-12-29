@@ -1,0 +1,54 @@
+# Every built-in summary and one of the base. A column has one summary, so the names are spread over several views.
+summaries:
+  customAverage: 'values.mean().round(3)'
+formulas:
+  per_page: price / pages
+views:
+  - type: table
+    name: Numbers
+    order:
+      - file.name
+      - price
+      - pages
+      - formula.per_page
+    summaries:
+      file.name: Unique
+      price: Sum
+      pages: Average
+      formula.per_page: Median
+  - type: table
+    name: Spread
+    order:
+      - file.name
+      - price
+      - pages
+      - formula.per_page
+      - started
+    summaries:
+      file.name: Filled
+      price: Min
+      pages: Max
+      formula.per_page: Stddev
+      started: Range
+  - type: table
+    name: Dates and boxes
+    order:
+      - started
+      - finished
+      - owned
+      - missing
+      - file.name
+    summaries:
+      started: Earliest
+      finished: Latest
+      owned: Checked
+      missing: Empty
+      file.name: Filled
+  - type: table
+    name: Open
+    order:
+      - owned
+      - price
+    summaries:
+      owned: Unchecked
+      price: customAverage

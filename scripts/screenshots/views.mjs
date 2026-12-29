@@ -3,8 +3,10 @@
 // the step helpers too. A step uses what a user sees (a button name, a text), so a renamed label
 // fails the run instead of shooting the wrong screen.
 
-// The views of the phone layout are in `phone-views.mjs`.
+// The views of the phone layout are in `phone-views.mjs`, those of tasks and tags in `tag-views.mjs`.
+import { openBoard, openBooks } from "./books.mjs";
 import { PHONE_VIEWS } from "./phone-views.mjs";
+import { TAG_VIEWS } from "./tag-views.mjs";
 
 /** The instant the clock is fixed to; the demo vault counts from it (`src/demo/nixe/data.ts`). */
 export const TIME = "2026-11-21T09:00:00Z";
@@ -115,47 +117,6 @@ export async function runCommand(page, title) {
   await page.keyboard.press("ControlOrMeta+P");
   await page.getByRole("combobox").fill(`>${title}`);
   await page.getByRole("option", { name: title }).first().click();
-}
-
-/** The notes and the base of the pictures of the guide to bases (#1322). */
-const BOOKS = {
-  "Books.base": `filters: type == "book"
-views:
-  - type: table
-    name: All books
-    order: [file.name, author, status, rating]
-  - type: cards
-    name: Shelf
-    image: note.cover
-    imageAspectRatio: 0.6
-    cardSize: 200
-    order: [file.name, author, status]
-`,
-  ...Object.fromEntries(
-    [
-      ["Emma", "Jane Austen", "read", 5, "#7a5c99"],
-      ["Frankenstein", "Mary Shelley", "reading", 4, "#3f7d58"],
-      ["Middlemarch", "George Eliot", "wish", null, "#b5653a"],
-      ["Moby-Dick", "Herman Melville", "wish", null, "#2f6690"],
-      ["Walden", "Henry David Thoreau", "read", 3, "#8a8f3c"],
-    ].map(([title, author, status, rating, cover]) => [
-      `Books/${title}.md`,
-      `---\ntype: book\nauthor: ${author}\nstatus: ${status}\n${rating ? `rating: ${rating}\n` : ""}cover: "${cover}"\n---\n\n# ${title}\n`,
-    ]),
-  ),
-};
-
-/** Opens the base of the books; the demo vault starts again with it. */
-export async function openBooks(page) {
-  await page.addInitScript((notes) => (window.__demoNotes = notes), BOOKS);
-  await page.reload();
-  await ready(page);
-  await openView(page, "bases");
-  await page
-    .getByRole("button", { name: /^Books/ })
-    .first()
-    .click();
-  await page.getByText("Jane Austen").first().waitFor();
 }
 
 /** Opens the terminal panel: the question to enable it is answered with yes. */
@@ -355,15 +316,6 @@ export const VIEWS = [
     },
   },
   {
-    name: "tasks",
-    run: async (page) => {
-      await ready(page);
-      await openView(page, "tasks");
-      await page.getByRole("button", { name: /A graph of the notes/ }).click();
-      await page.locator(".cm-content").waitFor();
-    },
-  },
-  {
     name: "script-trust",
     run: startScript,
   },
@@ -448,6 +400,10 @@ export const VIEWS = [
       await page.getByText("Shelf", { exact: true }).click();
       await page.locator(".cards-scroll").waitFor();
     },
+  },
+  {
+    name: "base-kanban",
+    run: openBoard,
   },
   {
     name: "git",
@@ -650,6 +606,7 @@ export const VIEWS = [
       await searchFor(page, "Nixe");
     },
   },
+  ...TAG_VIEWS,
   ...PHONE_VIEWS,
 ];
 

@@ -148,9 +148,10 @@
     aria-label="Operators"
     i18n-aria-label="Label of the list of search operators@@search.operators.list.aria"
   >
-    @for (op of operators(); track op.insert) {
+    @for (op of operators(); track op.label ?? op.insert) {
       <button hx-list-row type="button" class="operator" (click)="insertOperator(op.insert)">
-        <code>{{ op.insert }}</code> <span class="hx-list-row-label">{{ op.text }}</span>
+        <code>{{ op.label ?? op.insert }}</code>
+        <span class="hx-list-row-label">{{ op.text }}</span>
       </button>
     }
   </hx-list>
@@ -283,9 +284,13 @@
       </p>
     }
     @case ("error") {
-      <p class="status" role="alert" i18n="Shown when the index failed@@search.state.error">
-        The vault index is not available.
-      </p>
+      @if (search.problem(); as message) {
+        <p class="status" role="alert">{{ message }}</p>
+      } @else {
+        <p class="status" role="alert" i18n="Shown when the index failed@@search.state.error">
+          The vault index is not available.
+        </p>
+      }
     }
     @case ("ready") {
       @if (onlyExcluded()) {

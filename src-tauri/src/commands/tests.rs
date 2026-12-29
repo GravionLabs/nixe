@@ -163,6 +163,7 @@ fn the_commands_that_walk_the_vault_are_async() {
         "notes_by_property",
         "properties",
         "tags",
+        "tag_tree",
         "vault_health",
         "rename_path",
         "trash_path",
@@ -173,6 +174,7 @@ fn the_commands_that_walk_the_vault_are_async() {
         "merge_preview",
         "merge_note",
         "rename_role_folder",
+        "rename_tag",
         "export_site",
     ];
     let mut declared = std::collections::BTreeMap::new();

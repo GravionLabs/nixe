@@ -1,0 +1,96 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--h-surface-frame);
+  color: var(--h-text-color);
+  font-size: var(--h-font-size-sm);
+}
+
+header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 34px;
+  padding: 0 var(--h-space-3);
+  border-bottom: 1px solid var(--h-border-divider);
+  font-size: var(--h-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--h-text-muted-color);
+}
+
+.filters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--h-space-2);
+  padding: var(--h-space-2) var(--h-space-3);
+}
+
+.text-filter {
+  align-self: stretch;
+}
+
+.tag {
+  width: 100%;
+  padding-left: calc(16px + var(--depth) * 12px);
+  padding-inline-end: var(--h-space-8);
+  user-select: none;
+  -webkit-user-select: none;
+  /* A long press opens the menu of the tag, not the one of iOS. */
+  -webkit-touch-callout: none;
+}
+
+/* The menu button lies over the end of its row, right of the number. */
+.more {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 1;
+}
+
+/* The phone (`.nixe-mobile`): the fold button grows to touch size, so the name starts after it (#2107). */
+:host-context(.nixe-mobile) .fold {
+  width: 2.75rem;
+}
+
+:host-context(.nixe-mobile) .tag {
+  padding-left: calc(2.75rem + 4px + var(--depth) * 12px);
+  padding-inline-end: 2.75rem;
+}
+
+:host-context(.nixe-mobile) .more {
+  width: 2.75rem;
+}
+
+.total {
+  margin-inline-start: auto;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-2);
+  margin: var(--h-space-2) var(--h-space-3);
+  color: var(--h-text-muted-color);
+}
+
+p.status {
+  display: block;
+}
+
+.status p {
+  margin: 0;
+}
+
+.actionable {
+  align-items: flex-start;
+}

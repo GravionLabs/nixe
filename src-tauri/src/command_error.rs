@@ -67,13 +67,17 @@ pub enum ErrorCode {
     NotOpenable,
     /// An error of a `.base` file; the frontend shows its own message (`detail`).
     Base,
+    /// A search that ran longer than its limit, see `index::search_run`.
+    SearchTooLong,
+    /// A `/regular expression/` of a search that is none (param `reason`).
+    InvalidSearch,
     Unknown,
 }
 
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 35] = [
+    pub const ALL: [ErrorCode; 37] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -108,6 +112,8 @@ impl ErrorCode {
         ErrorCode::NotChosen,
         ErrorCode::NotOpenable,
         ErrorCode::Base,
+        ErrorCode::SearchTooLong,
+        ErrorCode::InvalidSearch,
         ErrorCode::Unknown,
     ];
 
@@ -149,6 +155,8 @@ impl ErrorCode {
             ErrorCode::NotChosen => "not-chosen",
             ErrorCode::NotOpenable => "not-openable",
             ErrorCode::Base => "base",
+            ErrorCode::SearchTooLong => "search-too-long",
+            ErrorCode::InvalidSearch => "invalid-search",
             ErrorCode::Unknown => "unknown",
         }
     }

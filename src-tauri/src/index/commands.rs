@@ -1,6 +1,6 @@
 //! Tauri side of the index: one vault at a time, scanned on a background thread.
 
-use crate::command_error::CommandError;
+use crate::command_error::{blocking_coded, CommandError};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -11,8 +11,10 @@ use super::health;
 use super::mind_map::{self, MindMap, Start};
 use super::read::{self, UnlinkedMention};
 use super::reader::Reader;
-use super::search;
+use super::search::{self, SearchError, Stop};
+use super::search_run::Searches;
 use super::status::{finished, IndexStatus, Tracked};
+use super::tags::TagTreeRow;
 use super::tasks::{self, TaskFilter, TaskRow};
 use super::vault_watch::watch_vault;
 use super::{
@@ -37,6 +39,8 @@ pub struct IndexState {
     watcher: Mutex<Option<Watch>>,
     /// The read connection the read commands share (#1659).
     pub(super) reader: Reader,
+    /// The searches the user types, on a connection of their own (#2138).
+    pub(super) searches: Searches,
 }
 
 impl IndexState {
@@ -265,11 +269,17 @@ pub async fn tags(state: State<'_, IndexState>) -> Result<Vec<TagCount>, Command
 }
 
 #[tauri::command]
+pub async fn tag_tree(state: State<'_, IndexState>) -> Result<Vec<TagTreeRow>, CommandError> {
+    state.read(super::tags::tag_tree).await
+}
+
+#[tauri::command]
 pub async fn search_notes(
     state: State<'_, IndexState>,
     query: String,
 ) -> Result<Vec<SearchHit>, CommandError> {
-    state.read(move |conn| search::search(conn, &query)).await
+    let stop = state.searches.next();
+    state.search(query, stop).await
 }
 
 /// A folder of the workspace a search or the switcher covers.
@@ -326,15 +336,14 @@ pub async fn workspace_index(
 #[tauri::command]
 pub async fn search_workspace(
     app: AppHandle,
+    state: State<'_, IndexState>,
     roots: Vec<RootArg>,
     query: String,
 ) -> Result<Vec<SearchHit>, CommandError> {
+    let stop = state.searches.next();
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let roots = chosen(&app, roots);
-    crate::command_error::blocking(move || {
-        search_workspace_in(&data_dir, &roots, &query).map_err(|e| e.to_string())
-    })
-    .await
+    blocking_coded(move || search_workspace_in(&data_dir, &roots, &query, &stop)).await
 }
 
 /// The notes of all `roots` for the quick switcher.
@@ -372,9 +381,10 @@ pub async fn graph_matches(
 ) -> Result<Vec<search::GraphMatch>, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let roots = chosen(&app, roots);
-    crate::command_error::blocking(move || {
-        let conns = open_roots(&data_dir, &roots).map_err(|e| e.to_string())?;
-        search::matching_notes(&search_roots_of(&roots, &conns), &query).map_err(|e| e.to_string())
+    let stop = Stop::limited();
+    blocking_coded(move || {
+        let conns = open_roots(&data_dir, &roots)?;
+        search::matching_notes_until(&search_roots_of(&roots, &conns), &query, &stop)
     })
     .await
 }
@@ -389,9 +399,10 @@ pub async fn mind_map(
 ) -> Result<MindMap, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let roots = chosen(&app, roots);
-    crate::command_error::blocking(move || {
+    let stop = Stop::limited();
+    blocking_coded(move || {
         let conns = open_roots(&data_dir, &roots).map_err(|e| e.to_string())?;
-        mind_map::build(&search_roots_of(&roots, &conns), &start, depth)
+        mind_map::build_until(&search_roots_of(&roots, &conns), &start, depth, &stop)
     })
     .await
 }
@@ -400,9 +411,10 @@ pub(crate) fn search_workspace_in(
     data_dir: &Path,
     roots: &[RootArg],
     query: &str,
-) -> rusqlite::Result<Vec<SearchHit>> {
+    stop: &Stop,
+) -> Result<Vec<SearchHit>, SearchError> {
     let conns = open_roots(data_dir, roots)?;
-    search::search_roots(&search_roots_of(roots, &conns), query)
+    search::search_roots_until(&search_roots_of(roots, &conns), query, stop)
 }
 
 /// Each root with its connection, as the search reads them.

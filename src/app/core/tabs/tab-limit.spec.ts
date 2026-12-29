@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MobileShellService } from "../shell/mobile-shell.service";
 import { fakeBackend } from "../../../testing/fake-backend";
@@ -21,10 +18,6 @@ const note = (n: number) => `/v/n${n}.md`;
 describe("TabsService at the tab limit (#1622)", () => {
   let tabs: TabsService;
   let fake: FakeBackend;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;

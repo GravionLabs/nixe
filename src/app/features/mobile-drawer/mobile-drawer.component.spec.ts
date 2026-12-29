@@ -3,12 +3,10 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { backend } from "../../core/file/backend";
@@ -24,6 +22,8 @@ class StubSearchComponent {}
 class StubBookmarksComponent {}
 @Component({ selector: "app-tasks", template: "tasks" })
 class StubTasksComponent {}
+@Component({ selector: "app-tags", template: "tags" })
+class StubTagsComponent {}
 @Component({ selector: "app-bases", template: "bases" })
 class StubBasesComponent {}
 @Component({ selector: "app-git", template: "git" })
@@ -41,6 +41,7 @@ const STUBS = [
   StubSearchComponent,
   StubBookmarksComponent,
   StubTasksComponent,
+  StubTagsComponent,
   StubBasesComponent,
   StubGitComponent,
   StubHistoryComponent,
@@ -59,10 +60,6 @@ function command(id: string) {
 }
 
 describe("MobileDrawerComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   afterEach(() => vi.restoreAllMocks());
 
   it("is the content of the drawer only: the sheet around it is the shell's", () => {
@@ -80,6 +77,7 @@ describe("MobileDrawerComponent", () => {
       "Search",
       "Bookmarks",
       "Tasks",
+      "Tags",
       "Bases",
     ]);
     expect(r.q("footer .settings")?.textContent?.trim()).toBe("Settings");
@@ -98,7 +96,7 @@ describe("MobileDrawerComponent", () => {
       expect(button.querySelector("svg[aria-hidden='true'] path")?.getAttribute("d")).toBeTruthy();
     }
     const icons = r.all("hx-select-button path").map((p) => p.getAttribute("d"));
-    expect(new Set(icons).size).toBe(5);
+    expect(new Set(icons).size).toBe(6);
     r.sections()[1].dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     r.sections()[1].dispatchEvent(new MouseEvent("mouseenter"));
     await vi.waitFor(() =>
@@ -127,6 +125,7 @@ describe("MobileDrawerComponent", () => {
 
   it.each([
     ["tasks", "Tasks", "app-tasks"],
+    ["tags", "Tags", "app-tags"],
     ["bases", "Bases", "app-bases"],
     ["git", "Git", "app-git"],
     ["history", "Note history", "app-history"],
@@ -145,10 +144,10 @@ describe("MobileDrawerComponent", () => {
     const r = render({ git: true });
     r.drawer.section.set("history");
     r.show();
-    expect(r.sections()).toHaveLength(7);
+    expect(r.sections()).toHaveLength(8);
     r.gitAvailable.set(false);
     r.fixture.detectChanges();
-    expect(r.sections()).toHaveLength(5);
+    expect(r.sections()).toHaveLength(6);
     expect(r.q("app-history")).toBeNull();
     expect(r.q("app-sidebar")).not.toBeNull();
   });

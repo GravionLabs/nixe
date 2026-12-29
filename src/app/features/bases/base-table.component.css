@@ -1,0 +1,42 @@
+:host {
+  display: contents;
+}
+
+.table {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.group {
+  text-align: left;
+}
+
+.count {
+  margin-left: var(--h-space-1);
+  color: var(--h-text-muted-color);
+  font-weight: 400;
+}
+
+.summary {
+  display: block;
+  font-weight: 400;
+}
+
+.summary-name {
+  margin-right: var(--h-space-1);
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-xs);
+}
+
+.rename-error {
+  color: var(--h-red-500);
+  font-size: var(--h-font-size-xs);
+  font-weight: 400;
+}
+
+/* A ```base block in a note: the table scrolls inside it. */
+:host-context(app-base.embedded) .table {
+  flex: none;
+  max-height: 70vh;
+}

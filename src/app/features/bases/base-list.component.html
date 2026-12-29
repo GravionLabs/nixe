@@ -1,0 +1,67 @@
+<div class="list-scroll">
+  <div class="list" role="region" [attr.aria-label]="name">
+    @for (section of sections; track section.key) {
+      @if (section.group; as group) {
+        <h3 class="group">
+          {{ group.label }}: {{ group.value }} <span class="count">{{ group.count }}</span>
+        </h3>
+      }
+      @if (section.items.length) {
+        @if (list.markers === "number") {
+          <ol class="items">
+            @for (item of section.items; track item.key) {
+              <li><ng-container *ngTemplateOutlet="entry; context: { item: item }" /></li>
+            }
+          </ol>
+        } @else {
+          <ul class="items" [class.plain]="list.markers === 'none'">
+            @for (item of section.items; track item.key) {
+              <li><ng-container *ngTemplateOutlet="entry; context: { item: item }" /></li>
+            }
+          </ul>
+        }
+      }
+    } @empty {
+      <p class="message" i18n="@@base.noFiles">No files</p>
+    }
+  </div>
+</div>
+
+<ng-template #entry let-item="item">
+  <span class="value main">
+    <app-base-value
+      [cell]="item.main"
+      (opened)="opened.emit($event)"
+      (openedUrl)="openedUrl.emit($event)"
+    />
+  </span>
+  @if (list.indentProperties) {
+    @if (item.rest.length) {
+      <ul class="properties">
+        @for (property of item.rest; track $index) {
+          <li>
+            <span class="label">{{ property.label }}: </span>
+            <span class="value">
+              <app-base-value
+                [cell]="property.cell"
+                (opened)="opened.emit($event)"
+                (openedUrl)="openedUrl.emit($event)"
+              />
+            </span>
+          </li>
+        }
+      </ul>
+    }
+  } @else {
+    @for (property of item.rest; track $index) {
+      <span class="separator">{{ spaced(list.separator) }}</span>
+      <span class="value">
+        <app-base-value
+          [cell]="property.cell"
+          (opened)="opened.emit($event)"
+          (openedUrl)="openedUrl.emit($event)"
+        />
+      </span>
+    }
+  }
+</ng-template>

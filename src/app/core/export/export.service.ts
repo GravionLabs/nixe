@@ -1,6 +1,6 @@
 import { Injectable, inject } from "@angular/core";
-import { open, save } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import { backend, type ExportRequest, type FolderNote } from "../file/backend";
 import { MarkdownService } from "../markdown/markdown.service";
 import { MermaidRenderer } from "../markdown/mermaid-renderer";
@@ -41,6 +41,7 @@ export class FolderExportError extends Error {
 /** Exports one note as a standalone HTML file, or prints it (PDF through "Save as PDF"). */
 @Injectable({ providedIn: "root" })
 export class ExportService {
+  private readonly dialog = inject(DialogService);
   private readonly markdown = inject(MarkdownService);
   private readonly settings = inject(SettingsService);
   private readonly doc = inject(DocumentService);
@@ -74,7 +75,7 @@ export class ExportService {
       await printHtml(html);
       return null;
     }
-    const target = await save({
+    const target = await this.dialog.save({
       title: $localize`:@@export.dialog.html.title:Export as HTML`,
       defaultPath: `${noteTitle(path)}.html`,
       filters: [{ name: "HTML", extensions: ["html"] }],
@@ -88,13 +89,13 @@ export class ExportService {
   async exportSite(): Promise<{ out: string; pages: number } | null> {
     const root = this.workspace.vaultRoot();
     if (!root) throw new Error($localize`:@@export.error.noVault:No vault is open`);
-    const folder = await open({
+    const folder = await this.dialog.open({
       title: $localize`:@@export.dialog.site.folder.title:Folder to publish`,
       directory: true,
       defaultPath: root,
     });
     if (typeof folder !== "string") return null;
-    const out = await open({
+    const out = await this.dialog.open({
       title: $localize`:@@export.dialog.site.out.title:Write the site into`,
       directory: true,
       defaultPath: root,

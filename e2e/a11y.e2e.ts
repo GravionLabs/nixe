@@ -27,7 +27,7 @@ const phoneNote = async (page: Page): Promise<void> => {
   await expect(page.locator("app-note-bar")).toBeVisible();
 };
 
-/** Two books and their base with a table and a cards view; the demo vault has no base. */
+/** Two books and their base with a table, a cards, a list and a kanban view; the demo vault has no base. */
 const BOOKS: Record<string, string> = {
   "Books.base": `filters: type == "book"
 views:
@@ -37,6 +37,13 @@ views:
   - type: cards
     name: Shelf
     image: note.cover
+    order: [file.name, author]
+  - type: list
+    name: Reading list
+    order: [file.name, author]
+  - type: kanban
+    name: Board
+    groupBy: { property: author, direction: ASC }
     order: [file.name, author]
 `,
   "Books/Emma.md": `---\ntype: book\nauthor: Jane Austen\ncover: "#7a5c99"\n---\n\n# Emma\n`,
@@ -105,6 +112,13 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     const canvas = page.getByRole("img", { name: "Graph of the notes and their links" });
     await expect(canvas.or(page.getByText("The graph needs WebGL")).first()).toBeVisible();
   },
+  "phone-drawer-tags": async (page) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Menu" }).click();
+    const drawer = page.locator("app-mobile-drawer");
+    await drawer.getByRole("button", { name: "Tags", exact: true }).click();
+    await expect(drawer.getByRole("treeitem").first()).toBeVisible();
+  },
   "new-vault": async (page) => {
     await openPalette(page);
     await page.getByRole("combobox").fill(">New vault");
@@ -168,12 +182,40 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     await openView(page, "tasks");
     await expect(page.getByRole("checkbox", { name: "A graph of the notes" })).toBeVisible();
   },
+  tags: async (page) => {
+    await openView(page, "tags");
+    const tree = page.getByRole("tree", { name: "Tags" });
+    await expect(tree.getByRole("treeitem").first()).toBeVisible();
+  },
+  // With both hints: the vault has no Git, and the new name exists.
+  "tag-rename": async (page) => {
+    await ready(page, { fake: true, script: { ...FAKE_VAULT, git_vault_status: null } });
+    await openView(page, "tags");
+    await page.getByRole("button", { name: "Actions for tag work" }).click();
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Rename tag" });
+    await dialog.getByRole("textbox", { name: "New name" }).fill("home");
+    await expect(dialog.getByText("cannot be undone")).toBeVisible();
+    await expect(dialog.getByText("both become one")).toBeVisible();
+  },
   "base-table": openBase,
   "base-cards": async (page) => {
     await openBase(page);
     await page.getByText("Shelf", { exact: true }).click();
     const cards = page.getByRole("region", { name: "Books.base" });
     await expect(cards.getByRole("article")).toHaveCount(2);
+  },
+  "base-list": async (page) => {
+    await openBase(page);
+    await page.getByText("Reading list", { exact: true }).click();
+    const list = page.getByRole("region", { name: "Books.base" });
+    await expect(list.getByRole("listitem")).toHaveCount(2);
+  },
+  "base-kanban": async (page) => {
+    await openBase(page);
+    await page.getByText("Board", { exact: true }).click();
+    const board = page.getByRole("region", { name: "Books.base" });
+    await expect(board.getByRole("article")).toHaveCount(2);
   },
   "vault-health": async (page) => {
     await ready(page, { fake: true, script: { ...FAKE_VAULT, vault_health: HEALTH } });

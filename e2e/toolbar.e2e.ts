@@ -253,7 +253,7 @@ test.describe("properties toggle", () => {
     for (const pressed of ["true", "false"]) {
       await openPalette(page);
       await page.getByRole("combobox").fill(">Toggle properties");
-      await page.getByRole("button", { name: /^Toggle properties\b/ }).click();
+      await page.getByRole("option", { name: /^Toggle properties\b/ }).click();
       await expect(toggle(page)).toHaveAttribute("aria-pressed", pressed);
       if (pressed === "true") await expect(folded(page)).toBeVisible();
       else await expect(folded(page)).toHaveCount(0);

@@ -5,8 +5,6 @@ import { TestBed } from "@angular/core/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 import { backend } from "../../core/file/backend";
 import type { BaseSort } from "../../core/file/backend";
@@ -86,6 +84,22 @@ describe("BaseComponent in a note", () => {
     }
   });
 
+  it("offers no Group by on a board in a base block or an embed", async () => {
+    fakeBackend(async () => ({
+      ...table("Dune"),
+      kanban: { image: false, imageFit: "cover", imageAspectRatio: 1, columnWidth: 300 },
+    }));
+    for (const block of [
+      { source: "views:\n  - type: kanban\n", note: "/vault/Home.md", choice: choice() },
+      { embed: "Library.base", note: "/vault/Home.md", choice: choice() },
+    ]) {
+      const { fixture, el } = renderBlock(block, ["Library.base", "Home.md"]);
+      await settle(fixture);
+      expect(el.querySelector("app-base-kanban")).not.toBeNull();
+      expect(el.querySelector(".group-by")).toBeNull();
+    }
+  });
+
   it("keeps a clicked sort as a choice of the moment in a block, and writes no file", async () => {
     const queries: (BaseSort | null)[] = [];
     fakeBackend(async (_source, _view, sort) => {
@@ -144,5 +158,23 @@ describe("BaseComponent in a note", () => {
     ]);
     missing.fixture.detectChanges();
     expect(missing.el.querySelector(".edit-base")).toBeNull();
+  });
+
+  it.each([
+    ["reading view", false],
+    ["live preview", true],
+  ])("shows the HTML of a formula in the %s", async (_, editable) => {
+    const base = onlyFileName();
+    fakeBackend(async () => ({
+      ...base,
+      columns: [{ id: "formula.x", label: "x" }],
+      rows: [{ ...base.rows[0]!, cells: [{ type: "html", value: "<b>bold</b>" }] }],
+    }));
+    const { fixture, el } = renderBlock(
+      { source: "views: []", note: "/vault/Home.md", choice: choice(), editable },
+      ["Home.md"],
+    );
+    await settle(fixture);
+    expect(el.querySelector("td b")!.textContent).toBe("bold");
   });
 });

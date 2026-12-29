@@ -1,0 +1,146 @@
+<div class="table" (contextmenu)="sorting.headerContextMenu($event, sortMenu)">
+  <hx-data-table
+    [value]="rows"
+    [columns]="columns"
+    dataKey="key"
+    [lazy]="true"
+    [lazyLoadOnInit]="false"
+    [sortField]="sorting.field()"
+    [sortOrder]="sorting.order()"
+    (lazyLoad)="sorting.sortBy($event)"
+    [ariaLabel]="name"
+    emptyMessage="No files"
+    i18n-emptyMessage="@@base.noFiles"
+  >
+    @for (column of columns; track column.field) {
+      <ng-template [hxColumnHeader]="column.field">
+        <button
+          hx-button
+          type="button"
+          class="sort-menu"
+          variant="text"
+          severity="secondary"
+          size="small"
+          iconOnly
+          aria-haspopup="menu"
+          [attr.aria-label]="sorting.menuLabel"
+          [hx-tooltip]="sorting.menuLabel"
+          (click)="sorting.openMenu($event, column.field, sortMenu)"
+        >
+          <span class="hx-button-icon" aria-hidden="true">⋮</span>
+        </button>
+        @if (canAddColumn && $last) {
+          <button
+            hx-button
+            type="button"
+            class="add-column"
+            variant="text"
+            severity="secondary"
+            size="small"
+            iconOnly
+            aria-haspopup="dialog"
+            [attr.aria-label]="text.addColumn()"
+            [hx-tooltip]="text.addColumn()"
+            (click)="picker.open($event, columnPicker)"
+          >
+            <span class="hx-button-icon" aria-hidden="true">+</span>
+          </button>
+        }
+      </ng-template>
+    }
+    <ng-template hxTableBody let-row>
+      @if (row.group; as group) {
+        @let span = headingSpan(group.summaries);
+        <th class="group" scope="rowgroup" [attr.colspan]="span">
+          {{ group.label }}: {{ group.value }} <span class="count">{{ group.count }}</span>
+          <!-- The first column has no cell of its own beside the heading. -->
+          @if (group.summaries?.[0]; as entry) {
+            <ng-container *ngTemplateOutlet="summary; context: { $implicit: entry }" />
+          }
+        </th>
+        @if (span < columns.length) {
+          @for (entry of group.summaries?.slice(span); track $index) {
+            <td class="group-summary">
+              @if (entry) {
+                <ng-container *ngTemplateOutlet="summary; context: { $implicit: entry }" />
+              }
+            </td>
+          }
+        }
+      } @else {
+        @for (cell of row.cells; track $index) {
+          <td>
+            @if (cell.note && cell.note === noteNaming.naming()) {
+              <input
+                hx-input
+                size="small"
+                #noteInput
+                type="text"
+                aria-label="Name of the new note"
+                i18n-aria-label="@@base.newNote.label"
+                [value]="stemOf(cell.note)"
+                [attr.aria-invalid]="noteNaming.error() ? true : null"
+                (input)="noteNaming.error.set(null)"
+                (keydown.enter)="noteNaming.commit(cell.note, noteInput)"
+                (keydown.escape)="noteNaming.naming.set(null)"
+                (blur)="noteNaming.commit(cell.note, noteInput)"
+              />
+              @if (noteNaming.error(); as reason) {
+                <span class="rename-error" role="alert">{{ reason }}</span>
+              }
+            } @else if (cell.edit; as edit) {
+              <app-base-cell
+                [editor]="edit.editor"
+                [property]="edit.property"
+                [value]="edit.value"
+                [text]="cell.text"
+                [label]="edit.label"
+                (changed)="cellEdits.edit(row.path, edit, $event)"
+              />
+            } @else {
+              <app-base-value
+                [cell]="cell"
+                (opened)="opened.emit($event)"
+                (openedUrl)="openedUrl.emit($event)"
+              />
+            }
+          </td>
+        }
+      }
+    </ng-template>
+    @if (summaries) {
+      <ng-template hxTableFooter>
+        @for (entry of summaries; track $index) {
+          <td>
+            @if (entry) {
+              <ng-container *ngTemplateOutlet="summary; context: { $implicit: entry }" />
+            }
+          </td>
+        }
+      </ng-template>
+    }
+  </hx-data-table>
+  <ng-template #summary let-entry>
+    <span class="summary">
+      <span class="summary-name">{{ entry.name }}</span>
+      <app-base-value [cell]="entry.cell" />
+    </span>
+  </ng-template>
+  <hx-menu popup [ariaLabel]="sorting.menuLabel" [model]="sorting.menuItems()" #sortMenu />
+</div>
+<hx-popover #columnPicker [ariaLabel]="text.addColumn()">
+  <hx-listbox
+    #columnList
+    class="column-list"
+    filter
+    scrollHeight="16rem"
+    [ariaLabel]="text.addColumn()"
+    [filterPlaceholder]="text.filter()"
+    [emptyMessage]="text.noColumns()"
+    [options]="picker.options()"
+    optionLabel="label"
+    optionValue="value"
+    (keydown.arrowdown)="picker.toList($event, columnList)"
+    (valueChange)="picker.add($event, columnPicker, columnList)"
+  />
+</hx-popover>

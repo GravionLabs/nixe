@@ -43,31 +43,39 @@ export class BaseColumnPicker {
     private readonly writer: BaseWriter,
   ) {}
 
-  /** What `order` can get: properties, `file.` fields and formulas, without the shown columns. */
-  readonly options = computed<ColumnOption[]>(() => {
-    const columns = this.result()?.columns ?? [];
-    const ids = new Set(columns.map((c) => c.id));
-    const properties = new Set(
-      columns.flatMap((c) => (c.property ? [c.property.toLowerCase()] : [])),
-    );
+  /** The properties of the notes, the `file.` fields and the formulas of the base, once each. */
+  readonly all = computed<ColumnOption[]>(() => {
     const options: ColumnOption[] = [
-      ...this.vaultProperties()
-        .filter((name) => !properties.has(name.toLowerCase()))
-        .map((name) => ({ label: name, value: propertyColumn(name) })),
+      ...this.vaultProperties().map((name) => ({ label: name, value: propertyColumn(name) })),
       ...FILE_FIELDS.map((field) => ({ label: field, value: field })),
       ...this.formulas().map((name) => ({ label: `formula.${name}`, value: `formula.${name}` })),
     ];
-    return options.filter(
-      (option, i) =>
+    return options.filter((option, i) => options.findIndex((o) => o.value === option.value) === i);
+  });
+
+  /** What `order` can get: all of them without the shown columns. */
+  readonly options = computed<ColumnOption[]>(() => {
+    const columns = this.result()?.columns ?? [];
+    const ids = new Set(columns.map((c) => c.id));
+    const shown = new Set(
+      columns.flatMap((c) => (c.property ? [propertyColumn(c.property.toLowerCase())] : [])),
+    );
+    return this.all().filter(
+      (option) =>
+        !shown.has(option.value.toLowerCase()) &&
         !ids.has(option.value) &&
-        !ids.has(formulaBracketed(option.value)) &&
-        options.findIndex((o) => o.value === option.value) === i,
+        !ids.has(formulaBracketed(option.value)),
     );
   });
 
   /** The **+**: opens the list of the columns that can be added. */
   async open(event: Event, picker: HxPopover): Promise<void> {
     picker.toggle(event);
+    await this.load();
+  }
+
+  /** Reads the property names of the notes. */
+  async load(): Promise<void> {
     try {
       const properties = await backend.properties();
       this.vaultProperties.set(properties.map((p) => p.name));

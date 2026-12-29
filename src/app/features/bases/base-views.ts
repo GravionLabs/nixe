@@ -1,8 +1,8 @@
-import { afterNextRender, computed, signal } from "@angular/core";
+import { afterNextRender, computed, inject, signal } from "@angular/core";
 import type { Injector, Signal, WritableSignal } from "@angular/core";
 import type { HxMenu, HxMenuItem } from "@gravionlabs/helix-ui";
-import { ask } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../../core/dialog/dialog.service";
 import { backend } from "../../core/file/backend";
 import type { BaseResult, BaseView } from "../../core/file/backend";
 import { commandErrorMessage } from "../../core/i18n/command-error";
@@ -39,6 +39,7 @@ export class BaseViews {
   );
 
   readonly canEdit: Signal<boolean>;
+  private readonly dialogs = inject(DialogService);
 
   constructor(private readonly context: ViewsHost) {
     this.canEdit = context.canEdit;
@@ -74,7 +75,13 @@ export class BaseViews {
   /** The entries of the menu of the view `menuView`. */
   readonly menuItems = computed<HxMenuItem[]>(() => {
     const index = this.menuView();
-    const cards = this.context.views()[index]?.type === "cards";
+    const current = this.context.views()[index]?.type;
+    const types = [
+      { type: "table", label: $localize`:@@base.view.showTable:Show as table` },
+      { type: "cards", label: $localize`:@@base.view.showCards:Show as cards` },
+      { type: "list", label: $localize`:@@base.view.showList:Show as list` },
+      { type: "kanban", label: $localize`:@@base.view.showKanban:Show as kanban` },
+    ] as const;
     return [
       {
         label: $localize`:@@base.view.rename:Rename`,
@@ -84,15 +91,9 @@ export class BaseViews {
         label: $localize`:@@base.view.duplicate:Duplicate`,
         command: () => void this.duplicate(index),
       },
-      cards
-        ? {
-            label: $localize`:@@base.view.showTable:Show as table`,
-            command: () => void this.setType(index, "table"),
-          }
-        : {
-            label: $localize`:@@base.view.showCards:Show as cards`,
-            command: () => void this.setType(index, "cards"),
-          },
+      ...types
+        .filter((t) => t.type !== current)
+        .map((t) => ({ label: t.label, command: () => void this.setType(index, t.type) })),
       {
         label: $localize`:@@base.view.delete:Delete`,
         disabled: this.context.views().length < 2,
@@ -188,7 +189,10 @@ export class BaseViews {
         throw new Error(
           $localize`:@@base.view.unlinkable:A view that is embedded cannot have [ ] | # or a leading ^ in its name.`,
         );
-      if (changes.length > 0 && !(await ask(this.relinkMessage(changes), this.relinkOptions())))
+      if (
+        changes.length > 0 &&
+        !(await this.dialogs.ask(this.relinkMessage(changes), this.relinkOptions()))
+      )
         return false;
       if (!(await this.context.writer.apply({ kind: "renameView", view: index, name }))) {
         this.cancelRename();
@@ -240,7 +244,7 @@ export class BaseViews {
     this.beginRename(index + 1);
   }
 
-  async setType(index: number, type: "table" | "cards"): Promise<void> {
+  async setType(index: number, type: "table" | "cards" | "list" | "kanban"): Promise<void> {
     await this.context.writer.apply({ kind: "setViewType", view: index, type });
   }
 
@@ -259,7 +263,7 @@ export class BaseViews {
         shown.push(
           $localize`:@@base.view.relink.more:… and ${notes.length - shown.length}:count: more`,
         );
-      const ok = await ask(
+      const ok = await this.dialogs.ask(
         $localize`:@@base.view.deleteEmbedded:The view ${name}:name: is embedded or linked in ${notes.length}:count: note(s). They will show it as missing.\n\n${shown.join("\n")}:list:`,
         {
           title: $localize`:@@base.view.deleteTitle:Delete view`,

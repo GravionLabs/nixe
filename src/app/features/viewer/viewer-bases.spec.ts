@@ -2,16 +2,9 @@
 import "@angular/compiler";
 import { Input, ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openPath: vi.fn(),
-  openUrl: vi.fn(),
-  revealItemInDir: vi.fn(),
-}));
 
 import { fakeBackend } from "../../../testing/fake-backend";
 import { backend } from "../../core/file/backend";
@@ -173,10 +166,6 @@ function render(
 }
 
 describe("ViewerComponent base blocks", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("shows the base of a block with its view switcher, with the note as `this`", async () => {
     fakeBase();
     const view = render();

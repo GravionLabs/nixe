@@ -2,20 +2,13 @@
 import "@angular/compiler";
 import { Input, ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
   convertFileSrc: (path: string) => `asset://${path}`,
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openPath: vi.fn(),
-  openUrl: vi.fn(),
-  revealItemInDir: vi.fn(),
-}));
 
 import { DocumentService } from "../../core/file/document.service";
 import { FoldStateService } from "../../core/fold/fold-state.service";
@@ -121,10 +114,6 @@ function setup(
 }
 
 describe("the plugin processors of the viewer", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("run on the rendered note and their children unload when the viewer closes", async () => {
     const { fixture, child, run, release, settle } = setup();
     release();

@@ -2,9 +2,8 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxMessageService } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 const events = vi.hoisted(() => ({ handler: null as null | ((e: { payload: unknown }) => void) }));
@@ -61,8 +60,6 @@ describe("ScriptTriggersService", () => {
   let offered: OfferedFile[];
 
   const calls = (command: string) => invoke.mock.calls.filter((c) => c[0] === command);
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     platform.kind = "desktop";

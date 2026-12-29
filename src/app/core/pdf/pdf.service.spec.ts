@@ -2,7 +2,6 @@
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke, platform } = vi.hoisted(() => ({
@@ -11,7 +10,6 @@ const { invoke, platform } = vi.hoisted(() => ({
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@gravionlabs/helix-app", () => ({
   getHxPlatform: () => platform.kind,
   getHxPlatformKind: (p: string) => p,
@@ -22,7 +20,6 @@ import { PdfService } from "./pdf.service";
 
 describe("PdfService", () => {
   beforeAll(async () => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
     // Node has no module worker: PDF.js runs its worker in this thread when it finds it loaded.
     (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker =
       await import("pdfjs-dist/legacy/build/pdf.worker.mjs");

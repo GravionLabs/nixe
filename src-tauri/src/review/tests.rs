@@ -5,6 +5,8 @@ use crate::test_dir::TestDir;
 mod atomic;
 mod crlf;
 mod lfs;
+#[cfg(unix)]
+mod linked;
 mod remote;
 mod unfinished_merge;
 mod vault_lock;

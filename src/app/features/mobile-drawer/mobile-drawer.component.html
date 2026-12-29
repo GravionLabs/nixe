@@ -137,6 +137,9 @@
       @case ("tasks") {
         <app-tasks class="fill" (failed)="failed.emit($event)" />
       }
+      @case ("tags") {
+        <app-tags class="fill" />
+      }
       @case ("bases") {
         <app-bases class="fill" (failed)="failed.emit($event)" />
       }

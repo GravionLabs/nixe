@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "../commands/command-registry";
 import { GitService } from "../git/git.service";
@@ -31,8 +30,6 @@ describe("ShellService", () => {
   const view = signal<string | null>(null);
   let shell: ShellService;
   let commands: CommandRegistry;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     activeView.set("files");
@@ -70,7 +67,7 @@ describe("ShellService", () => {
       expect(drawer.section()).toBe(section);
     });
 
-    it.each(["tasks", "bases"])("opens the drawer when %s is shown", (id) => {
+    it.each(["tasks", "tags", "bases"])("opens the drawer when %s is shown", (id) => {
       TestBed.inject(MobileShellService).active.set(true);
       const drawer = TestBed.inject(MobileDrawerService);
       shell.show(id);
@@ -191,6 +188,7 @@ describe("ShellService", () => {
         "graph",
         "bases",
         "tasks",
+        "tags",
         "git",
         "history",
         "scripts",

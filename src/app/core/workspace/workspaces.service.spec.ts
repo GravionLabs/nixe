@@ -2,14 +2,13 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import type { Workspace } from "../file/backend";
-import { open } from "@tauri-apps/plugin-dialog";
 
 import { backend } from "../file/backend";
 import { CommandRegistry } from "../commands/command-registry";
@@ -30,11 +29,10 @@ describe("WorkspacesService", () => {
   let stored: Map<string, Workspace>;
   let vaultStored: Map<string, Workspace>;
 
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
+  let dialog: DialogFake;
 
   beforeEach(() => {
+    dialog = new DialogFake();
     localStorage.clear();
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn() });
     stored = new Map();
@@ -70,7 +68,10 @@ describe("WorkspacesService", () => {
     vi.spyOn(backend, "workspaceDelete").mockImplementation(async (n) => void stored.delete(n));
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [{ provide: DocumentService, useValue: { path: signal(null), open: vi.fn() } }],
+      providers: [
+        { provide: DialogService, useValue: dialog },
+        { provide: DocumentService, useValue: { path: signal(null), open: vi.fn() } },
+      ],
     });
     service = TestBed.inject(WorkspacesService);
     workspace = TestBed.inject(WorkspaceService);
@@ -207,7 +208,7 @@ describe("WorkspacesService", () => {
 
     beforeEach(async () => {
       await workspace.openFolder("/a", { openDefaultPage: false });
-      vi.mocked(open).mockResolvedValue("/home/u/Documents/Books");
+      dialog.path = "/home/u/Documents/Books";
     });
 
     it("adds a folder elsewhere at once, with its absolute path", async () => {

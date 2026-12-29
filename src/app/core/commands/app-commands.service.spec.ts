@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setHxPlatform } from "@gravionlabs/helix-app";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import { SavedSearchesService } from "../index/saved-searches.service";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
@@ -10,6 +12,7 @@ import { GraphService } from "../graph/graph.service";
 import { MindMapService } from "../mind-map/mind-map.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { FocusService } from "../shell/focus.service";
+import { ShellService } from "../shell/shell.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
@@ -25,15 +28,7 @@ import { viewCommands } from "./view.commands";
 import { windowCommands } from "./window.commands";
 import { DEFAULT_TOOLBAR_COMMANDS, TOOLBAR_SEPARATOR } from "../settings/toolbar-core";
 
-const dialog = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", async (original) => ({
-  ...(await original<object>()),
-  open: dialog.open,
-}));
-
 describe("the commands of the app by topic", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   beforeEach(() => {
     TestBed.resetTestingModule();
     provideCommandStubs();
@@ -56,6 +51,10 @@ describe("the commands of the app by topic", () => {
         "daily-note",
         "daily-previous",
         "daily-next",
+        "weekly-note",
+        "monthly-note",
+        "weekly-of-note",
+        "monthly-of-note",
         "insert-template",
         "undo-vault-operation",
         "open-settings",
@@ -93,6 +92,22 @@ describe("the commands of the app by topic", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
     expect(offered()).toEqual([]);
     vi.restoreAllMocks();
+  });
+
+  it("opens the Tags view from Show tags on iOS too, only in a vault (#2107)", async () => {
+    // The commands read the platform from `data-platform`, and do so when they are built.
+    setHxPlatform("ios");
+    onTestFinished(() => document.documentElement.removeAttribute("data-platform"));
+    let vault: string | null = null;
+    const show = vi.fn();
+    TestBed.overrideProvider(ShellService, { useValue: { show } });
+    TestBed.overrideProvider(WorkspaceService, { useValue: { vaultRoot: () => vault } });
+    const command = TestBed.runInInjectionContext(noteCommands).find((c) => c.id === "show-tags")!;
+    expect(command.when?.()).toBe(false);
+    vault = "/v";
+    expect(command.when?.()).toBe(true);
+    await command.run();
+    expect(show).toHaveBeenCalledWith("tags");
   });
 
   it("saves the search, only in a vault, and says when it is empty", () => {
@@ -178,6 +193,7 @@ describe("the commands of the app by topic", () => {
       "show-bookmarks",
       "show-bases",
       "show-tasks",
+      "show-tags",
       "show-links",
       "show-graph",
       "show-local-graph",
@@ -326,24 +342,27 @@ describe("the commands of the app by topic", () => {
         run: (action: () => Promise<unknown>) => action().catch((e: unknown) => errors.push(e)),
       },
     });
+    const dialog = new DialogFake();
+    const open = vi.spyOn(dialog, "open");
+    TestBed.overrideProvider(DialogService, { useValue: dialog });
     const command = TestBed.runInInjectionContext(formatCommands).find(
       (c) => c.id === "insert-attachment",
     )!;
 
-    dialog.open.mockResolvedValueOnce(null);
+    open.mockResolvedValueOnce(null);
     await command.run();
     expect(attachPaths).not.toHaveBeenCalled();
 
-    dialog.open.mockResolvedValueOnce(["/a.png", "/b.pdf"]);
+    open.mockResolvedValueOnce(["/a.png", "/b.pdf"] as never);
     await command.run();
-    expect(dialog.open).toHaveBeenLastCalledWith({ multiple: true, directory: false });
+    expect(open).toHaveBeenLastCalledWith({ multiple: true, directory: false });
     expect(attachPaths).toHaveBeenCalledExactlyOnceWith(["/a.png", "/b.pdf"], {
       belowFrontmatter: true,
     });
 
     const failure = new Error("no space");
     attachPaths.mockRejectedValueOnce(failure);
-    dialog.open.mockResolvedValueOnce(["/a.png"]);
+    open.mockResolvedValueOnce(["/a.png"] as never);
     await command.run();
     expect(errors).toEqual([failure]);
   });

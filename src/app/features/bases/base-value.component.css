@@ -18,3 +18,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* As high as 160 px and as wide as its place, in its own proportions. */
+.image {
+  max-width: 100%;
+  max-height: 160px;
+  vertical-align: middle;
+}

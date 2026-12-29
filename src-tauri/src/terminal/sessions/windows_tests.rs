@@ -18,6 +18,7 @@ fn open_cmd(sessions: &Sessions, args: &[&str]) -> (u64, Receiver<(u64, Event)>)
         program: "cmd.exe".into(),
         args: args.iter().map(|a| a.to_string()).collect(),
         path: None,
+        env: Vec::new(),
     };
     // Only a working directory that exists; nothing is created in it.
     let id = sessions

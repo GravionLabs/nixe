@@ -12,7 +12,7 @@ use crate::moment::DEFAULT_FORMAT;
 pub use crate::moment::{expand_template, format_moment, Locale};
 use crate::{fileops, write};
 
-/// The vault-relative path of the daily note of `now`; refuses a path outside the vault.
+/// The vault-relative path of the note that `config` names for `now`; refuses a path outside the vault.
 pub fn daily_path(
     root: &Path,
     config: &fileops::DailyNotesConfig,
@@ -52,21 +52,34 @@ pub(crate) fn ensure_with(
     config: &fileops::DailyNotesConfig,
     now: &DateTime<FixedOffset>,
 ) -> Result<PathBuf, CliError> {
-    let rel = daily_path(root, config, now)?;
+    ensure_named(root, config, now, now)
+}
+
+/// Creates the note that `config` names for the moment `named` when it does not exist; its template
+/// is filled with `filled`. Returns its path.
+pub(crate) fn ensure_named(
+    root: &Path,
+    config: &fileops::DailyNotesConfig,
+    named: &DateTime<FixedOffset>,
+    filled: &DateTime<FixedOffset>,
+) -> Result<PathBuf, CliError> {
+    let rel = daily_path(root, config, named)?;
     let target = root.join(&rel);
     if target.is_file() {
         return Ok(target);
     }
-    let text = new_text(root, config, &rel, now)?;
+    let text = new_text(root, config, &rel, filled)?;
     if let Some(dir) = target.parent() {
         fileops::create_dir(root, dir).map_err(failed)?;
     }
     let write_root = write::write_root(Some(root), None, &target).map_err(failed)?;
-    write::write_text_file(&write_root, &target, &text).map_err(failed)?;
+    // A note that another program created meanwhile stays.
+    write::rewrite_text_file(&write_root, &target, None, &text, |_| write::Again::Keep)
+        .map_err(failed)?;
     Ok(target)
 }
 
-/// The text a missing daily note `rel` starts with: the expanded template, else nothing.
+/// The text a missing note `rel` starts with: the expanded template, else nothing.
 pub(crate) fn new_text(
     root: &Path,
     config: &fileops::DailyNotesConfig,
@@ -74,16 +87,7 @@ pub(crate) fn new_text(
     now: &DateTime<FixedOffset>,
 ) -> Result<String, CliError> {
     let template = match &config.template {
-        Some(t) => {
-            let t = if t.to_lowercase().ends_with(".md") {
-                t.clone()
-            } else {
-                format!("{t}.md")
-            };
-            let file = root.join(&t);
-            std::fs::read_to_string(&file)
-                .map_err(|e| CliError::Failed(format!("template {t}: {e}")))?
-        }
+        Some(t) => fileops::read_template(root, t).map_err(CliError::Failed)?,
         None => String::new(),
     };
     let title = Path::new(rel)
@@ -111,19 +115,32 @@ fn run_with(
     append: Option<&str>,
     now: DateTime<FixedOffset>,
     out: &mut dyn Write,
-    mut compose: impl FnMut(String, &str) -> String,
+    compose: impl FnMut(String, &str) -> String,
 ) -> Result<(), CliError> {
     let target = ensure(root, &now)?;
+    append_or_open(root, &target, append, out, compose, open_in_viewer)
+}
+
+/// Appends the text to the existing note `target`, or opens the note with `open` when there is
+/// none; prints its path.
+pub(crate) fn append_or_open(
+    root: &Path,
+    target: &Path,
+    append: Option<&str>,
+    out: &mut dyn Write,
+    mut compose: impl FnMut(String, &str) -> String,
+    open: impl FnOnce(&Path) -> Result<(), CliError>,
+) -> Result<(), CliError> {
     if let Some(text) = append {
         if text.is_empty() {
             return Err(CliError::Usage("nothing to append".into()));
         }
-        let write_root = write::write_root(Some(root), None, &target).map_err(failed)?;
-        write::update_text_file(&write_root, &target, |old| compose(old, text)).map_err(failed)?;
+        let write_root = write::write_root(Some(root), None, target).map_err(failed)?;
+        write::update_text_file(&write_root, target, |old| compose(old, text)).map_err(failed)?;
     }
     writeln!(out, "{}", target.display()).map_err(failed)?;
     if append.is_none() {
-        open_in_viewer(&target)?;
+        open(target)?;
     }
     Ok(())
 }
@@ -381,5 +398,67 @@ mod tests {
         let err = run(&root, Some("x"), at(2026, 3, 2, 1, 1), &mut Vec::new()).unwrap_err();
         assert!(matches!(err, CliError::Failed(m) if m.contains("Nope")));
         assert!(!root.join("2026-03-02.md").exists());
+    }
+    /// A template that is a link out of the vault, and one in a folder that is, with the text of
+    /// the file outside; each with the `daily.template` that names it.
+    #[cfg(unix)]
+    #[test]
+    fn a_template_linked_from_outside_the_vault_is_refused() {
+        use std::os::unix::fs::symlink;
+        for (link, target, template) in [
+            ("Daily.md", "outside/key", "Daily"),
+            ("Templates", "outside", "Templates/Daily"),
+        ] {
+            let base = tmp("linked");
+            let root = base.join("vault");
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::create_dir_all(base.join("outside")).unwrap();
+            for name in ["key", "Daily.md"] {
+                std::fs::write(base.join("outside").join(name), "PRIVATE KEY").unwrap();
+            }
+            symlink(base.join(target), root.join(link)).unwrap();
+            let config = fileops::DailyNotesConfig {
+                template: Some(template.into()),
+                ..Default::default()
+            };
+            let err = ensure_with(&root, &config, &at(2026, 3, 2, 1, 1)).unwrap_err();
+            assert!(
+                matches!(&err, CliError::Failed(m) if m.contains(template) && m.contains("outside")),
+                "{err:?}"
+            );
+            assert!(!root.join("2026-03-02.md").exists());
+        }
+    }
+
+    #[test]
+    fn a_template_path_out_of_the_vault_is_refused() {
+        let base = tmp("escape");
+        let root = base.join("vault");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(base.join("key.md"), "PRIVATE KEY").unwrap();
+        let absolute = base.join("key.md").to_string_lossy().into_owned();
+        for template in ["../key", absolute.as_str()] {
+            let config = fileops::DailyNotesConfig {
+                template: Some(template.into()),
+                ..Default::default()
+            };
+            assert!(ensure_with(&root, &config, &at(2026, 3, 2, 1, 1)).is_err());
+            assert!(!root.join("2026-03-02.md").exists());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_template_linked_inside_the_vault_still_works() {
+        let root = tmp("linked-inside");
+        std::fs::create_dir_all(root.join("Shared")).unwrap();
+        std::fs::write(root.join("Shared/Base.md"), "# {{title}}\n").unwrap();
+        std::os::unix::fs::symlink("Shared/Base.md", root.join("Daily.md")).unwrap();
+        let config = fileops::DailyNotesConfig {
+            template: Some("Daily".into()),
+            ..Default::default()
+        };
+        let note = ensure_with(&root, &config, &at(2026, 3, 2, 1, 1)).unwrap();
+        assert_eq!(std::fs::read_to_string(note).unwrap(), "# 2026-03-02\n");
     }
 }

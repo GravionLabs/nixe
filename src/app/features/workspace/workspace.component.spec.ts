@@ -4,11 +4,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ElementRef, Input, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { fakeBackend } from "../../../testing/fake-backend";
 import type { FakeBackend } from "../../../testing/fake-backend";
@@ -69,14 +67,6 @@ describe("WorkspaceComponent", () => {
   afterEach(() => {
     fake?.verify();
     fake = undefined;
-  });
-
-  beforeAll(() => {
-    try {
-      TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-    } catch {
-      // Already initialised by another spec in this worker.
-    }
   });
 
   function itemsOf(tabs: Tab[]) {

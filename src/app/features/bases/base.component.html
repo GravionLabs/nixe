@@ -279,7 +279,7 @@
     <ng-container i18n="@@base.newNote.unmatched"
       >The new note may not match the filters of this base, so it may not show here.</ng-container
     >
-    <button hx-button variant="link" size="small" type="button" (click)="open(note)">
+    <button hx-button variant="link" size="small" type="button" (click)="links.open(note)">
       <ng-container i18n="@@base.newNote.open">Open it</ng-container>
     </button>
   </p>
@@ -304,125 +304,49 @@
       [rows]="rows()"
       [name]="name()"
       [covers]="covers"
-      (opened)="open($event)"
-      (openedUrl)="openExternal($event)"
+      (opened)="links.open($event)"
+      (openedUrl)="links.openExternal($event)"
+    />
+  } @else if (table.list; as list) {
+    <app-base-list
+      [list]="list"
+      [rows]="rows()"
+      [labels]="labels()"
+      [name]="name()"
+      (opened)="links.open($event)"
+      (openedUrl)="links.openExternal($event)"
+    />
+  } @else if (table.kanban; as kanban) {
+    <app-base-kanban
+      [kanban]="kanban"
+      [rows]="rows()"
+      [labels]="labels()"
+      [grouped]="!!table.grouping"
+      [canEdit]="!block"
+      [moves]="cardMoves"
+      [groupLabel]="table.grouping?.label ?? null"
+      [groupPicker]="viewAdmin.canEdit() ? groupPicker : null"
+      [name]="name()"
+      [covers]="covers"
+      (opened)="links.open($event)"
+      (openedUrl)="links.openExternal($event)"
+      (editBase)="toggleSource()"
     />
   } @else {
-    <div class="table" (contextmenu)="sorting.headerContextMenu($event, sortMenu)">
-      <hx-data-table
-        [value]="rows()"
-        [columns]="columns()"
-        dataKey="key"
-        [lazy]="true"
-        [lazyLoadOnInit]="false"
-        [sortField]="sorting.field()"
-        [sortOrder]="sorting.order()"
-        (lazyLoad)="sorting.sortBy($event)"
-        [ariaLabel]="name()"
-        emptyMessage="No files"
-        i18n-emptyMessage="@@base.noFiles"
-      >
-        @for (column of columns(); track column.field) {
-          <ng-template [hxColumnHeader]="column.field">
-            <button
-              hx-button
-              type="button"
-              class="sort-menu"
-              variant="text"
-              severity="secondary"
-              size="small"
-              iconOnly
-              aria-haspopup="menu"
-              [attr.aria-label]="sorting.menuLabel"
-              [hx-tooltip]="sorting.menuLabel"
-              (click)="sorting.openMenu($event, column.field, sortMenu)"
-            >
-              <span class="hx-button-icon" aria-hidden="true">⋮</span>
-            </button>
-            @if (canAddColumn() && column.field === lastField()) {
-              <button
-                hx-button
-                type="button"
-                class="add-column"
-                variant="text"
-                severity="secondary"
-                size="small"
-                iconOnly
-                aria-haspopup="dialog"
-                [attr.aria-label]="text.addColumn()"
-                [hx-tooltip]="text.addColumn()"
-                (click)="picker.open($event, columnPicker)"
-              >
-                <span class="hx-button-icon" aria-hidden="true">+</span>
-              </button>
-            }
-          </ng-template>
-        }
-        <ng-template hxTableBody let-row>
-          @if (row.group; as group) {
-            <th class="group" scope="rowgroup" [attr.colspan]="columns().length">
-              {{ group.label }}: {{ group.value }} <span class="count">{{ group.count }}</span>
-            </th>
-          } @else {
-            @for (cell of row.cells; track $index) {
-              <td>
-                @if (cell.note && cell.note === noteNaming.naming()) {
-                  <input
-                    hx-input
-                    size="small"
-                    #noteInput
-                    type="text"
-                    aria-label="Name of the new note"
-                    i18n-aria-label="@@base.newNote.label"
-                    [value]="stemOf(cell.note)"
-                    [attr.aria-invalid]="noteNaming.error() ? true : null"
-                    (input)="noteNaming.error.set(null)"
-                    (keydown.enter)="noteNaming.commit(cell.note, noteInput)"
-                    (keydown.escape)="noteNaming.naming.set(null)"
-                    (blur)="noteNaming.commit(cell.note, noteInput)"
-                  />
-                  @if (noteNaming.error(); as reason) {
-                    <span class="rename-error" role="alert">{{ reason }}</span>
-                  }
-                } @else if (cell.edit; as edit) {
-                  <app-base-cell
-                    [editor]="edit.editor"
-                    [property]="edit.property"
-                    [value]="edit.value"
-                    [text]="cell.text"
-                    [label]="edit.label"
-                    (changed)="cellEdits.edit(row.path, edit, $event)"
-                  />
-                } @else {
-                  <app-base-value
-                    [cell]="cell"
-                    (opened)="open($event)"
-                    (openedUrl)="openExternal($event)"
-                  />
-                }
-              </td>
-            }
-          }
-        </ng-template>
-      </hx-data-table>
-      <hx-menu popup [ariaLabel]="sorting.menuLabel" [model]="sorting.menuItems()" #sortMenu />
-    </div>
-    <hx-popover #columnPicker [ariaLabel]="text.addColumn()">
-      <hx-listbox
-        #columnList
-        class="column-list"
-        filter
-        scrollHeight="16rem"
-        [ariaLabel]="text.addColumn()"
-        [filterPlaceholder]="text.filter()"
-        [emptyMessage]="text.noColumns()"
-        [options]="picker.options()"
-        optionLabel="label"
-        optionValue="value"
-        (keydown.arrowdown)="picker.toList($event, columnList)"
-        (valueChange)="picker.add($event, columnPicker, columnList)"
-      />
-    </hx-popover>
+    <app-base-table
+      [rows]="rows()"
+      [summaries]="summaries()"
+      [columns]="columns()"
+      [name]="name()"
+      [canAddColumn]="canAddColumn()"
+      [sorting]="sorting"
+      [arrange]="arrange"
+      [picker]="picker"
+      [cellEdits]="cellEdits"
+      [noteNaming]="noteNaming"
+      (opened)="links.open($event)"
+      (openedUrl)="links.openExternal($event)"
+    />
   }
 } @else {
   <p class="message" role="status" i18n="@@base.loading">Loading…</p>

@@ -117,6 +117,11 @@ describe("completion", () => {
     expect(complete('{"links": {"colors": {"Reading": "')?.options).toContain("blue");
   });
 
+  it.each(["daily", "weekly", "monthly"])("offers the section %s and its keys", (section) => {
+    expect(complete('{"')?.options).toContain(section);
+    expect(complete(`{"${section}": {"`)?.options).toEqual(["folder", "format", "template"]);
+  });
+
   it("offers the keys and values of version 2", () => {
     expect(complete('{"')?.options).toContain("attachments");
     expect(complete('{"newNotes": {"')?.options).toEqual(["folder", "location", "linkFormat"]);

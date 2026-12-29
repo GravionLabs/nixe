@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from "@angular/core";
-import { ask } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../../core/dialog/dialog.service";
 import { backend } from "../../core/file/backend";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
@@ -61,6 +61,7 @@ const hasTag = (link: LinkItem, tag: string): boolean =>
  */
 @Injectable({ providedIn: "root" })
 export class TagActionsService {
+  private readonly dialogs = inject(DialogService);
   private readonly notes = inject(NoteEditService);
   private readonly tabs = inject(TabsService);
   private readonly undo = inject(VaultUndoService);
@@ -120,7 +121,7 @@ export class TagActionsService {
   async remove(tag: string, links: readonly LinkItem[]): Promise<void> {
     const count = links.filter((link) => hasTag(link, tag)).length;
     if (!count) return;
-    const confirmed = await ask(
+    const confirmed = await this.dialogs.ask(
       pluralForm(count) === "one"
         ? $localize`:@@links.tag.removeConfirm.one:Remove the tag “${tag}:tag:” from 1 link?`
         : $localize`:@@links.tag.removeConfirm.other:Remove the tag “${tag}:tag:” from ${count}:count: links?`,

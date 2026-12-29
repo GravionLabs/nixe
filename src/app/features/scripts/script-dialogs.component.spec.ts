@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { otherReason, script } from "../../core/scripts/scripts.testing";
 import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
@@ -12,10 +11,6 @@ import { ScriptNameDialogComponent } from "./script-name-dialog.component";
 import { ScriptInputsDialogComponent } from "./script-inputs-dialog.component";
 import { ScriptOfferedDialogComponent } from "./script-offered-dialog.component";
 import { ScriptTrustDialogComponent } from "./script-trust-dialog.component";
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 function provide(requests: object): void {
   TestBed.resetTestingModule();

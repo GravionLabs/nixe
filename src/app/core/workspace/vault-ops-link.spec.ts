@@ -2,11 +2,9 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
 
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { EditorService } from "../editor/editor.service";
@@ -22,10 +20,6 @@ import { WorkspaceService } from "./workspace.service";
 
 describe("VaultOpsService.createNoteForLink with the note of the link", () => {
   let ops: VaultOpsService;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     vi.restoreAllMocks();

@@ -1,13 +1,19 @@
 //! The expression language of filters and formulas (<https://obsidian.md/help/bases/syntax>):
 //! literals, note properties, `file.*` fields, `formula.*` properties, functions and operators.
-//! Parsing checks every function name and its number of arguments.
+//! `value`, `index` and `acc` are names of their own only inside a list function, which the parser
+//! decides: a formula that is referred to there never sees them.
+//! Parsing checks every function name and its number of arguments, and gives every call of
+//! `random()` a seed of its own; whether a value has a field or an item is decided for each note.
 
-use super::date::Part;
+mod parser;
+mod tokens;
 
-/// Most tokens of one expression; also bounds the depth of the tree.
-const MAX_TOKENS: usize = 500;
-/// Most nested parentheses, lists, calls and unary operators.
-const MAX_DEPTH: usize = 50;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use super::functions::{Global, Method};
+use super::regex::{Pattern, Patterns};
+use parser::{Locals, Parser};
+use tokens::{describe, tokens};
 
 /// A field of `file.`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,114 +63,6 @@ pub enum Function {
     HasProperty,
 }
 
-/// A global function.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Global {
-    If,
-    List,
-    Number,
-    Min,
-    Max,
-    Link,
-    Date,
-    Duration,
-    Now,
-    Today,
-}
-
-impl Global {
-    /// The function and the fewest and most arguments it takes.
-    fn from_name(name: &str) -> Option<(Global, usize, usize)> {
-        Some(match name {
-            "if" => (Global::If, 2, 3),
-            "list" => (Global::List, 1, 1),
-            "number" => (Global::Number, 1, 1),
-            "min" => (Global::Min, 1, usize::MAX),
-            "max" => (Global::Max, 1, usize::MAX),
-            "link" => (Global::Link, 1, 2),
-            "date" => (Global::Date, 1, 1),
-            "duration" => (Global::Duration, 1, 1),
-            "now" => (Global::Now, 0, 0),
-            "today" => (Global::Today, 0, 0),
-            _ => return None,
-        })
-    }
-}
-
-/// A function of a value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Method {
-    IsTruthy,
-    IsType,
-    ToString,
-    IsEmpty,
-    Contains,
-    ContainsAll,
-    ContainsAny,
-    StartsWith,
-    EndsWith,
-    Lower,
-    Title,
-    Trim,
-    Replace,
-    Slice,
-    Split,
-    Repeat,
-    Reverse,
-    Join,
-    Flat,
-    Unique,
-    Sort,
-    Format,
-    Date,
-    Time,
-    Relative,
-    Abs,
-    Ceil,
-    Floor,
-    Round,
-    ToFixed,
-}
-
-impl Method {
-    /// The method and the fewest and most arguments it takes.
-    fn from_name(name: &str) -> Option<(Method, usize, usize)> {
-        Some(match name {
-            "isTruthy" => (Method::IsTruthy, 0, 0),
-            "isType" => (Method::IsType, 1, 1),
-            "toString" => (Method::ToString, 0, 0),
-            "isEmpty" => (Method::IsEmpty, 0, 0),
-            "contains" => (Method::Contains, 1, 1),
-            "containsAll" => (Method::ContainsAll, 1, usize::MAX),
-            "containsAny" => (Method::ContainsAny, 1, usize::MAX),
-            "startsWith" => (Method::StartsWith, 1, 1),
-            "endsWith" => (Method::EndsWith, 1, 1),
-            "lower" => (Method::Lower, 0, 0),
-            "title" => (Method::Title, 0, 0),
-            "trim" => (Method::Trim, 0, 0),
-            "replace" => (Method::Replace, 2, 2),
-            "slice" => (Method::Slice, 1, 2),
-            "split" => (Method::Split, 1, 2),
-            "repeat" => (Method::Repeat, 1, 1),
-            "reverse" => (Method::Reverse, 0, 0),
-            "join" => (Method::Join, 1, 1),
-            "flat" => (Method::Flat, 0, 0),
-            "unique" => (Method::Unique, 0, 0),
-            "sort" => (Method::Sort, 0, 0),
-            "format" => (Method::Format, 1, 1),
-            "date" => (Method::Date, 0, 0),
-            "time" => (Method::Time, 0, 0),
-            "relative" => (Method::Relative, 0, 0),
-            "abs" => (Method::Abs, 0, 0),
-            "ceil" => (Method::Ceil, 0, 0),
-            "floor" => (Method::Floor, 0, 0),
-            "round" => (Method::Round, 0, 1),
-            "toFixed" => (Method::ToFixed, 1, 1),
-            _ => return None,
-        })
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Op {
     Or,
@@ -182,24 +80,68 @@ pub enum Op {
     Rem,
 }
 
-/// The binary operators, loosest binding first (the precedence of JavaScript).
-const LEVELS: &[&[(&str, Op)]] = &[
-    &[("||", Op::Or)],
-    &[("&&", Op::And)],
-    &[("==", Op::Eq), ("!=", Op::Ne)],
-    &[("<=", Op::Le), (">=", Op::Ge), ("<", Op::Lt), (">", Op::Gt)],
-    &[("+", Op::Add), ("-", Op::Sub)],
-    &[("*", Op::Mul), ("/", Op::Div), ("%", Op::Rem)],
-];
+/// A name the expression of a list function has for the item it runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Local {
+    Value,
+    /// The position of the item, from 0.
+    Index,
+    /// What `reduce` has so far.
+    Acc,
+}
 
-/// Every symbol; the longer ones first.
-const SYMBOLS: &[&str] = &[
-    "||", "&&", "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "%", "!", "(", ")", "[", "]",
-    ",", ".",
-];
+/// A function that runs an expression for each item of a list.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ListFunction {
+    Filter,
+    Map,
+    /// With the value it starts with.
+    Reduce(Expr),
+}
+
+impl ListFunction {
+    /// The function as it is written.
+    pub fn name(&self) -> &'static str {
+        match self {
+            ListFunction::Filter => "filter",
+            ListFunction::Map => "map",
+            ListFunction::Reduce(_) => "reduce",
+        }
+    }
+}
+
+/// `list.filter(body)`, `list.map(body)` or `list.reduce(body, start)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Each {
+    pub list: Expr,
+    pub function: ListFunction,
+    /// Evaluated for each item.
+    pub body: Expr,
+}
+
+/// What is done with the matches of a pattern.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SearchFunction {
+    /// `pattern.matches(text)`.
+    Matches,
+    /// `text.replace(pattern, …)`, with the replacement.
+    Replace(Expr),
+    /// `text.split(pattern, …)`, with the limit; `Null` without one.
+    Split(Expr),
+}
+
+/// A function that takes a regular expression. A pattern is no value: this is its only place.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Search {
+    pub pattern: Pattern,
+    /// The text that is searched.
+    pub text: Expr,
+    pub function: SearchFunction,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
+    Null,
     Text(String),
     Number(f64),
     Bool(bool),
@@ -219,11 +161,18 @@ pub enum Expr {
     /// A file function of the file of `this`; the arguments are those of the row.
     ThisCall(Function, Vec<Expr>),
     Global(Global, Vec<Expr>),
+    /// `random()`; the seed tells the calls apart.
+    Random(u64),
     Method(Box<Expr>, Method, Vec<Expr>),
-    /// `.length` of a value.
-    Length(Box<Expr>),
-    /// A field of a date, like `.year`.
-    Part(Box<Expr>, Part),
+    Each(Box<Each>),
+    Search(Box<Search>),
+    Local(Local),
+    /// `values` of a summary formula: the values of the column.
+    Values,
+    /// A field of a value by its name, like `.year` or `.city`.
+    Field(Box<Expr>, String),
+    /// `value[key]`: an item of a list or a field.
+    Item(Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
     Negate(Box<Expr>),
     Binary(Op, Box<Expr>, Box<Expr>),
@@ -234,14 +183,18 @@ impl Expr {
     pub fn formulas<'a>(&'a self, names: &mut Vec<&'a str>) {
         match self {
             Expr::Formula(name) => names.push(name),
-            Expr::Text(_)
+            Expr::Null
+            | Expr::Local(_)
+            | Expr::Values
+            | Expr::Text(_)
             | Expr::Number(_)
             | Expr::Bool(_)
             | Expr::Property(_)
             | Expr::File(_)
             | Expr::This
             | Expr::ThisProperty(_)
-            | Expr::ThisFile(_) => {}
+            | Expr::ThisFile(_)
+            | Expr::Random(_) => {}
             Expr::List(items)
             | Expr::Call(_, items)
             | Expr::ThisCall(_, items)
@@ -252,10 +205,24 @@ impl Expr {
                 receiver.formulas(names);
                 args.iter().for_each(|a| a.formulas(names));
             }
-            Expr::Length(inner) | Expr::Part(inner, _) | Expr::Not(inner) | Expr::Negate(inner) => {
-                inner.formulas(names)
+            Expr::Each(each) => {
+                each.list.formulas(names);
+                each.body.formulas(names);
+                if let ListFunction::Reduce(start) = &each.function {
+                    start.formulas(names);
+                }
             }
-            Expr::Binary(_, left, right) => {
+            Expr::Search(search) => {
+                search.text.formulas(names);
+                match &search.function {
+                    SearchFunction::Matches => {}
+                    SearchFunction::Replace(arg) | SearchFunction::Split(arg) => {
+                        arg.formulas(names)
+                    }
+                }
+            }
+            Expr::Field(inner, _) | Expr::Not(inner) | Expr::Negate(inner) => inner.formulas(names),
+            Expr::Binary(_, left, right) | Expr::Item(left, right) => {
                 left.formulas(names);
                 right.formulas(names);
             }
@@ -263,20 +230,35 @@ impl Expr {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-enum Token {
-    Text(String),
-    Number(f64),
-    Name(String),
-    Symbol(&'static str),
+/// Parses one expression, whose regular expressions are taken from `patterns`; the error says what is
+/// wrong, without naming the expression. `origin` names the formula or filter the expression is of,
+/// so that its calls of `random()` differ from those of every other one.
+pub fn parse(source: &str, origin: impl Hash, patterns: &Patterns) -> Result<Expr, String> {
+    parse_as(source, origin, patterns, false)
 }
 
-/// Parses one expression; the error says what is wrong, without naming the expression.
-pub fn parse(source: &str) -> Result<Expr, String> {
+/// Parses a summary formula: `values` are the values of the column, and it reads no note.
+pub fn parse_summary(source: &str, origin: impl Hash, patterns: &Patterns) -> Result<Expr, String> {
+    parse_as(source, origin, patterns, true)
+}
+
+fn parse_as(
+    source: &str,
+    origin: impl Hash,
+    patterns: &Patterns,
+    summary: bool,
+) -> Result<Expr, String> {
+    let mut hasher = DefaultHasher::new();
+    origin.hash(&mut hasher);
     let mut parser = Parser {
         tokens: tokens(source)?,
         next: 0,
         depth: 0,
+        locals: Locals::None,
+        origin: hasher.finish(),
+        randoms: 0,
+        patterns,
+        summary,
     };
     let expr = parser.binary(0)?;
     match parser.peek() {
@@ -285,318 +267,13 @@ pub fn parse(source: &str) -> Result<Expr, String> {
     }
 }
 
-fn describe(token: &Token) -> String {
-    match token {
-        Token::Text(s) => format!("\"{s}\""),
-        Token::Number(n) => format!("`{n}`"),
-        Token::Name(s) => format!("`{s}`"),
-        Token::Symbol(s) => format!("`{s}`"),
-    }
-}
-
-fn tokens(source: &str) -> Result<Vec<Token>, String> {
-    let mut out = Vec::new();
-    let mut rest = source.trim_start();
-    while let Some(c) = rest.chars().next() {
-        let used = if c == '"' || c == '\'' {
-            let (text, used) = string(rest, c)?;
-            out.push(Token::Text(text));
-            used
-        } else if c.is_ascii_digit() {
-            let mut end = digits(rest, 0);
-            if rest[end..].starts_with('.') && digits(rest, end + 1) > end + 1 {
-                end = digits(rest, end + 1);
-            }
-            let number = rest[..end]
-                .parse()
-                .map_err(|_| format!("syntax error: invalid number `{}`", &rest[..end]))?;
-            out.push(Token::Number(number));
-            end
-        } else if c.is_alphabetic() || c == '_' || c == '$' {
-            let end = rest
-                .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
-                .unwrap_or(rest.len());
-            out.push(Token::Name(rest[..end].to_string()));
-            end
-        } else if let Some(symbol) = SYMBOLS.iter().find(|s| rest.starts_with(**s)) {
-            out.push(Token::Symbol(symbol));
-            symbol.len()
-        } else {
-            return Err(format!("syntax error: unexpected `{c}`"));
-        };
-        if out.len() > MAX_TOKENS {
-            return Err("syntax error: the expression is too long".into());
-        }
-        rest = rest[used..].trim_start();
-    }
-    Ok(out)
-}
-
-/// The end of the run of digits that starts at `from`.
-fn digits(s: &str, from: usize) -> usize {
-    from + s[from..].bytes().take_while(u8::is_ascii_digit).count()
-}
-
-/// The string literal at the start of `s`, and the bytes it takes.
-fn string(s: &str, quote: char) -> Result<(String, usize), String> {
-    let mut out = String::new();
-    let mut chars = s.char_indices().skip(1);
-    while let Some((i, c)) = chars.next() {
-        if c == quote {
-            return Ok((out, i + 1));
-        }
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next() {
-            Some((_, 'n')) => out.push('\n'),
-            Some((_, 't')) => out.push('\t'),
-            Some((_, other)) => out.push(other),
-            None => break,
-        }
-    }
-    Err("syntax error: a string is not closed".into())
-}
-
-struct Parser {
-    tokens: Vec<Token>,
-    next: usize,
-    depth: usize,
-}
-
-impl Parser {
-    fn peek(&self) -> Option<&Token> {
-        self.tokens.get(self.next)
-    }
-
-    fn take(&mut self) -> Option<Token> {
-        let token = self.tokens.get(self.next).cloned();
-        self.next += 1;
-        token
-    }
-
-    fn eat(&mut self, symbol: &str) -> bool {
-        let found = matches!(self.peek(), Some(Token::Symbol(s)) if *s == symbol);
-        if found {
-            self.next += 1;
-        }
-        found
-    }
-
-    fn expect(&mut self, symbol: &str) -> Result<(), String> {
-        if self.eat(symbol) {
-            return Ok(());
-        }
-        Err(match self.peek() {
-            Some(token) => format!(
-                "syntax error: expected `{symbol}`, found {}",
-                describe(token)
-            ),
-            None => format!("syntax error: expected `{symbol}` at the end"),
-        })
-    }
-
-    /// The expression of the operators of `LEVELS[level]` and tighter ones.
-    fn binary(&mut self, level: usize) -> Result<Expr, String> {
-        let Some(operators) = LEVELS.get(level) else {
-            return self.unary();
-        };
-        let mut left = self.binary(level + 1)?;
-        while let Some(&(_, op)) = operators.iter().find(|(symbol, _)| self.eat(symbol)) {
-            let right = self.binary(level + 1)?;
-            left = Expr::Binary(op, Box::new(left), Box::new(right));
-        }
-        Ok(left)
-    }
-
-    fn unary(&mut self) -> Result<Expr, String> {
-        self.depth += 1;
-        if self.depth > MAX_DEPTH {
-            return Err("syntax error: the expression is nested too deeply".into());
-        }
-        let expr = if self.eat("!") {
-            Expr::Not(Box::new(self.unary()?))
-        } else if self.eat("-") {
-            Expr::Negate(Box::new(self.unary()?))
-        } else {
-            self.postfix()?
-        };
-        self.depth -= 1;
-        Ok(expr)
-    }
-
-    /// A primary expression and the fields and functions of its value.
-    fn postfix(&mut self) -> Result<Expr, String> {
-        let mut expr = self.primary()?;
-        while self.eat(".") {
-            let Some(Token::Name(name)) = self.take() else {
-                return Err("syntax error: expected a name after `.`".into());
-            };
-            expr = if self.eat("(") {
-                let (method, min, max) =
-                    Method::from_name(&name).ok_or_else(|| format!("unknown function `{name}`"))?;
-                let args = self.arguments(&name, min, max)?;
-                Expr::Method(Box::new(expr), method, args)
-            } else if name == "length" {
-                Expr::Length(Box::new(expr))
-            } else if let Some(part) = Part::from_name(&name) {
-                Expr::Part(Box::new(expr), part)
-            } else {
-                return Err(format!("unknown field `{name}`"));
-            };
-        }
-        if self.eat("[") {
-            return Err(
-                "syntax error: access by `[…]` is only supported after `note` and `formula`".into(),
-            );
-        }
-        Ok(expr)
-    }
-
-    /// The arguments of the function `name` after its `(`, from `min` to `max` of them.
-    fn arguments(&mut self, name: &str, min: usize, max: usize) -> Result<Vec<Expr>, String> {
-        let args = self.items(")")?;
-        if (min..=max).contains(&args.len()) {
-            return Ok(args);
-        }
-        let plural = |n: usize| if n == 1 { "argument" } else { "arguments" };
-        let wanted = match (min, max) {
-            (0, 0) => "no arguments".to_string(),
-            (min, usize::MAX) => format!("at least {min} {}", plural(min)),
-            (min, max) if min == max => format!("exactly {min} {}", plural(min)),
-            (min, max) => format!("{min} to {max} arguments"),
-        };
-        Err(format!("`{name}` needs {wanted}"))
-    }
-
-    fn primary(&mut self) -> Result<Expr, String> {
-        match self.take() {
-            Some(Token::Text(s)) => Ok(Expr::Text(s)),
-            Some(Token::Number(n)) => Ok(Expr::Number(n)),
-            Some(Token::Name(name)) => self.name(name),
-            Some(Token::Symbol("(")) => {
-                let inner = self.binary(0)?;
-                self.expect(")")?;
-                Ok(inner)
-            }
-            Some(Token::Symbol("[")) => Ok(Expr::List(self.items("]")?)),
-            Some(token) => Err(format!("syntax error: unexpected {}", describe(&token))),
-            None => Err("syntax error: unexpected end".into()),
-        }
-    }
-
-    /// Comma separated expressions up to `close`.
-    fn items(&mut self, close: &str) -> Result<Vec<Expr>, String> {
-        let mut items = Vec::new();
-        while !self.eat(close) {
-            items.push(self.binary(0)?);
-            if !self.eat(",") {
-                self.expect(close)?;
-                break;
-            }
-        }
-        Ok(items)
-    }
-
-    fn name(&mut self, name: String) -> Result<Expr, String> {
-        if self.eat("(") {
-            let (function, min, max) =
-                Global::from_name(&name).ok_or_else(|| format!("unknown function `{name}`"))?;
-            let args = self.arguments(&name, min, max)?;
-            return Ok(Expr::Global(function, args));
-        }
-        match name.as_str() {
-            "true" => Ok(Expr::Bool(true)),
-            "false" => Ok(Expr::Bool(false)),
-            "file" => self.file(),
-            "note" => self.member("note").map(Expr::Property),
-            "formula" => self.member("formula").map(Expr::Formula),
-            "this" => self.this(),
-            _ => Ok(Expr::Property(name)),
-        }
-    }
-
-    /// The name that follows `note` or `formula`: `.x` or `["x"]`.
-    fn member(&mut self, of: &str) -> Result<String, String> {
-        if self.eat(".") {
-            if let Some(Token::Name(name)) = self.take() {
-                if self.eat("(") {
-                    return Err(format!("unknown function `{of}.{name}`"));
-                }
-                return Ok(name);
-            }
-        } else if self.eat("[") {
-            if let Some(Token::Text(name)) = self.take() {
-                self.expect("]")?;
-                return Ok(name);
-            }
-        }
-        Err(format!(
-            "syntax error: expected `{of}.name` or `{of}[\"name\"]`"
-        ))
-    }
-
-    /// What follows `this`: nothing, `.file`, `.file.field`, `.file.function(…)` or a property
-    /// (`.x`, `["x"]`, `.note.x`).
-    fn this(&mut self) -> Result<Expr, String> {
-        if matches!(self.peek(), Some(Token::Symbol("["))) {
-            return self.member("this").map(Expr::ThisProperty);
-        }
-        if !self.eat(".") {
-            return Ok(Expr::This);
-        }
-        let Some(Token::Name(name)) = self.take() else {
-            return Err("syntax error: expected a name after `this.`".into());
-        };
-        if self.eat("(") {
-            return Err(format!("unknown function `this.{name}`"));
-        }
-        match name.as_str() {
-            "file" if matches!(self.peek(), Some(Token::Symbol("."))) => Ok(match self.file()? {
-                Expr::File(field) => Expr::ThisFile(field),
-                Expr::Call(function, args) => Expr::ThisCall(function, args),
-                other => other,
-            }),
-            "file" => Ok(Expr::This),
-            "note" => self.member("note").map(Expr::ThisProperty),
-            _ => Ok(Expr::ThisProperty(name)),
-        }
-    }
-
-    /// What follows `file`: `.field` or `.function(…)`.
-    fn file(&mut self) -> Result<Expr, String> {
-        let name = match (self.eat("."), self.take()) {
-            (true, Some(Token::Name(name))) => name,
-            _ => return Err("syntax error: expected `file.` and a name".into()),
-        };
-        if !self.eat("(") {
-            return Field::from_name(&name)
-                .map(Expr::File)
-                .ok_or_else(|| format!("unknown field `file.{name}`"));
-        }
-        let function = match name.as_str() {
-            "hasTag" => Function::HasTag,
-            "inFolder" => Function::InFolder,
-            "hasLink" => Function::HasLink,
-            "hasProperty" => Function::HasProperty,
-            _ => return Err(format!("unknown function `file.{name}`")),
-        };
-        let args = self.items(")")?;
-        if function == Function::HasTag {
-            if args.is_empty() {
-                return Err("`file.hasTag` needs at least one argument".into());
-            }
-        } else if args.len() != 1 {
-            return Err(format!("`file.{name}` needs exactly one argument"));
-        }
-        Ok(Expr::Call(function, args))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(source: &str) -> Result<Expr, String> {
+        super::parse(source, (), &Patterns::default())
+    }
 
     #[test]
     fn operators_bind_like_in_javascript() {
@@ -644,11 +321,14 @@ mod tests {
         }
         assert_eq!(
             parse("a.trim().length"),
-            Ok(Expr::Length(Box::new(Expr::Method(
-                Box::new(Expr::Property("a".into())),
-                Method::Trim,
-                vec![],
-            ))))
+            Ok(Expr::Field(
+                Box::new(Expr::Method(
+                    Box::new(Expr::Property("a".into())),
+                    Method::Trim,
+                    vec![],
+                )),
+                "length".into()
+            ))
         );
         assert_eq!(
             parse("max(1, 2)"),
@@ -663,8 +343,84 @@ mod tests {
         );
     }
 
+    #[test]
+    fn every_call_of_random_and_every_origin_has_its_own_seed() {
+        let seeds =
+            |origin: &str| match super::parse("[random(), random()]", origin, &Patterns::default())
+                .unwrap()
+            {
+                Expr::List(items) => items,
+                other => panic!("{other:?}"),
+            };
+        let (a, b) = (seeds("a"), seeds("b"));
+        assert_ne!(a[0], a[1]);
+        assert_ne!(a[0], b[0]);
+        assert_eq!(a, seeds("a"));
+    }
+
     fn text(s: &str) -> Expr {
         Expr::Text(s.into())
+    }
+
+    #[test]
+    fn reads_fields_and_items() {
+        let property = |name: &str| Box::new(Expr::Property(name.into()));
+        let city = Expr::Field(property("address"), "city".into());
+        for source in [
+            "address.city",
+            "note.address.city",
+            "note[\"address\"].city",
+        ] {
+            assert_eq!(parse(source), Ok(city.clone()), "{source}");
+        }
+        assert_eq!(
+            parse("address[\"city\"]"),
+            Ok(Expr::Item(property("address"), Box::new(text("city"))))
+        );
+        assert_eq!(
+            parse("tags[0][n]"),
+            Ok(Expr::Item(
+                Box::new(Expr::Item(property("tags"), Box::new(Expr::Number(0.0)))),
+                property("n")
+            ))
+        );
+        assert_eq!(
+            parse("file.properties.status"),
+            Ok(Expr::Field(
+                Box::new(Expr::File(Field::Properties)),
+                "status".into()
+            ))
+        );
+        // Formulas inside are found.
+        let mut names = Vec::new();
+        let expr = parse("formula.a.b[formula.c]").unwrap();
+        expr.formulas(&mut names);
+        assert_eq!(names, ["a", "c"]);
+    }
+
+    #[test]
+    fn a_summary_formula_has_values_and_reads_no_note() {
+        let summary = |source| parse_summary(source, (), &Patterns::default());
+        assert_eq!(summary("values"), Ok(Expr::Values));
+        assert_eq!(parse("values"), Ok(Expr::Property("values".into())));
+        assert!(summary("values.filter(value > values.mean() + index)").is_ok());
+        assert!(summary("values.reduce(acc + value, 0) + random() + max(1, 2)").is_ok());
+        for (source, named) in [
+            ("price + 1", "the property `price`"),
+            ("value", "the property `value`"),
+            ("values.map(price)", "the property `price`"),
+            ("note.price", "`note.price`"),
+            ("note['my price']", "`note.my price`"),
+            ("file.size", "`file.size`"),
+            ("file.hasTag('a')", "`file.hasTag`"),
+            ("this", "`this`"),
+            ("this.price", "`this.price`"),
+            ("formula.ppu", "`formula.ppu`"),
+        ] {
+            let error = summary(source).unwrap_err();
+            let wanted = format!("a summary cannot read {named}:");
+            assert!(error.starts_with(&wanted), "{source}: {error}");
+        }
     }
 
     #[test]
@@ -680,11 +436,12 @@ mod tests {
             ("1.", "expected a name after `.`"),
             ("'open", "not closed"),
             ("'open\\", "not closed"),
-            ("html('x')", "unknown function `html`"),
+            ("sparkle('x')", "unknown function `sparkle`"),
+            ("html()", "`html` needs exactly 1 argument"),
             ("today(1)", "`today` needs no arguments"),
+            ("random(1)", "`random` needs no arguments"),
             ("date()", "`date` needs exactly 1 argument"),
             ("created.format()", "`format` needs exactly 1 argument"),
-            ("created.years", "unknown field `years`"),
             ("status.containz('x')", "unknown function `containz`"),
             ("status.contains()", "`contains` needs exactly 1 argument"),
             ("status.lower(1)", "`lower` needs no arguments"),
@@ -696,16 +453,23 @@ mod tests {
             ("if(a)", "`if` needs 2 to 3 arguments"),
             ("min()", "`min` needs at least 1 argument"),
             ("number(1, 2)", "`number` needs exactly 1 argument"),
+            ("tags.filter()", "`filter` needs exactly 1 argument"),
+            ("tags.map(value, 1)", "`map` needs exactly 1 argument"),
+            ("tags.reduce(acc)", "`reduce` needs exactly 2 arguments"),
+            ("filter(value)", "unknown function `filter`"),
             ("file.hasTags('x')", "unknown function `file.hasTags`"),
             ("note.lower()", "unknown function `note.lower`"),
-            ("status.size", "unknown field `size`"),
             ("formula", "expected `formula.name`"),
             ("formula.x()", "unknown function `formula.x`"),
             ("file.sise > 1", "unknown field `file.sise`"),
             ("file", "expected `file.`"),
             ("note", "expected `note.name`"),
             ("note[1]", "expected `note.name`"),
-            ("tags[0]", "only supported after `note`"),
+            ("tags[", "unexpected end"),
+            ("tags[]", "unexpected `]`"),
+            ("tags[0", "expected `]` at the end"),
+            ("tags[0, 1]", "expected `]`, found `,`"),
+            ("address.city()", "unknown function `city`"),
             ("this.", "expected a name after `this.`"),
             ("this.file.hasTag()", "at least one argument"),
             ("this.file.nope", "unknown field `file.nope`"),

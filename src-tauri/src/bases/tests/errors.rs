@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::command_error::{CommandError, ErrorCode};
+use rusqlite::Connection;
 
 /// The command error of a failed query.
 pub(super) fn command_error(conn: &Connection, source: &str) -> CommandError {
@@ -56,4 +57,71 @@ fn the_error_of_the_views_of_an_invalid_base_is_a_base_error() {
 
     assert_eq!(error.code, ErrorCode::Base);
     assert!(!error.detail.is_empty());
+}
+
+#[test]
+fn the_message_of_an_unknown_formula_is_cut() {
+    let (_dir, conn) = library();
+    let source = format!(
+        "views:\n  - type: table\n    order: ['formula.{}']\n",
+        "x".repeat(10_000)
+    );
+    let result = query_now(&conn, &source, None).unwrap();
+    let message = format!("unknown formula `{}…`", "x".repeat(40));
+    assert_eq!(result.rows[0].cells[0], cell("error", json!(message)));
+}
+
+#[test]
+fn a_base_without_a_table_view_and_invalid_yaml_are_errors() {
+    let (_dir, conn) = indexed();
+    let map = query_now(&conn, "views:\n  - type: map\n", None).unwrap_err();
+    assert!(map.contains("\"map\""), "{map}");
+    assert_eq!(
+        query_now(&conn, "", None).unwrap_err(),
+        "The base defines no view."
+    );
+    assert!(query_now(&conn, "views: [", None)
+        .unwrap_err()
+        .starts_with("Invalid YAML"));
+}
+
+#[test]
+fn a_broken_filter_names_the_expression_and_shows_no_rows() {
+    let (_dir, conn) = library();
+    for (source, wanted) in [
+        (
+            "filters: rating >",
+            "Invalid filters: syntax error: unexpected end in `rating >`.",
+        ),
+        (
+            "filters: { and: ['true', { not: [file.hasTags(\"a\")] }] }",
+            "Invalid filters: unknown function `file.hasTags` in `file.hasTags(\"a\")`.",
+        ),
+        // No short circuit hides an error.
+        (
+            "filters: false && sparkle(1)",
+            "`sparkle` in `false && sparkle(1)`",
+        ),
+        (
+            "filters: { xor: [true] }",
+            "Invalid filters: unknown key `xor`; use `and`, `or` or `not`.",
+        ),
+        (
+            "filters: { and: true }",
+            "Invalid filters: `and` needs a list, found `true`.",
+        ),
+        ("filters: { and: [true], or: [true] }", "found `and:"),
+        ("filters: { and: [5] }", "found `5`."),
+        ("filters: [true]", "expected an expression"),
+        ("filters: !done", "expected an expression"),
+    ] {
+        let base = format!("{source}\nviews:\n  - type: table\n");
+        let error = query_now(&conn, &base, None).unwrap_err();
+        assert!(error.contains(wanted), "{source}: {error}");
+    }
+    let error = query_now(&conn, &filtered("nope()"), None).unwrap_err();
+    assert_eq!(
+        error,
+        "Invalid view filters: unknown function `nope` in `nope()`."
+    );
 }

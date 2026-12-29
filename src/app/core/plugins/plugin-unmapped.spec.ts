@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { computed, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -40,10 +39,6 @@ const told = () => Promise.resolve();
 describe("PluginHost: the API a plugin uses that Nixe does not map (#1985)", () => {
   let host: PluginHost;
   let registry: CommandRegistry;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     TestBed.resetTestingModule();

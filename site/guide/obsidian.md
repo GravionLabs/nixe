@@ -18,16 +18,22 @@ On the first open Nixe takes these settings from `.obsidian/` into its own file 
 | Template folder | **Insert template** |
 | New link format (shortest path, relative or absolute) | How new links are written |
 | Daily notes: folder, date format, template | `Ctrl/Cmd+Shift+D` |
+| Plugin Periodic Notes: folder, format and template of weekly and monthly notes, and of the daily note if the daily notes above set none | [**Open this week's note** and **Open this month's note**](./daily-notes#weekly-and-monthly-notes), `Ctrl/Cmd+Shift+D` |
 | Bookmarks | The **Bookmarks** view |
 
 This happens once. After that Nixe reads these settings only from `.nixe/config.json`, never from `.obsidian/`, and it never writes into `.obsidian/`, so Obsidian keeps working as before. **Settings → Vault → Files and links** shows each of these settings; a setting `.nixe/config.json` does not set has its default.
+
+If the vault already has a `.nixe/config.json`, nothing of Periodic Notes is taken over. Set the values by hand: run **Edit vault configuration…** under **Settings → Vault → Vault** and fill in the weekly and monthly notes, or write `weekly` and `monthly` into the file as shown under [Weekly and monthly notes](./daily-notes#weekly-and-monthly-notes).
+
+Quarterly and yearly notes are not supported. The variables of the plugin for weekdays, such as `{{monday:YYYY-MM-DD}}`, stay as text in a template.
 
 ## What is the same
 
 - Plain `.md` files in folders; nothing is converted.
 - `[[Wiki links]]`, links to headings, `![[embeds]]` and Markdown links. Hover a link with `Ctrl/Cmd` held to preview the note.
 - Properties (frontmatter), tags, nested tags, callouts, task lists, footnotes, math and Mermaid diagrams.
-- [Bases](./bases): `.base` files with table and card views. Nixe supports the first part of Obsidian's syntax.
+- The [Tags view](./tags) with nested tags as a tree. You can [rename a tag](./tags#rename-a-tag) in all notes at once.
+- [Bases](./bases): `.base` files with table, card, list and kanban views. Nixe supports the first part of Obsidian's syntax.
 - Templates, filled in with the date, the time and the title of the note, and [daily notes](./daily-notes).
 - Rename or move a note: Nixe lists the notes whose links it will update and asks first.
 - Deleted notes go to the `.trash` folder of the vault.
@@ -62,7 +68,7 @@ This happens once. After that Nixe reads these settings only from `.nixe/config.
 
 The desktop app runs plugins written for Obsidian. It offers only a part of Obsidian's plugin API, so a plugin can work in part or not at all. The iPhone, iPad and Android apps run no plugins.
 
-- Nixe does not read `.obsidian/plugins/`. In the desktop app, choose **Add plugin…** under **Settings → Vault → Plugins** and pick a folder that holds the plugin’s `manifest.json` and `main.js`. Nixe copies them, and `styles.css` if there is one, into `.nixe/plugins/<id>/` of the vault. Its settings (`data.json`) are not copied. A plugin whose id is already in the vault is not overwritten.
+- Nixe loads no plugin from `.obsidian/plugins/`; it only reads the settings file of Periodic Notes, once, on the first open. In the desktop app, choose **Add plugin…** under **Settings → Vault → Plugins** and pick a folder that holds the plugin’s `manifest.json` and `main.js`. Nixe copies them, and `styles.css` if there is one, into `.nixe/plugins/<id>/` of the vault. Its settings (`data.json`) are not copied. A plugin whose id is already in the vault is not overwritten.
 - **Remove**, under the plugin in the same list, asks first and then moves its folder, with its settings, to `.trash/` of the vault. Added again, the plugin is off.
 - Every plugin is off until you turn it on under **Settings → Vault → Plugins**, on each computer. Nixe asks first, because a plugin can do anything the app can.
 - A plugin whose files changed, for example after a sync, is off until you turn it on again.

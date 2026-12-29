@@ -3,9 +3,8 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { ApplicationRef, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxMessageService } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -41,7 +40,6 @@ describe("ConfigEditorComponent", () => {
 
   const START = '{\n  "language": "de"\n}\n';
 
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
   beforeEach(() => {
     window.matchMedia ??= (() => ({
       matches: false,
@@ -337,6 +335,58 @@ describe("ConfigEditorComponent", () => {
     await type(input(el, "Language"), "");
     await type(input(el, "Format of daily notes"), "");
     expect(JSON.parse(edit.text()!)).toEqual({ daily: { later: 1 } });
+  });
+
+  it("writes the weekly and monthly notes, each with its own label and key", async () => {
+    edit.text.set('{"weekly": {"later": 1}}');
+    const el = await render();
+    await type(input(el, "Format of weekly notes"), "GGGG-[W]WW");
+    await type(input(el, "Format of monthly notes"), "YYYY-MM");
+    expect(JSON.parse(edit.text()!)).toEqual({
+      weekly: { later: 1, format: "GGGG-[W]WW" },
+      monthly: { format: "YYYY-MM" },
+    });
+    await type(input(el, "Format of weekly notes"), "");
+    expect(JSON.parse(edit.text()!)).toEqual({
+      weekly: { later: 1 },
+      monthly: { format: "YYYY-MM" },
+    });
+  });
+
+  it("shows the folder and template of the weekly and monthly notes each in its own field", async () => {
+    const disk =
+      '{"weekly": {"folder": "Weeks", "template": "Templates/Week.md"}, ' +
+      '"monthly": {"folder": "Months", "template": "Templates/Month.md"}}';
+    edit.text.set(disk);
+    const el = await render();
+    expect(input(el, "Folder of weekly notes").value).toBe("Weeks");
+    expect(input(el, "Template of weekly notes").value).toBe("Templates/Week.md");
+    expect(input(el, "Folder of monthly notes").value).toBe("Months");
+    expect(input(el, "Template of monthly notes").value).toBe("Templates/Month.md");
+  });
+
+  it("writes the folder and template of the weekly and monthly notes and takes them again after a reload", async () => {
+    edit.text.set("{}");
+    const el = await render();
+    await type(input(el, "Folder of weekly notes"), "Weeks");
+    await type(input(el, "Template of weekly notes"), "Templates/Week.md");
+    await type(input(el, "Folder of monthly notes"), "Months");
+    await type(input(el, "Template of monthly notes"), "Templates/Month.md");
+    expect(JSON.parse(edit.text()!)).toEqual({
+      weekly: { folder: "Weeks", template: "Templates/Week.md" },
+      monthly: { folder: "Months", template: "Templates/Month.md" },
+    });
+    const disk =
+      '{"weekly": {"folder": "WeeksDisk", "template": "W.md"}, ' +
+      '"monthly": {"folder": "MonthsDisk", "template": "M.md"}}';
+    edit.text.set(disk);
+    edit.revision.update((n) => n + 1);
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(input(el, "Folder of weekly notes").value).toBe("WeeksDisk");
+    expect(input(el, "Template of weekly notes").value).toBe("W.md");
+    expect(input(el, "Folder of monthly notes").value).toBe("MonthsDisk");
+    expect(input(el, "Template of monthly notes").value).toBe("M.md");
+    expect(edit.text()).toBe(disk);
   });
 
   it("writes a folder of the notes and takes the one of the file after a reload", async () => {

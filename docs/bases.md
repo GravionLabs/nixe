@@ -1,6 +1,6 @@
 # Bases
 
-A `.base` file shows the files of the vault, notes and attachments, as a table or as [cards](#cards). The format is the one of
+A `.base` file shows the files of the vault, notes and attachments, as a table, as [cards](#cards), as a [list](#list) or as a [board](#kanban). The format is the one of
 [Obsidian Bases](https://obsidian.md/help/bases/syntax); Nixe supports a first part of it. The tab of
 a base [edits its YAML](#editing-the-yaml), where a base is [extended](#extending-a-base), and the table [edits](#editing-cells) the properties of
 the notes. A note can [show a base](#bases-in-notes) of its own or [embed](#embedding-a-base-file) a
@@ -93,15 +93,18 @@ the [Bases view](#the-bases-view); the click on the row still opens the view.
 While typing, the editor completes and checks the YAML (`features/bases/base-completion.ts`):
 
 - Completion (after a character, or Ctrl+Space) offers the keys of a base and of a view (`filters`,
-  `formulas`, `properties`, `views`, `type`, `name`, `order`, `sort`, `groupBy`, …), the values of `type`, the property
-  names of the vault and the `file.` fields in `order` and in expressions, and the functions with their signature
-  (`file.hasTag("a", "b")`, `if(condition, then, [else])`, and after a dot the functions of a value). In an
+  `formulas`, `properties`, `views`, `type`, `name`, `order`, `sort`, `groupBy`, …), the values of `type`, `markers` and the like, the property
+  names of the vault and the `file.` fields in `order` and in expressions, the
+  [summary names](#summaries) (those of the base and the built-in ones) for a property below `summaries` of a view,
+  `values` in a [summary of the base](#summaries-of-your-own), and the functions with their signature
+  (`file.hasTag("a", "b")`, `if(condition, then, [else])`, and after a dot the functions of a value). Inside `filter`, `map` and `reduce`
+  it offers [`value`, `index` and `acc`](#expressions-for-each-item). In an
   expression a name with spaces is inserted as `note["name"]`. Nothing is offered inside a comment or for the name of a formula.
-- A moment after typing stops, invalid YAML and an unknown function in `filters` or `formulas` are underlined as errors at
+- A moment after typing stops, invalid YAML and an unknown function in `filters`, `formulas` or `summaries` of the base are underlined as errors at
   their place, with the message on hover. The first problem, an error before a warning, is also written with its line
   below the editor.
 - Parts that are read but not applied ([Not supported yet](#not-supported-yet)) are underlined as a warning:
-  `summaries` and a column of an unknown `file.` field. Other [errors](#errors) of the view, such as a syntax error inside
+  a column of an unknown `file.` field. Other [errors](#errors) of the view, such as a syntax error inside
   an expression, show only in the view.
 - The check does not change the text: what is typed is saved as typed.
 
@@ -146,7 +149,7 @@ already. A click on an entry, or the arrow keys and Enter (ArrowDown moves from 
 the list), appends it to the `order` of the shown view. A view without `order` gets
 `[file.name, <chosen>]`, a base without `views` a table view with that `order`. A property whose name
 starts with `file.`, `formula.` or `note.` is written as `note.<name>`. The **+** is not offered in a
-cards view, a `base` block or an embed.
+cards or list view, a `base` block or an embed.
 
 The change is written into the text of the file: only the lines of `order` change (a new line in a
 list written `- a`, a new entry in `[a, b]`); comments, the order and quoting of the keys, unknown
@@ -186,7 +189,7 @@ the way with the keyboard only. The last column cannot be hidden (the entry is d
 refuses it); a hidden column is added again with the **+**. A view without `order` shows only
 `file.name`, so there is nothing to hide or move until a column is added. A list with a comment
 inside is refused as a whole, with the message and **Edit base** of the other writes. None of this is
-offered in a cards view, a `base` block or an embed.
+offered in a cards or list view, a `base` block or an embed.
 
 ### Adding a filter
 
@@ -310,7 +313,8 @@ In the tab of a `.base` file the switcher is also the editor of the list (not in
   first, so the new one is the second.
 - The menu of a view (right click on it, the menu key or Shift+F10 on the switcher, or **…** after
   it, which belongs to the shown view) has **Rename**, **Duplicate** (a copy after the view, named
-  `<name> 2`, in rename), **Show as table** / **Show as cards** (the `type` of the view) and
+  `<name> 2`, in rename), **Show as table**, **Show as cards**, **Show as list** and **Show as kanban** (every type but the current one;
+  only the value of `type` changes) and
   **Delete**. The last view cannot be deleted.
 - Rename takes Enter or leaving the field, Escape cancels; an empty name and the name of another
   view are refused with the reason, the field stays open.
@@ -391,7 +395,7 @@ embed of a `.base` file, as a widget with the base:
   in the widget. A cell of the note you are editing changes the text of the editor (the frontmatter),
   together with your unsaved changes, and saves it.
 - With the cursor or a selection in the block, its source shows. Move there with the keyboard, or
-  click the widget outside its table, cards and view switcher (its header line, or the message of an
+  click the widget outside its table, cards, list, board and view switcher (its header line, or the message of an
   error). The definition is changed in the source only.
 - The chosen view and a clicked sort stay while the note is shown, also while the source shows or
   the widget is scrolled out of sight; editing the block or opening another note drops them. A widget
@@ -403,7 +407,7 @@ embed of a `.base` file, as a widget with the base:
 ## What is shown
 
 The tab shows one view at a time, at first the first view of type `table`, without one the first
-view. A view has one row (or [card](#cards)) per
+view. A view has one row (or [card](#cards), [list item](#list) or card of a [board](#kanban)) per
 file of the vault that matches the [filters](#filters), sorted by path unless the view
 [sorts](#sorting) them. As in Obsidian, these are all files, not only the notes: attachments (images,
 PDFs, …) and `.base` files are rows too, so a base without filters shows every file and
@@ -417,7 +421,7 @@ tags or links, and its cells are read-only. The columns are the entries of the v
 | `file.name` | The name of the note without its extension, of any other file with it (`photo.png`); a click opens the file as the file tree does: a note as a preview, a book in the reader, a base in its tab, any other file in the app of the system |
 | every other [`file.` field](#file-fields) | The value of the field; dates in local time as `YYYY-MM-DD hh:mm:ss`, lists separated by commas, `file.properties` as `key: value` items |
 | `status`, `note.status`, `note["status"]` | The note property `status` (the name ignores case) |
-| `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, an error shows in the cell |
+| `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, [HTML](#html) shows as such, an [image](#images) is shown, as is an [icon](#icons), an error shows in the cell |
 
 Without `order` the only column is `file.name`; the same column is shown when no entry of `order` is
 supported. `properties.<id>.displayName` sets the header of a column. A checkbox property shows as a
@@ -439,7 +443,7 @@ The table follows changes in the vault, those of the `.base` file included.
 ## Views
 
 The switcher in the header lists all views of the base by `name`, in the order of the file (a view
-without a name as `View 2`, by its place). `table` and [`cards`](#cards) views can be shown; another
+without a name as `View 2`, by its place). `table`, [`cards`](#cards), [`list`](#list) and [`kanban`](#kanban) views can be shown; another
 type shows a message and the switcher stays. The chosen view belongs to the tab and follows the view by its name
 when the file changes; when it is gone, the first table view shows again, without the sort of a
 clicked header.
@@ -473,6 +477,7 @@ views:
 | `groupBy` | `property` and `direction`: the rows are put into groups by the value of the property |
 | `groupOrder` | The values of the groups that show, in this order. Rows of other groups are hidden; an empty list hides all. `null` stands for the rows without a value. A listed group without rows shows with `0`. Without `groupBy` it has no effect |
 | `limit` | At most this many rows; a whole number of 1 or more |
+| `summaries` | Of a table view: property and the name of a [summary](#summaries) shown below its column |
 
 A `property` is written like an entry of `order` and needs no column. `direction` is `ASC` (also
 when left out) or `DESC`.
@@ -519,10 +524,82 @@ opening the base. A base written in a form the writer cannot change safely, or w
 gets a message and stays as it is. In a [`base` block](#bases-in-notes) and an embed the sort stays
 a choice of the moment: it is not written, and switching the view drops it.
 
+## Summaries
+
+`summaries` of a table view maps a property to the name of a summary: a built-in one or
+[one of the base](#summaries-of-your-own). The table shows the
+name and the value below the column of that property, in a footer. A property is written like an
+entry of `order`, with or without `note.`; of two entries for one column the first counts. A
+property without a column is ignored, and so is `summaries` in other view types.
+
+```yaml
+views:
+  - type: table
+    order: [file.name, price, finished]
+    summaries:
+      price: Sum
+      finished: Latest
+```
+
+| Name | Value |
+| --- | --- |
+| `Average`, `Median` | The mean and the middle value of the numbers |
+| `Min`, `Max`, `Sum` | The smallest and the largest number, and their sum |
+| `Stddev` | The standard deviation of the numbers, as of a whole population |
+| `Range` | The largest minus the smallest number; without a number the time between the earliest and the latest date, as a duration |
+| `Earliest`, `Latest` | The first and the last date |
+| `Checked`, `Unchecked` | How many checkboxes are `true` or `false` |
+| `Empty`, `Filled` | How many rows have no value (as a sort sees it: none, an empty text or list) or one |
+| `Unique` | How many different values there are, without the empty ones |
+
+A summary is computed over the rows that are shown, after the filters, `groupOrder` and `limit`.
+In a grouped table each group heading also shows the summaries of its rows; the footer stays over
+all rows. The number, date and checkbox summaries leave values of another type out (a text that
+looks like a number or a date is a text). Without a value that fits, the summary is empty; so is
+every built-in summary without rows. When a formula fails in a row, the summary of its column shows that
+error.
+
+A name that is neither built in nor defined in the base is named as
+[not supported](#not-supported-yet) (`summary <name> of <property>`), the other summaries show.
+`summaries` of a view that does not map properties to names is an [error](#errors) of the view.
+
+### Summaries of your own
+
+`summaries` of the base maps names to [expressions](#expressions) over `values`, the list of the
+values of the column. A view uses them by name like the built-in ones, and a name of the base wins
+over the built-in one of the same name.
+
+```yaml
+summaries:
+  customAverage: 'values.mean().round(3)'
+  missing: 'values.filter(value.isType("null")).length'
+views:
+  - type: table
+    order: [file.name, rating, finished]
+    summaries:
+      rating: customAverage
+      finished: missing
+```
+
+- `values` holds one value per shown row, also the missing ones (`null`); in a group heading those
+  of the rows of the group. Elsewhere `values` is a property of the note.
+- A summary reads no note: a property, a `file.` field, `this` and `formula.` are errors that name
+  them.
+- The [list functions](#functions) work on `values`, among them `mean()`, `sum()`, `min()`,
+  `max()`, `median()`, `stddev()`, `earliest()` and `latest()`.
+- A syntax error or a failure shows as an error in the cells of that summary; the table shows. A
+  definition that no column uses does no harm. `summaries` of the base that is not a mapping is an
+  [error](#errors).
+- `values` may hold 2 000 000 characters and items together, more than the
+  [limit of a value](#functions) of one note; a larger column shows an error in the summary cell.
+  A function that gives a list (`filter`, `map`, `sort`, `unique`, …) keeps the limit of a value,
+  and the results of all summaries of the base in one table are limited to 10 000 000. The work of
+  the list functions counts towards the [bound of the query](#expressions-for-each-item).
+
 ## Editing cells
 
 In a table (in the tab of a `.base` file and in the [live preview](#in-the-live-preview)), a cell
-of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards) and every cell of a file that is no note.
+of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards), [lists](#list), the values on a [board](#kanban) (a card is [moved](#moving-a-card) there) and every cell of a file that is no note.
 
 A click on a cell shows its input; a checkbox is switched at once. Enter or leaving the cell takes
 the value, Escape drops it.
@@ -608,6 +685,7 @@ The value of the `image` property names the cover; it is resolved like an image 
 | `https://…`, `http://…` | The web image. As in notes, the app's content policy loads `https:` only |
 | `"#ff8800"` | The color |
 | a [link](#links) from a formula | Its file or web address |
+| an [image](#images) from a formula | Its file or web address |
 
 Images are the files notes embed as images (`png`, `jpg`, `jpeg`, `gif`, `svg`, `webp`, `bmp`,
 `avif`). A card with no value, a list, another kind of value or file, a file that is not in the
@@ -675,13 +753,42 @@ An entry is a text. Quote an expression that YAML would read as something else: 
 
 - Literals: text in `"…"` or `'…'` (`\` escapes the next character, `\n` and `\t` are a line break
   and a tab), numbers (`3`, `1.5`), `true`, `false`, lists (`[1, "a"]`).
+- [Regular expressions](#regular-expressions): `/pattern/flags`, only as an argument of `replace` and
+  `split` and before `.matches(…)`.
 - Note properties: `status`, `note.status`, `note["my status"]`; the name ignores case. A name with
   spaces or `-` needs the bracket form. A property written as `YYYY-MM-DD`, optionally with a time,
   is a [date](#dates-and-durations).
 - [Formulas](#formulas): `formula.total`, `formula["my total"]`.
+- [Items and fields](#items-and-fields) of a value: `tags[0]`, `address.city`.
 - [Functions](#functions), global ones (`max(a, b)`) and those of a value (`title.lower()`).
 - Operators, tightest first: `!` and unary `-`; `*` `/` `%`; `+` `-`; `<` `<=` `>` `>=`;
   `==` `!=`; `&&`; `||`. Parentheses group.
+
+### Items and fields
+
+`[…]` with a number reads an item of a list by its position, counted from 0: `tags[0]`,
+`file.name.split(" - ")[1]`. A position that is not there, a negative one or one that is no whole
+number gives no value.
+
+A mapping of the frontmatter, and `file.properties`, is an object. `.name` or `["name"]` reads its
+field:
+
+```yaml
+formulas:
+  city: address.city # also address["city"] and note.address.city
+  status: file.properties.status
+  ends: events.map(value.endTime) # events: [{endTime: "10:00"}]
+```
+
+- The exact name wins over one that differs in case only. A field that is not there gives no value,
+  as do an item and a field of a missing value.
+- On an object every name is a field, so a field `length` or `year` is that field, and one that is not
+  there has no value. On texts, lists and dates `length`, `year` and the other fields keep their
+  meaning.
+- A field a value does not have (`status.size` on a text), and `[…]` with a number on a value that is
+  no list, is an [error](#errors). A misspelled field is found when a note is evaluated, so in a filter
+  the message names the note.
+- A date inside a mapping or in `file.properties` is a text; `date()` reads it.
 
 ### This
 
@@ -750,14 +857,39 @@ negative (`(-5).abs()`).
 | `date(x)` | The [date](#dates-and-durations) a text names (`YYYY-MM-DD`, optionally `hh:mm[:ss]` and a zone); a date stays as it is. Any other text is an error |
 | `duration(x)` | The [duration](#dates-and-durations) a text names (`"1 week"`); a duration stays as it is. Any other text is an error |
 | `now()`, `today()` | The current date and time; the current day without a time. All rows of a table see the same moment |
+| `random()` | A number from 0 up to, but not including, 1 ([random numbers](#random-numbers)) |
 | `min(a, b, …)`, `max(a, b, …)` | The smallest or largest of the numbers |
 | `link(path, [text])` | A [link](#links) |
+| `html(text)` | The text shown as [HTML](#html) |
+| `escapeHTML(text)` | The text with `&`, `<`, `>`, `"` and `'` as entities, to be put into [HTML](#html) |
+| `image(x)` | The [image](#images) a path, a link or a web address names |
+| `icon(name)` | The Lucide [icon](#icons) of that name |
+
+#### Random numbers
+
+Each call of `random()` gives another number for every note, every formula and filter, every place in an
+expression and, inside `filter`, `map` and `reduce`, every item. While the view is loaded the number stays
+the same, so a sort and the cell of its column agree. The numbers change with every reload of the view,
+also the one after a change in the vault. So a `sort` by a formula with `random()` and a `limit` show a new
+selection each time:
+
+```yaml
+formulas:
+  shuffle: random()
+views:
+  - type: table
+    sort:
+      - property: formula.shuffle
+    limit: 5
+```
+
+The numbers are not meant for security.
 
 | Any value | Value |
 | --- | --- |
 | `x.isTruthy()` | Whether `x` counts as true ([values](#values)) |
-| `x.isType(type)` | Whether `x` has the type `"null"`, `"boolean"`, `"number"`, `"string"`, `"date"`, `"duration"`, `"list"`, `"object"` or `"link"` |
-| `x.toString()` | `x` as text: lists joined by commas, dates in local time, durations in words, a link as `[[target]]`, empty for no value |
+| `x.isType(type)` | Whether `x` has the type `"null"`, `"boolean"`, `"number"`, `"string"`, `"date"`, `"duration"`, `"list"`, `"object"`, `"link"`, `"html"`, `"image"` or `"icon"` |
+| `x.toString()` | `x` as text: lists joined by commas, dates in local time, durations in words, a link as `[[target]]`, [HTML](#html) as its source, an [image](#images) as its path or address, an [icon](#icons) as its name, empty for no value |
 
 | Text | Value |
 | --- | --- |
@@ -768,9 +900,10 @@ negative (`(-5).abs()`).
 | `s.isEmpty()` | Whether there is no text: empty or no value |
 | `s.lower()`, `s.title()` | In lower case; every word with a capital first letter and the rest lower |
 | `s.trim()`, `s.reverse()` | Without white space at both ends; backwards |
-| `s.replace(a, b)` | Every `a` replaced by `b` |
+| `/a/.matches(s)` | Whether the [regular expression](#regular-expressions) matches somewhere in `s` |
+| `s.replace(a, b)` | Every `a` replaced by `b`; `a` can be a [regular expression](#regular-expressions) |
 | `s.slice(start, [end])` | The characters from `start` (counted from 0) up to before `end`; a negative position counts from the end |
-| `s.split(separator, [n])` | The parts between the separator, at most the first `n`; an empty separator splits into characters |
+| `s.split(separator, [n])` | The parts between the separator, at most the first `n`; an empty separator splits into characters. The separator can be a [regular expression](#regular-expressions) |
 | `s.repeat(n)` | `s`, `n` times |
 
 | Number | Value |
@@ -779,6 +912,12 @@ negative (`(-5).abs()`).
 | `n.round([digits])` | Rounded to a whole number or to `digits` decimal places; a half goes up |
 | `n.toFixed(digits)` | A text with exactly `digits` decimal places |
 | `n.isEmpty()` | Whether there is no number |
+
+| Object | Value |
+| --- | --- |
+| `o.keys()` | The names of its fields |
+| `o.values()` | The values of its fields, in the order of `keys()` |
+| `o.isEmpty()` | Whether it has no field |
 
 | Date | Value |
 | --- | --- |
@@ -798,12 +937,52 @@ negative (`(-5).abs()`).
 | `l.join(separator)` | The items as one text with the separator between them |
 | `l.flat()` | The items of lists inside the list in their place, one level deep |
 | `l.unique()` | Without repeated items; the first one stays |
-| `l.sort()` | Smallest first. Items of different types are grouped: booleans, numbers, dates, durations, texts, links, lists and mappings, missing values |
+| `l.sort()` | Smallest first. Items of different types are grouped: booleans, numbers, dates, durations, texts (also [HTML](#html), by its source, [images](#images), by their path or address, and [icons](#icons), by their name), links, lists and mappings, missing values |
 | `l.reverse()` | Backwards |
+| `l.mean()`, `l.sum()`, `l.min()`, `l.max()`, `l.median()`, `l.stddev()`, `l.earliest()`, `l.latest()` | The value of the [summary](#summaries) of the same meaning (`mean` is `Average`) over the items; no value without an item that fits |
 | `l.slice(start, [end])` | The items from `start` (counted from 0) up to before `end`; a negative position counts from the end |
 | `l.isEmpty()` | Whether it has no item |
+| `l.filter(expression)` | The items for which the expression is true ([values](#values)) |
+| `l.map(expression)` | The value of the expression for each item |
+| `l.reduce(expression, start)` | One value: the expression runs for each item with `acc`, what it gave for the item before (`start` for the first one); `start` for an empty list |
 
-The functions of a list give a new list; the property or formula keeps its items.
+A function of a list that gives a list gives a new one; the property or formula keeps its items.
+
+#### Expressions for each item
+
+The expression of `filter`, `map` and `reduce` is evaluated for each item of the list, with these names:
+
+| Name | Value |
+| --- | --- |
+| `value` | The item |
+| `index` | Its position, counted from 0 |
+| `acc` | Only in `reduce`: the value so far |
+
+```yaml
+formulas:
+  high: "marks.filter(value > 2)"
+  next: "marks.map(value + 1)"
+  sum: "marks.reduce(acc + value, 0)"
+  largest: 'marks.filter(value.isType("number")).reduce(if(acc == null || value > acc, value, acc), null)'
+  long: "lists.map(value.filter(value > 1).length)"
+```
+
+- Properties of the note, `file.`, `this` and `formula.` work inside as elsewhere. A formula that is used
+  there does not see the names.
+- In a list function inside another one the names mean the inner list (an `acc` of the outer `reduce` is
+  not visible in an inner `map`). The list the inner function is called on, and the `start` of an inner
+  `reduce`, still see the outer names: the first `value` of `value.filter(value > 1)` is the outer item.
+- Everywhere else `value`, `index` and `acc` are properties of the note, `acc` also in `filter` and `map`.
+  Inside, `note.value` is the property.
+- An error for one item is the error of the whole expression.
+- The work inside the list functions of one query is limited to 50 000 000: each value that is evaluated
+  there counts 1 plus its size (characters and items). What is looked through counts too: the properties
+  of the note for a property, its links for `file.links` and `file.embeds`, the tags, links or properties
+  for a file function, and the list or text once more for each further argument of `containsAll` and
+  `containsAny`. Beyond the limit a cell, the filter or the sort shows the error `the list functions take
+  too long`; all further list functions of the query then fail as well. A sort by a click on a column
+  is evaluated after the filters and the saved sort, so it never makes these fail.
+  [Regular expressions](#limits-of-regular-expressions) take from the same amount.
 
 - On a missing value, or with a missing argument, a function has no value. Exceptions: `isTruthy` is
   false, `isEmpty` true, `isType("null")` true, `toString` empty, `list` empty, and `if` takes a
@@ -812,6 +991,56 @@ The functions of a list give a new list; the property or formula keeps its items
   `contains` on a date) is an error, as is an argument of the wrong type and a result of more than 100 000
   characters and items together. Guard a property of mixed types with `isType`:
   `if(rating.isType("number"), rating.round())`.
+
+#### Regular expressions
+
+A regular expression is written as in JavaScript, `/pattern/flags`:
+
+```yaml
+filters: '/^\d{4}-\d{2}/.matches(file.name)'
+formulas:
+  dashes: 'title.replace(/[:;]/g, "-")'
+  swapped: 'author.replace(/(\w+) (\w+)/, "$2, $1")'
+  parts: "path.split(/[,;] */)"
+```
+
+It has three places: `/a/.matches(text)`, `text.replace(/a/, b)` and `text.split(/a/, [n])`. Anywhere
+else, for example as a column or an argument of `contains`, it is an error. Quote the expression with
+`'…'` in YAML: in `"…"` every `\` has to be doubled. A `/` starts a pattern where a value is expected;
+after a value (`a / b`, `(a + b) / 2`) it divides. Inside the pattern `/` is written `\/` or `[/]`.
+
+| Flag | Meaning |
+| --- | --- |
+| `g` | `replace` replaces every match, without it the first one; it changes nothing for the others |
+| `i` | Upper and lower case are the same, compared as with the flag `u` |
+| `m` | `^` and `$` also match at the start and end of a line |
+| `s` | `.` also matches a line break |
+| `u` | `\p{…}` works (`/\p{L}+/u`), and unknown escapes are errors |
+
+- `\d`, `\w` and `\b` mean the ASCII characters: `ä` is no `\w`. Use `\p{L}` with `u` for every letter.
+  A character beyond the ASCII ones always counts as one, also without `u`.
+- In a replacement `$1` to `$99` are the groups, `$&` is the whole match and `$$` a `$`; `$1st` is the
+  first group and `st`. Any other `$`, also one of a group that does not exist, stays as it is written
+  (`$<name>` too).
+- `split` puts what the groups of the separator matched between the parts, as in JavaScript.
+- **Different from Obsidian**: look-ahead (`(?=…)`, `(?!…)`), look-behind (`(?<=…)`, `(?<!…)`) and
+  references to a group inside the pattern (`\1`, `\k<name>`) are errors. They need an engine whose
+  search can take exponential time; the one used here reads a text in linear time, so a pattern such as
+  `/(a+)+$/` ends as well. Flags inside the pattern (`(?i:…)`) are not supported either.
+
+##### Limits of regular expressions
+
+- A pattern has at most 1000 bytes and compiles to at most 512 KiB (`a{100000}` is too large), the text
+  at most 100 000 bytes. A base has at most 1000 patterns; large ones count up to 16 times.
+- The searched text counts for the 50 000 000 units of work of a query, the same ones as for the
+  [list functions](#expressions-for-each-item): each byte 1 with a pattern that compiles to at most
+  4 KiB, and twice as much with every doubling of that size, up to 128. `\p{L}` alone compiles to
+  more than 32 KiB, so each byte counts 16.
+- Every further search in the same text (`g`, `split`) counts the whole rest of the text again,
+  because it may have to read it again. Replacing each of 9000 characters is possible,
+  each of 100 000 is not.
+- Beyond the limit the error is `the regular expressions take too long`; all further patterns and list
+  functions of the query then fail as well.
 
 #### Dates and durations
 
@@ -872,10 +1101,90 @@ related.contains(link("A"))             # related: ["[[A]]"]
 A link of `file.links`, `file.embeds` or `file.backlinks` also equals the text of its path (of its
 target where there is no file), and `toString` and `join` give that text.
 
+#### HTML
+
+`html(text)` shows its text as HTML in a cell, a card or a list item, for a badge or a styled text:
+
+```yaml
+formulas:
+  badge: 'html("<span style=\"color: green\">" + escapeHTML(status) + "</span>")'
+```
+
+**A property in it needs `escapeHTML`.** Without it a `<` or `&` in the property is read as HTML, so
+the cell shows something else than the note says.
+
+- **What it may hold** is what the [HTML of a note](frontend/markdown-pipeline.md#what-a-notes-html-may-hold)
+  may hold, cleaned by the same sanitizer: no script, event handler, `<style>`, form, button or input
+  but a checkbox, no `javascript:` address, no `data-` attribute, and an inline `style` with no
+  `position` but `static` and `relative`. Markdown in it is not read.
+- **Size**: nothing shows outside the cell, card or item. What is wider than 40rem (in a card: than
+  the card) or higher than 20rem scrolls inside.
+- **In a card** a click on it beside a link opens the file of the card, but the summary of a
+  `<details>` only folds. Its text cannot be selected, and an audio or a video has no working controls.
+- **Images** load as in the note of the row: a path from its folder, a leading `/` from the vault
+  root, else resolved like a link; a web image over `https:`; nothing from a server path
+  (`\\server\share`).
+- **Links**: a web, mail or phone address opens outside the app. A path or a name opens the file of the
+  vault it means in the note of the row; a `#heading` behind it is not scrolled to. Any other link
+  does nothing.
+- **Type**: `isType("html")` is true. It equals only HTML with the same source, not a text, and the
+  functions of a text and `+` do not take it: build the text first. `toString()`, `join`, sorting,
+  grouping and the headings of groups use the source, as do an entry of a list,
+  [`nixe base`](cli.md#bases) and [`base_rows`](mcp.md#rows-of-a-base).
+
+#### Images
+
+`image(x)` shows an image in a cell, a card or a list item. `x` is a path, a
+[link](#links) or a web address, mostly from a property:
+
+```yaml
+formulas:
+  photo: image(cover)
+```
+
+- **What names an image** is what names a [cover](#cover-images), seen from the note of the row, but
+  a color: a file of the vault with an image extension, or an `http` or `https` address (the app's
+  content policy loads `https:` only). A `data:` address, a path outside the vault, a color and any
+  other file are not loaded.
+- **Shown** at most 160 px high and as wide as its place, loaded when it comes into view, with the
+  name of the file as its alternative text. An image that names nothing, or cannot be loaded, shows
+  as text. A click on it does what a click beside it does.
+- **No value** for a missing property. A value that is no text or link (a number, a list) is an
+  error.
+- **Type**: `isType("image")` is true. `toString()`, `join`, sorting, grouping, the headings of
+  groups, an entry of a list, [`nixe base`](cli.md#bases) and [`base_rows`](mcp.md#rows-of-a-base)
+  use the path in the vault or the address as text, and the argument as written when it names no
+  image. Two images are equal when that text is; an image does not equal a text.
+- A formula with `image()` can be the `image` of a [cards](#cards) or [kanban](#kanban) view.
+
+#### Icons
+
+`icon(name)` shows the [Lucide icon](https://lucide.dev/icons/) of that name in a cell, a card or a
+list item:
+
+```yaml
+formulas:
+  next: icon("arrow-right")
+```
+
+- **The name** is written as Lucide writes it (`arrow-right`), also with the prefix `lucide-`. A name
+  without an icon shows as text.
+- **Shown** as large as the text around it and in its color. The name is its accessible name and
+  tooltip. A click on it does what a click beside it does.
+- **Loaded** with the first icon that is shown; the icons are part of the app, nothing comes from the
+  network.
+- **No value** for a missing property. A value that is no text (a number, a list, a link) is an
+  error.
+- **Type**: `isType("icon")` is true. `toString()`, `join`, sorting, grouping, the headings of
+  groups, an entry of a list, the text of a link (`link("Note", icon("plus"))`),
+  [`nixe base`](cli.md#bases) and [`base_rows`](mcp.md#rows-of-a-base) use the name as written. Two
+  icons are equal when their names are; an icon does not equal a text.
+
 ### Values
 
 - A missing property has no value. It equals only another missing one, is in no order (`<`, `>`, …
   are false) and counts as false.
+- `null` is no value.
 - False are: no value, `false`, `0`, an empty text, list or mapping. Everything else is true.
 - `==` needs the same type: `"5"` is not `5`, texts compare with case, lists item by item. A date
   or a duration also equals a text that names it.
@@ -891,23 +1200,154 @@ target where there is no file), and `toString` and `join` give that text.
 These parts are read but not applied; the tab names the ones the file uses, so the table is never
 silently sorted or cut wrongly:
 
-- `summaries` of the base and of the view
+- a [summary](#summaries) of a view by a name that is neither built in nor defined in the base
 - columns of unknown `file.` fields, and a `sort`, `groupBy` or `image` by one
 
-In filters and formulas, other functions (the list functions `filter`, `map` and `reduce`,
-`html`, `image`, `icon`, `random`, object functions), regular expressions and other fields of values
+In filters and formulas, other functions, look-around in [regular expressions](#regular-expressions) and other fields of values
 are not supported: they are [errors](#errors).
 
 Other keys are ignored. Other view types, a form that changes the definition (only its
-[YAML](#editing-the-yaml) is edited) and the CLI and MCP are not supported. [Editing](#editing-cells)
-of values is limited to the cells of a table.
+[YAML](#editing-the-yaml) is edited) are not supported. The command line reads bases with
+[`nixe bases` and `nixe base`](cli.md#bases), an agent with the [MCP tools](mcp.md#tools) `bases`
+and `base_rows`. [Editing](#editing-cells) of values is limited to the cells of a table.
+
+## List
+
+A view of `type: list` shows one list item per file. The first entry of `order` is the main text of
+the item: `file.name` opens the file, a link opens its target, as in a table. When it has no value
+for a file, the name of the file shows and opens the file. [Filters](#filters), `sort`, `groupBy`,
+`groupOrder` and `limit` apply as in a table; a group has its heading with the number of its rows
+above its items. A list has no headers to click, so only the saved sort applies. The values are
+read-only, and a list looks the same in the tab, a `base` block, an embed, the reading view and the
+live preview.
+
+```yaml
+views:
+  - type: list
+    name: Reading list
+    markers: number
+    indentProperties: true
+    order: [file.name, author, rating]
+```
+
+| Key of the view | Meaning |
+| --- | --- |
+| `markers` | `bullet` (also when empty or left out), `number` (starting at 1 in each group) or `none` |
+| `indentProperties` | `true`: each further entry of `order` with a value is an indented item with its header and value. `false` (default): the values follow the main text on the same line |
+| `separator` | The text between the values on one line, `,` when left out. A blank is put after a separator that does not end with one. Not used with `indentProperties: true` |
+
+A value that is missing leaves no empty place. Another value of one of the three keys is an error
+that names the key; other view types ignore them. The
+[help page](https://obsidian.md/help/bases/views/list) of Obsidian names the settings, not the keys;
+these follow bases saved by Obsidian, for example
+[this one](https://github.com/aarnphm/aarnphm.github.io/blob/main/content/ideas.base).
+
+## Kanban
+
+A view of `type: kanban` shows the files as cards in columns, one column per value of the property of
+`groupBy`. The heading of a column has its value and the number of its cards. The columns are in the
+order of `groupBy`, the column **No value** of the files without a value last. With `groupOrder` they
+are those of its entries, in that order: an entry without a file is an empty column, a value that is
+not listed is hidden, and `null` stands for **No value**. [Filters](#filters), `sort` and `limit` apply
+as in a table, and the cards of a column keep the order of the sort.
+
+The first entry of `order` is the title of a card and opens the file; without a value for a file, the
+title is the name of the file. The other entries stand below it with header and value, and their links
+work, as in the [cards view](#cards). The values are read-only; the value of a column changes when its
+card is [moved](#moving-a-card).
+
+```yaml
+views:
+  - type: kanban
+    name: Projects
+    groupBy:
+      property: note.status
+      direction: ASC
+    groupOrder: [Planned, In progress, Done, null]
+    columnWidth: 300
+    image: note.cover
+    order: [file.name, owner]
+```
+
+| Key of the view | Meaning |
+| --- | --- |
+| `columnWidth` | The width of a column in pixels. Default 260, kept between 150 and 800; in a pane narrower than that, a column is as wide as the pane |
+| `image`, `imageFit`, `imageAspectRatio` | The cover of a card, by the rules of the [cards view](#cover-images) |
+
+Another value of one of these keys is an error that names the key. The board scrolls sideways; in a
+tab each column scrolls on its own, and in a note the board is at most 70 % of the window high. A view
+without `groupBy` shows all cards in one column without a heading and says that the board needs a
+property to group by; the tab offers **Group by** and **Edit base** there. The board is a region with the name of the
+base, each column a region with its value as label and a list of cards.
+
+### Moving a card
+
+A card dragged onto another column gets the value of that column: it is written into the property of
+`groupBy` in the frontmatter of the note, in the way of an [edited cell](#editing-cells), so only the
+lines of that property change. Near the left or right edge the board scrolls. Dropping the card on its
+own column or outside of the columns, or pressing Escape, writes nothing. A touch scrolls and drags
+nothing.
+
+The **…** button of a card has **Move to** with the names of the other columns; a right click, the menu
+key and `Shift+F10` open it as well. It works by keyboard and by touch.
+
+- The written value is that of the first note of the column, with its type and notation; for an empty
+  column it is the entry of `groupOrder`. Numbers, checkboxes, dates with their time and lists stay what
+  they are. **No value** leaves the key without a value (`status:`).
+- The card shows in its new column at once. When the value cannot be written, the card goes back and a
+  message names the note and the reason. Of two quick moves of a card the last one counts.
+- The board may change while a card is dragged or its menu is open, for example after a sync. The card
+  still gets the value of the column that was chosen; when that column is gone from the board, the
+  card brings it back.
+- A note that is open in an editor takes the change there with its unsaved text, and a note that changed
+  on disk meanwhile is not overwritten, by the rules of [Editing cells](#editing-cells).
+- The message *`<note>` moved to `<column>`* offers **Undo** for 8 seconds. Undo writes the old value
+  back, or removes the key when the note had none. When the property was changed again in between, it
+  changes nothing and says so. A note that no longer matches the filters leaves the board; the message
+  stays.
+
+A card cannot be moved, and has no **…** button:
+
+- on a board grouped by a formula or a `file.` field: grouping by `file.folder` moves no file,
+- when the file is no note,
+- from and to a column whose value is a mapping, a list that holds one, or a whole number beyond
+  9007199254740991, which could not be written back unchanged,
+- when there is no other column to move it to,
+- in the reading view. In the tab of the base and in the live preview it can be moved.
+
+### Group by
+
+In the tab, the button **Group by** above the board (in the message of a board without `groupBy`) names
+the property of the view. It opens a list with a filter field: the properties of the notes, most used
+first, then the `file.` fields and the formulas of the base; the arrow keys and Enter choose, Escape
+closes. A choice writes `groupBy` with `property` and `direction: ASC` into the view; an existing
+`direction` stays. Another property than before removes `groupOrder`, as its values belong to the old
+one; the same property in another [form](#what-is-shown) (`Status`, `note["status"]`) keeps it. The
+rest of the file stays, by the rules of the other edits of a view. A file in a form the writer cannot
+change (also a comment inside a removed `groupOrder`, or an anchor in it that is used elsewhere), or
+one that changed on disk, is not written, and a message with **Edit base** says so. A `base` block, an
+embed and the YAML mode do not offer it.
+
+### Differences of the board
+
+Differences from Obsidian ([help page](https://obsidian.md/help/bases/views/kanban)): columns
+cannot be dragged, a card dragged on a board grouped by `file.folder` does not move its file (see
+[Moving a card](#moving-a-card)), the property to group by is chosen with
+[**Group by**](#group-by) or in the YAML, there is no **+** that creates a note
+in a column, no menu for the groups, and the column of the files without a value is called
+**No value**, not **None**. The keys follow bases saved by Obsidian, for example
+[this one](https://github.com/RAGTUX-COM/Scoria/blob/main/docs/scoria-demo/Volcanoes.base)
+(`columnWidth`) and [this one](https://github.com/Vaultorial/obsidian-templates/blob/main/bases-vault/Bases/Projects.base)
+(`groupBy`, `groupOrder`). The default width and the range are Nixe's own.
 
 ## Errors
 
 The tab shows a message instead of the table for invalid YAML, a file whose keys have the wrong
 shape (also a wrong `sort`, `groupBy`, `groupOrder` or `limit` of the shown view, and a wrong
-`image`, `imageFit`, `imageAspectRatio` or `cardSize` of a cards view), a file without a view, a view
-that is no `table` or `cards`, a base outside the open vault (in a
+`image`, `imageFit`, `imageAspectRatio` or `cardSize` of a cards view, a wrong `markers`,
+`indentProperties` or `separator` of a list view, or a wrong `image`, `imageFit`, `imageAspectRatio`
+or `columnWidth` of a kanban view), a file without a view, a view
+that is no `table`, `cards`, `list` or `kanban`, a base outside the open vault (in a
 further folder of the workspace) and when the vault index is not available. A failed read or query is
 written to the log.
 
@@ -924,21 +1364,29 @@ An error in the formula of a column stays in its cell; the other cells and rows 
 In the live preview, `findBlocks` (`core/editor/live-preview-core.ts`) marks the blocks and
 `BaseWidget` mounts the component through the hook `mountBase` (`features/editor/live-bases.ts`).
 
-`BaseComponent` (`features/bases/base.component.ts`) reads the base and shows the header and the
-table. What it needs for that lives beside it in `features/bases/`:
+`BaseComponent` (`features/bases/base.component.ts`) reads the base, shows the header, holds the
+state and chooses the component of the view. What it needs for that lives beside it in `features/bases/`:
 
 | File | Holds |
 |---|---|
 | `base-block.ts` | a base shown in a note: `BaseBlock`, `BASE_BLOCK` and the kept answer |
 | `base-embed.ts` | the `.base` file a note embeds |
 | `base-rows.ts`, `base-view-choice.ts` | the rows of the result, and which view is shown |
-| `base-cards.component.ts`, `base-value.component.ts`, `base-covers.ts` | the cards, a value of a cell or card, the covers |
+| `base-table.component.ts` | the table: the headers with their menu and **+**, the cells, the name of a new note |
+| `base-cards.component.ts`, `base-value.component.ts`, `base-covers.ts` | the cards, a value of a cell, card or list item, the covers |
+| `base-html.component.ts` | the HTML of a formula: the only place that puts HTML into the page, always through `MarkdownService.sanitizeHtml` |
+| `base-icon.component.ts` | the icon of `icon()`: the only file that imports `lucide`, with a dynamic import, so the icons are a chunk of their own |
+| `base-list.component.ts`, `base-list.ts` | the list, and the items it makes of the rows |
+| `base-kanban.component.ts`, `base-kanban.ts`, `base-group-picker.ts` | the board, the columns it makes of the rows, and **Group by** |
+| `base-card-moves.ts`, `base-card-drag.ts` | the cards moved to another column: what is written, shown and undone; and the drag, which only finds the card and the column |
+| `base-card.component.ts` | one card of the cards view and of the board |
 | `base-views.ts` | the view switcher: add, rename, duplicate, type and delete |
 | `base-sorting.ts`, `base-column-arrange.ts`, `base-column-picker.ts` | the column headers: sort, hide and move, add |
 | `base-filtering.ts` | what the filter bar shows and writes |
 | `base-cell-edits.ts`, `base-note-naming.ts` | edited cells, and **New note** |
+| `base-links.ts` | opening the file of a row or a link |
 | `base-writer.ts`, `base-write-texts.ts` | the edits of the view written to the file, and why one was not |
-| `base-edit.ts`, `base-edit-types.ts`, `base-edit-text.ts`, `base-edit-verify.ts`, `base-edit-read.ts` | the writer of the YAML: the edits, their types, the text helpers, the check of a result, what is read for the view |
+| `base-edit.ts`, `base-edit-view.ts`, `base-edit-group.ts`, `base-edit-types.ts`, `base-edit-text.ts`, `base-edit-verify.ts`, `base-edit-read.ts` | the writer of the YAML: the edits, their types, the text helpers, the check of a result, what is read for the view |
 | `base-source-requests.ts` | the commands the tab's YAML source passes on |
 
 The frontend reads the file (also that of an embed), or takes the text of the block, and passes it to the commands
@@ -951,7 +1399,20 @@ and answers the view from the [vault index](architecture.md) (every file is in i
 no other file is read), sorted, grouped and limited, with the
 cover of each card resolved; the frontend only renders the result. Only the answer of the newest query is shown.
 
-An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
+| In `src-tauri/src/bases/` | What it holds |
+| --- | --- |
+| `mod.rs` | the entry of the module: the columns of a view, `views` |
+| `query.rs`, `key.rs`, `arrange.rs` | the query of a view, its sort and group keys, sorting and grouping |
+| `result.rs`, `cell.rs` | the answer types, the cells |
+| `summary.rs` | the built-in summaries, those of the base and those of a view |
+| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs`, `kanban.rs` | the file, its filters, its formulas, the settings of a cards, a list and a kanban view, and which value of a column can be written back (`kanban.rs`) |
+| `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
+| `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on the work of a query (`scope.rs`), the functions with a pattern (`search.rs`) |
+| `regex.rs`, `regex/` | regular expressions: the limits, the search, the translation of the JavaScript syntax (`translate.rs`); the only place that uses the crate `regex` |
+| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones, `html` and `escapeHTML` (`html.rs`, which only marks a text as HTML), `image` (`image.rs`, by the rules of `cards.rs`), `icon` (in `global.rs`; the core only passes the name, `base-icon.component.ts` has the icons) and those of a text, a list, a number, a date and a pattern |
+| `date.rs`, `error.rs` | dates and durations, the errors |
+
+An edited cell and a moved card go to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
 frontmatter with `editFrontmatter` in the open editor, or writes the file with
 `replace_text_file`.
 
@@ -959,6 +1420,6 @@ The YAML of a base tab lives in the `BaseSourceService` of the tab (`core/editor
 one per tab like its document and editor services): it reads the file, saves with the `AutoSaver` and
 `ExternalChangeTracker` of the note editor (`core/editor/editor-core.ts`) and writes with
 `replace_text_file`. `BaseSourceComponent` (`features/bases/base-source.component.ts`) is the
-CodeMirror editor, with the completion and the linter of `base-completion.ts` (pure functions over the text; the property names come from the command `properties`). A vault change makes the tab read the file again (`checkDisk`). The write
+CodeMirror editor, with the completion and the linter of `base-completion.ts` (pure functions over the text, with the names inside a list function from `base-list-names.ts` and the patterns from `base-patterns.ts`; the property names come from the command `properties`). A vault change makes the tab read the file again (`checkDisk`). The write
 commands accept a `.base` file only below the vault root (`editor_write_root` in
 `src-tauri/src/write.rs`); the other writers (CLI, capture, daily notes) still write notes only.

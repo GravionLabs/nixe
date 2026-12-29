@@ -1,0 +1,93 @@
+/** The fields and functions of expressions, for the completion and the diagnostics of a base. */
+
+/** The `file.` fields (`file.properties` included). */
+export const FILE_FIELDS = [
+  "name",
+  "basename",
+  "path",
+  "folder",
+  "ext",
+  "size",
+  "ctime",
+  "mtime",
+  "tags",
+  "links",
+  "embeds",
+  "backlinks",
+  "properties",
+];
+
+/** The functions of `file.`, with their signature. */
+export const FILE_FUNCTIONS: Record<string, string> = {
+  hasTag: '("a", "b")',
+  inFolder: '("folder")',
+  hasLink: '("Note")',
+  hasProperty: '("name")',
+};
+
+/** The global functions, with their signature. */
+export const GLOBAL_FUNCTIONS: Record<string, string> = {
+  if: "(condition, then, [else])",
+  list: "(x)",
+  number: "(x)",
+  date: "(x)",
+  duration: "(x)",
+  now: "()",
+  today: "()",
+  random: "()",
+  min: "(a, b, …)",
+  max: "(a, b, …)",
+  link: "(path, [text])",
+  html: "(text)",
+  escapeHTML: "(text)",
+  image: "(x)",
+  icon: "(name)",
+};
+
+/** The functions of a value (`x.lower()`), with their signature. */
+export const METHODS: Record<string, string> = {
+  isTruthy: "()",
+  isType: "(type)",
+  toString: "()",
+  isEmpty: "()",
+  contains: "(a)",
+  containsAll: "(a, b, …)",
+  containsAny: "(a, b, …)",
+  startsWith: "(a)",
+  endsWith: "(a)",
+  matches: "(text)",
+  lower: "()",
+  title: "()",
+  trim: "()",
+  reverse: "()",
+  replace: "(a or /a/, b)",
+  slice: "(start, [end])",
+  split: "(separator or /a/, [n])",
+  repeat: "(n)",
+  join: "(separator)",
+  flat: "()",
+  unique: "()",
+  sort: "()",
+  mean: "()",
+  sum: "()",
+  min: "()",
+  max: "()",
+  median: "()",
+  stddev: "()",
+  earliest: "()",
+  latest: "()",
+  keys: "()",
+  values: "()",
+  filter: "(expression)",
+  map: "(expression)",
+  reduce: "(expression, start)",
+  format: "(format)",
+  date: "()",
+  time: "()",
+  relative: "()",
+  abs: "()",
+  ceil: "()",
+  floor: "()",
+  round: "([digits])",
+  toFixed: "(digits)",
+};

@@ -1,6 +1,7 @@
 //! Link resolution by Obsidian's rules. Mirrors `wikilink-resolver.ts`.
 
 use std::collections::HashMap;
+use std::path::{Component, Path};
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -82,6 +83,11 @@ pub struct Resolver {
 }
 
 impl Resolver {
+    /// The files the targets are resolved against, in the order they were given.
+    pub fn files(&self) -> &[String] {
+        &self.files
+    }
+
     pub fn new<S: AsRef<str>>(files: &[S]) -> Self {
         let files: Vec<String> = files.iter().map(|f| f.as_ref().to_string()).collect();
         let mut exact: HashMap<String, Vec<usize>> = HashMap::new();
@@ -241,6 +247,21 @@ pub fn normalize(path: &str) -> Option<String> {
         }
     }
     Some(parts.join("/"))
+}
+
+/// Refuses absolute paths and `..`: a path argument names a place inside the vault.
+pub(crate) fn refuse_outside(name: &str) -> Result<(), String> {
+    let path = Path::new(name);
+    let escapes = path.is_absolute()
+        || name.starts_with(['/', '\\'])
+        || name.contains(':') && name.as_bytes().get(1) == Some(&b':')
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+        || name.split(['/', '\\']).any(|part| part == "..");
+    if escapes {
+        Err(format!("{name}: the path is outside the vault"))
+    } else {
+        Ok(())
+    }
 }
 
 /// Folder steps from the folder of `source` to the folder of `file`: up to their common
@@ -432,6 +453,23 @@ mod tests {
         );
         // Neither form is byte-identical to the lowercase name.
         assert_eq!(resolve_link("\u{fc}", &files), None);
+    }
+
+    #[test]
+    fn paths_leaving_the_vault_are_refused() {
+        for bad in [
+            "../x.md",
+            "a/../../x",
+            "/etc/passwd",
+            "\\win",
+            "C:\\x",
+            "..",
+        ] {
+            assert!(refuse_outside(bad).is_err(), "{bad}");
+        }
+        for good in ["Note", "folder/Deep.md", "./Note.md", "a..b.md"] {
+            assert!(refuse_outside(good).is_ok(), "{good}");
+        }
     }
 
     #[test]

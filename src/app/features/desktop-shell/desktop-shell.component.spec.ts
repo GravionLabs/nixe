@@ -3,10 +3,9 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { CUSTOM_ELEMENTS_SCHEMA, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxPaletteButton } from "@gravionlabs/helix-app";
 import { HxActivityBar, HxAppShell } from "@gravionlabs/helix-app/workbench";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -87,10 +86,6 @@ function render(platform = "mac") {
 }
 
 describe("DesktopShellComponent palette button", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("shows the app icon under the activity bar with the name and the shortcut", () => {
     const { fixture, button } = render();
     const root = fixture.nativeElement as HTMLElement;

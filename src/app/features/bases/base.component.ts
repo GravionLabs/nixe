@@ -13,23 +13,18 @@ import {
 import type { HxColumn } from "@gravionlabs/helix-ui";
 import {
   HxButton,
-  HxDataTable,
-  HxColumnHeader,
   HxInput,
-  HxListbox,
   HxMessage,
   HxMenu,
-  HxPopover,
   HxSelectButton,
-  HxTableBody,
   HxToggleButton,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { OpenerService } from "../../core/dialog/opener.service";
 import { BASE_BLOCK } from "./base-block";
+import { BaseCardMoves } from "./base-card-moves";
 import { BaseCardsComponent } from "./base-cards.component";
-import { BaseCellComponent } from "./base-cell.component";
 import { BaseCellEdits } from "./base-cell-edits";
 import { BaseColumnArrange } from "./base-column-arrange";
 import { BaseColumnPicker } from "./base-column-picker";
@@ -38,15 +33,19 @@ import { BaseEmbed } from "./base-embed";
 import { baseFilters, baseFormulas, baseSort } from "./base-edit-read";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { BaseFiltering } from "./base-filtering";
+import { BaseGroupPicker } from "./base-group-picker";
+import { BaseKanbanComponent } from "./base-kanban.component";
+import { BaseLinks } from "./base-links";
+import { BaseListComponent } from "./base-list.component";
 import { BaseNoteNaming } from "./base-note-naming";
 import { BaseRename, baseStem } from "./base-rename";
-import { FILE_NAME, viewRows } from "./base-rows";
+import { FILE_NAME, viewRows, viewSummaries } from "./base-rows";
 import type { ViewRow } from "./base-rows";
 import { BaseSorting } from "./base-sorting";
 import { onRequest } from "./base-source-requests";
 import { BaseSourceComponent } from "./base-source.component";
+import { BaseTableComponent } from "./base-table.component";
 import { baseText } from "./base-texts";
-import { BaseValueComponent } from "./base-value.component";
 import { namedView, shownView } from "./base-view-choice";
 import { BaseViews } from "./base-views";
 import { BaseWriter, typedYaml } from "./base-writer";
@@ -58,41 +57,31 @@ import { commandErrorMessage } from "../../core/i18n/command-error";
 import { IndexService } from "../../core/index/index.service";
 import { CloseCoordinatorService } from "../../core/shell/close-coordinator.service";
 import { ReaderTabsService } from "../../core/links/reader-tabs.service";
-import {
-  basename,
-  isBasePath,
-  isMarkdownPath,
-  isReaderPath,
-  joinPath,
-} from "../../core/markdown/paths";
+import { basename, joinPath } from "../../core/markdown/paths";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
+import { VaultUndoService } from "../../core/workspace/vault-undo.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 
 /**
  * A base: the tab of a `.base` file, a ```base block of a note or an embed of a `.base` file in one,
- * in the reading view or the live preview.
- * The core answers its view from the index.
+ * in the reading view or the live preview. The core answers its view from the index.
  */
 @Component({
   selector: "app-base",
   imports: [
     BaseCardsComponent,
-    BaseCellComponent,
     BaseFilterBarComponent,
+    BaseKanbanComponent,
+    BaseListComponent,
     BaseSourceComponent,
-    BaseValueComponent,
-    HxDataTable,
+    BaseTableComponent,
     HxSelectButton,
-    HxTableBody,
     HxButton,
-    HxColumnHeader,
     HxInput,
-    HxListbox,
     HxMessage,
     HxMenu,
-    HxPopover,
     HxToggleButton,
     HxTooltip,
   ],
@@ -102,9 +91,6 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
     "[class.embedded]": "!!block",
     "[class.column-dragging]": "arrange.dragFrom() !== null",
     "(keydown.f2)": "beginRename()",
-    // Shift on the click of a header adds a sort entry.
-    "(pointerdown)": "sorting.rememberShift($event); arrange.press($event)",
-    "(keydown)": "sorting.rememberShift($event)",
   },
 })
 export class BaseComponent {
@@ -118,6 +104,7 @@ export class BaseComponent {
   protected readonly source = this.block ? null : inject(BaseSourceService);
   /** The tab shows the YAML instead of the view. */
   protected readonly editingSource = computed(() => this.source?.editing() ?? false);
+  private readonly opener = inject(OpenerService);
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
   private readonly settings = inject(SettingsService);
@@ -127,12 +114,10 @@ export class BaseComponent {
   private readonly ops = inject(VaultOpsService);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>("nameInput");
-  private readonly noteInput = viewChild<ElementRef<HTMLInputElement>>("noteInput");
 
   /** The inline rename of the base of the tab (#969); a base in a note is not renamed here. */
   protected readonly rename = new BaseRename(() => this.ops);
   protected readonly stem = baseStem;
-  protected readonly stemOf = (path: string): string => basename(path).replace(/\.md$/iu, "");
 
   /** Double click or F2 on the name in the header edits it. */
   protected beginRename(): void {
@@ -172,23 +157,33 @@ export class BaseComponent {
   protected readonly showHint = computed(() => {
     const columns = this.result()?.columns ?? [];
     return (
-      !this.block && !this.editingSource() && columns.length === 1 && columns[0]!.id === FILE_NAME
+      !this.block &&
+      !this.editingSource() &&
+      !this.result()?.list &&
+      !this.result()?.kanban &&
+      columns.length === 1 &&
+      columns[0]!.id === FILE_NAME
     );
   });
   /**
    * The **+** at the end of the table header adds a column to the shown view (#1015): only in the
-   * tab of a `.base` file, and not in a cards view.
+   * tab of a `.base` file, and not in a cards, list or kanban view.
    */
   protected readonly canAddColumn = computed(() => {
     const result = this.result();
-    return !this.block && !this.editingSource() && !!result && !result.cards;
+    return (
+      !this.block &&
+      !this.editingSource() &&
+      !!result &&
+      !result.cards &&
+      !result.list &&
+      !result.kanban
+    );
   });
-  /** The header the **+** is drawn in: the last one. */
-  protected readonly lastField = computed(() => this.columns().at(-1)?.field ?? "");
-  protected readonly text = baseText;
   private readonly writer = new BaseWriter(() => this.file(), this.source);
   protected readonly columnFailure = this.writer.columnFailure;
   protected readonly picker = new BaseColumnPicker(this.result, this.active, this.writer);
+  protected readonly groupPicker = new BaseGroupPicker(this.picker, this.active, this.writer);
   protected readonly filtering = new BaseFiltering(
     () => this.workspace.vaultRoot(),
     this.active,
@@ -216,12 +211,29 @@ export class BaseComponent {
     this.writer,
   );
   protected readonly covers = new BaseCovers(() => this.workspace.vaultRoot());
+  protected readonly links = new BaseLinks(
+    () => this.workspace.vaultRoot(),
+    this.tabs,
+    this.readers,
+    this.settings,
+    this.opener,
+    this.tabs.notice,
+  );
   protected readonly cellEdits = new BaseCellEdits(
     () => this.workspace.vaultRoot(),
     this.notes,
     this.tabs.notice,
     () => this.forget(),
   );
+  protected readonly cardMoves = new BaseCardMoves({
+    result: this.result,
+    editable: !this.block || !!this.block.editable,
+    vaultRoot: () => this.workspace.vaultRoot(),
+    notes: this.notes,
+    notice: this.tabs.notice,
+    undoNotice: inject(VaultUndoService).notice,
+    forget: () => this.forget(),
+  });
   protected readonly noteNaming = new BaseNoteNaming(
     () => this.file(),
     () => this.workspace.vaultRoot(),
@@ -246,8 +258,10 @@ export class BaseComponent {
     element: this.element.nativeElement,
     injector: inject(Injector),
   });
+  protected readonly summaries = computed(() => viewSummaries(this.result()?.summaries));
+  protected readonly labels = computed(() => (this.result()?.columns ?? []).map((c) => c.label));
   protected readonly rows = computed<ViewRow[]>(() => {
-    const result = this.result();
+    const result = this.cardMoves.shown();
     if (!result) return [];
     // The reading view shows the values; they are edited in a base tab or the live preview.
     const readOnly = this.block !== null && !this.block.editable;
@@ -305,14 +319,12 @@ export class BaseComponent {
         if (this.canFilter()) void this.filtering.toggle();
       });
     }
-    for (const field of [this.nameInput, this.noteInput]) {
-      effect(() => {
-        const input = field()?.nativeElement;
-        if (!input) return;
-        input.focus();
-        input.select();
-      });
-    }
+    effect(() => {
+      const input = this.nameInput()?.nativeElement;
+      if (!input) return;
+      input.focus();
+      input.select();
+    });
     effect(() => {
       this.key();
       untracked(() => void this.refresh());
@@ -358,6 +370,7 @@ export class BaseComponent {
       this.result.set(null);
       this.error.set(null);
       this.cellEdits.clear();
+      this.cardMoves.clear();
       this.views.set([]);
       this.active.set(null);
       this.filtering.filters.set({ base: undefined, view: undefined });
@@ -427,11 +440,13 @@ export class BaseComponent {
         this.keep(key);
         return;
       }
+      const asked = this.cardMoves.asked();
       const result = await backend.baseQuery(source, index, sort, path.slice(prefix.length));
       if (request !== this.request) return;
       this.covers.reset();
       this.result.set(result);
       this.cellEdits.dropWritten();
+      this.cardMoves.answered(asked);
       this.error.set(null);
       this.keep(key);
     } catch (err) {
@@ -466,35 +481,5 @@ export class BaseComponent {
     this.active.set(null);
     this.result.set(null);
     this.error.set(message);
-  }
-
-  /** Opens a web, mail or phone address of a link outside the app. */
-  protected async openExternal(url: string): Promise<void> {
-    try {
-      await openUrl(url);
-    } catch (err) {
-      this.tabs.notice.set(commandErrorMessage(err));
-    }
-  }
-
-  /**
-   * Opens the file of a row or the note of a link beside the table, which stays, as the file tree
-   * does: a book in the reader, a PDF in the PDF tab, a base in its tab, a note as a preview. Any
-   * other file opens in the app of the system, like a link to it in a note.
-   */
-  protected async open(rel: string): Promise<void> {
-    const root = this.workspace.vaultRoot();
-    if (!root) return;
-    const path = joinPath(root, rel);
-    try {
-      if (isReaderPath(path)) await this.readers.open(path);
-      else if (isBasePath(path)) this.tabs.openBase(path);
-      else if (!isMarkdownPath(path)) await backend.openFile(path);
-      else if (this.settings.previewTabs()) await this.tabs.openPreview(path);
-      else await this.tabs.openInNewTab(path);
-    } catch (err) {
-      // Opening switches the tab, so this component may be gone: the notice goes to the app.
-      this.tabs.notice.set(commandErrorMessage(err));
-    }
   }
 }

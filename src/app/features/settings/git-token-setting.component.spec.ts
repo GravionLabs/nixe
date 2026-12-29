@@ -3,8 +3,7 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { Input } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { GitTokenSetting } from "../../core/settings/setting-rows";
 import { GitTokenSettingComponent } from "./git-token-setting.component";
@@ -12,8 +11,6 @@ import { GitTokenSettingComponent } from "./git-token-setting.component";
 // The specs compile with JIT, which does not register signal inputs: declare the one of the
 // component, as the compiler of the app does.
 Input({ isSignal: true, required: true } as Input)(GitTokenSettingComponent.prototype, "item");
-
-beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
 function render(
   opts: {

@@ -3,15 +3,13 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { CUSTOM_ELEMENTS_SCHEMA, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxSettingsRegistry } from "@gravionlabs/helix-app";
 import { HxMobileShell } from "@gravionlabs/helix-app/workbench";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/app", () => ({ onBackButtonPress: vi.fn(), getVersion: vi.fn() }));
 vi.mock("@tauri-apps/plugin-process", () => ({ exit: vi.fn(), relaunch: vi.fn() }));
 
@@ -94,10 +92,6 @@ async function openClone() {
 }
 
 describe("MobileShellComponent with a dialog open", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   // Destroys the dialog, also after a failed expectation: it would stay in the body.
   afterEach(() => TestBed.resetTestingModule());
 

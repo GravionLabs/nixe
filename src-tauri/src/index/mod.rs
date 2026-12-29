@@ -2,6 +2,7 @@
 //! one SQLite file below the app data directory. Derived data only: it is rebuilt from the
 //! vault when missing or when `SCHEMA_VERSION` changes, and nothing is ever written into the vault.
 
+pub(crate) mod base_answer;
 pub mod base_commands;
 mod batch;
 pub mod commands;
@@ -10,13 +11,17 @@ pub mod health;
 pub mod health_commands;
 pub mod mind_map;
 mod query;
+mod query_eval;
 pub mod read;
 mod reader;
 mod scan;
 pub mod search;
+pub(crate) mod search_run;
+mod snippets;
 mod status;
 pub mod tags;
 pub mod tasks;
+mod text_match;
 mod vault_watch;
 pub mod watch;
 
@@ -49,7 +54,8 @@ pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 /// 9: `links` holds Markdown images, links to any file and HTML `img`/`a` (#1613).
 /// 10: the table `blocks`.
 /// 11: a code block in a quote or a list has no links, tags or block ids; an older index holds them.
-pub const SCHEMA_VERSION: i32 = 11;
+/// 12: web addresses, HTML tags and comments and link definitions hold no tags (#2108).
+pub const SCHEMA_VERSION: i32 = 12;
 
 const SCHEMA: &str = "
 CREATE TABLE files (
@@ -247,7 +253,11 @@ fn remove_files(path: &Path) {
 #[cfg(test)]
 mod file_uses_tests;
 #[cfg(test)]
+mod query_eval_tests;
+#[cfg(test)]
 mod query_tests;
+#[cfg(test)]
+mod regex_search_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]
@@ -255,9 +265,17 @@ mod schema_tests;
 #[cfg(test)]
 mod snippet_tests;
 #[cfg(test)]
+mod syntax_tests;
+#[cfg(test)]
+mod tags_tests;
+#[cfg(test)]
 mod task_filter_tests;
 #[cfg(test)]
+mod task_search_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_match_tests;
 #[cfg(test)]
 mod title_search_tests;
 #[cfg(test)]

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DocumentService } from "../file/document.service";
 import { LogActionsService } from "../log/log-actions.service";
@@ -15,8 +14,6 @@ import { windowCommands } from "./window.commands";
 
 describe("the window commands", () => {
   const width = window.innerWidth;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     TestBed.resetTestingModule();

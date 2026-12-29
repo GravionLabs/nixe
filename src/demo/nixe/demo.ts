@@ -1,27 +1,25 @@
-import type { BaseSort, TaskFilter } from "../../app/core/file/backend";
+import type { TaskFilter } from "../../app/core/file/backend";
 // The answers of the demo backend (#400, #403): the commands the app calls when it starts, opens a
 // vault, shows a note and edits it, and those of the Git views, the workspaces and the terminal. A command that is not answered here fails the run with its name
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
 import { openPath, revealItemInDir } from "../tauri/opener";
-import type {
-  MindMapStart,
-  NewHighlight,
-  OwnLocations,
-  Workspace,
-} from "../../app/core/file/backend";
+import type { MindMapStart, OwnLocations, Workspace } from "../../app/core/file/backend";
+import { baseAnswers } from "./bases";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { FIXED } from "./fixed";
 import { DemoGit } from "./git";
 import { DEMO_PROFILES, previewProfiles } from "./profiles";
-import { DemoHighlights } from "./highlights";
+import { DemoHighlights, demoHighlightAnswers } from "./highlights";
+import { demoPeriodicNotes } from "./periodic";
 import { DEMO_PDF } from "./pdf";
 import { demoPlugins } from "./plugins";
 import { EMPTY_HEALTH } from "./health";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
 import { DEMO_EXAMPLES, DEMO_SKILLS, DEMO_SKILL_AGENTS } from "./skills";
 import { shellOutput } from "./shell";
+import { tagAnswers } from "./tags";
 import { DemoVault } from "./vault";
 
 const num = (args: Record<string, unknown> | undefined, key: string): number => {
@@ -151,9 +149,9 @@ export function createNixeDemo(): NixeDemo {
   ]);
 
   backend.fixed(FIXED);
-
   backend.answer({
     ...demoPlugins(),
+    ...tagAnswers(vault),
     scripts_list: () => scripts.list(),
     skills_list: () => DEMO_SKILLS,
     skill_agents: () => DEMO_SKILL_AGENTS,
@@ -183,11 +181,8 @@ export function createNixeDemo(): NixeDemo {
     write_epub_position: (a) => void positions.set(str(a, "key"), str(a, "content")),
     read_pdf_position: (a) => pdfPositions.get(str(a, "key")) ?? null,
     write_pdf_position: (a) => void pdfPositions.set(str(a, "key"), str(a, "content")),
-    highlight_add: (a) => highlights.add(a?.["highlight"] as NewHighlight),
-    highlight_list: (a) => highlights.list(str(a, "root"), str(a, "path"), strOrNull(a, "url")),
-    highlight_get: (a) => highlights.get(str(a, "id")),
-    highlight_set_comment: (a) => highlights.setComment(str(a, "id"), str(a, "comment")),
-    highlight_remove: (a) => highlights.remove(str(a, "id")),
+    ...demoHighlightAnswers(highlights),
+    ...demoPeriodicNotes(),
     read_folds: () => folds,
     write_folds: (a) => void (folds = str(a, "content")),
     vault_layout: () => layout(),
@@ -297,18 +292,11 @@ export function createNixeDemo(): NixeDemo {
     note_meta: (a) => vault.meta(str(a, "path")),
     backlinks: (a) => vault.backlinks(str(a, "path")),
     notes_by_property: (a) => vault.notesByProperty(str(a, "key"), strOrNull(a, "value")),
-    tags: () => vault.tags(),
     properties: (a) =>
       strOrNull(a, "property") === null
         ? vault.properties(strOrNull(a, "folder"))
         : vault.propertyValues(str(a, "property"), strOrNull(a, "folder")),
-    base_views: (a) => vault.baseViews(str(a, "source")),
-    base_query: (a) =>
-      vault.baseQuery(
-        str(a, "source"),
-        (a?.["view"] as number | null | undefined) ?? null,
-        (a?.["sort"] as BaseSort | null | undefined) ?? null,
-      ),
+    ...baseAnswers(vault),
     link_reader_notes: () => vault.linkReaderNotes(),
     tasks: (a) => vault.tasks(a?.["filter"] as TaskFilter | undefined),
     // The demo makes no archive copies.

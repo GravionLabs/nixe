@@ -2,16 +2,12 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn(), save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), revealItemInDir: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
-import { ask } from "@tauri-apps/plugin-dialog";
 
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
@@ -20,6 +16,8 @@ import { CollectionActionsService, collectionName } from "./collection-actions.s
 import { LinkActionsService } from "../../core/links/link-actions.service";
 import { collectionMenu } from "./collection-menu";
 import { LinksViewService } from "../../core/links/links-view.service";
+import { DialogService } from "../../core/dialog/dialog.service";
+import { DialogFake } from "../../../testing/dialog-fake";
 
 describe("CollectionActionsService", () => {
   let colors: Record<string, string>;
@@ -42,7 +40,7 @@ describe("CollectionActionsService", () => {
       .mock.calls.filter(([c]) => c === command)
       .map(([, args]) => args);
 
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
+  let dialogs: DialogFake;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -62,7 +60,6 @@ describe("CollectionActionsService", () => {
     ops.trash.mockResolvedValue(null);
     ops.dissolveCollection.mockResolvedValue(undefined);
     links.save.mockResolvedValue(true);
-    vi.mocked(ask).mockResolvedValue(true);
     vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
       const a = args as Record<string, string>;
       if (command === "link_colors") return { ...colors };
@@ -76,9 +73,12 @@ describe("CollectionActionsService", () => {
       if (command === "collection_contents") return contents;
       return undefined;
     });
+    dialogs = new DialogFake();
+    dialogs.yes = true;
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialogs },
         { provide: TabsService, useValue: tabs },
         { provide: VaultOpsService, useValue: ops },
         { provide: LinkActionsService, useValue: links },
@@ -255,7 +255,7 @@ describe("CollectionActionsService", () => {
     view().openCollection("Work/Old");
     ops.trash.mockResolvedValue("The folder has a role.");
     await service().delete("Work/Old");
-    expect(ask).not.toHaveBeenCalled();
+    expect(dialogs.asked).toEqual([]);
     expect(ops.trash).toHaveBeenCalledWith("/v/Links/Work/Old");
     expect(ops.dissolveCollection).not.toHaveBeenCalled();
     expect(view().collection()).toBe("Work");
@@ -265,7 +265,7 @@ describe("CollectionActionsService", () => {
   it("asks before it moves the content into the parent", async () => {
     view().openCollection("Work/Old/Deep");
     await service().delete("Work/Old");
-    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("moves into “Work”");
+    expect(dialogs.asked[0]!.message).toContain("moves into “Work”");
     expect(ops.dissolveCollection).toHaveBeenCalledWith("Work/Old");
     expect(ops.trash).not.toHaveBeenCalled();
     // The sub collection went up with the content.
@@ -275,12 +275,12 @@ describe("CollectionActionsService", () => {
   it("names the links folder as the parent of a top-level collection", async () => {
     view().openCollection("Work");
     await service().delete("Work");
-    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("moves into “Links”");
+    expect(dialogs.asked[0]!.message).toContain("moves into “Links”");
     expect(view().collection()).toBeNull();
   });
 
   it("changes nothing when the question is declined", async () => {
-    vi.mocked(ask).mockResolvedValue(false);
+    dialogs.yes = false;
     view().openCollection("Work");
     await service().delete("Work");
     expect(ops.dissolveCollection).not.toHaveBeenCalled();
@@ -292,7 +292,7 @@ describe("CollectionActionsService", () => {
     contents = { empty: false, clashes: ["One.md", "Sub"] };
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await service().delete("Work/Old");
-    expect(ask).not.toHaveBeenCalled();
+    expect(dialogs.asked).toEqual([]);
     expect(ops.dissolveCollection).not.toHaveBeenCalled();
     expect(tabs.notice()).toBe(
       "“Work/Old” was not deleted: One.md, Sub already in “Work”. Nothing was moved.",
@@ -300,7 +300,7 @@ describe("CollectionActionsService", () => {
   });
 
   it("moves nothing when another vault was opened during the question", async () => {
-    vi.mocked(ask).mockImplementation(async () => {
+    vi.spyOn(dialogs, "ask").mockImplementation(async () => {
       vaultRoot.set("/other");
       return true;
     });

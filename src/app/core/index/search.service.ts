@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 
+import { commandErrorMessage, commandErrorOf } from "../i18n/command-error";
 import type { SearchHit } from "../file/backend";
 import { backend } from "../file/backend";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -19,16 +20,26 @@ export class SearchService {
 
   readonly query = signal("");
   readonly hits = signal<SearchHit[]>([]);
-  private readonly failed = signal(false);
+  /** What the last search failed with. */
+  private readonly failure = signal<{ error: unknown } | null>(null);
   private request = 0;
   /** The queries of the session, newest first (#1224); in memory only. */
   readonly recent = signal<readonly string[]>([]);
 
   readonly state = computed<SearchState>(() => {
     const status = this.index.status().state;
-    if (status === "error" || this.failed()) return "error";
+    if (status === "error" || this.failure()) return "error";
     if (status !== "ready") return "loading";
     return this.query().trim() ? "ready" : "idle";
+  });
+
+  /** The message of a failure of the search itself; a missing index has none. */
+  readonly problem = computed(() => {
+    const error = this.failure()?.error;
+    if (this.index.status().state === "error") return null;
+    const code = commandErrorOf(error)?.code;
+    const named = code === "search-too-long" || code === "invalid-search";
+    return named ? commandErrorMessage(error) : null;
   });
 
   /** Changes whenever the results must be read again: the index finished or was updated. */
@@ -79,7 +90,7 @@ export class SearchService {
     const query = this.query().trim();
     if (!query || this.index.status().state !== "ready") {
       this.hits.set([]);
-      this.failed.set(false);
+      this.failure.set(null);
       return;
     }
     try {
@@ -89,11 +100,11 @@ export class SearchService {
         : await backend.searchNotes(query);
       if (request !== this.request) return;
       this.hits.set(hits);
-      this.failed.set(false);
-    } catch {
+      this.failure.set(null);
+    } catch (error) {
       if (request !== this.request) return;
       this.hits.set([]);
-      this.failed.set(true);
+      this.failure.set({ error });
     }
   }
 }

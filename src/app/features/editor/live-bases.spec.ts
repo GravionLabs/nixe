@@ -4,14 +4,11 @@
 import "@angular/compiler";
 import { ApplicationRef, EnvironmentInjector, Injector, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 import { fakeBackend } from "../../../testing/fake-backend";
 import { backend } from "../../core/file/backend";
@@ -54,10 +51,6 @@ const result = (status: string): BaseResult => ({
 });
 
 let answer: () => Promise<BaseResult>;
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 beforeEach(() => {
   answer = async () => result("wish");

@@ -41,6 +41,14 @@ pending run per group: a third run queued behind a running one replaces the pend
 `timeout-minutes` (`release.yml`); `src-tauri/tests/it/release_workflow.rs` fails when one is missing or the concurrency
 group loses its cancel rule.
 
+## Runner images
+
+Every Linux job names its image (`ubuntu-26.04`), none follows `ubuntu-latest`, so an image changes only by a pull
+request; `.github/actionlint.yaml` lists the label. The one exception is the Linux build of the release: `LINUX` in
+`scripts/installers.mts` stays on `ubuntu-24.04`, because the glibc and the WebKitGTK of that image are the minimum the
+installers need. Renovate reads the images of the workflow files only, so no automatic update changes it.
+`src/testing/runner-images.spec.ts` holds the other images, `src/testing/installers.spec.ts` that of the build.
+
 ## Caches
 
 The repository has 10 GB of Actions caches (#1872). Over that, GitHub evicts the least recently used ones, and those of

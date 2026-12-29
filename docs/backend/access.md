@@ -49,13 +49,21 @@ capture and the asset protocol. The app serves that protocol itself (`asset.rs`)
 as a read, in place of Tauri's, whose scope canonicalizes a path before matching it (a sign-in to the
 server of a network path) and serves hidden files.
 
+The template of a daily note or an inbox note is read only when its file, with links resolved, lies in
+the vault (`fileops::read_template`); else the command fails and creates no note.
+
 Note HTML cannot name an asset address itself: the sanitizer drops it (`src/app/core/markdown/asset-refs.ts`),
 and only the app writes the ones of a note's images.
 
-A write of the core into a vault does not follow a linked folder out of it.
+A write of the core into a vault does not follow a linked folder out of it. Finishing a review also
+reads no note through such a link.
 
 The terminal is on only after `terminal_set_enabled` asked natively; `terminalEnabled` in the
 settings file does not turn it on.
+
+npx for the skills of a vault starts outside the vault, in a folder of the app data directory, so no
+`node_modules/.bin` and no `.npmrc` of the vault decides what runs
+([terminal.md](../frontend/terminal.md#update-vault-skills)).
 
 Trusting a script of the vault (`script_trust`) asks natively too: a trusted script runs an agent
 with the rights of the user.

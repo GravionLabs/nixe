@@ -2,13 +2,12 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const ask = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
 
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { backend } from "../file/backend";
 import {
@@ -25,8 +24,6 @@ describe("VaultSkillsService", () => {
   const openPreset = vi.fn();
   let supported = true;
 
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   async function create(
     hasLock: boolean,
     lock = '{"skills":{"vault-setup":{"source":"GravionLabs/nixe"}}}',
@@ -36,6 +33,7 @@ describe("VaultSkillsService", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialog },
         { provide: WorkspaceService, useValue: { vaultRoot } },
         { provide: TerminalService, useValue: { supported, openPreset } },
       ],
@@ -49,11 +47,13 @@ describe("VaultSkillsService", () => {
   const offered = (commands: CommandRegistry) =>
     commands.available().some((c) => c.id === "update-vault-skills");
 
+  let dialog: DialogFake;
+
   beforeEach(() => {
+    dialog = new DialogFake();
     vi.restoreAllMocks();
     vaultRoot.set("/v");
     supported = true;
-    ask.mockReset();
     openPreset.mockReset().mockResolvedValue(true);
   });
 
@@ -95,19 +95,19 @@ describe("VaultSkillsService", () => {
     await service.update();
     const onExit = openPreset.mock.calls[0][1] as () => void;
 
-    ask.mockResolvedValue(true);
+    dialog.yes = true;
     onExit();
     await vi.waitFor(() => expect(openPreset).toHaveBeenCalledWith(VAULT_SETUP_PRESET));
-    expect(ask.mock.calls[0][0]).toContain("/vault-setup update");
+    expect(dialog.asked[0]!.message).toContain("/vault-setup update");
   });
 
   it("starts nothing when the offer is declined", async () => {
     const { service } = await create(true);
     await service.update();
     const onExit = openPreset.mock.calls[0][1] as () => void;
-    ask.mockResolvedValue(false);
+    dialog.yes = false;
     onExit();
-    await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+    await vi.waitFor(() => expect(dialog.asked).not.toEqual([]));
     expect(openPreset).toHaveBeenCalledTimes(1);
   });
 
@@ -125,11 +125,11 @@ describe("VaultSkillsService", () => {
     expect(openPreset).toHaveBeenCalledWith(VAULT_SETUP_INSTALL_PRESET, expect.any(Function));
     expect(VAULT_SETUP_INSTALL_PRESET.id).toBe("vault-setup-install");
     const onExit = openPreset.mock.calls[0][1] as () => void;
-    ask.mockResolvedValue(true);
+    dialog.yes = true;
     onExit();
     await vi.waitFor(() => expect(openPreset).toHaveBeenCalledWith(VAULT_SETUP_PRESET));
-    expect(ask.mock.calls[0][0]).toContain("moved");
-    expect(ask.mock.calls[0][0]).toContain("/vault-setup update");
+    expect(dialog.asked[0]!.message).toContain("moved");
+    expect(dialog.asked[0]!.message).toContain("/vault-setup update");
   });
 
   it("ignores an old source of a non-vault skill and an unreadable lock", async () => {

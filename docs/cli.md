@@ -9,13 +9,15 @@ named `search`.
 
 | Command | Prints |
 |---|---|
-| `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`, `file:name` (part of the file name, any case), an upper-case `OR` between two words or phrases, and a leading `-` that excludes (`-word`, `-"a phrase"`, `-tag:#x`, `-path:dir/`; a query of exclusions alone finds nothing; see [Query syntax](#query-syntax)). Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
+| `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`, `file:name` (part of the file name, any case), `/regular expression/`, `[property]` and `[property:value]`, an upper-case `OR` between two terms or groups, parentheses that group, and a leading `-` that excludes (`-word`, `-"a phrase"`, `-tag:#x`, `-path:dir/`; a query of exclusions alone finds nothing; see [Query syntax](#query-syntax)). Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
 | `nixe backlinks <note>` | Links that point to the note (a note linking to itself excluded). |
 | `nixe links <note>` | Links, embeds, Markdown links and images and HTML `img`/`a` inside the note, with their resolved target. |
 | `nixe tags` | Every tag with the number of notes using it, most used first. Tags that differ only in case are one; filtering by a tag (`--tag`, `tag:`) ignores case too. |
 | `nixe notes [--tag <tag>]… [--path <prefix>]` | Notes carrying every given tag (nested tags match) below the vault-relative path prefix, sorted by path. |
 | `nixe tasks [text] [--path <prefix>] [--tag <tag>]… [--done]` | The open tasks as `path:line  [ ] text`, sorted by path and line; see [Tasks](#tasks). |
 | `nixe props <note>` | The typed frontmatter properties of the note. |
+| `nixe bases` | Every `.base` file with its views; see [Bases](#bases). |
+| `nixe base <file> [--view <name>]` | The rows of one view of a base; see [Bases](#bases). |
 | `nixe eval <set.json>` | The hit rate of the search over an evaluation set; see [Search evaluation](#search-evaluation). |
 
 ## Query syntax
@@ -27,17 +29,89 @@ The app's Search view, the graph filter, `nixe search` and the MCP `search` shar
 | --- | --- |
 | `word` | Notes with a word that starts with it |
 | `"a phrase"` | The exact phrase |
-| `a OR b` | Either of the two words or phrases next to an upper-case `OR`: `a b OR c` is `a` and (`b` or `c`) |
+| `a OR b` | Either of the two terms or groups next to an upper-case `OR`: `a b OR c` is `a` and (`b` or `c`), and `tag:#tea OR tag:#coffee` finds either tag |
+| `(a b)`, `(a OR b)` | A group: `(a b) OR c` finds notes with both `a` and `b`, or with `c`. Groups nest |
+| `-(a b)`, `-(a OR b)` | Leaves out the notes with both; with either |
 | `-word`, `-"a phrase"` | Leaves out the notes with it |
+| `line:(a b)`, `line:word`, `line:"a phrase"` | Notes with one line that satisfies the group, word or phrase |
+| `section:(a b)` | Notes with one section that satisfies it: a heading with the text up to the next heading of any level, or the text before the first heading |
+| `task:(a b)`, `task:word`, `task:"a phrase"` | Notes with one task whose text satisfies the group, word or phrase |
+| `task-todo:…`, `task-done:…` | The same among open (`[ ]`) or done (`[x]`, `[X]`) tasks only |
+| `task:""`, `task-todo:""`, `task-done:""` | Notes with any such task |
+| `/expression/` | Notes whose text matches the regular expression, see below |
 | `tag:#name`, `-tag:#name` | Notes with (without) the tag or a tag nested below it |
 | `path:dir/`, `-path:dir/` | Notes (not) below the vault-relative prefix |
 | `file:name`, `-file:name` | Notes whose file name, without its folder, (does not) contain `name`, any case |
 | `root:name`, `-root:name` | Notes of (not of) a folder of the workspace; ignored by a search in one vault |
+| `[name]`, `[name:]` | Notes with the frontmatter property, also when its value is empty |
+| `[name:value]`, `-[name:value]` | Notes whose property (does not) equal `value` as text (text, number, `true` or `false`, date `2026-12-24`) or whose list has such an item |
 
-A query with excluded terms only finds nothing. Everything else is text: a lower-case `or`, an `OR`
-inside a phrase or next to `tag:`, `path:`, `root:`, `file:` or an excluded term, `AND`, `NOT`,
-`NEAR(…)`, `col:x`, parentheses and `*` never reach FTS5 as syntax. There are no regular
-expressions, property operators or grouping.
+A query that a note without any of its terms would satisfy finds nothing: `-a`, `-(a b)`, `(-a)`,
+`a OR (-b)` or `line:(-a)`.
+
+`line:` and `section:` stand at the start of a term; before a blank, the end or the `)` of a group
+they are a word. Inside their parentheses words, phrases, `OR`, the minus and nested groups work;
+`line:(a -b)` needs a line with `a` and without `b`, and an operand or filter there is text. Words
+compare as in the rest of the search: by their start, without regard to case and accents. The
+frontmatter is in no section (its lines count for `line:`), and a `#` line in a code block or a
+comment is no heading. A hit shows the lines that satisfy `line:`, and the lines with a term in the
+sections that satisfy `section:`. These searches read the text of the notes that hold the words.
+`-line:(a b)` leaves out the notes where one line holds both.
+
+`task:`, `task-todo:` and `task-done:` are written like `line:`, with the same rules inside their
+parentheses, and also take `""`: any task. What a task is follows [Tasks](#tasks), but the notes of
+the template folder count, as they do in every search. Only the text behind the checkbox is compared.
+A hit shows the lines of the matching tasks with the terms marked, without a mark for `""`.
+`-task-todo:""` leaves out the notes with an open task; like every exclusion it needs a term beside it.
+
+`/expression/` is a regular expression over the text of a note, frontmatter included; the title is
+not searched. Upper and lower case are equal unless the expression says `(?-i)`, and `^` and `$`
+stand for the bounds of a line. It may hold blanks, quotes and parentheses; `\/` is a slash in it.
+A `/` opens one only at the start of a term, and only when the next `/` without a backslash is
+followed by a blank, `)` or the end, so `/usr/bin/`, `1/2`, `and/or` and `/open` stay text. It
+combines with all other terms (`-/x/`, `/a/ OR b`, `section:/a/`, `task-todo:/a/`). A hit counts
+and shows the lines where a match starts, marked up to the end of the line; an empty match (`/x*/`)
+finds the note and marks nothing. The text is read of the notes the other terms leave over only; a
+newer search of the app and the time limit of 10 seconds end it between two notes.
+
+The syntax is that of the Rust crate [`regex`](https://docs.rs/regex/latest/regex/#syntax), with a
+compiled size of at most 1 MiB. An expression that is none, one above that size and one with a
+backreference or look-around finds nothing and says why: the Search view shows the reason under the
+field, `nixe search` prints it and exits with 2, the MCP `search` returns it as an error, and `nixe
+eval` names the query and exits with 1. Until this syntax, `/word/` looked for the word. Unlike in
+Obsidian there are no backreferences, no look-around and no `path:/…/`. The vault replace does not
+use this syntax: it reads the search field literally or with its own **Regex** switch, and keeps
+the slashes.
+
+`(` opens a group only at the start of a term: at the start of the query, after a blank, a minus or
+another `(`. So `f(x)`, `NEAR(c d)` and a parenthesis inside quotes are text. A group that is not
+closed ends with the query, an empty one says nothing, and groups below 64 levels are not opened.
+
+A property filter is a `[` at the start of a term (where a `(` would open a group) whose `]` is
+followed by a blank, `)` or the end. The first colon ends the name; name and value ignore case and
+may hold blanks (`[due date:next week]`). A value in quotes may hold `]`, `:` and `[`:
+`[person:"[[Anna]]"]`. Other brackets are text: `[[Note]]`, `[ ]`, `[]`, `[text](url)`, `a[1]`, a
+bracket that is not closed, one inside quotes and one with a `[` outside quotes. Highlight files
+have no properties, and a query of properties alone lists the notes by path, without matching lines.
+
+`OR` joins words, phrases, `tag:`, `path:`, `file:`, `root:`, property filters and groups. It is a word at the start or
+the end of the query or of a group and next to a term or group with a leading minus. Everything else
+is text too: a lower-case `or`, an `OR` inside a phrase, `AND`, `NOT`, `col:x` and `*` never reach
+FTS5 as syntax. There are no regular expressions.
+
+Changed with the task operators: `task:call` looked for the words *task call* before, and
+`task-todo:call` and `task-done:call` for theirs; in quotes (`"task call"`) they still do.
+
+Changed with the scopes: `line:word` and `section:word` looked for the words *line word* and
+*section word* before; in quotes (`"line word"`) they still do. Obsidian has `block:` too.
+
+Changed with the property filters: `[x]` or `[done]` looked for a word before; the word is found
+without the brackets or in quotes. Obsidian has more here: `[name:null]`, `<` and `>`, and `OR`
+inside the brackets.
+
+Changed with the groups: `-(a b)` excludes both words together, `(a b) OR c` joins the group, and
+`OR` next to an operand is no word any more. Obsidian differs: there `a b OR c` is (`a` and `b`) or
+`c`.
 
 ## Tasks
 
@@ -54,6 +128,48 @@ folder are left out.
 - `--done`: also the done tasks (`[x]`).
 
 No task prints nothing (`[]` with `--json`) and exits with `0`.
+
+## Bases
+
+`nixe bases [--vault <dir>] [--json]` and `nixe base <file> [--view <name>] [--vault <dir>]
+[--json]` answer the [bases](bases.md) of one vault without the app. They write nothing into the
+vault.
+
+`nixe bases` prints one line per `.base` file, sorted by path, with its views; a view without a
+name is `View <n>`, its place in the file counted from 1:
+
+```
+Notes.base  All notes (table), By publication (table), Gallery (cards)
+```
+
+A base without a view prints its path alone. One that cannot be read or parsed has
+`Error: <message>` in place of the views, the others follow and the exit code stays `0`. Hidden
+files and files that `.gitignore` excludes are not listed.
+
+`nixe base <file>` prints the rows of one view, with its columns, order, grouping and limit
+([shape](#base)).
+
+- `<file>`: a vault-relative path or a unique name, with or without `.base`, ignoring case.
+- `--view <name>`: the view of that name, first exactly, then ignoring case; a view without a name
+  is `View <n>`. Without it, the view the tab starts with: the first `table` view, else the first.
+  Only `table`, `cards`, `list` and `kanban` views can be answered; a `list` view prints and answers
+  like a table view with the same keys, a `kanban` view like a grouped table.
+
+The text is a header line with the column labels and one line per row, the cells separated by a tab
+(not aligned; `column -t -s $'\t'` aligns them). Lists are joined with `, `, a link shows its
+text, [HTML](bases.md#html) its source, an [image](bases.md#images) its path or address, an [icon](bases.md#icons) its name, a checkbox is `true` or `false`, a missing value is empty and a formula that fails is
+`Error: <message>`. A control character in a cell or a label, such as a tab or a line break, becomes
+a space. In a grouped view a line `<label>: <value> (<rows>)` stands before the rows of each group,
+also for a group of `groupOrder` without rows; the group without a value is `No value`.
+
+`this` is the base file, as in its tab, and `format()` follows the language of the vault. Parts
+that are [not applied](bases.md#not-supported-yet) are named on stderr
+(`nixe: warning: Not supported yet, so not applied: column file.nope`) and the rows still print. The text
+output does not show the [summaries](bases.md#summaries) of a view; `--json` has them.
+
+It exits with `1` for an unknown base (`Base not found: <file>`, also a name that several bases
+have) or view (`View not found: <view> in <path>`), a path outside the vault and an
+[error of the base](bases.md#errors); with `2` for wrong arguments, among them several vaults.
 
 ## Search evaluation
 
@@ -109,7 +225,7 @@ pre-commit hook.
 |---|---|
 | Broken links | Links, embeds, Markdown links and images and HTML `img`/`a` that resolve to no file (missing or ambiguous), with note, line and the linking line. |
 | Missing headings and blocks | Wikilinks and embeds whose note exists but lacks the heading (`[[Note#Heading]]`) or block id (`[[Note#^id]]`), listed like broken links (`missingAnchors` in `--json`, `target` with the `#` part). Headings compare without case and without the characters a link cannot hold; `Outer#Inner` needs both headings. Block ids compare exactly. Markdown links with a `#fragment`, `#highlight=<id>` passage links and fragments of other files (`doc.pdf#page=2`) are not checked. |
-| Orphan notes | Notes with no link to or from another note. Daily notes never count: names in the daily format below the daily folder of the vault (`daily` in `.nixe/config.json`; defaults `YYYY-MM-DD`, and without a folder any folder). The app settings are not read, and a format without year, month and day names no daily note. |
+| Orphan notes | Notes with no link to or from another note. Daily, weekly and monthly notes never count: names in the format of `daily`, `weekly` or `monthly` in `.nixe/config.json` below the folder of that section (without one the `journal` folder role; defaults `YYYY-MM-DD`, `gggg-[W]ww`, `YYYY-MM`, and without a folder any folder) that name an existing day, week or month. The app settings are not read. A daily format without year, month and day, or a weekly or monthly format without year and week or month, names no dated note. |
 | Duplicate basenames | Notes sharing a name (case-insensitive), which makes `[[name]]` ambiguous. |
 | Unused attachments | Non-Markdown files that no note links or embeds: wikilinks and `![[embeds]]`, Markdown links and images (also link reference definitions) and HTML `<img src>` and `<a href>` count. Uses outside notes (bases, canvas) do not. Hidden paths (`.something/`) and `.base` files ([bases](bases.md)) are skipped. |
 | Large attachments | Non-Markdown files above 5 MB, used or not, biggest first with their size (`largeAttachments`, size in bytes, in `--json`). Hidden paths are skipped. Nothing is changed or removed. |
@@ -168,7 +284,9 @@ index.
 | `nixe new <title> [--folder <dir>] [--open]` | Creates an empty note `<title>.md` and never replaces one (exit 1 when it exists). The folder is `--folder` (vault-relative, created if missing), else the new-note folder of `.nixe/config.json`, else the vault root. `--open` then opens the note in the viewer. |
 | `nixe append <note> [text]` | Appends the text (the remaining arguments joined by a space, or stdin when there are none) on its own line(s). A missing note is created: `a/b` is a path in the vault, a bare name goes to `--folder` or the new-note folder. |
 | `nixe append --inbox [text]` | Appends to `Inbox.md` in the inbox folder: the new-note folder of the vault when it sets one, else `Inbox/`. |
-| `nixe daily [--append <text>]` | The daily note of today: folder, date format and template come from `.nixe/config.json` (the app settings do not reach the command line; the defaults are the vault root and `YYYY-MM-DD`). A missing note is created from its template. With `--append` the text goes on its own line at the end and nothing opens; without it the note opens in the viewer. Prints the path. |
+| `nixe daily [--append <text>]` | The daily note of today: folder, date format and template come from `.nixe/config.json` (the app settings do not reach the command line; the defaults are the vault root and `YYYY-MM-DD`). A missing note is created from its template; a template that is a link out of the vault is an error. With `--append` the text goes on its own line at the end and nothing opens; without it the note opens in the viewer. Prints the path. |
+| `nixe weekly [--append <text>]` | The note of this week, like `nixe daily`, from the section `weekly` of `.nixe/config.json` (defaults: the folder of the role `journal`, else the vault root, and `gggg-[W]ww`). Each day of the week gives the same note. The week starts on Sunday, in a German vault (`language`) and with a token of the ISO week in the format on Monday ([rules](vault-config-schema.md#daily-weekly-and-monthly)). |
+| `nixe monthly [--append <text>]` | The same for this month, from the section `monthly` (default format `YYYY-MM`). |
 
 Writes replace the note atomically (a temp file renamed into place) and refuse paths outside
 the vault, including `..`, absolute paths and symlinks that lead out. A Nixe window that shows
@@ -407,6 +525,45 @@ it is in the note.
 
 `type` is the property type of the index (`text`, `number`, `checkbox`, `date` or
 `list`); `value` is the typed JSON value.
+
+### `bases`
+
+```json
+[
+  {
+    "path": "Notes.base",
+    "views": [{ "name": "All notes", "type": "table" }],
+    "error": null
+  }
+]
+```
+
+`name` is `null` for a view without a name. A broken base has its message in `error` and no views.
+
+### `base`
+
+```json
+{
+  "base": "Notes.base",
+  "view": "By publication",
+  "columns": [
+    { "id": "file.name", "label": "file.name" },
+    { "id": "note.count", "label": "Count" }
+  ],
+  "total": 1,
+  "rows": [{ "path": "Meta.md", "cells": ["Meta", 3] }],
+  "grouping": { "label": "published", "groups": [{ "value": true, "rows": 1 }] },
+  "summaries": [null, { "name": "Sum", "value": 3 }],
+  "unsupported": []
+}
+```
+
+`view` is `null` for a view without a name, `total` the number of rows. A cell (and the `value` of a
+group) is the plain JSON value, `null` without one; a link is
+`{"text": "…", "path": "…", "url": null}` and a formula that fails `{"error": "<message>"}`.
+`grouping` is `null` without `groupBy`; the rows of its groups follow each other in `rows`.
+`summaries` is `null` when no column has a [summary](bases.md#summaries), else one entry per column:
+`null` or `{"name": "…", "value": …}` over all rows of the view, the value written like a cell.
 
 ### `eval`
 

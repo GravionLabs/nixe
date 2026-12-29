@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The native question of the core before it turns the terminal on. */
 const ask = vi.fn<() => Promise<boolean>>();
@@ -42,8 +41,6 @@ describe("TerminalService", () => {
       .mockReset()
       .mockImplementation(async (asked) => asked.filter((id) => ids.includes(id)));
   }
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   function create(kind = "desktop"): { service: TerminalService; commands: CommandRegistry } {
     platform.kind = kind;

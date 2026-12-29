@@ -108,10 +108,12 @@ fn sort_key(value: &Yaml, place: &str) -> Result<SortKey, String> {
 }
 
 /// Whether there is nothing to order a row by: no value, an empty text or an empty list.
-fn is_missing(value: &Value) -> bool {
+pub(super) fn is_missing(value: &Value) -> bool {
     match value {
         Value::Null => true,
-        Value::Text(s) => s.is_empty(),
+        Value::Text(_) | Value::Html(_) | Value::Image(_) | Value::Icon(_) => {
+            value.as_text().is_some_and(str::is_empty)
+        }
         Value::List(items) => items.is_empty(),
         _ => false,
     }
@@ -128,11 +130,11 @@ pub fn compare(a: &Value, b: &Value, direction: Direction) -> Ordering {
     }
 }
 
-/// The order of the rows and of `sort()`: texts and links by `collate` (the operators `<` and `>`
+/// The order of the rows and of `sort()`: texts, HTML by its source, images by their
+/// path or address and links by `collate` (the operators `<` and `>`
 /// compare texts by their chars), lists item by item, the rest as `functions::ascending`.
 pub(super) fn ascending(a: &Value, b: &Value) -> Ordering {
     match (a, b) {
-        (Value::Text(a), Value::Text(b)) => collate(a, b),
         (Value::Link(a), Value::Link(b)) => collate(a.text(), b.text()),
         (Value::List(a), Value::List(b)) => a
             .iter()
@@ -140,7 +142,10 @@ pub(super) fn ascending(a: &Value, b: &Value) -> Ordering {
             .map(|(a, b)| ascending(a, b))
             .find(|o| o.is_ne())
             .unwrap_or_else(|| a.len().cmp(&b.len())),
-        _ => functions::ascending(a, b),
+        _ => match (a.as_text(), b.as_text()) {
+            (Some(a), Some(b)) => collate(a, b),
+            _ => functions::ascending(a, b),
+        },
     }
 }
 
@@ -149,6 +154,8 @@ pub struct Groups {
     direction: Direction,
     /// The value of each group; its position is the number the rows carry.
     values: Vec<Value>,
+    /// The entry of `groupOrder` of each group; empty without `groupOrder`.
+    entries: Vec<Yaml>,
     /// The group of a value, by what makes it the same as another.
     known: HashMap<String, usize>,
     /// With `groupOrder` the groups are fixed: one per entry, in that order.
@@ -160,6 +167,7 @@ impl Groups {
         let mut groups = Groups {
             direction,
             values: Vec::new(),
+            entries: Vec::new(),
             known: HashMap::new(),
             listed: order.is_some(),
         };
@@ -170,6 +178,7 @@ impl Groups {
             if let std::collections::hash_map::Entry::Vacant(free) = groups.known.entry(key) {
                 free.insert(groups.values.len());
                 groups.values.push(value);
+                groups.entries.push(entry.clone());
             }
         }
         groups
@@ -196,12 +205,18 @@ impl Groups {
         Some(index)
     }
 
+    /// The entry of `groupOrder` the group `index` was made of.
+    pub fn entry(&self, index: usize) -> Option<&Yaml> {
+        self.entries.get(index)
+    }
+
     /// The groups in the order they show, each with its number and value. `used` says whether a
     /// group has a row: an automatic group without one does not show, a listed one does.
-    pub fn ordered(self, used: impl Fn(usize) -> bool) -> Vec<(usize, Value)> {
+    pub fn ordered(&self, used: impl Fn(usize) -> bool) -> Vec<(usize, Value)> {
         let mut groups: Vec<(usize, Value)> = self
             .values
-            .into_iter()
+            .iter()
+            .cloned()
             .enumerate()
             .filter(|(i, _)| self.listed || used(*i))
             .collect();

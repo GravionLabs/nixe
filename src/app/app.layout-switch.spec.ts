@@ -58,7 +58,12 @@ describe("app.component layout switch", () => {
   });
 
   it("keeps the dialogs and overlays out of the shells", () => {
-    for (const tag of ["<hx-toast", "<hx-confirm-dialog", "<app-palette", "<app-photo-inbox"]) {
+    for (const tag of [
+      "<hx-toast",
+      "<hx-confirm-dialog",
+      "<hx-command-palette",
+      "<app-photo-inbox",
+    ]) {
       expect(overlays).toContain(tag);
       expect(desktop).not.toContain(tag);
       expect(mobile).not.toContain(tag);

@@ -1,13 +1,22 @@
+use chrono::TimeZone;
+use rusqlite::Connection;
+use serde_json::json;
 use std::fs;
 
-use chrono::TimeZone;
-use serde_json::json;
-
 use super::*;
-use crate::index;
-use crate::test_dir::TestDir;
+use crate::{index, test_dir::TestDir};
+mod access;
 mod collation;
 mod errors;
+mod html;
+mod icon;
+mod image;
+mod kanban;
+mod list;
+mod list_functions;
+mod random;
+mod regex;
+mod summary;
 mod this;
 
 /// The query with the real clock, for what does not depend on the time.
@@ -270,17 +279,12 @@ views:
 fn unsupported_parts_are_named_and_not_applied() {
     let (_dir, conn) = indexed();
     let source = r#"
-summaries: { custom: 'values.mean()' }
 views:
   - type: table
-    summaries: { rating: Average }
     order: [file.unknown, rating]
 "#;
     let result = query_now(&conn, source, None).unwrap();
-    assert_eq!(
-        result.unsupported,
-        ["summaries", "view summaries", "column file.unknown"]
-    );
+    assert_eq!(result.unsupported, ["column file.unknown"]);
     assert_eq!(ids(&result), ["rating"]);
     assert_eq!(result.rows.len(), 3);
 }
@@ -598,47 +602,6 @@ views:
 }
 
 #[test]
-fn a_broken_filter_names_the_expression_and_shows_no_rows() {
-    let (_dir, conn) = library();
-    for (source, wanted) in [
-        (
-            "filters: rating >",
-            "Invalid filters: syntax error: unexpected end in `rating >`.",
-        ),
-        (
-            "filters: { and: ['true', { not: [file.hasTags(\"a\")] }] }",
-            "Invalid filters: unknown function `file.hasTags` in `file.hasTags(\"a\")`.",
-        ),
-        (
-            // No short circuit hides an error.
-            "filters: false && html(\"x\") > 1",
-            "Invalid filters: unknown function `html` in `false && html(\"x\") > 1`.",
-        ),
-        (
-            "filters: { xor: [true] }",
-            "Invalid filters: unknown key `xor`; use `and`, `or` or `not`.",
-        ),
-        (
-            "filters: { and: true }",
-            "Invalid filters: `and` needs a list, found `true`.",
-        ),
-        ("filters: { and: [true], or: [true] }", "found `and:"),
-        ("filters: { and: [5] }", "found `5`."),
-        ("filters: [true]", "expected an expression"),
-        ("filters: !done", "expected an expression"),
-    ] {
-        let base = format!("{source}\nviews:\n  - type: table\n");
-        let error = query_now(&conn, &base, None).unwrap_err();
-        assert!(error.contains(wanted), "{source}: {error}");
-    }
-    let error = query_now(&conn, &filtered("nope()"), None).unwrap_err();
-    assert_eq!(
-        error,
-        "Invalid view filters: unknown function `nope` in `nope()`."
-    );
-}
-
-#[test]
 fn the_first_table_view_or_the_named_one_is_shown() {
     let (_dir, conn) = indexed();
     let source = "views:\n  - { type: cards, name: C }\n  - { type: table, name: A }\n  - { type: table, name: B }\n";
@@ -650,27 +613,12 @@ fn the_first_table_view_or_the_named_one_is_shown() {
         query_now(&conn, source, Some("B")).unwrap().view.as_deref(),
         Some("B")
     );
-    let cards = query_now(&conn, source, Some("C")).unwrap();
-    assert!(cards.cards.is_some());
-    let list = "views:\n  - { type: list, name: L }\n";
-    let list = query_now(&conn, list, Some("L")).unwrap_err();
-    assert!(list.contains("\"list\" are not supported"), "{list}");
+    assert!(query_now(&conn, source, Some("C")).unwrap().cards.is_some());
+    let map = "views:\n  - { type: map, name: L }\n";
+    let map = query_now(&conn, map, Some("L")).unwrap_err();
+    assert!(map.contains("\"map\" are not supported"), "{map}");
     let missing = query_now(&conn, source, Some("D")).unwrap_err();
     assert_eq!(missing, "The base no longer has this view.");
-}
-
-#[test]
-fn a_base_without_a_table_view_and_invalid_yaml_are_errors() {
-    let (_dir, conn) = indexed();
-    let list = query_now(&conn, "views:\n  - type: list\n", None).unwrap_err();
-    assert!(list.contains("\"list\""), "{list}");
-    assert_eq!(
-        query_now(&conn, "", None).unwrap_err(),
-        "The base defines no view."
-    );
-    assert!(query_now(&conn, "views: [", None)
-        .unwrap_err()
-        .starts_with("Invalid YAML"));
 }
 
 /// The cell of the formula `expression` for the note `path` of the library.
@@ -1101,18 +1049,6 @@ fn the_formula_values_of_a_note_and_of_the_table_are_limited() {
     );
 }
 
-#[test]
-fn the_message_of_an_unknown_formula_is_cut() {
-    let (_dir, conn) = library();
-    let source = format!(
-        "views:\n  - type: table\n    order: ['formula.{}']\n",
-        "x".repeat(10_000)
-    );
-    let result = query_now(&conn, &source, None).unwrap();
-    let message = format!("unknown formula `{}…`", "x".repeat(40));
-    assert_eq!(result.rows[0].cells[0], cell("error", json!(message)));
-}
-
 /// The clock of the tests: a local time, so they hold in every time zone.
 fn clock() -> i64 {
     chrono::Local
@@ -1343,94 +1279,6 @@ fn dates_compare_in_filters() {
 }
 
 #[test]
-fn list_functions() {
-    let (_dir, conn) = calendar();
-    assert_cells(
-        &conn,
-        "checkbox",
-        &[
-            ("[1,2,3].contains(2)", json!(true)),
-            ("marks.contains(9)", json!(false)),
-            ("marks.contains(\"3\")", json!(false)),
-            ("[1,2,3].containsAll(2,3)", json!(true)),
-            ("[1,2,3].containsAll(2,4)", json!(false)),
-            ("[1,2,3].containsAny(3,4)", json!(true)),
-            ("[1,2,3].containsAny(4,5)", json!(false)),
-            ("days.contains(date(\"2026-06-10\"))", json!(true)),
-            ("[1,2,3].isEmpty()", json!(false)),
-            ("empty.isEmpty()", json!(true)),
-        ],
-    );
-    assert_cells(
-        &conn,
-        "list",
-        &[
-            ("[1,[2,3]].flat()", json!([1, 2, 3])),
-            // One level.
-            ("nested.flat()", json!([1, 2, [3]])),
-            ("[1,2,2,3].unique()", json!([1, 2, 3])),
-            ("words.unique()", json!(["c", "a", "b"])),
-            ("[1, \"1\", 1].unique()", json!([1, "1"])),
-            (
-                "[link(\"Open\"), link(\"Open.md\")].unique()",
-                json!(["Open"]),
-            ),
-            ("marks.sort()", json!([1, 1, 2, 3, 3])),
-            ("[\"c\", \"a\", \"b\"].sort()", json!(["a", "b", "c"])),
-            ("[10, 9, -1].sort()", json!([-1, 9, 10])),
-            ("[today(), due].sort()", json!(["2026-06-10", "2026-06-15"])),
-            (
-                "[missing, \"a\", 2, true].sort()",
-                json!([true, 2, "a", null]),
-            ),
-            ("[1,2,3].reverse()", json!([3, 2, 1])),
-            ("[1,2,3,4].slice(1,3)", json!([2, 3])),
-            ("[1,2,3,4].slice(2)", json!([3, 4])),
-            ("[1,2,3,4].slice(-2)", json!([3, 4])),
-            ("[1,2,3,4].slice(3,1)", json!([])),
-            ("[1,2,3,4].slice(-9,9)", json!([1, 2, 3, 4])),
-            ("empty.sort().reverse().unique().flat()", json!([])),
-        ],
-    );
-    assert_cells(
-        &conn,
-        "text",
-        &[
-            ("[1,2,3].join(\",\")", json!("1,2,3")),
-            ("words.join(\" / \")", json!("c / a / b / a")),
-            ("empty.join(\",\")", json!("")),
-        ],
-    );
-    assert_cells(
-        &conn,
-        "number",
-        &[("marks.length", json!(5)), ("empty.length", json!(0))],
-    );
-    // The property itself is not changed.
-    assert_cells(
-        &conn,
-        "text",
-        &[(
-            "marks.sort().join(\"\") + \" \" + marks.join(\"\")",
-            json!("11233 31231"),
-        )],
-    );
-    for expression in [
-        "missing.join(\",\")",
-        "missing.sort()",
-        "marks.contains(missing)",
-        "marks.join(missing)",
-        "marks.slice(missing)",
-    ] {
-        assert_eq!(
-            at_clock(&conn, expression),
-            BaseCell::default(),
-            "{expression}"
-        );
-    }
-}
-
-#[test]
 fn wrong_dates_and_lists_are_errors_of_the_cell() {
     let (_dir, conn) = calendar();
     for (expression, wanted) in [
@@ -1438,7 +1286,6 @@ fn wrong_dates_and_lists_are_errors_of_the_cell() {
         ("date(1)", "`date` is not available on a number"),
         ("duration(\"1 eon\")", "`duration` cannot read \"1 eon\""),
         ("duration(1)", "`duration` is not available on a number"),
-        ("marks.year", "`year` is not available on a list"),
         ("marks.format(\"Y\")", "`format` is not available on a list"),
         ("due.format(1)", "`format` takes a text, found a number"),
         (
@@ -1908,35 +1755,6 @@ fn covers_are_vault_images_web_addresses_or_colors() {
         assert_eq!(row.path, format!("notes/{name}.md"));
         assert_eq!(row.cover, wanted, "{cover}");
     }
-}
-
-#[test]
-fn a_cover_can_come_from_a_formula_with_a_link() {
-    let (_dir, conn) = covers(&[("a", "root")]);
-    let base = |formula: &str| {
-        format!("formulas:\n  c: '{formula}'\nviews:\n  - type: cards\n    image: formula.c\n")
-    };
-    let cover = |formula: &str| {
-        let result = query_now(&conn, &base(formula), None).unwrap();
-        result
-            .rows
-            .iter()
-            .find(|r| r.path == "notes/a.md")
-            .unwrap()
-            .cover
-            .clone()
-    };
-    let root = Some(BaseCover::Path("root.svg".into()));
-    assert_eq!(cover("cover + \".svg\""), root);
-    assert_eq!(cover("link(\"root.svg\")"), root);
-    assert_eq!(
-        cover("link(\"https://example.com/c.png\")"),
-        Some(BaseCover::Url("https://example.com/c.png".into()))
-    );
-    assert_eq!(cover("link(\"mailto:a@example.com\")"), None);
-    assert_eq!(cover("link(\"a\")"), None);
-    // A formula that fails leaves the card without a cover.
-    assert_eq!(cover("cover.abs()"), None);
 }
 
 #[test]

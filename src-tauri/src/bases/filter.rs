@@ -23,23 +23,34 @@ pub fn compile(
         Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
         Some(Value::Mapping(map)) if map.is_empty() => Ok(None),
         Some(Value::Sequence(list)) if list.is_empty() => Ok(None),
-        Some(value) => filter(value, 0, formulas)
+        Some(value) => filter(value, place, &mut 0, 0, formulas)
             .map(Some)
             .map_err(|e| format!("Invalid {place}: {e}")),
     }
 }
 
-fn filter(value: &Value, depth: usize, formulas: &Formulas) -> Result<Filter, String> {
+/// `expressions` counts those compiled before `value`: with the place, it tells apart the calls of
+/// `random()` of entries that have the same text.
+fn filter(
+    value: &Value,
+    place: &str,
+    expressions: &mut usize,
+    depth: usize,
+    formulas: &Formulas,
+) -> Result<Filter, String> {
     if depth > MAX_DEPTH {
         return Err("the groups are nested too deeply.".into());
     }
     match value {
-        Value::String(source) => expr::parse(source)
-            .and_then(|expr| {
-                formulas.check(&expr)?;
-                Ok(Filter::Expr(expr, source.clone()))
-            })
-            .map_err(|e| format!("{e} in `{source}`.")),
+        Value::String(source) => {
+            *expressions += 1;
+            expr::parse(source, (place, *expressions), &formulas.patterns)
+                .and_then(|expr| {
+                    formulas.check(&expr)?;
+                    Ok(Filter::Expr(expr, source.clone()))
+                })
+                .map_err(|e| format!("{e} in `{source}`."))
+        }
         Value::Mapping(map) if map.len() == 1 => {
             let (key, entries) = map.iter().next().ok_or("an empty group.")?;
             let group: fn(Vec<Filter>) -> Filter = match key.as_str() {
@@ -66,7 +77,7 @@ fn filter(value: &Value, depth: usize, formulas: &Formulas) -> Result<Filter, St
             };
             entries
                 .iter()
-                .map(|entry| filter(entry, depth + 1, formulas))
+                .map(|entry| filter(entry, place, expressions, depth + 1, formulas))
                 .collect::<Result<_, _>>()
                 .map(group)
         }

@@ -15,6 +15,9 @@ use serde_json::Value;
 use serde_yaml_ng::{Mapping, Value as Yaml};
 
 use super::meta::split_frontmatter;
+use block_list::{block_list, edited_items};
+
+mod block_list;
 
 const BOM: char = '\u{feff}';
 const INDENT: &str = "  ";
@@ -24,6 +27,27 @@ const INDENT: &str = "  ";
 /// changing nothing, for a bad key or value, a frontmatter that is no YAML mapping, a key that
 /// appears twice and an edit that would damage another part of the frontmatter.
 pub fn set_property(text: &str, key: &str, value: &Value) -> Result<String, String> {
+    edit(text, key, value, None)
+}
+
+/// The text of the note with each item of the list `key` replaced by the one at its place in
+/// `items`, or left out for `None`. Unlike in `set_property`, a comment behind an item stays there;
+/// leaving out an item with a comment is an error.
+pub(super) fn edit_items(
+    text: &str,
+    key: &str,
+    items: &[Option<String>],
+) -> Result<String, String> {
+    let value = items.iter().flatten().cloned().collect::<Vec<_>>().into();
+    edit(text, key, &value, Some(items))
+}
+
+fn edit(
+    text: &str,
+    key: &str,
+    value: &Value,
+    edits: Option<&[Option<String>]>,
+) -> Result<String, String> {
     check_key(key)?;
     check_value(value)?;
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -56,7 +80,7 @@ pub fn set_property(text: &str, key: &str, value: &Value) -> Result<String, Stri
             let entry = new_entry(key, value)?.join(eol);
             format!("{yaml}{entry}{eol}")
         }
-        Some(old) => replaced(&lines, key, value, &before[old], eol)?,
+        Some(old) => replaced(&lines, key, value, edits, &before[old], eol)?,
     };
 
     // Whatever the lines looked like: only this property may read differently afterwards.
@@ -318,6 +342,7 @@ fn replaced(
     lines: &[&str],
     key: &str,
     value: &Value,
+    edits: Option<&[Option<String>]>,
     old: &Yaml,
     eol: &str,
 ) -> Result<String, String> {
@@ -348,9 +373,10 @@ fn replaced(
     let entry = &lines[at..=at + last];
 
     let new_lines = match (value, old) {
-        (Value::Array(items), Yaml::Sequence(_)) if empty && last > 0 => {
-            block_list(entry, &scanned, colon, items, eol)?
-        }
+        (Value::Array(items), Yaml::Sequence(_)) if empty && last > 0 => match edits {
+            Some(edits) => edited_items(entry, &scanned, colon, edits)?,
+            None => block_list(entry, &scanned, colon, items, eol)?,
+        },
         _ => None,
     };
     let text = match new_lines {
@@ -360,7 +386,9 @@ fn replaced(
             let comments = scanned.iter().filter(|l| l.comment.is_some()).count();
             let tail = scanned[last]
                 .comment
-                .filter(|_| !scanned.iter().any(|l| l.block_header));
+                .filter(|_| !scanned.iter().any(|l| l.block_header))
+                // Behind the last item of a block list it belongs to that item.
+                .filter(|_| edits.is_none() || !empty);
             if comments > usize::from(tail.is_some()) {
                 return Err(format!(
                     "\"{key}\" has a comment inside its value and cannot be changed here"
@@ -396,65 +424,6 @@ fn quoted(s: &str, quote: char) -> Result<String, String> {
         // A JSON string is a double quoted YAML string.
         serde_json::to_string(s).map_err(|e| e.to_string())
     }
-}
-
-/// A block list changed item by item: lines of items that stay and comment lines are kept, other
-/// items are dropped, new ones follow the last one. `None` when an item takes several lines.
-fn block_list(
-    entry: &[&str],
-    scanned: &[Line],
-    colon: usize,
-    items: &[Value],
-    eol: &str,
-) -> Result<Option<String>, String> {
-    let mut indent = None;
-    for (line, info) in entry.iter().zip(scanned).skip(1) {
-        if !info.content {
-            continue;
-        }
-        let rest = line.trim_start_matches([' ', '\t']);
-        let own = &line[..line.len() - rest.len()];
-        if !is_dash_item(without_eol(rest)) || *indent.get_or_insert(own) != own {
-            return Ok(None);
-        }
-    }
-    let Some(indent) = indent else {
-        return Ok(None);
-    };
-    let mut head = entry[0].to_string();
-    if items.is_empty() {
-        let key_line = without_eol(entry[0]);
-        let at = scanned[0].comment.unwrap_or(key_line.trim_end().len());
-        head.insert_str(at.max(colon + 1), " []");
-    }
-    let mut out = head;
-    let mut next = 0;
-    for (line, info) in entry.iter().zip(scanned).skip(1) {
-        if !info.content {
-            out.push_str(line);
-            continue;
-        }
-        // `- 1` is a number: it does not stay for the text "1".
-        let item = serde_yaml_ng::from_str::<Vec<Yaml>>(line.trim_start()).ok();
-        if let (Some([Yaml::String(old)]), Some(Value::String(new))) =
-            (item.as_deref(), items.get(next))
-        {
-            if old == new {
-                out.push_str(line);
-                next += 1;
-            }
-        }
-    }
-    if !out.ends_with('\n') {
-        out.push_str(eol);
-    }
-    for item in &items[next..] {
-        for line in yaml_lines(&[item])? {
-            out.push_str(&indented(indent, line));
-            out.push_str(eol);
-        }
-    }
-    Ok(Some(out))
 }
 
 #[cfg(test)]

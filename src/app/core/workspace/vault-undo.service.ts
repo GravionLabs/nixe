@@ -13,6 +13,8 @@ export interface UndoNotice {
   text: string;
   undo: boolean;
   error: boolean;
+  /** The toast stays until it is closed: it names something the user has to look at. */
+  sticky?: boolean;
   /** What Undo does when it is not the revert of the last Git operation, or of one it names. */
   run?: () => unknown;
 }

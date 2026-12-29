@@ -3,12 +3,10 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { ViewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { NOTE_BAR_SPACE, noteBarSpace } from "../../core/shell/note-bar-space";
@@ -27,9 +25,6 @@ const template = readFileSync(`${dir}/note-bar.component.html`, "utf8");
 const render = (options?: Parameters<typeof renderNoteBar>[1]) => renderNoteBar(template, options);
 
 describe("NoteBarComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
   beforeEach(() => {
     document.body.innerHTML = "";
   });

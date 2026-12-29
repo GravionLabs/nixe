@@ -2,11 +2,9 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -27,10 +25,6 @@ describe("recent vaults in WorkspaceService", () => {
     TestBed.tick();
     await Promise.resolve();
   };
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     localStorage.clear();
@@ -341,14 +335,6 @@ describe("further roots follow the disk (#568)", () => {
   let workspace: WorkspaceService;
   let listDir: ReturnType<typeof vi.spyOn>;
   let watchRoots: ReturnType<typeof vi.spyOn>;
-
-  beforeAll(() => {
-    try {
-      TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-    } catch {
-      // Initialised by an earlier suite of this file.
-    }
-  });
 
   beforeEach(() => {
     localStorage.clear();

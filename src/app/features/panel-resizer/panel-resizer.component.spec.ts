@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { MAX_TOC_WIDTH, MIN_TOC_WIDTH } from "../../core/panel/panel-width";
 import { PanelResizerComponent } from "./panel-resizer.component";
@@ -32,10 +31,6 @@ function pointer(type: string, clientX: number): Event {
 }
 
 describe("PanelResizerComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("is a vertical Helix splitter with its grip", () => {
     const { el } = render();
     expect(el.getAttribute("role")).toBe("separator");

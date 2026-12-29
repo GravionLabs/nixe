@@ -2,18 +2,15 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn(), save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), revealItemInDir: vi.fn() }));
 
-import { ask, save } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
-
+import { DialogFake, OpenerFake } from "../../../testing/dialog-fake";
 import { fakeBackend } from "../../../testing/fake-backend";
 import type { FakeBackend } from "../../../testing/fake-backend";
+import { DialogService } from "../dialog/dialog.service";
+import { OpenerService } from "../dialog/opener.service";
 import { PaletteService } from "../commands/palette.service";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -55,9 +52,8 @@ describe("LinkActionsService", () => {
     notice: signal<{ text: string; undo: boolean; run?: () => unknown } | null>(null),
   };
   const palette = { choose: vi.fn() };
+  let dialog: DialogFake, opener: OpenerFake;
   let fake: FakeBackend;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -90,6 +86,8 @@ describe("LinkActionsService", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: (dialog = new DialogFake()) },
+        { provide: OpenerService, useValue: (opener = new OpenerFake()) },
         { provide: DocumentService, useValue: { path, content } },
         { provide: TabsService, useValue: tabs },
         { provide: VaultOpsService, useValue: ops },
@@ -159,7 +157,7 @@ describe("LinkActionsService", () => {
 
   it("deletes without asking: the note and its archive go to the trash and the toast offers Undo", async () => {
     await service().delete(await link());
-    expect(ask).not.toHaveBeenCalled();
+    expect(dialog.asked).toEqual([]);
     expect(ops.trashRestorable).toHaveBeenCalledWith("/v/Links/Old.md");
     expect(vi.mocked(backend.trashLinkArchive).mock.calls).toEqual([
       ["Links/Old.md", [".archive/Old.html"]],
@@ -371,11 +369,11 @@ describe("LinkActionsService", () => {
 
     it("deletes five links after one confirmation and one Undo restores them with their archive files", async () => {
       const items = await five();
-      vi.mocked(ask).mockResolvedValue(true);
+      dialog.yes = true;
       ops.trashLinks.mockResolvedValue(trashedAll());
       await expect(service().deleteAll(items)).resolves.toEqual([]);
-      expect(ask).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(ask).mock.calls[0]![0]).toContain("Delete 5 links?");
+      expect(dialog.asked).toHaveLength(1);
+      expect(dialog.asked[0]!.message).toContain("Delete 5 links?");
       expect(ops.trashLinks).toHaveBeenCalledWith(
         names.map((n) => ({ path: `Links/${n}.md`, archive: [`.archive/${n}.html`] })),
       );
@@ -392,7 +390,7 @@ describe("LinkActionsService", () => {
 
     it("deletes nothing when the confirmation is declined", async () => {
       const items = await five();
-      vi.mocked(ask).mockResolvedValue(false);
+      dialog.yes = false;
       await expect(service().deleteAll(items)).resolves.toEqual([]);
       expect(ops.trashLinks).not.toHaveBeenCalled();
       expect(undo.notice()).toBeNull();
@@ -400,7 +398,7 @@ describe("LinkActionsService", () => {
 
     it("names a link that cannot be deleted, deletes the others and Undo restores only those", async () => {
       const items = await five();
-      vi.mocked(ask).mockResolvedValue(true);
+      dialog.yes = true;
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       ops.trashLinks.mockResolvedValue(trashedAll(["D"]));
       await expect(service().deleteAll(items)).resolves.toEqual(["Links/D.md"]);
@@ -412,7 +410,7 @@ describe("LinkActionsService", () => {
 
     it("Undo of a batch does nothing in another vault", async () => {
       const items = await five();
-      vi.mocked(ask).mockResolvedValue(true);
+      dialog.yes = true;
       ops.trashLinks.mockResolvedValue(trashedAll());
       await service().deleteAll(items);
       vaultRoot.set("/other");
@@ -427,7 +425,7 @@ describe("LinkActionsService", () => {
     const item = await link();
     await service().openOriginal(item);
     await service().copyUrl(item);
-    expect(openUrl).toHaveBeenCalledWith("https://example.com/a");
+    expect(opener.urls).toEqual(["https://example.com/a"]);
     expect(writeText).toHaveBeenCalledWith("https://example.com/a");
     await service().copyUrl({ ...item, url: null });
     expect(tabs.notice()).toBe("Old has no web address.");
@@ -435,10 +433,10 @@ describe("LinkActionsService", () => {
 
   describe("export", () => {
     it("writes all links to the chosen file and counts them", async () => {
-      vi.mocked(save).mockResolvedValue("/out/v links.html");
+      dialog.path = "/out/v links.html";
       fake.answer({ exportLinks: async () => ({ links: 3, skipped: 0 }) });
       await service().exportLinks();
-      expect(vi.mocked(save).mock.calls[0]![0]).toMatchObject({
+      expect(dialog.saved[0]).toMatchObject({
         defaultPath: "v links.html",
         filters: [{ name: "Bookmarks", extensions: ["html"] }],
       });
@@ -447,7 +445,7 @@ describe("LinkActionsService", () => {
     });
 
     it("writes only the collection of the menu", async () => {
-      vi.mocked(save).mockResolvedValue("/out/dev.html");
+      dialog.path = "/out/dev.html";
       fake.answer({ exportLinks: async () => ({ links: 1, skipped: 2 }) });
       await service().exportLinks("Work/Dev");
       expect(vi.mocked(backend.exportLinks).mock.calls).toEqual([["/out/dev.html", "Work/Dev"]]);
@@ -455,14 +453,14 @@ describe("LinkActionsService", () => {
     });
 
     it("writes nothing when the save dialog is cancelled", async () => {
-      vi.mocked(save).mockResolvedValue(null);
+      dialog.path = null;
       await service().exportLinks();
       expect(backend.exportLinks).not.toHaveBeenCalled();
       expect(tabs.notice()).toBeNull();
     });
 
     it("shows the message of a failed export", async () => {
-      vi.mocked(save).mockResolvedValue("/out/x.html");
+      dialog.path = "/out/x.html";
       fake.answer({ exportLinks: () => Promise.reject("disk full") });
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       await service().exportLinks();
@@ -537,10 +535,7 @@ describe("LinkActionsService", () => {
       linkCommands(service())
         .filter((c) => c.when!())
         .map((c) => c.id);
-    const openNote = (text: string, at = "/v/Links/Old.md") => {
-      path.set(at);
-      content.set(text);
-    };
+    const openNote = (text: string, at = "/v/Links/Old.md") => (path.set(at), content.set(text));
 
     it("offers none without a link note in the active tab", () => {
       // The export needs a vault, not a link note.

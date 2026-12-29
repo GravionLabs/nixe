@@ -116,7 +116,7 @@ Checked by hand on 2026-12-10 with Claude Code and GitHub Copilot CLI in a PTY: 
 
 A vault with a `skills-lock.json` offers the command "Update vault
 skills" in the palette and a button on the page Vault of the settings (`core/workspace/vault-skills.service.ts`).
-It opens a terminal tab in the vault that runs `npx skills update -y` (the Rust preset `skills-update`),
+It opens a terminal tab that runs `skills update -y` on the vault through npx (the Rust preset `skills-update`),
 so the output and a failure are visible. Without `npx` on the PATH no tab opens (also no shell
 instead) and a message names Node.js; the same holds for a missing Claude at the vault setup. With the
 terminal off the usual dialog asks to enable it. When the process has ended,
@@ -127,9 +127,17 @@ ordinary changes of the Git view.
 A vault whose lock still names the old source `GravionLabs/skills` for a vault skill (`vault-*`;
 `VaultSkillsService` reads the lock) has a `vault-setup` that does not know the move to
 GravionLabs/nixe ([ADR 0017](../adr/0017-the-vault-skills-live-in-this-repository.md)). The tab then
-runs `npx skills add GravionLabs/nixe --skill vault-setup -y` (the Rust preset `vault-setup-install`)
-instead of `npx skills update -y`, and the question names the move; on yes `/vault-setup update`
+runs `skills add GravionLabs/nixe --skill vault-setup -y` (the Rust preset `vault-setup-install`)
+instead of `skills update -y`, and the question names the move; on yes `/vault-setup update`
 starts as above and moves the other skills. An unreadable lock counts as the new source.
+
+These two and the install of the skills of a new vault (`skills-add:`) never start npx in the vault:
+there it would prefer a program of `node_modules/.bin` and read the `.npmrc`, files that a shared
+vault can bring. `src-tauri/src/terminal/skills_cli.rs` starts
+`npx --package=skills -- node run-skills.cjs …` in the folder `skills-cli` of the app data directory;
+`run-skills.cjs` changes to the vault (`NIXE_SKILLS_VAULT`) and runs the package npx installed. A
+`skills` installed globally or in the vault is not used; a registry in the `.npmrc` of the user still
+counts. A vault that contains the app data directory (such as the home folder) is refused with a message.
 
 ## Run a skill
 

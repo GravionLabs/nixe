@@ -2,14 +2,12 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
 
-import { ask } from "@tauri-apps/plugin-dialog";
-
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import { EditorService } from "../editor/editor.service";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -42,11 +40,10 @@ describe("ComposerService", () => {
   const settings = { extractEmbed: signal(false) };
   let composer: ComposerService;
 
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
+  let dialog: DialogFake;
 
   beforeEach(() => {
+    dialog = new DialogFake();
     vi.restoreAllMocks();
     flush.mockReset().mockResolvedValue(undefined);
     doc.open = vi.fn().mockResolvedValue(undefined);
@@ -54,11 +51,12 @@ describe("ComposerService", () => {
     workspace.reloadTree = vi.fn().mockResolvedValue(undefined);
     settings.extractEmbed.set(false);
     editor.editing.set(true);
-    vi.mocked(ask).mockReset().mockResolvedValue(true);
+    dialog.yes = true;
     vi.spyOn(backend, "readTextFile").mockResolvedValue("x\ny\n## Idea\nbody\n");
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialog },
         { provide: WorkspaceService, useValue: workspace },
         { provide: DocumentService, useValue: doc },
         { provide: EditorService, useValue: editor },
@@ -118,7 +116,7 @@ describe("ComposerService", () => {
     expect(preview).toHaveBeenCalledWith("/v/A.md", "/v/B.md", what, false);
     expect(extract).toHaveBeenCalledWith("/v/A.md", "/v/B.md", what, false, author);
     expect(undo.offer).toHaveBeenCalledWith(operation);
-    expect(vi.mocked(ask).mock.calls[0][0]).toContain("B.md (text added)");
+    expect(dialog.asked[0]!.message).toContain("B.md (text added)");
     expect(doc.reload).toHaveBeenCalled();
     expect(composer.visible()).toBe(false);
   });
@@ -142,7 +140,7 @@ describe("ComposerService", () => {
   it("changes nothing when the user declines", async () => {
     vi.spyOn(backend, "mergePreview").mockResolvedValue([]);
     const merge = vi.spyOn(backend, "mergeNote").mockResolvedValue({ value: [], operation });
-    vi.mocked(ask).mockResolvedValue(false);
+    dialog.yes = false;
     await composer.mergeInto();
     expect(await composer.choose({ path: "B.md", create: false })).toBe(false);
     expect(merge).not.toHaveBeenCalled();

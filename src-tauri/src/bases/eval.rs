@@ -2,25 +2,35 @@
 //! property is never an error: the operation or function has no value, which is false. An operator
 //! on a value of another type has no value either; a function on one is an error (`functions`).
 
-use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use serde_json::Value as Json;
 
 use super::date::{Date, Duration};
-use super::expr::{Expr, Field, Function, Global, Method, Op};
+use super::expr::{Expr, Op};
 use super::formula::Formulas;
-use super::functions;
+use super::functions::{self, Global, Method};
 
 /// Most size of the values of all formulas of one note, which are kept while its row is built.
 const MAX_NOTE_SIZE: usize = 1_000_000;
 
+mod file;
+mod image;
 mod links;
+mod operators;
+mod random;
+mod scope;
+mod search;
 use crate::index::read::{IndexedProperty, NoteFile};
-use crate::{moment::Now, vault::resolve::parse_target, vault::resolve::Resolver};
+use crate::{moment::Now, vault::resolve::Resolver};
+pub use image::Image;
+use links::holds_link;
 pub use links::{bare_target, Link};
-use links::{holds_link, listed_links};
+use operators::binary;
+pub use operators::{equal, order};
+use scope::Scope;
+pub use scope::Work;
 
 /// A value of the language.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +45,12 @@ pub enum Value {
     /// `file.properties` and mappings in the frontmatter.
     Object(Vec<(String, Value)>),
     Link(Link),
+    /// The source `html()` was given, not cleaned: only the frontend may show it as HTML.
+    Html(String),
+    /// What `image()` was given, with the image it names.
+    Image(Image),
+    /// The name of a Lucide icon as `icon()` was given it; the frontend has the icons.
+    Icon(String),
 }
 
 impl Value {
@@ -44,10 +60,20 @@ impl Value {
             Value::Null => false,
             Value::Bool(b) => *b,
             Value::Number(n) => *n != 0.0 && !n.is_nan(),
-            Value::Text(s) => !s.is_empty(),
+            Value::Text(s) | Value::Html(s) | Value::Icon(s) => !s.is_empty(),
+            Value::Image(image) => !image.text().is_empty(),
             Value::Date(_) | Value::Duration(_) | Value::Link(_) => true,
             Value::List(items) => !items.is_empty(),
             Value::Object(entries) => !entries.is_empty(),
+        }
+    }
+
+    /// The text that stands for a text, HTML, an icon or an image wherever values are ordered or written.
+    pub fn as_text(&self) -> Option<&str> {
+        match self {
+            Value::Text(s) | Value::Html(s) | Value::Icon(s) => Some(s),
+            Value::Image(image) => Some(image.text()),
+            _ => None,
         }
     }
 
@@ -88,12 +114,21 @@ pub struct Context<'a> {
     formulas: &'a Formulas,
     /// The current time and the locale of `format()`.
     now: Now,
+    /// `values` of a summary formula.
+    column: Option<&'a Value>,
     /// The file of `this`; without one `this` has no value.
     this: Option<&'a NoteFile>,
     /// The formulas evaluated on this note so far, by index.
     values: RefCell<HashMap<usize, Result<Value, String>>>,
     /// The size of those values.
     kept: Cell<usize>,
+    /// The items the list functions are at, the innermost last.
+    scopes: RefCell<Vec<Scope>>,
+    /// How many of them were there before the formula that is evaluated: its `random()` is the
+    /// same wherever the formula is first used.
+    outer: Cell<usize>,
+    /// The work the list functions and patterns of the query may still do.
+    work: &'a Work,
 }
 
 /// Why a filter could not be applied to a note.
@@ -110,16 +145,27 @@ impl<'a> Context<'a> {
         resolver: &'a Resolver,
         formulas: &'a Formulas,
         now: Now,
+        work: &'a Work,
     ) -> Self {
         Context {
             note,
             resolver,
             formulas,
             now,
+            column: None,
             this: None,
             values: RefCell::default(),
             kept: Cell::new(0),
+            scopes: RefCell::default(),
+            outer: Cell::new(0),
+            work,
         }
+    }
+
+    /// The same context with `values` as the `values` of a summary formula.
+    pub fn with_values(mut self, values: &'a Value) -> Self {
+        self.column = Some(values);
+        self
     }
 
     /// The same context with `this` as the file of `this`.
@@ -131,7 +177,7 @@ impl<'a> Context<'a> {
     /// The context of the file of `this`, to read its properties and fields.
     fn of_this(&self) -> Option<Context<'a>> {
         self.this
-            .map(|this| Context::new(this, self.resolver, self.formulas, self.now))
+            .map(|this| Context::new(this, self.resolver, self.formulas, self.now, self.work))
     }
 
     /// The link to the file of `this`.
@@ -191,7 +237,10 @@ impl<'a> Context<'a> {
                     if pending.len() > before {
                         continue;
                     }
-                    self.keep(&formula.expr)
+                    let outer = self.outer.replace(self.scopes.borrow().len());
+                    let value = self.keep(&formula.expr);
+                    self.outer.set(outer);
+                    value
                 }
                 Err(error) => Err(error.to_string()),
             };
@@ -216,19 +265,81 @@ impl<'a> Context<'a> {
         Ok(value)
     }
 
+    /// The value of `expr`. It recurses deeply: only what is small stays in here, the rest is out of
+    /// line, so that the stack frame is small.
     pub fn eval(&self, expr: &Expr) -> Result<Value, String> {
-        let all = |exprs: &[Expr]| -> Result<Vec<Value>, String> {
-            exprs.iter().map(|e| self.eval(e)).collect()
-        };
+        if self.in_list_function() {
+            self.eval_counted(expr)
+        } else {
+            self.eval_plain(expr)
+        }
+    }
+
+    /// The value of `expr` inside a list function. It counts as work: 1 before it is evaluated,
+    /// then its size.
+    #[inline(never)]
+    fn eval_counted(&self, expr: &Expr) -> Result<Value, String> {
+        self.charge(1)?;
+        self.charge_search(expr)?;
+        let value = self.eval_plain(expr)?;
+        self.charge(functions::size(&value)?)?;
+        Ok(value)
+    }
+
+    fn eval_plain(&self, expr: &Expr) -> Result<Value, String> {
+        match expr {
+            Expr::Binary(op, left, right) => self.operate(*op, left, right),
+            Expr::Each(each) => self.eval_each(each),
+            Expr::Search(search) => self.eval_search(search),
+            Expr::List(_) | Expr::Call(..) | Expr::Global(..) => self.eval_call(expr),
+            Expr::Method(..) | Expr::This | Expr::ThisCall(..) => self.eval_other(expr),
+            Expr::Field(inner, name) => functions::field(self.eval(inner)?, name),
+            Expr::Item(inner, key) => functions::item(self.eval(inner)?, self.eval(key)?),
+            Expr::Not(inner) => Ok(Value::Bool(!self.eval(inner)?.is_true())),
+            Expr::Negate(inner) => Ok(match self.eval(inner)? {
+                Value::Number(n) => Value::Number(-n),
+                _ => Value::Null,
+            }),
+            _ => self.eval_leaf(expr),
+        }
+    }
+
+    /// The value of an expression without another one inside.
+    #[inline(never)]
+    fn eval_leaf(&self, expr: &Expr) -> Result<Value, String> {
         Ok(match expr {
+            Expr::Null => Value::Null,
             Expr::Text(s) => Value::Text(s.clone()),
             Expr::Number(n) => Value::Number(*n),
             Expr::Bool(b) => Value::Bool(*b),
-            Expr::List(items) => functions::list_of(items.iter().map(|item| self.eval(item)))?,
+            Expr::Local(local) => self.local(*local),
+            Expr::Values => self.column.cloned().unwrap_or(Value::Null),
+            Expr::Random(seed) => self.random(*seed),
             Expr::Property(name) => self.property(name).map_or(Value::Null, property_value),
             Expr::File(field) => self.field(*field),
             Expr::Formula(name) => self.formula(name)?,
-            Expr::Call(function, args) => Value::Bool(self.call(*function, &all(args)?)),
+            Expr::ThisProperty(name) => self
+                .of_this()
+                .and_then(|this| this.property(name).map(property_value))
+                .unwrap_or(Value::Null),
+            Expr::ThisFile(field) => self.of_this().map_or(Value::Null, |c| c.field(*field)),
+            _ => Value::Null,
+        })
+    }
+
+    /// The value of a list, a global function or a function of `file.`.
+    #[inline(never)]
+    fn eval_call(&self, expr: &Expr) -> Result<Value, String> {
+        let all = |exprs: &[Expr]| -> Result<Vec<Value>, String> {
+            exprs.iter().map(|e| self.eval(e)).collect()
+        };
+        match expr {
+            Expr::List(items) => functions::list_of(items.iter().map(|item| self.eval(item))),
+            Expr::Call(function, args) => {
+                let args = all(args)?;
+                self.charge(self.searched(*function, &args))?;
+                Ok(Value::Bool(self.call(*function, &args)))
+            }
             // Only the chosen branch is evaluated.
             Expr::Global(Global::If, args) => {
                 let condition = args.first().map(|c| self.eval(c)).transpose()?;
@@ -237,35 +348,18 @@ impl<'a> Context<'a> {
                 } else {
                     2
                 };
-                args.get(branch).map_or(Ok(Value::Null), |b| self.eval(b))?
+                args.get(branch).map_or(Ok(Value::Null), |b| self.eval(b))
             }
-            Expr::Global(Global::Link, args) => functions::link(&all(args)?, self.resolver)?,
-            Expr::Global(function, args) => functions::global(*function, all(args)?, self.now)?,
-            Expr::Method(..)
-            | Expr::This
-            | Expr::ThisProperty(_)
-            | Expr::ThisFile(_)
-            | Expr::ThisCall(..) => self.eval_other(expr)?,
-            Expr::Length(inner) => functions::length(&self.eval(inner)?)?,
-            Expr::Part(inner, part) => functions::part(&self.eval(inner)?, *part)?,
-            Expr::Not(inner) => Value::Bool(!self.eval(inner)?.is_true()),
-            Expr::Negate(inner) => match self.eval(inner)? {
-                Value::Number(n) => Value::Number(-n),
-                _ => Value::Null,
-            },
-            Expr::Binary(op, expr_left, expr_right) => {
-                let left = self.eval(expr_left)?;
-                match op {
-                    Op::And => Value::Bool(left.is_true() && self.eval(expr_right)?.is_true()),
-                    Op::Or => Value::Bool(left.is_true() || self.eval(expr_right)?.is_true()),
-                    _ => self.operate(*op, left, expr_right)?,
-                }
+            Expr::Global(Global::Link, args) => functions::link(&all(args)?, self.resolver),
+            Expr::Global(Global::Image, args) => {
+                functions::image(all(args)?, &self.note.path, self.resolver)
             }
-        })
+            Expr::Global(function, args) => functions::global(*function, all(args)?, self.now),
+            _ => Ok(Value::Null),
+        }
     }
 
-    /// The value of a method or of an expression that reads `this`. Out of line, like `operate`:
-    /// `eval` recurses deeply and needs a small stack frame.
+    /// The value of a method, of `this` or of a file function of it.
     #[inline(never)]
     fn eval_other(&self, expr: &Expr) -> Result<Value, String> {
         let all = |exprs: &[Expr]| -> Result<Vec<Value>, String> {
@@ -292,28 +386,43 @@ impl<'a> Context<'a> {
                         .map(|arg| links::as_links(arg, self.resolver))
                         .collect::<Result<_, _>>()?;
                 }
+                // Each argument is looked for in the whole value.
+                if searches && args.len() > 1 && self.in_list_function() {
+                    self.charge(functions::size(&value)?.saturating_mul(args.len() - 1))?;
+                }
                 functions::method(value, *method, &args, self.now)?
             }
             Expr::This => self.this_link(),
-            Expr::ThisProperty(name) => self
-                .of_this()
-                .and_then(|this| this.property(name).map(property_value))
-                .unwrap_or(Value::Null),
-            Expr::ThisFile(field) => self.of_this().map_or(Value::Null, |c| c.field(*field)),
             Expr::ThisCall(function, args) => {
                 let args = all(args)?;
-                self.of_this()
-                    .map_or(Value::Null, |c| Value::Bool(c.call(*function, &args)))
+                match self.of_this() {
+                    Some(this) => {
+                        self.charge(this.searched(*function, &args))?;
+                        Value::Bool(this.call(*function, &args))
+                    }
+                    None => Value::Null,
+                }
             }
             _ => Value::Null,
         })
     }
 
-    /// Every operator but `&&` and `||`, on the value of the left side. What `==` and `!=`
-    /// compare with a link is read as a link.
+    /// The value of an operator; `&&` and `||` evaluate the right side only when it decides.
     #[inline(never)]
-    fn operate(&self, op: Op, mut left: Value, right_expr: &Expr) -> Result<Value, String> {
-        let mut right = self.eval(right_expr)?;
+    fn operate(&self, op: Op, left: &Expr, right: &Expr) -> Result<Value, String> {
+        let left = self.eval(left)?;
+        match op {
+            Op::And if !left.is_true() => Ok(Value::Bool(false)),
+            Op::Or if left.is_true() => Ok(Value::Bool(true)),
+            Op::And | Op::Or => Ok(Value::Bool(self.eval(right)?.is_true())),
+            _ => self.combine(op, left, self.eval(right)?),
+        }
+    }
+
+    /// The value of any other operator on two values. What `==` and `!=` compare with a link is
+    /// read as a link.
+    #[inline(never)]
+    fn combine(&self, op: Op, mut left: Value, mut right: Value) -> Result<Value, String> {
         if matches!(op, Op::Eq | Op::Ne) && (holds_link(&left) || holds_link(&right)) {
             left = links::as_links(left, self.resolver)?;
             right = links::as_links(right, self.resolver)?;
@@ -330,137 +439,6 @@ impl<'a> Context<'a> {
             .find(|p| p.key == name)
             .or_else(|| properties.iter().find(|p| p.key.to_lowercase() == wanted))
     }
-
-    pub fn field(&self, field: Field) -> Value {
-        let note = self.note;
-        let path = note.path.as_str();
-        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let ext = name.rsplit_once('.').map_or("", |(_, ext)| ext);
-        let text = |s: &str| Value::Text(s.to_string());
-        let list = |items: Vec<&str>| {
-            let mut seen = std::collections::HashSet::new();
-            Value::List(
-                items
-                    .into_iter()
-                    .filter(|s| seen.insert(*s))
-                    .map(text)
-                    .collect(),
-            )
-        };
-        // A link of a note to one of its own headings is none to a file.
-        let links = |embeds: bool| {
-            listed_links(
-                note.links
-                    .iter()
-                    .filter(|l| l.embed == embeds && !l.target.is_empty())
-                    .map(|l| match l.resolved.as_deref() {
-                        Some(path) => (path, Some(path)),
-                        None => (l.target.as_str(), None),
-                    }),
-            )
-        };
-        match field {
-            Field::Name => text(name),
-            Field::Basename => text(&note.title),
-            Field::Path => text(path),
-            Field::Folder => text(folder),
-            Field::Ext => text(ext),
-            Field::Size => Value::Number(note.size as f64),
-            Field::Ctime => time_of(note.ctime_ns),
-            Field::Mtime => time_of(note.mtime_ns),
-            Field::Tags => list(note.tags.iter().map(String::as_str).collect()),
-            Field::Links => links(false),
-            Field::Embeds => links(true),
-            Field::Backlinks => listed_links(
-                note.backlinks
-                    .iter()
-                    .map(|p| (p.as_str(), Some(p.as_str()))),
-            ),
-            Field::Properties => Value::Object(
-                note.properties
-                    .iter()
-                    .map(|p| (p.key.clone(), Value::from_json(&p.value)))
-                    .collect(),
-            ),
-        }
-    }
-
-    fn call(&self, function: Function, args: &[Value]) -> bool {
-        // The parser checked the number of arguments; a list counts as its items.
-        let mut values = args.iter().flat_map(|arg| match arg {
-            Value::List(items) => items.as_slice(),
-            other => std::slice::from_ref(other),
-        });
-        values.any(|value| match (function, value) {
-            // The file of a link is known: its name is not resolved again.
-            (
-                Function::HasLink,
-                Value::Link(Link {
-                    path: Some(path), ..
-                }),
-            ) => self.links_to(path),
-            _ => name_of(value).is_some_and(|arg| match function {
-                Function::HasTag => self.has_tag(&arg),
-                Function::InFolder => self.in_folder(&arg),
-                Function::HasLink => self.has_link(&arg),
-                Function::HasProperty => self.property(&arg).is_some(),
-            }),
-        })
-    }
-
-    /// A link or embed to the file at `path`.
-    fn links_to(&self, path: &str) -> bool {
-        self.note
-            .links
-            .iter()
-            .any(|l| !l.target.is_empty() && l.resolved.as_deref() == Some(path))
-    }
-
-    /// The tag itself or one nested below it, ignoring case and a leading `#`.
-    fn has_tag(&self, tag: &str) -> bool {
-        let wanted = tag
-            .trim_start_matches('#')
-            .trim_end_matches('/')
-            .to_lowercase();
-        !wanted.is_empty()
-            && self.note.tags.iter().any(|t| {
-                t.to_lowercase()
-                    .strip_prefix(&wanted)
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-            })
-    }
-
-    /// In the folder or below it; every note is in the root (`""` or `/`).
-    fn in_folder(&self, folder: &str) -> bool {
-        let folder = folder.trim_matches('/');
-        let folder = folder.strip_prefix("./").unwrap_or(folder);
-        folder.is_empty()
-            || self
-                .note
-                .path
-                .strip_prefix(folder)
-                .is_some_and(|rest| rest.starts_with('/'))
-    }
-
-    /// A link or embed to the file `target` names (a path, a name or `[[…]]`). A target that is no
-    /// file of the vault matches links written the same way, ignoring case.
-    fn has_link(&self, target: &str) -> bool {
-        let target = bare_target(target);
-        let name = parse_target(target).note;
-        if name.is_empty() {
-            return false;
-        }
-        match self.resolver.resolve(target) {
-            Some(path) => self.links_to(&path),
-            None => {
-                let name = name.to_lowercase();
-                self.note
-                    .links
-                    .iter()
-                    .any(|l| parse_target(&l.target).note.to_lowercase() == name)
-            }
-        }
-    }
 }
 
 /// The value of a note property: a date or a date with a time is a date.
@@ -471,127 +449,4 @@ pub fn property_value(property: &IndexedProperty) -> Value {
         }
     }
     Value::from_json(&property.value)
-}
-
-/// A file time in nanoseconds as a date.
-fn time_of(nanos: i64) -> Value {
-    Date::at(nanos.div_euclid(1_000_000)).map_or(Value::Null, Value::Date)
-}
-
-/// The text a file function takes from an argument: a text, the target of a link, or a date as it
-/// is written (the name of a daily note).
-fn name_of(value: &Value) -> Option<Cow<'_, str>> {
-    match value {
-        Value::Text(s) => Some(s.into()),
-        Value::Link(link) => Some(link.target.as_str().into()),
-        Value::Date(date) => date.text().map(Cow::Owned),
-        _ => None,
-    }
-}
-
-/// Every operator but `&&` and `||`.
-fn binary(op: Op, left: &Value, right: &Value) -> Value {
-    use std::cmp::Ordering::{Equal, Greater, Less};
-    let ordered = |wanted: &[std::cmp::Ordering]| {
-        Value::Bool(order(left, right).is_some_and(|o| wanted.contains(&o)))
-    };
-    match op {
-        Op::Eq => Value::Bool(equal(left, right)),
-        Op::Ne => Value::Bool(!equal(left, right)),
-        Op::Lt => ordered(&[Less]),
-        Op::Le => ordered(&[Less, Equal]),
-        Op::Gt => ordered(&[Greater]),
-        Op::Ge => ordered(&[Greater, Equal]),
-        Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem => arithmetic(op, left, right),
-        Op::And | Op::Or => Value::Null,
-    }
-}
-
-/// A duration, also one written as a text.
-fn duration_of(value: &Value) -> Option<Duration> {
-    match value {
-        Value::Duration(duration) => Some(*duration),
-        Value::Text(s) => Duration::parse(s),
-        _ => None,
-    }
-}
-
-/// `+ - * / %`: on numbers, texts, and on dates and durations, which stand on the left.
-fn arithmetic(op: Op, left: &Value, right: &Value) -> Value {
-    let date = |d: Option<Date>| d.map_or(Value::Null, Value::Date);
-    let duration = |d: Option<Duration>| d.map_or(Value::Null, Value::Duration);
-    match (op, left, right) {
-        (Op::Add, Value::Number(a), Value::Number(b)) => Value::Number(a + b),
-        (Op::Add, Value::Text(a), Value::Text(b)) => Value::Text(format!("{a}{b}")),
-        (Op::Add, Value::Text(a), Value::Number(b)) => Value::Text(format!("{a}{b}")),
-        (Op::Add, Value::Number(a), Value::Text(b)) => Value::Text(format!("{a}{b}")),
-        (Op::Add, Value::Text(a), Value::Date(_) | Value::Duration(_)) => {
-            Value::Text(format!("{a}{}", functions::text_of(right)))
-        }
-        (Op::Add, Value::Date(a), _) => date(duration_of(right).and_then(|b| a.plus(b))),
-        (Op::Sub, Value::Date(a), Value::Date(b)) => Value::Duration(Duration::between(*b, *a)),
-        (Op::Sub, Value::Date(a), _) => date(duration_of(right).and_then(|b| a.plus(b.negated()))),
-        (Op::Add, Value::Duration(a), _) => duration(duration_of(right).and_then(|b| a.plus(b))),
-        (Op::Sub, Value::Duration(a), _) => {
-            duration(duration_of(right).and_then(|b| a.plus(b.negated())))
-        }
-        (Op::Mul, Value::Duration(a), Value::Number(b)) => duration(a.times(*b)),
-        (Op::Div, Value::Duration(a), Value::Number(b)) => duration(a.divided(*b)),
-        (_, Value::Number(a), Value::Number(b)) => {
-            let result = match op {
-                Op::Sub => a - b,
-                Op::Mul => a * b,
-                Op::Div => a / b,
-                Op::Rem => a % b,
-                _ => return Value::Null,
-            };
-            // A division by zero has no value.
-            if result.is_finite() {
-                Value::Number(result)
-            } else {
-                Value::Null
-            }
-        }
-        _ => Value::Null,
-    }
-}
-
-/// Same type and same content; a link of a `file.` field equals the text of its target, a date the text that names the same instant, a duration the
-/// text of one of the same length.
-pub fn equal(left: &Value, right: &Value) -> bool {
-    match (left, right) {
-        (Value::Date(_), Value::Date(_) | Value::Text(_))
-        | (Value::Text(_), Value::Date(_))
-        | (Value::Duration(_), Value::Duration(_) | Value::Text(_))
-        | (Value::Text(_), Value::Duration(_)) => {
-            order(left, right) == Some(std::cmp::Ordering::Equal)
-        }
-        (Value::List(a), Value::List(b)) => {
-            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| equal(a, b))
-        }
-        // Two links are the same file, or, where there is none, the same text.
-        (Value::Link(a), Value::Link(b)) => match (&a.path, &b.path) {
-            (None, None) => a.target.to_lowercase() == b.target.to_lowercase(),
-            (a, b) => a == b,
-        },
-        (Value::Link(link), Value::Text(text)) | (Value::Text(text), Value::Link(link)) => {
-            link.listed && link.target == *text
-        }
-        _ => left == right,
-    }
-}
-
-/// Numbers, texts, dates and durations have an order.
-pub fn order(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
-    let millis = |text: &str| Date::parse(text).map(|d| d.millis);
-    match (left, right) {
-        (Value::Number(a), Value::Number(b)) => a.partial_cmp(b),
-        (Value::Text(a), Value::Text(b)) => Some(a.cmp(b)),
-        (Value::Date(a), Value::Date(b)) => Some(a.millis.cmp(&b.millis)),
-        (Value::Date(a), Value::Text(b)) => Some(a.millis.cmp(&millis(b)?)),
-        (Value::Text(a), Value::Date(b)) => Some(millis(a)?.cmp(&b.millis)),
-        (Value::Duration(a), _) => a.order(duration_of(right)?),
-        (Value::Text(_), Value::Duration(b)) => duration_of(left)?.order(*b),
-        _ => None,
-    }
 }

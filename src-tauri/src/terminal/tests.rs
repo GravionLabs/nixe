@@ -168,7 +168,17 @@ fn skills_update_runs_npx_with_its_arguments() {
     let path = std::env::join_paths([&*dir]).unwrap();
     let shell = preset_shell(PRESETS, "skills-update", Some(&path)).unwrap();
     assert_eq!(PathBuf::from(&shell.program), dir.join("npx"));
-    assert_eq!(shell.args, ["skills", "update", "-y"]);
+    assert_eq!(
+        shell.args,
+        [
+            "--package=skills",
+            "--",
+            "node",
+            "run-skills.cjs",
+            "update",
+            "-y"
+        ]
+    );
     let err = preset_shell(PRESETS, "skills-update", None).unwrap_err();
     assert!(err.contains("Node.js"), "{err}");
 }
@@ -182,7 +192,10 @@ fn vault_setup_install_adds_the_skill_from_nixe() {
     assert_eq!(
         shell.args,
         [
-            "skills",
+            "--package=skills",
+            "--",
+            "node",
+            "run-skills.cjs",
             "add",
             "GravionLabs/nixe",
             "--skill",
@@ -203,7 +216,10 @@ fn skills_add_installs_the_listed_skills_from_nixe() {
     assert_eq!(
         shell.args,
         [
-            "skills",
+            "--package=skills",
+            "--",
+            "node",
+            "run-skills.cjs",
             "add",
             "GravionLabs/nixe",
             "--skill",

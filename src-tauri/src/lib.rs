@@ -94,6 +94,8 @@ mod open;
 mod pdf;
 #[cfg(desktop)]
 mod pdf_print;
+#[cfg(desktop)]
+mod periodic;
 mod photo;
 mod piped;
 mod plugins;

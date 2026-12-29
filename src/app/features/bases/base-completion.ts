@@ -1,7 +1,12 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { Diagnostic } from "@codemirror/lint";
 import type { Pair, Scalar } from "yaml";
-import { isPair, isScalar, parseDocument, visit } from "yaml";
+import { isMap, isPair, isScalar, parseDocument, visit } from "yaml";
+
+import { FILE_FIELDS, FILE_FUNCTIONS, GLOBAL_FUNCTIONS, METHODS } from "./base-function-names";
+import { listNames } from "./base-list-names";
+import { maskPatterns } from "./base-patterns";
+import { SUMMARY_NAMES } from "./base-summary-names";
 
 /**
  * Completion and diagnostics for the YAML of a base (#1021). Both are pure functions over the text,
@@ -37,91 +42,23 @@ const VIEW_KEYS = [
   "imageFit",
   "imageAspectRatio",
   "cardSize",
+  "columnWidth",
+  "markers",
+  "indentProperties",
+  "separator",
   "summaries",
 ];
 const GROUP_KEYS = ["and", "or", "not"];
 const SORT_KEYS = ["property", "direction"];
 
-/** The `file.` fields (`file.properties` included). */
-export const FILE_FIELDS = [
-  "name",
-  "basename",
-  "path",
-  "folder",
-  "ext",
-  "size",
-  "ctime",
-  "mtime",
-  "tags",
-  "links",
-  "embeds",
-  "backlinks",
-  "properties",
-];
-
-/** The functions of `file.`, with their signature. */
-const FILE_FUNCTIONS: Record<string, string> = {
-  hasTag: '("a", "b")',
-  inFolder: '("folder")',
-  hasLink: '("Note")',
-  hasProperty: '("name")',
-};
-
-/** The global functions, with their signature. */
-const GLOBAL_FUNCTIONS: Record<string, string> = {
-  if: "(condition, then, [else])",
-  list: "(x)",
-  number: "(x)",
-  date: "(x)",
-  duration: "(x)",
-  now: "()",
-  today: "()",
-  min: "(a, b, …)",
-  max: "(a, b, …)",
-  link: "(path, [text])",
-};
-
-/** The functions of a value (`x.lower()`), with their signature. */
-const METHODS: Record<string, string> = {
-  isTruthy: "()",
-  isType: "(type)",
-  toString: "()",
-  isEmpty: "()",
-  contains: "(a)",
-  containsAll: "(a, b, …)",
-  containsAny: "(a, b, …)",
-  startsWith: "(a)",
-  endsWith: "(a)",
-  lower: "()",
-  title: "()",
-  trim: "()",
-  reverse: "()",
-  replace: "(a, b)",
-  slice: "(start, [end])",
-  split: "(separator, [n])",
-  repeat: "(n)",
-  join: "(separator)",
-  flat: "()",
-  unique: "()",
-  sort: "()",
-  format: "(format)",
-  date: "()",
-  time: "()",
-  relative: "()",
-  abs: "()",
-  ceil: "()",
-  floor: "()",
-  round: "([digits])",
-  toFixed: "(digits)",
-};
-
 /** The keys that hold an expression or a property as their value. */
 const EXPRESSION_KEYS = new Set(["filters", "formulas", "groupBy", "image", "property"]);
 const ENUM_VALUES: Record<string, string[]> = {
-  type: ["table", "cards"],
+  type: ["table", "cards", "list", "kanban"],
   direction: ["ASC", "DESC"],
   groupOrder: ["ASC", "DESC"],
   imageFit: ["cover", "contain"],
+  markers: ["bullet", "number", "none"],
 };
 
 /** The `key:` of a line of YAML: its indent (that of the dash for a list item) and its key. */
@@ -165,8 +102,12 @@ function whereIs(lines: string[], lineIndex: number, before: string): Where {
   return { chain, key: own ? unquote(own[3] ?? "") : null, item: !!dash && !own };
 }
 
-function propertyOption(name: string, inExpression: boolean): Completion {
-  const plain = /^[A-Za-z_][\w]*$/.test(name);
+function propertyOption(
+  name: string,
+  inExpression: boolean,
+  hidden: readonly string[] = [],
+): Completion {
+  const plain = /^[A-Za-z_][\w]*$/.test(name) && !hidden.includes(name);
   return {
     label: name,
     type: "property",
@@ -239,6 +180,17 @@ export function baseCompletions(
   const parent = where.chain[0] ?? null;
 
   const inValue = colon >= 0;
+  // Below `summaries` of a view a key is a property, whatever it is called.
+  if (parent === "summaries" && where.chain.includes("views")) {
+    const options = inValue
+      ? summaryNames(text).map((name) => ({ label: name, type: "enum" }))
+      : [...properties.map((p) => propertyOption(p, false)), ...fileOptions()];
+    return { from, options };
+  }
+  // Below `summaries` of the base a key is a name of the user's, its value an expression.
+  if (where.chain.length === 1 && parent === "summaries") {
+    return inValue ? summaryCompletions(pos, word, listNames(valueText)) : null;
+  }
   const enumValues = where.key !== null && inValue ? ENUM_VALUES[where.key] : undefined;
   if (enumValues) {
     return { from, options: enumValues.map((v) => ({ label: v, type: "enum" })) };
@@ -262,7 +214,7 @@ export function baseCompletions(
       where.item &&
       (parent === "filters" || parent === "and" || parent === "or" || parent === "not")
     ) {
-      return { from, options: expressionOptions(word, properties) };
+      return expressionCompletions(pos, word, properties, listNames(valueText));
     }
     if (parent === "sort") return { from, options: keyOptions(SORT_KEYS) };
     if (parent === "formulas") return null;
@@ -275,21 +227,69 @@ export function baseCompletions(
     return null;
   }
 
-  if (where.key !== null && EXPRESSION_KEYS.has(where.key)) {
-    return { from, options: expressionOptions(word, properties) };
-  }
-  if (parent === "formulas" || parent === "filters" || GROUP_KEYS.includes(parent ?? "")) {
-    return { from, options: expressionOptions(word, properties) };
+  if (
+    (where.key !== null && EXPRESSION_KEYS.has(where.key)) ||
+    parent === "formulas" ||
+    parent === "filters" ||
+    GROUP_KEYS.includes(parent ?? "")
+  ) {
+    return expressionCompletions(pos, word, properties, listNames(valueText));
   }
   return null;
 }
 
-/** The names of an expression: after `x.` the functions of a value, else properties and globals. */
-function expressionOptions(word: string, properties: readonly string[]): Completion[] {
-  if (word.startsWith("file.")) return [...fileOptions(), ...fileFunctionOptions()];
+/** The names a view can use: those of `summaries` of the base, then the other built-in ones. */
+function summaryNames(text: string): string[] {
+  const summaries = parseDocument(text, { prettyErrors: false }).get("summaries");
+  const own = isMap(summaries)
+    ? summaries.items.map((pair) => String(isScalar(pair.key) ? pair.key.value : pair.key))
+    : [];
+  return [...new Set([...own, ...SUMMARY_NAMES])];
+}
+
+/** The completions of a summary formula: it reads no note, only `values`. */
+function summaryCompletions(pos: number, word: string, names: readonly string[]): BaseCompletions {
+  if (word.includes(".")) {
+    return { from: pos - (word.length - word.lastIndexOf(".") - 1), options: methodOptions() };
+  }
+  const variables = ["values", ...names].map((name) => ({ label: name, type: "variable" }));
+  return { from: pos - word.length, options: [...variables, ...globalOptions()] };
+}
+
+/**
+ * The completions of an expression that ends in `word`. CodeMirror matches the labels with the text
+ * from `from` on, so the functions of a value start after the dot and leave the value itself.
+ */
+function expressionCompletions(
+  pos: number,
+  word: string,
+  properties: readonly string[],
+  names: readonly string[],
+): BaseCompletions {
+  const options = expressionOptions(word, properties, names);
+  const ofValue = options[0]?.type === "method";
+  const length = ofValue ? word.length - word.lastIndexOf(".") - 1 : word.length;
+  return { from: pos - length, options };
+}
+
+/**
+ * The names of an expression: after `x.` the functions of a value, else properties and globals.
+ * `names` are those of the item of a list function; they hide the properties called the same.
+ */
+function expressionOptions(
+  word: string,
+  properties: readonly string[],
+  names: readonly string[],
+): Completion[] {
+  if (/^file\.\w*$/.test(word)) return [...fileOptions(), ...fileFunctionOptions()];
   if (word.includes(".")) return methodOptions();
   return [
-    ...properties.map((p) => propertyOption(p, true)),
+    ...names.map((name) => ({
+      label: name,
+      type: "variable",
+      detail: $localize`:@@base.completion.listName:list function`,
+    })),
+    ...properties.map((p) => propertyOption(p, true, names)),
     ...fileOptions(),
     ...fileFunctionOptions(),
     ...globalOptions(),
@@ -303,21 +303,22 @@ export function baseCompletionSource(properties: () => readonly string[]) {
     if (!result) return null;
     // Typing a key or a name needs at least one character; Ctrl+Space shows all.
     if (!context.explicit && result.from === context.pos) return null;
-    return { from: result.from, options: result.options, validFor: /^[\w.]*$/ };
+    // A dot asks again, as the options after it are others; those of `file.` are already there.
+    const afterDot = context.state.sliceDoc(result.from - 1, result.from) === ".";
+    const validFor = afterDot ? /^\w*$/ : /^(file\.)?\w*$/;
+    return { from: result.from, options: result.options, validFor };
   };
 }
-
-/** Keys of the base and of a view that are read but not applied (docs/bases.md, Not supported yet). */
-const UNSUPPORTED_KEYS = new Set(["summaries"]);
 
 /** The `file.` fields a column can show; others are read but not applied. */
 const FILE_FIELD_SET = new Set(FILE_FIELDS);
 
 /**
  * The names of functions an expression calls that no function of that name exists for: a global
- * one, one of a value, or of `file.`. A call inside a text is not looked at.
+ * one, one of a value, or of `file.`. A call inside a text or a pattern is not looked at.
  */
-export function unknownFunctions(expression: string): { from: number; to: number; name: string }[] {
+export function unknownFunctions(written: string): { from: number; to: number; name: string }[] {
+  const expression = maskPatterns(written);
   const found: { from: number; to: number; name: string }[] = [];
   let i = 0;
   while (i < expression.length) {
@@ -342,8 +343,9 @@ export function unknownFunctions(expression: string): { from: number; to: number
       if (!dotted) {
         known = name in GLOBAL_FUNCTIONS;
       } else {
-        const receiver = /([\w]+)\s*$/.exec(expression.slice(0, k))?.[1];
-        known = receiver === "file" ? name in FILE_FUNCTIONS : name in METHODS;
+        // `file.` and `this.file.`; a field called `file` of an object is a value like another.
+        const ofFile = /(?<!\.\s*|\w)(?:this\s*\.\s*)?file\s*$/.test(expression.slice(0, k));
+        known = ofFile ? name in FILE_FUNCTIONS : name in METHODS;
       }
       if (!known) found.push({ from: start, to: i, name });
       continue;
@@ -354,8 +356,8 @@ export function unknownFunctions(expression: string): { from: number; to: number
 }
 
 /**
- * The problems of the text: invalid YAML and unknown functions in the expressions of `filters` and
- * `formulas` are errors (the view would show them); parts that are read but not applied are warnings.
+ * The problems of the text: invalid YAML and unknown functions in the expressions of `filters`,
+ * `formulas` and `summaries` of the base are errors (the view would show them); parts that are read but not applied are warnings.
  */
 export function baseDiagnostics(text: string): BaseDiagnostic[] {
   const result: BaseDiagnostic[] = [];
@@ -373,22 +375,14 @@ export function baseDiagnostics(text: string): BaseDiagnostic[] {
   if (doc.errors.length > 0 && doc.contents === null) return result;
 
   visit(doc, {
-    Pair(_key, pair: Pair) {
-      const key = isScalar(pair.key) ? String(pair.key.value) : null;
-      if (key && UNSUPPORTED_KEYS.has(key) && isScalar(pair.key) && pair.key.range) {
-        result.push({
-          from: pair.key.range[0],
-          to: pair.key.range[1],
-          severity: "warning",
-          message: $localize`:@@base.diagnostic.unsupportedKey:\`${key}:key:\` is read but not applied yet`,
-        });
-      }
-    },
     Scalar(key, node: Scalar, path) {
       if (key === "key" || typeof node.value !== "string" || !node.range) return;
       const ancestors = path.filter((p): p is Pair => isPair(p));
       const names = ancestors.map((p) => (isScalar(p.key) ? String(p.key.value) : ""));
-      if (names.includes("filters") || names.includes("formulas")) {
+      // `summaries` of the base holds expressions, that of a view names.
+      const expression =
+        names[0] === "summaries" || names.includes("filters") || names.includes("formulas");
+      if (expression) {
         const offset = node.type === "PLAIN" ? node.range[0] : node.range[0] + 1;
         // Escapes and folded lines move the offsets of a quoted or block text; only a text
         // that is written as it is read gets the exact place.

@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
-import { ask, save } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { DialogService } from "../dialog/dialog.service";
+import { OpenerService } from "../dialog/opener.service";
 import { PaletteService } from "../commands/palette.service";
 import { backend } from "../file/backend";
 import type {
@@ -53,6 +53,8 @@ const noteName = (path: string): string => basename(path).replace(/\.md$/i, "");
  */
 @Injectable({ providedIn: "root" })
 export class LinkActionsService {
+  private readonly dialogs = inject(DialogService);
+  private readonly opener = inject(OpenerService);
   private readonly doc = inject(DocumentService);
   private readonly newLink = inject(NewLinkService);
   private readonly notes = inject(NoteEditService);
@@ -106,7 +108,7 @@ export class LinkActionsService {
     await this.attempt(t.exportFailed(), async () => {
       const root = this.workspace.vaultRoot();
       if (root === null) throw new Error(t.noVault());
-      const file = await save({
+      const file = await this.dialogs.save({
         title: t.exportTitle(),
         defaultPath: `${basename(root)} links.html`,
         filters: [{ name: t.exportFilter(), extensions: ["html"] }],
@@ -177,7 +179,7 @@ export class LinkActionsService {
   async openOriginal(link: LinkItem): Promise<void> {
     const url = link.url;
     if (!url) return this.tabs.notice.set(t.noAddress(link.title));
-    await this.attempt(t.openFailed(url), () => openUrl(url));
+    await this.attempt(t.openFailed(url), () => this.opener.openUrl(url));
   }
 
   async copyUrl(link: LinkItem): Promise<void> {
@@ -319,7 +321,7 @@ export class LinkActionsService {
     if (!selected.length) return [];
     if (
       selected.length > 1 &&
-      !(await ask(t.deleteAllConfirm(selected.length), {
+      !(await this.dialogs.ask(t.deleteAllConfirm(selected.length), {
         title: t.deleteAllTitle(),
         kind: "warning",
         okLabel: t.deleteAllOk(selected.length),

@@ -28,6 +28,7 @@ fn open_sh(sessions: &Sessions, script: &str, cwd: &Path) -> (u64, mpsc::Receive
         program: "/bin/sh".into(),
         args: vec!["-c".into(), script.into()],
         path: None,
+        env: Vec::new(),
     };
     let id = sessions
         .open(&shell, cwd, 24, 80, move |id, e| {
@@ -47,6 +48,7 @@ fn started_cli_runs_with_the_given_path() {
         program: "/bin/sh".into(),
         args: vec!["-c".into(), "echo p=$PATH".into()],
         path: Some("/only/here".into()),
+        env: Vec::new(),
     };
     let id = sessions
         .open(&shell, &std::env::temp_dir(), 24, 80, move |id, e| {

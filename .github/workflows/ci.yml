@@ -38,7 +38,7 @@ jobs:
   changes:
     name: changes (which jobs run)
     if: github.head_ref != 'release/next'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -75,12 +75,13 @@ jobs:
           pdf_inputs+='|src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json|capabilities/|\.cargo/)|\.cargo/'
           pdf_inputs+='|rust-toolchain\.toml|package\.json|pnpm-lock\.yaml|patches/|angular\.json|tsconfig[^/]*\.json'
           pdf_inputs+='|src-tauri/src/(lib|main|cli|cli_export|pdf_print|pdf)\.rs|src-tauri/src/commands/(export|mod)\.rs'
-          pdf_inputs+='|src-tauri/src/links/|src/app/core/(export|markdown|file|settings|workspace|i18n)/|src/[^/]+$)'
+          pdf_inputs+='|src-tauri/src/links/|src/app/core/(dialog|export|markdown|file|settings|workspace|i18n)/|src/[^/]+$)'
           # The files outside src-tauri/ that the crate embeds with `include_str!` or `include_bytes!`: a change
           # of one runs the crate tests. `src/testing/ci-changes.spec.ts` fails when an embed is missing here.
           crate_embeds='src/app/core/export/export-core\.ts|src/app/features/links/links-base\.json'
           crate_embeds+='|docs/backend/tauri-commands\.md|docs/vault-git\.md|schemas/vault-(profile|config)\.schema\.json'
           crate_embeds+='|skills/vault/vault-setup/assets/standard-roles\.json'
+          crate_embeds+='|fixtures/search-syntax\.json'
           # The inputs of the built app, the vault that its start check opens and the script (#1950).
           start_inputs='^(\.github/workflows/ci\.yml|\.github/actions/pnpm-cache/|scripts/start-check-e2e\.mjs|fixtures/vault/'
           start_inputs+='|src/|src-tauri/|\.cargo/|patches/|rust-toolchain\.toml$|angular\.json|tsconfig[^/]*\.json'
@@ -102,7 +103,7 @@ jobs:
           tests_skip+='|src-tauri/tests/(it/)?[^/]+\.rs$|scripts/ratchets/baselines/)'
           tests_keep='^[a-z]+ (docs/(README\.md|STYLEGUIDE\.md|cutover\.md|theming\.md|releasing\.md|android\.md'
           tests_keep+='|adr/0016-[^/]*|app-store/|backend/README\.md|skills/vault\.md)|site/(package\.json|pnpm-workspace\.yaml|tests/.*)$'
-          tests_keep+='|src-tauri/src/(lib|command_error|native_host|plugins/code|scripts/reason)\.rs$)'
+          tests_keep+='|src-tauri/src/((lib|command_error|native_host|plugins/code|scripts/reason)\.rs|terminal/run-skills\.cjs)$)'
           if [ "$EVENT" = pull_request ]; then
             ios=true
             android=true
@@ -155,18 +156,18 @@ jobs:
   checks:
     name: checks (format, lint, ratchets, i18n)
     if: github.head_ref != 'release/next'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       # The ignored cache-poisoning findings of setup-node: the push trigger makes zizmor expect published
       # artifacts; this workflow publishes and signs nothing.
       # The full history: the ratchet runner compares the baselines with the merge base.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
       - uses: ./.github/actions/pnpm-cache
@@ -185,14 +186,14 @@ jobs:
     needs: changes
     if: github.head_ref != 'release/next'
       && needs.changes.outputs.tests == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
       - uses: ./.github/actions/pnpm-cache
@@ -206,7 +207,7 @@ jobs:
     needs: changes
     if: github.head_ref != 'release/next'
       && needs.changes.outputs.frontend == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # One job for all tests ran into its time limit (#1199). The runner image has what Chromium needs; only
     # WebKit installs system packages (about 50 s).
     strategy:
@@ -228,11 +229,11 @@ jobs:
     # A hang is red after 10 minutes; `globalTimeout` of playwright.config.ts (8) names the test first.
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
       - uses: ./.github/actions/pnpm-cache
@@ -245,7 +246,7 @@ jobs:
         run: node scripts/report-flaky-e2e.mts
       - name: Upload report and traces
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.id }}
           path: |
@@ -257,14 +258,14 @@ jobs:
     name: rust (test)
     needs: changes
     if: needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: 0
       # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Linux dependencies
@@ -302,7 +303,7 @@ jobs:
       # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Reads the pinned toolchain of rust-toolchain.toml.
@@ -322,7 +323,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04, macos-latest, windows-latest]
+        platform: [ubuntu-26.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 40
     env:
@@ -330,11 +331,11 @@ jobs:
       # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
       - uses: ./.github/actions/pnpm-cache
@@ -362,7 +363,7 @@ jobs:
         run: node scripts/pdf-export-e2e.mjs src-tauri/target/debug/nixe pdf-export
       - name: Upload the PDFs
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pdf-export-${{ matrix.platform }}
           path: pdf-export/
@@ -373,18 +374,18 @@ jobs:
     name: start check (Linux)
     needs: changes
     if: needs.changes.outputs.start == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: 0
       # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
       - uses: ./.github/actions/pnpm-cache
@@ -423,7 +424,7 @@ jobs:
     name: ci
     if: always()
     needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export, start-check]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 105
     permissions:
       actions: read

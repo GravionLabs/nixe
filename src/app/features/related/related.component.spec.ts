@@ -3,12 +3,10 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import type { RelatedNote } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
@@ -65,10 +63,6 @@ function render(state: "idle" | "loading" | "error" | "ready", notes: RelatedNot
 }
 
 describe("RelatedComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("lists the notes with the reasons they are related", () => {
     const { el, refresh } = render("ready", [
       note("B.md", ["links here", "2 shared tags"]),

@@ -4,8 +4,7 @@ import type { TemplateRef } from "@angular/core";
 import { signal } from "@angular/core";
 import { clearTranslations, loadTranslations } from "@angular/localize";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ask = vi.hoisted(() => vi.fn());
 // The core turns the terminal on after its own question, which `ask` answers here.
@@ -14,7 +13,6 @@ vi.mock("@tauri-apps/api/core", () => ({
     command === "terminal_set_enabled" ? args?.enabled === true && (await ask()) : undefined,
   ),
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
 
 import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
@@ -57,8 +55,6 @@ describe("settings page", () => {
   const obsidian = vi.spyOn(backend, "obsidianSettings");
   let page: SettingsPageService;
   let settings: SettingsService;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     vaultRoot.set(null);

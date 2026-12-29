@@ -2,11 +2,9 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -30,10 +28,6 @@ describe("file tree actions of WorkspaceService", () => {
     ],
     "/v/docs/deep": [{ name: "note.md", isDir: false, modified: 3 }],
   };
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(async () => {
     localStorage.clear();

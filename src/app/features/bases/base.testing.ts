@@ -2,7 +2,6 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import type { ComponentFixture } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { vi } from "vitest";
 
 import { fakeBackend as sharedBackend } from "../../../testing/fake-backend";
@@ -18,12 +17,21 @@ import type { BaseChoice } from "../../core/tabs/tabs.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { BaseCardComponent } from "./base-card.component";
 import { BaseCardsComponent } from "./base-cards.component";
+import { BaseKanbanComponent } from "./base-kanban.component";
 import { BaseCellComponent } from "./base-cell.component";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
+import { BaseHtmlComponent } from "./base-html.component";
+import { BaseIconComponent } from "./base-icon.component";
+import { BaseListComponent } from "./base-list.component";
 import { BaseSourceComponent } from "./base-source.component";
+import { BaseTableComponent } from "./base-table.component";
 import { BaseValueComponent } from "./base-value.component";
 import { BaseComponent } from "./base.component";
+import { DialogService } from "../../core/dialog/dialog.service";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { DialogFake, OpenerFake } from "../../../testing/dialog-fake";
 
 /**
  * JIT resolves no `styleUrl`: takes the styles from the components of a base (Vitest inlines their
@@ -33,10 +41,16 @@ import { BaseComponent } from "./base.component";
 export function overrideBaseComponents(): void {
   for (const component of [
     BaseComponent,
+    BaseCardComponent,
     BaseCardsComponent,
+    BaseKanbanComponent,
     BaseCellComponent,
     BaseFilterBarComponent,
+    BaseHtmlComponent,
+    BaseIconComponent,
+    BaseListComponent,
     BaseSourceComponent,
+    BaseTableComponent,
     BaseValueComponent,
   ]) {
     TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
@@ -45,7 +59,6 @@ export function overrideBaseComponents(): void {
 
 /** The setup of a spec of the base component; call it in `beforeAll`. */
 export function initBaseTests(): void {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   // jsdom has no layout: the active option of a list scrolls into view.
   if (!("scrollIntoView" in Element.prototype))
     Object.assign(Element.prototype, { scrollIntoView: () => undefined });
@@ -190,10 +203,14 @@ export function render(previewTabs = true) {
     tabsOf: vi.fn().mockReturnValue([]),
   };
   const openReader = vi.fn().mockResolvedValue(undefined);
+  const dialogs = new DialogFake();
+  const opener = new OpenerFake();
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       { provide: CURRENT_TAB, useValue: { base, baseChoice, baseNaming } },
+      { provide: DialogService, useValue: dialogs },
+      { provide: OpenerService, useValue: opener },
       BaseSourceService,
       EditorService,
       { provide: IndexService, useValue: index },
@@ -204,7 +221,10 @@ export function render(previewTabs = true) {
       { provide: TabsService, useValue: tabs },
       { provide: ReaderTabsService, useValue: { open: openReader } },
       { provide: VaultOpsService, useValue: renamer },
-      { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
+      {
+        provide: WorkspaceService,
+        useValue: { vaultRoot: signal("/vault"), vaultFiles: signal(["books/Emma.md"]) },
+      },
     ],
   });
   overrideBaseComponents();
@@ -222,6 +242,8 @@ export function render(previewTabs = true) {
     index,
     tabs,
     openReader,
+    dialogs,
+    opener,
     el,
     fixture,
     settle: () => settle(fixture),

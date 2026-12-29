@@ -3,12 +3,10 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import type { GitChange, VaultCommit } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
@@ -98,7 +96,6 @@ function press(target: Element, key: string, keyCode: number): void {
 
 describe("ChangesComponent", () => {
   beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
     // jsdom has no layout; the CDK listbox scrolls to the active option.
     Element.prototype.scrollIntoView = () => {};
   });

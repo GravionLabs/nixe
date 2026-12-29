@@ -3,11 +3,9 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { FolderRoleComponent } from "./folder-role.component";
@@ -53,8 +51,6 @@ const type = (el: HTMLElement, selector: string, value: string) => {
 };
 
 describe("FolderRoleComponent", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   it("offers the standard roles and saves the typed role with its description", async () => {
     const { service, fixture, el } = render();
     const options = [...el.querySelectorAll("#folder-role-names option")].map((o) =>

@@ -140,10 +140,13 @@ screens of the demo build:
 | `script-trust` | The dialog that asks to trust a script. |
 | `code-block` | A note with a code block of each kind of the highlight theme: keyword, name, string, comment, an added line of a diff and a section heading of an ini block. The spec takes the scripted backend (`?backend=fake`) for it. |
 | `phone-note` | A note on a phone (390 px). |
-| `phone-drawer` | The drawer on a phone (390 px). |
+| `phone-drawer` | The drawer on a phone (393 px) with its sections. |
 | `tasks` | The Tasks view with the open tasks of the vault. |
+| `tags` | The Tags view with the tags of the vault. |
+| `tag-rename` | The dialog that renames a tag, with the hints about a merge and the missing undo. The spec takes the scripted backend (`?backend=fake`) without Git for it. |
 | `base-table` | A base as a table. The spec adds two books and their base to the demo vault. |
 | `base-cards` | The same base as cards. |
+| `base-list` | The same base as a list. |
 | `vault-health` | The vault health tab. The demo vault has no problems, so the spec takes the scripted backend (`?backend=fake`) with a report that fills the broken links, missing headings, orphans, duplicates and unused attachments. Dead links are not checked. |
 | `bookmarks` | The Bookmarks view with a bookmarked note. |
 | `pdf` | The PDF tab with the sample PDF. |
@@ -164,7 +167,7 @@ To scan a new screen, add it to `SCREENS` of the spec and to the table above.
 
 | Entry | Reason |
 | --- | --- |
-| `nested-interactive` of `command-palette` | The palette of Nixe (`palette.component.html`) puts a button (`tabindex="-1"`) inside each `role="option"` of its list. |
+| `scrollable-region-focusable` of `command-palette` | Helix: the box that scrolls in `hx-quick-pick` takes no focus. The focus stays in the field, and the arrow keys scroll the selected row into view. |
 
 A dependency update can remove a violation, mostly one of Helix. Its entry is then stale and the
 scan fails, although the update is good. Finish the update in its own pull request: run
@@ -194,7 +197,7 @@ label is fixed in both places. To add a view, add an entry there with the steps 
 An unknown view name is an error (exit 2); a command the demo does not answer fails the run with its
 name; a failed view leaves `tmp/shots/failed-<name>-<theme>.png` (git-ignored).
 
-A view that needs data the demo vault does not seed sets it before the app starts and reloads: `window.__demoNotes` adds files to the vault (vault-relative path and text, `openBooks` of the bases pictures), `window.__demoDialog` answers a folder picker or a question (`new-vault`, `terminal`). The demo answers `vault_profiles` with the built-in manifests of `src-tauri/profiles/` and the dry run of `vault_create_from_profiles` with the paths they create (`src/demo/nixe/profiles.ts`); creating a vault is refused, the demo has no disk.
+A view that needs data the demo vault does not seed sets it before the app starts and reloads: `window.__demoNotes` adds files to the vault (vault-relative path and text, `openBooks` and `openBoard` of the bases pictures, `scripts/screenshots/books.mjs`), `window.__demoDialog` answers a folder picker or a question (`new-vault`, `terminal`). The demo answers `vault_profiles` with the built-in manifests of `src-tauri/profiles/` and the dry run of `vault_create_from_profiles` with the paths they create (`src/demo/nixe/profiles.ts`); creating a vault is refused, the demo has no disk.
 
 ### App Store screenshots
 

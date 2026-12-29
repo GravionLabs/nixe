@@ -3,12 +3,9 @@
 import "@angular/compiler";
 import { ApplicationRef, ElementRef, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 import { MindMapService } from "../../core/mind-map/mind-map.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
@@ -70,10 +67,6 @@ describe("SidebarComponent tree", () => {
   const actions = { run: vi.fn((action: () => Promise<unknown>) => action()) };
   let sidebar: SidebarComponent & Record<string, any>;
   let host: HTMLElement;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     vi.clearAllMocks();

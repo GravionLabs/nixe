@@ -108,6 +108,7 @@ index::commands::related_notes
 index::commands::search_notes
 index::commands::search_workspace
 index::commands::tags
+index::commands::tag_tree
 index::commands::properties
 index::commands::unlinked_mentions
 index::health_commands::vault_health
@@ -159,6 +160,7 @@ relink_preview
 remove_folder_role
 rename_path
 rename_role_folder
+rename_tag
 replace_apply
 replace_preview
 replace_text_file
@@ -227,3 +229,4 @@ relocate_vault
 device_vaults
 desktop terminal::terminal_is_enabled
 desktop terminal::terminal_set_enabled
+periodic_notes_config

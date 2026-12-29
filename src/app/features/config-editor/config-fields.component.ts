@@ -50,6 +50,10 @@ const PICKED_FIELDS = [
   "templates.folder",
   "daily.folder",
   "daily.template",
+  "weekly.folder",
+  "weekly.template",
+  "monthly.folder",
+  "monthly.template",
 ] as const;
 
 /** The most files a picker lists; typing narrows the list. */

@@ -21,19 +21,27 @@ pub(super) fn moved_path(path: &str, from: &str, to: &str) -> Option<String> {
 /// The settings that name a folder of the vault; a rename or move updates them.
 const FOLDER_SETTINGS: &[(&str, &str)] = &[
     ("daily", "folder"),
+    ("weekly", "folder"),
+    ("monthly", "folder"),
     ("newNotes", "folder"),
     ("templates", "folder"),
     ("attachments", "folder"),
 ];
 
-/// Lets the path settings of `json` follow: [`FOLDER_SETTINGS`] and `daily.template`, a file that
-/// may be named without `.md`. A value relative to the note, one outside the vault and one that
+/// The settings that name a template: a file that may be named without `.md`.
+const TEMPLATE_SETTINGS: &[(&str, &str)] = &[
+    ("daily", "template"),
+    ("weekly", "template"),
+    ("monthly", "template"),
+];
+
+/// Lets the path settings of `json` follow: [`FOLDER_SETTINGS`] and [`TEMPLATE_SETTINGS`]. A value relative to the note, one outside the vault and one that
 /// does not match stay as written. Returns how many were changed.
 pub(super) fn follow_path_settings(json: &mut Map<String, Value>, from: &str, to: &str) -> usize {
     let mut changed = 0;
-    let template = std::iter::once((("daily", "template"), true));
+    let templates = TEMPLATE_SETTINGS.iter().map(|&setting| (setting, true));
     let folders = FOLDER_SETTINGS.iter().map(|&setting| (setting, false));
-    for ((section, key), is_file) in folders.chain(template) {
+    for ((section, key), is_file) in folders.chain(templates) {
         let Some(value) = json.get_mut(section).and_then(|s| s.get_mut(key)) else {
             continue;
         };
@@ -62,8 +70,8 @@ pub(super) fn follow_path_settings(json: &mut Map<String, Value>, from: &str, to
 
 /// Follows the rename or move of `from` to `to` (vault-relative): the path of every role in
 /// `folders` and `files` that is `from` or below it becomes the path under `to`, so do the path
-/// settings (`daily.template`, `daily.folder`, `newNotes.folder`, `templates.folder`,
-/// `attachments.folder`), and the keys of `links.colors` follow their folders. Returns how many
+/// settings (`folder` and `template` of `daily`, `weekly` and `monthly`, `newNotes.folder`,
+/// `templates.folder`, `attachments.folder`), and the keys of `links.colors` follow their folders. Returns how many
 /// were changed; the file is not written when none is.
 pub fn rename_roles(root: &Path, from: &str, to: &str) -> Result<usize, String> {
     let (Ok(Some(from)), Ok(Some(to))) = (vault_path(from), vault_path(to)) else {
@@ -142,7 +150,7 @@ mod tests {
         read_json(root)[section][key].as_str().unwrap().to_string()
     }
 
-    /// The five path settings, each on the folder `Old` or below it.
+    /// The path settings, each on the folder `Old` or below it.
     fn path_settings_follow(section: &str, key: &str) {
         for (value, from, to, expected) in [
             ("Old", "Old", "New", "New"),
@@ -152,7 +160,7 @@ mod tests {
             let text = format!(r#"{{"{section}":{{"{key}":"{value}"}}}}"#);
             let root = vault("path-setting", Some(&text));
             fs::create_dir_all(root.join(to)).unwrap();
-            // `daily.template` names a file: its value is a file below the folder.
+            // A template setting names a file: its value is a file below the folder.
             if key == "template" && value.trim_matches('/') == from {
                 assert_eq!(rename_roles(&root, from, to).unwrap(), 0);
                 assert_eq!(on_disk(&root), text);
@@ -171,6 +179,18 @@ mod tests {
     #[test]
     fn a_rename_updates_the_daily_folder() {
         path_settings_follow("daily", "folder");
+    }
+
+    #[test]
+    fn a_rename_updates_the_weekly_and_monthly_template() {
+        path_settings_follow("weekly", "template");
+        path_settings_follow("monthly", "template");
+    }
+
+    #[test]
+    fn a_rename_updates_the_weekly_and_monthly_folder() {
+        path_settings_follow("weekly", "folder");
+        path_settings_follow("monthly", "folder");
     }
 
     #[test]
@@ -200,6 +220,17 @@ mod tests {
             assert_eq!(rename_roles(&root, "T/Daily.md", to).unwrap(), 1, "{value}");
             assert_eq!(setting(&root, "daily", "template"), expected, "{value}");
         }
+    }
+
+    #[test]
+    fn a_renamed_template_file_updates_the_weekly_and_monthly_template() {
+        let root = vault(
+            "periodic-template-file",
+            Some(r#"{"weekly":{"template":"T/Note"},"monthly":{"template":"T/Note.md"}}"#),
+        );
+        assert_eq!(rename_roles(&root, "T/Note.md", "T/New.md").unwrap(), 2);
+        assert_eq!(setting(&root, "weekly", "template"), "T/New");
+        assert_eq!(setting(&root, "monthly", "template"), "T/New.md");
     }
 
     #[test]

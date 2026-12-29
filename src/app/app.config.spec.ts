@@ -2,9 +2,8 @@
 import "@angular/compiler";
 import { createEnvironmentInjector, EnvironmentInjector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HX_UPDATE_BACKEND, HxUpdateService, noopUpdateBackend } from "@gravionlabs/helix-app";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { appConfig } from "./app.config";
 
@@ -18,10 +17,6 @@ function appInjector(): EnvironmentInjector {
 
 // Without `provideTauriUpdater()` no update is ever found and no error is shown (#1194).
 describe("the update backend of the app", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   afterEach(() => {
     vi.unstubAllGlobals();
   });

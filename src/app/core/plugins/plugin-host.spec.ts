@@ -3,11 +3,10 @@ import { readFileSync } from "node:fs";
 
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { history, undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBackend } from "../../../testing/fake-backend";
 import type { FakeBackend } from "../../../testing/fake-backend";
 import { LinkPasteService } from "../links/link-paste.service";
@@ -49,10 +48,6 @@ describe("PluginHost", () => {
   let host: PluginHost;
   let registry: CommandRegistry;
   let fake: FakeBackend;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     // Number Headings starts an interval in onload.
@@ -110,7 +105,7 @@ describe("PluginHost", () => {
     const paletteTitles = () => {
       const palette = TestBed.inject(PaletteService);
       palette.open(">");
-      return palette.items().map((i) => (i.kind === "command" ? i.command.title : i.kind));
+      return palette.rows("commands", "").map((row) => row.label);
     };
 
     it("registers its commands", () => {

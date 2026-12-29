@@ -3,6 +3,7 @@
  * here, so `import … from "…/backend"` keeps working.
  */
 export * from "./backend-vault";
+export * from "./backend-graph";
 export * from "./backend-index";
 export * from "./backend-review";
 export * from "./backend-git";

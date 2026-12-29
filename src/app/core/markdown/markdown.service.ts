@@ -74,6 +74,20 @@ export class MarkdownService {
   }
 
   /**
+   * HTML written by hand outside a note (`html()` of a base), cleaned as that of the note
+   * `ctx.filePath`: the same profile, and images that load from the same place.
+   */
+  sanitizeHtml(html: string, ctx: Omit<RenderContext, "math" | "bases">): string {
+    this.current = { ...ctx, math: false };
+    try {
+      // Without the mark of a render every `data-*` attribute goes.
+      return this.sanitize(html, "");
+    } finally {
+      this.current = null;
+    }
+  }
+
+  /**
    * Fills the `![[Note]]` placeholders below `root`: each note is read through the read command,
    * rendered with the same pipeline (sanitized) and inserted. Cycles and depth > 3 get a placeholder.
    */

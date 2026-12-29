@@ -3,18 +3,16 @@ import "@angular/compiler";
 import "@angular/localize/init";
 import { createEnvironmentInjector, EnvironmentInjector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HX_UPDATE_BACKEND, HxUpdateService } from "@gravionlabs/helix-app";
 import { HxMessageService } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { OpenerFake } from "../../../testing/dialog-fake";
 import { appConfig } from "../../app.config";
+import { OpenerService } from "../dialog/opener.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { AndroidUpdateBackend } from "./android-update";
 import { AndroidUpdateNotice } from "./android-update-notice";
-
-const openUrl = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 const APK =
   "https://github.com/GravionLabs/nixe/releases/download/v1.3.0/Nixe_1.3.0_android_arm64.apk";
@@ -28,6 +26,7 @@ const invoke = vi.fn(async (command: string) =>
 const add = vi.fn();
 const showToast = vi.fn();
 const showError = vi.fn();
+let opener: OpenerFake;
 
 function start(): HxUpdateService {
   const injector = createEnvironmentInjector(
@@ -36,6 +35,7 @@ function start(): HxUpdateService {
       HxUpdateService,
       AndroidUpdateBackend,
       AndroidUpdateNotice,
+      { provide: OpenerService, useValue: opener },
       { provide: HxMessageService, useValue: { add } },
       {
         provide: AppActionsService,
@@ -52,12 +52,9 @@ const checks = () => invoke.mock.calls.filter(([command]) => command === "androi
 
 // The APK is installed by hand: the app only tells that there is a newer one (#1627).
 describe("the update check on Android", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   beforeEach(() => {
     vi.clearAllMocks();
+    opener = new OpenerFake();
     vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
     vi.stubGlobal("isTauri", true);
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ANDROID);
@@ -96,9 +93,9 @@ describe("the update check on Android", () => {
       sticky: true,
       action: { label: "Download APK" },
     });
-    expect(openUrl).not.toHaveBeenCalled();
+    expect(opener.urls).toEqual([]);
     notice.action.run();
-    await vi.waitFor(() => expect(openUrl).toHaveBeenCalledWith(APK));
+    await vi.waitFor(() => expect(opener.urls).toEqual([APK]));
   });
 
   it("shows no update notice for the same version", async () => {

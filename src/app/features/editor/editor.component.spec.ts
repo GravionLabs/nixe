@@ -5,14 +5,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxMessageService } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), convertFileSrc: (p: string) => p }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn(), save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn(), openUrl: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
 import { EditorService } from "../../core/editor/editor.service";
@@ -157,10 +154,6 @@ function mount(
 }
 
 describe("EditorComponent destroy", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("builds no editor when the note is checked only after the editor is gone", async () => {
     const { fixture, outline, asked, answer } = mount();
     await vi.waitFor(() => expect(asked).toHaveBeenCalled());

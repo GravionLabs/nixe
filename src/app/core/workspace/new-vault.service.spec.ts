@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { signal } from "@angular/core";
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import type { ProfileInfo, ProfileReport } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { setUiLocale } from "../i18n/ui-locale";
@@ -45,11 +44,11 @@ describe("NewVaultService", () => {
   const openPreset = vi.fn();
   let supported = true;
 
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
+  let dialog: DialogFake;
 
   beforeEach(async () => {
+    dialog = new DialogFake();
     vi.mocked(invoke).mockReset();
-    vi.mocked(open).mockReset();
     openFolder.mockReset().mockResolvedValue(undefined);
     docOpen.mockReset().mockResolvedValue(undefined);
     openPreset.mockReset().mockResolvedValue(true);
@@ -59,6 +58,7 @@ describe("NewVaultService", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialog },
         {
           provide: WorkspaceService,
           useValue: { openFolder, notice, vaultRoot: signal<string | null>("/v") },
@@ -139,7 +139,7 @@ describe("NewVaultService", () => {
   });
 
   it("plans with a dry run once the folder and a profile are there", async () => {
-    vi.mocked(open).mockResolvedValue("/v");
+    dialog.path = "/v";
     vi.mocked(invoke).mockResolvedValue([report(["Projekte/", "Projekte/"])]);
     await service.chooseFolder();
     expect(invoke).toHaveBeenCalledTimes(1);
@@ -156,7 +156,7 @@ describe("NewVaultService", () => {
   });
 
   it("shows the refusal of a folder that is not empty and cannot create", async () => {
-    vi.mocked(open).mockResolvedValue("/full");
+    dialog.path = "/full";
     vi.mocked(invoke).mockRejectedValue("/full is not empty: choose an empty or a new folder");
     await service.chooseFolder();
     await service.toggle("para");
@@ -165,7 +165,7 @@ describe("NewVaultService", () => {
   });
 
   async function ready(): Promise<void> {
-    vi.mocked(open).mockResolvedValue("/v");
+    dialog.path = "/v";
     vi.mocked(invoke).mockImplementation(async (cmd: string) =>
       cmd === "vault_create_from_profiles" ? [report(["A/"])] : "abc123",
     );
@@ -238,7 +238,7 @@ describe("NewVaultService", () => {
   });
 
   it("keeps the dialog open with the error when creating fails, and opens nothing", async () => {
-    vi.mocked(open).mockResolvedValue("/v");
+    dialog.path = "/v";
     await service.chooseFolder();
     vi.mocked(invoke).mockResolvedValueOnce([report(["A/"])]);
     await service.toggle("para");
