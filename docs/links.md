@@ -195,7 +195,7 @@ that does not load within 30 s or a file that cannot be written is logged and be
 |---|---|---|---|
 | Linux | WebKitGTK | `webkit_web_view_get_snapshot`, full document | GTK print operation to a file |
 | macOS | WKWebView | `takeSnapshot` of the web view at the height of the page, in a window shown outside the screen without focus (a hidden one is drawn only one viewport high); a page higher than 16384 CSS pixels is cut there | the silent print of the [PDF export](export.md) into a temporary file: A4, 18 mm margins, no dialog |
-| Windows | WebView2 | not wired yet (`CapturePreview`) | not wired yet (`PrintToPdf`) |
+| Windows | WebView2 | not wired yet: `unavailable` | the silent print of the [PDF export](export.md) (`PrintToPdf`) into a temporary file: A4, 18 mm margins, no dialog |
 
 ### Archive queue (app)
 
@@ -216,7 +216,8 @@ files in `.archive/` and the change of the note.
   name, and no dialog: its formats are `unavailable`.
 - A page whose fetched HTML gives no reader text (its article is made by scripts) gets it from the
   rendered page: the worker reads `document.documentElement.outerHTML` in the same webview load as
-  screenshot and PDF (Linux and macOS; also without a format in `links.archive`), makes the reader
+  screenshot and PDF (also without a format in `links.archive`; on Windows with the DevTools method
+  `Runtime.evaluate`), makes the reader
   text from it and writes it into `## Archive` only while that section is empty or missing. A
   rendered document of more than 5 MiB, the limit of the fetched page, gives no reader text. A
   failure is logged and leaves the note as it is. `nixe clip` has no webview and behaves as before.
@@ -246,7 +247,7 @@ The state of every note and format is kept per device and vault in the app data 
       "queued": "2026-12-04T09:30:00+01:00",
       "formats": {
         "html": { "state": "done" },
-        "pdf": { "state": "unavailable", "reason": "pdf is not available on this platform yet" }
+        "screenshot": { "state": "unavailable", "reason": "screenshot is not available on this platform yet" }
       }
     }
   }

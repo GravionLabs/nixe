@@ -264,7 +264,7 @@ fn a_format_the_platform_cannot_make_is_skipped_and_the_clip_succeeds() {
             (Format::Screenshot, Ok(b"png".to_vec())),
             (
                 Format::Pdf,
-                Err(RenderError::Unsupported("pdf is not available".into())),
+                Err(RenderError::Failed("pdf is not available".into())),
             ),
         ],
         calls: Default::default(),

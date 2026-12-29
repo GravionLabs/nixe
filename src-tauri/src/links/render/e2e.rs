@@ -15,7 +15,8 @@ pub const OUT_ENV: &str = "NIXE_RENDER_E2E_OUT";
 /// Two renders in one process, as the queue does them: the first must not disturb the second.
 const FILES: [&str; 2] = ["page", "page-2"];
 /// The screenshot first: the PDF must not see what it did to the web view. Not on Linux, where
-/// WebKitGTK makes no snapshot of the hidden window under Xvfb.
+/// WebKitGTK makes no snapshot of the hidden window under Xvfb, nor on Windows, which has no
+/// screenshot yet.
 pub const FORMATS: &[Format] = if cfg!(target_os = "macos") {
     &[Format::Screenshot, Format::Pdf]
 } else {

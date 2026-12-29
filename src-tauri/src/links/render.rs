@@ -7,8 +7,9 @@
 //! file, so the page has no IPC, and it has its own data store (a private session), so it shares
 //! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView
 //! (macOS) makes the screenshot with `takeSnapshot` and the PDF with the silent print of
-//! `pdf_print`; both also give the DOM of the page, for the reader text. The rest is not wired
-//! yet, a format that a platform cannot render is logged and skipped.
+//! `pdf_print`; WebView2 (Windows) makes the PDF the same way and has no screenshot yet. All
+//! three give the DOM of the page, for the reader text. A format that a platform cannot render
+//! is logged and skipped.
 //!
 //! A debug build can render one page from the command line, for `scripts/link-archive-e2e.mjs`
 //! ([`e2e`]).
@@ -78,19 +79,13 @@ impl Format {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenderError {
-    /// The platform has no way to make this format (yet).
-    #[cfg_attr(
-        all(any(target_os = "linux", target_os = "macos"), not(test)),
-        expect(dead_code, reason = "both web views make both formats and the DOM")
-    )]
-    Unsupported(String),
     Failed(String),
 }
 
 impl fmt::Display for RenderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RenderError::Unsupported(m) | RenderError::Failed(m) => f.write_str(m),
+            RenderError::Failed(m) => f.write_str(m),
         }
     }
 }
@@ -190,7 +185,7 @@ impl Renderer for AppRenderer {
             }
         };
         // The DOM first: a print can change the page.
-        let dom = dom.then(|| ask(&window, platform::capture_dom));
+        let dom = dom.then(|| capture_dom(&window));
         let files = formats
             .iter()
             .map(|format| (*format, capture(&window, *format)))
@@ -200,7 +195,14 @@ impl Renderer for AppRenderer {
     }
 }
 
+/// The HTML of the loaded page. Blocks, so it must not run on the main thread.
+#[cfg(not(windows))]
+fn capture_dom(window: &tauri::WebviewWindow) -> Result<String, RenderError> {
+    ask(window, platform::capture_dom)
+}
+
 /// One format of the loaded page. Blocks, so it must not run on the main thread.
+#[cfg(not(windows))]
 fn capture(window: &tauri::WebviewWindow, format: Format) -> Result<Vec<u8>, RenderError> {
     // Both take more than one step on macOS: the silent print of the export answers by itself and
     // prints into a file, the snapshot needs the height of the page first.
@@ -211,7 +213,7 @@ fn capture(window: &tauri::WebviewWindow, format: Format) -> Result<Vec<u8>, Ren
             Format::Pdf => printed_pdf(window),
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     {
         ask(window, move |webview, reply| {
             platform::capture(webview, format, reply)
@@ -259,7 +261,7 @@ fn full_page_png(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> 
 }
 
 /// The A4 PDF of the page through a temporary file: the archive queue wants the bytes.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn printed_pdf(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -277,8 +279,9 @@ fn printed_pdf(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
 #[cfg(debug_assertions)]
 pub mod e2e;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 type Reply = mpsc::Sender<Result<Vec<u8>, RenderError>>;
+#[cfg(not(windows))]
 type DomReply = mpsc::Sender<Result<String, RenderError>>;
 
 #[cfg(target_os = "linux")]
@@ -425,23 +428,51 @@ mod platform {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(any(windows, test))]
+mod devtools;
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows::{capture, capture_dom};
+
+#[cfg(windows)]
 mod platform {
-    use super::{DomReply, Format, RenderError, Reply};
+    use std::sync::mpsc::Sender;
 
-    pub fn capture_dom(_: tauri::webview::PlatformWebview, reply: DomReply) {
-        let _ = reply.send(Err(RenderError::Unsupported(
-            "the rendered page is not available on this platform yet".into(),
-        )));
-    }
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows_core::HSTRING;
 
-    /// Both formats of WebView2 (`CapturePreview`, `PrintToPdf`) are not wired yet: the format is
-    /// `unavailable` with this reason (`links::queue`).
-    pub fn capture(_: tauri::webview::PlatformWebview, format: Format, reply: Reply) {
-        let _ = reply.send(Err(RenderError::Unsupported(format!(
-            "{} is not available on this platform yet",
-            format.name()
-        ))));
+    use super::RenderError;
+
+    /// Runs on the main thread: calls a method of the DevTools protocol with its parameters as
+    /// JSON; `reply` gets the answer as JSON text.
+    #[expect(unsafe_code, reason = "WebView2 is a COM API")]
+    pub fn call_devtools(
+        webview: tauri::webview::PlatformWebview,
+        method: &str,
+        params: &str,
+        reply: Sender<Result<String, RenderError>>,
+    ) {
+        let done = reply.clone();
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
+            move |result: windows_core::Result<()>, answer: String| {
+                let answer = result.map(|()| answer);
+                let _ = done.send(answer.map_err(|e| RenderError::Failed(e.to_string())));
+                Ok(())
+            },
+        ));
+        let (method, params) = (HSTRING::from(method), HSTRING::from(params));
+        // SAFETY: COM calls on the main thread, on the objects of the live web view.
+        let started = unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|core| core.CallDevToolsProtocolMethod(&method, &params, &handler))
+        };
+        if let Err(e) = started {
+            let _ = reply.send(Err(RenderError::Failed(e.to_string())));
+        }
     }
 }
 
