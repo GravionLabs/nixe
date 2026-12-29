@@ -142,6 +142,7 @@ nixe search 'tag:#recipe path:Kitchen/'  # with operators
 |---|---|
 | **Indexing the vault…** | Nixe reads your notes. Wait a moment |
 | **The vault index is not available.** | Reopen the vault. If it stays, look in the log (**Show log**) |
+| **The search took too long. Add a word or a filter.** | The search was ended after 10 seconds. Narrow it with another word, `tag:` or `path:` |
 | **Add a term to look for** | The search only excludes. Add a word or a filter outside the minus |
 | **No results** for a word you know is there | Words match from their start: `ake` does not find *bake*. Check `tag:` and `path:` too |
 | The save button is greyed out | The search field is empty |

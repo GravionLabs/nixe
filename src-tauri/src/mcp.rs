@@ -312,7 +312,7 @@ impl VaultServer {
                 conn,
             })
             .collect();
-        let mut hits = db(search::search_roots(&list, &a.query))?;
+        let mut hits = search::search_roots_until(&list, &a.query, &search::Stop::limited())?;
         for s in hits.iter_mut().flat_map(|h| h.snippets.iter_mut()) {
             s.text.retain(|ch| ch != '\u{1}' && ch != '\u{2}');
         }

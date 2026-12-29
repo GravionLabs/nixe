@@ -284,9 +284,13 @@
       </p>
     }
     @case ("error") {
-      <p class="status" role="alert" i18n="Shown when the index failed@@search.state.error">
-        The vault index is not available.
-      </p>
+      @if (search.problem(); as message) {
+        <p class="status" role="alert">{{ message }}</p>
+      } @else {
+        <p class="status" role="alert" i18n="Shown when the index failed@@search.state.error">
+          The vault index is not available.
+        </p>
+      }
     }
     @case ("ready") {
       @if (onlyExcluded()) {
