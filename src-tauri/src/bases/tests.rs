@@ -279,13 +279,12 @@ views:
 fn unsupported_parts_are_named_and_not_applied() {
     let (_dir, conn) = indexed();
     let source = r#"
-summaries: { custom: 'values.mean()' }
 views:
   - type: table
     order: [file.unknown, rating]
 "#;
     let result = query_now(&conn, source, None).unwrap();
-    assert_eq!(result.unsupported, ["summaries", "column file.unknown"]);
+    assert_eq!(result.unsupported, ["column file.unknown"]);
     assert_eq!(ids(&result), ["rating"]);
     assert_eq!(result.rows.len(), 3);
 }

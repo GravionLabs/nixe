@@ -1,7 +1,7 @@
 //! The YAML of a `.base` file (<https://obsidian.md/help/bases/syntax>). The keys `filters`,
 //! `formulas`, `properties`, `summaries` and `views` are read, every other key is ignored. What is
-//! read but not applied yet is only checked for being there, so the query can name it. Filters are
-//! kept as written and compiled (`filter`) for the shown view only.
+//! read but not applied yet is kept as written, so the query can name it. Filters are kept as
+//! written and compiled (`filter`) for the shown view only.
 
 use std::collections::HashMap;
 
@@ -15,8 +15,8 @@ pub struct Base {
     /// The `formulas`, name and expression in the order of the file; `None` for an entry that is
     /// not a text.
     pub formulas: Vec<(String, Option<String>)>,
-    /// Custom summary formulas; not evaluated yet.
-    pub summaries: bool,
+    /// The summary formulas of `summaries`, as `formulas`.
+    pub summaries: Vec<(String, Option<String>)>,
     /// `displayName` of `properties`, by property id as written in the file.
     pub display_names: HashMap<String, String>,
     pub views: Vec<View>,
@@ -72,8 +72,8 @@ pub fn parse(source: &str) -> Result<Base, String> {
     };
     Ok(Base {
         filters: map.get("filters").cloned(),
-        formulas: formulas(map.get("formulas"))?,
-        summaries: is_set(map.get("summaries")),
+        formulas: expressions(map.get("formulas"), "formulas")?,
+        summaries: expressions(map.get("summaries"), "summaries")?,
         display_names: display_names(map.get("properties"))?,
         views,
     })
@@ -131,11 +131,14 @@ fn display_names(value: Option<&Value>) -> Result<HashMap<String, String>, Strin
         .collect())
 }
 
-fn formulas(value: Option<&Value>) -> Result<Vec<(String, Option<String>)>, String> {
+/// The names and expressions of the mapping at `key`; an empty list or text holds none.
+fn expressions(value: Option<&Value>, key: &str) -> Result<Vec<(String, Option<String>)>, String> {
     let map = match value {
         None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Sequence(items)) if items.is_empty() => return Ok(Vec::new()),
+        Some(Value::String(s)) if s.trim().is_empty() => return Ok(Vec::new()),
         Some(Value::Mapping(map)) => map,
-        Some(_) => return Err("Invalid base: `formulas` must be a mapping.".into()),
+        Some(_) => return Err(format!("Invalid base: `{key}` must be a mapping.")),
     };
     Ok(map
         .iter()
@@ -155,17 +158,6 @@ fn formulas(value: Option<&Value>) -> Result<Vec<(String, Option<String>)>, Stri
 
 fn text(map: &Mapping, key: &str) -> Option<String> {
     map.get(key).and_then(Value::as_str).map(str::to_string)
-}
-
-/// True when the key holds something: not missing, null or an empty string, list or mapping.
-fn is_set(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::String(s)) => !s.trim().is_empty(),
-        Some(Value::Sequence(s)) => !s.is_empty(),
-        Some(Value::Mapping(m)) => !m.is_empty(),
-        Some(_) => true,
-    }
 }
 
 #[cfg(test)]
@@ -206,7 +198,9 @@ unknown: { nested: true }
     #[test]
     fn reads_every_key_and_ignores_unknown_ones() {
         let base = parse(FULL).unwrap();
-        assert!(base.filters.is_some() && base.summaries);
+        assert!(base.filters.is_some());
+        let average = Some("values.mean().round(3)".to_string());
+        assert_eq!(base.summaries, [("customAverage".to_string(), average)]);
         assert_eq!(
             base.formulas,
             [("ppu".into(), Some("(price / age).toFixed(2)".into()))]
@@ -233,7 +227,8 @@ unknown: { nested: true }
         assert_eq!(parse("# only a comment\n").unwrap(), Base::default());
         let base = parse("\u{feff}filters:\nformulas: {}\nsummaries: []\nviews:\n").unwrap();
         assert_eq!(base.filters, Some(Value::Null));
-        assert!(base.formulas.is_empty() && !base.summaries && base.views.is_empty());
+        assert!(base.formulas.is_empty() && base.summaries.is_empty());
+        assert!(base.views.is_empty());
     }
 
     #[test]
@@ -273,6 +268,7 @@ unknown: { nested: true }
             ("views: [{ type: table, order: [1] }]", "`order` must be"),
             ("properties: [a]", "`properties` must be a mapping"),
             ("formulas: [a]", "`formulas` must be a mapping"),
+            ("summaries: [a]", "`summaries` must be a mapping"),
         ] {
             let error = parse(source).unwrap_err();
             assert!(error.contains(wanted), "{source}: {error}");

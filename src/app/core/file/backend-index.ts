@@ -3,6 +3,7 @@
 import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { HighlightKind } from "./backend-app";
 import type { Done, GitAuthor } from "./backend-git";
+import type { GraphMatch, MindMap, MindMapStart, VaultGraph } from "./backend-graph";
 import type { NoteRecord, NoteSummary, RootArg, WorkspaceNote } from "./backend-vault";
 
 export interface IndexStatus {
@@ -300,6 +301,11 @@ export interface BaseGroup {
   value: BaseCell;
   /** How many of the rows belong to it; they follow those of the groups before it. */
   rows: number;
+  /**
+   * What the property of the grouping gets when a card is moved here; `null` for the group without a
+   * value. Absent when no card can be moved here or from here.
+   */
+  write?: unknown;
   /** The summaries of those rows, as `BaseResult.summaries`. */
   summaries?: (BaseSummary | null)[] | null;
 }
@@ -307,6 +313,8 @@ export interface BaseGroup {
 export interface BaseGrouping {
   /** The header of the property the rows are grouped by. */
   label: string;
+  /** The note property the rows are grouped by; null for a `file.` field and a formula. */
+  property?: string | null;
   groups: BaseGroup[];
 }
 
@@ -340,50 +348,6 @@ export interface BaseResult {
   kanban?: BaseKanban | null;
   /** Parts of the file that are not supported yet and therefore not applied. */
   unsupported: string[];
-}
-
-/** Where a mind map starts: a note (`root` is the folder of its root) or a search query. */
-export type MindMapStart = { note: { root: string; path: string } } | { query: string };
-
-/** A node of a mind map; `rootPath` and `path` are null for the topic of a query. */
-export interface MindMapNode {
-  kind: "topic" | "note" | "heading";
-  label: string;
-  rootPath: string | null;
-  path: string | null;
-  heading: string | null;
-  children: MindMapNode[];
-}
-
-export interface MindMap {
-  root: MindMapNode;
-  /** Something was left out because of a limit. */
-  truncated: boolean;
-}
-
-/** A node of the vault graph (index/graph.rs `GraphNode`). */
-export interface GraphNode {
-  /** Position of its root in `VaultGraph.roots`. */
-  root: number;
-  /** Relative to that root; null for an unresolved target. */
-  path: string | null;
-  /** Title of a note, name of an attachment, written target of an unresolved link. */
-  title: string;
-  kind: "note" | "attachment" | "unresolved";
-  tags: string[];
-}
-
-export interface VaultGraph {
-  roots: RootArg[];
-  nodes: GraphNode[];
-  /** `[source, target]`, positions in `nodes`. */
-  edges: [number, number][];
-}
-
-/** A note that matches a graph filter; `root` is the position of its root in the sent roots. */
-export interface GraphMatch {
-  root: number;
-  path: string;
 }
 
 /** Emitted with an `IndexStatus` while the vault index is built. */

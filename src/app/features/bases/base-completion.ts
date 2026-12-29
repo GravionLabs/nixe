@@ -1,8 +1,9 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { Diagnostic } from "@codemirror/lint";
 import type { Pair, Scalar } from "yaml";
-import { isPair, isScalar, parseDocument, visit } from "yaml";
+import { isMap, isPair, isScalar, parseDocument, visit } from "yaml";
 
+import { FILE_FIELDS, FILE_FUNCTIONS, GLOBAL_FUNCTIONS, METHODS } from "./base-function-names";
 import { listNames } from "./base-list-names";
 import { maskPatterns } from "./base-patterns";
 import { SUMMARY_NAMES } from "./base-summary-names";
@@ -49,90 +50,6 @@ const VIEW_KEYS = [
 ];
 const GROUP_KEYS = ["and", "or", "not"];
 const SORT_KEYS = ["property", "direction"];
-
-/** The `file.` fields (`file.properties` included). */
-export const FILE_FIELDS = [
-  "name",
-  "basename",
-  "path",
-  "folder",
-  "ext",
-  "size",
-  "ctime",
-  "mtime",
-  "tags",
-  "links",
-  "embeds",
-  "backlinks",
-  "properties",
-];
-
-/** The functions of `file.`, with their signature. */
-const FILE_FUNCTIONS: Record<string, string> = {
-  hasTag: '("a", "b")',
-  inFolder: '("folder")',
-  hasLink: '("Note")',
-  hasProperty: '("name")',
-};
-
-/** The global functions, with their signature. */
-const GLOBAL_FUNCTIONS: Record<string, string> = {
-  if: "(condition, then, [else])",
-  list: "(x)",
-  number: "(x)",
-  date: "(x)",
-  duration: "(x)",
-  now: "()",
-  today: "()",
-  random: "()",
-  min: "(a, b, …)",
-  max: "(a, b, …)",
-  link: "(path, [text])",
-  html: "(text)",
-  escapeHTML: "(text)",
-  image: "(x)",
-  icon: "(name)",
-};
-
-/** The functions of a value (`x.lower()`), with their signature. */
-const METHODS: Record<string, string> = {
-  isTruthy: "()",
-  isType: "(type)",
-  toString: "()",
-  isEmpty: "()",
-  contains: "(a)",
-  containsAll: "(a, b, …)",
-  containsAny: "(a, b, …)",
-  startsWith: "(a)",
-  endsWith: "(a)",
-  matches: "(text)",
-  lower: "()",
-  title: "()",
-  trim: "()",
-  reverse: "()",
-  replace: "(a or /a/, b)",
-  slice: "(start, [end])",
-  split: "(separator or /a/, [n])",
-  repeat: "(n)",
-  join: "(separator)",
-  flat: "()",
-  unique: "()",
-  sort: "()",
-  keys: "()",
-  values: "()",
-  filter: "(expression)",
-  map: "(expression)",
-  reduce: "(expression, start)",
-  format: "(format)",
-  date: "()",
-  time: "()",
-  relative: "()",
-  abs: "()",
-  ceil: "()",
-  floor: "()",
-  round: "([digits])",
-  toFixed: "(digits)",
-};
 
 /** The keys that hold an expression or a property as their value. */
 const EXPRESSION_KEYS = new Set(["filters", "formulas", "groupBy", "image", "property"]);
@@ -266,9 +183,13 @@ export function baseCompletions(
   // Below `summaries` of a view a key is a property, whatever it is called.
   if (parent === "summaries" && where.chain.includes("views")) {
     const options = inValue
-      ? SUMMARY_NAMES.map((name) => ({ label: name, type: "enum" }))
+      ? summaryNames(text).map((name) => ({ label: name, type: "enum" }))
       : [...properties.map((p) => propertyOption(p, false)), ...fileOptions()];
     return { from, options };
+  }
+  // Below `summaries` of the base a key is a name of the user's, its value an expression.
+  if (where.chain.length === 1 && parent === "summaries") {
+    return inValue ? summaryCompletions(pos, word, listNames(valueText)) : null;
   }
   const enumValues = where.key !== null && inValue ? ENUM_VALUES[where.key] : undefined;
   if (enumValues) {
@@ -315,6 +236,24 @@ export function baseCompletions(
     return expressionCompletions(pos, word, properties, listNames(valueText));
   }
   return null;
+}
+
+/** The names a view can use: those of `summaries` of the base, then the other built-in ones. */
+function summaryNames(text: string): string[] {
+  const summaries = parseDocument(text, { prettyErrors: false }).get("summaries");
+  const own = isMap(summaries)
+    ? summaries.items.map((pair) => String(isScalar(pair.key) ? pair.key.value : pair.key))
+    : [];
+  return [...new Set([...own, ...SUMMARY_NAMES])];
+}
+
+/** The completions of a summary formula: it reads no note, only `values`. */
+function summaryCompletions(pos: number, word: string, names: readonly string[]): BaseCompletions {
+  if (word.includes(".")) {
+    return { from: pos - (word.length - word.lastIndexOf(".") - 1), options: methodOptions() };
+  }
+  const variables = ["values", ...names].map((name) => ({ label: name, type: "variable" }));
+  return { from: pos - word.length, options: [...variables, ...globalOptions()] };
 }
 
 /**
@@ -371,9 +310,6 @@ export function baseCompletionSource(properties: () => readonly string[]) {
   };
 }
 
-/** Keys of the base that are read but not applied (docs/bases.md, Not supported yet). */
-const UNSUPPORTED_KEYS = new Set(["summaries"]);
-
 /** The `file.` fields a column can show; others are read but not applied. */
 const FILE_FIELD_SET = new Set(FILE_FIELDS);
 
@@ -420,8 +356,8 @@ export function unknownFunctions(written: string): { from: number; to: number; n
 }
 
 /**
- * The problems of the text: invalid YAML and unknown functions in the expressions of `filters` and
- * `formulas` are errors (the view would show them); parts that are read but not applied are warnings.
+ * The problems of the text: invalid YAML and unknown functions in the expressions of `filters`,
+ * `formulas` and `summaries` of the base are errors (the view would show them); parts that are read but not applied are warnings.
  */
 export function baseDiagnostics(text: string): BaseDiagnostic[] {
   const result: BaseDiagnostic[] = [];
@@ -439,24 +375,14 @@ export function baseDiagnostics(text: string): BaseDiagnostic[] {
   if (doc.errors.length > 0 && doc.contents === null) return result;
 
   visit(doc, {
-    Pair(_key, pair: Pair, path) {
-      const key = isScalar(pair.key) ? String(pair.key.value) : null;
-      // Only those of the base itself: a view applies its own.
-      const ofBase = !path.some((p) => isPair(p));
-      if (key && ofBase && UNSUPPORTED_KEYS.has(key) && isScalar(pair.key) && pair.key.range) {
-        result.push({
-          from: pair.key.range[0],
-          to: pair.key.range[1],
-          severity: "warning",
-          message: $localize`:@@base.diagnostic.unsupportedKey:\`${key}:key:\` is read but not applied yet`,
-        });
-      }
-    },
     Scalar(key, node: Scalar, path) {
       if (key === "key" || typeof node.value !== "string" || !node.range) return;
       const ancestors = path.filter((p): p is Pair => isPair(p));
       const names = ancestors.map((p) => (isScalar(p.key) ? String(p.key.value) : ""));
-      if (names.includes("filters") || names.includes("formulas")) {
+      // `summaries` of the base holds expressions, that of a view names.
+      const expression =
+        names[0] === "summaries" || names.includes("filters") || names.includes("formulas");
+      if (expression) {
         const offset = node.type === "PLAIN" ? node.range[0] : node.range[0] + 1;
         // Escapes and folded lines move the offsets of a quoted or block text; only a text
         // that is written as it is read gets the exact place.

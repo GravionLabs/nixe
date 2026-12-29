@@ -7,6 +7,7 @@ use rusqlite::Connection;
 use super::arrange::{self, Arrangement, Groups, SortKey};
 use super::cell::{cell, value_cell, MAX_FORMULA_CELLS};
 use super::eval::{self, Context, Work};
+use super::expr::Expr;
 use super::formula::Formulas;
 use super::key::{Key, MAX_FORMULA_KEYS};
 use super::result::{BaseColumn, BaseGroup, BaseGrouping, BaseResult, BaseRow};
@@ -80,10 +81,6 @@ pub fn query(
     } = arrange::compile(view)?;
 
     let mut unsupported: Vec<String> = Vec::new();
-    if base.summaries {
-        unsupported.push("summaries".into());
-    }
-
     let mut columns = Vec::new();
     let mut sources = Vec::new();
     for id in &view.order {
@@ -123,7 +120,13 @@ pub fn query(
     }
 
     let summaries = if view.kind == TABLE {
-        Summaries::compile(view, &sources, &mut unsupported)?
+        Summaries::compile(
+            view,
+            &sources,
+            &base.summaries,
+            &formulas.patterns,
+            &mut unsupported,
+        )?
     } else {
         None
     };
@@ -222,11 +225,30 @@ pub fn query(
                 .collect();
             // Stable, so the rows of a group keep their order.
             matches.sort_by_key(|m| places.get(&m.group).copied());
+            let property = key.source.property();
+            let mut firsts = std::collections::HashMap::<usize, &NoteFile>::new();
+            for m in &matches {
+                firsts.entry(m.group).or_insert(m.note);
+            }
+            // As the first row of the group writes it, else as `groupOrder` does.
+            let write = |group: usize, value: &eval::Value| {
+                let property = property.as_deref()?;
+                if *value == eval::Value::Null {
+                    return Some(serde_json::Value::Null);
+                }
+                let raw = match firsts.get(&group) {
+                    Some(first) => context_of(first).property(property)?.value.clone(),
+                    None => serde_json::to_value(groups.entry(group)?).ok()?,
+                };
+                kanban::writable(raw)
+            };
             Some(BaseGrouping {
                 label: label(&base, &key.id, &key.source),
+                property: property.clone(),
                 groups: ordered
                     .into_iter()
                     .map(|(group, value)| BaseGroup {
+                        write: write(group, &value),
                         value: value_cell(value),
                         rows: sizes.get(&group).copied().unwrap_or(0),
                         summaries: None,
@@ -261,15 +283,25 @@ pub fn query(
             }
         })
         .collect();
+    // A summary formula reads no note, so it is evaluated on none.
+    let no_note = NoteFile::default();
+    let evaluate =
+        |expr: &Expr, list: &eval::Value| context_of(&no_note).with_values(list).eval(expr);
+    let mut summary_room = MAX_FORMULA_CELLS;
+    // The footer first: a large grouped table must not leave it without room.
+    let footer = summaries
+        .as_ref()
+        .map(|s| s.over(&values, 0..rows.len(), &mut summary_room, &evaluate));
     if let (Some(summaries), Some(grouping)) = (&summaries, &mut grouping) {
         let mut start = 0;
         for group in &mut grouping.groups {
-            group.summaries = Some(summaries.over(&values, start..start + group.rows));
+            let rows = start..start + group.rows;
+            group.summaries = Some(summaries.over(&values, rows, &mut summary_room, &evaluate));
             start += group.rows;
         }
     }
     Ok(BaseResult {
-        summaries: summaries.map(|s| s.over(&values, 0..rows.len())),
+        summaries: footer,
         view: view.name.clone(),
         columns,
         rows,

@@ -69,6 +69,29 @@ describe("baseCompletions", () => {
     expect(labels(at("summaries:\n  price: |"))).not.toContain("Average");
   });
 
+  it("offers the names of the base before the built-in ones in a view", () => {
+    const text =
+      "summaries:\n  customAverage: values.mean()\n  Sum: values.length\n" +
+      "views:\n  - type: table\n    summaries:\n      price: |";
+    const names = labels(at(text));
+    expect(names.slice(0, 3)).toEqual(["customAverage", "Sum", "Average"]);
+    expect(names.filter((n) => n === "Sum")).toHaveLength(1);
+  });
+
+  it("completes values and the functions in a summary of the base, no property", () => {
+    const names = labels(at("summaries:\n  own: va|"));
+    expect(names).toEqual(expect.arrayContaining(["values", "max", "if"]));
+    expect(names).not.toContain("status");
+    expect(names).not.toContain("file.name");
+    expect(labels(at("summaries:\n  own: 'values.me|"))).toEqual(
+      expect.arrayContaining(["mean", "median", "sum", "earliest", "latest"]),
+    );
+    expect(labels(at("summaries:\n  own: values.filter(va|"))).toEqual(
+      expect.arrayContaining(["value", "index", "values"]),
+    );
+    expect(at("summaries:\n  ow|")).toBeNull();
+  });
+
   it("offers the values of type", () => {
     expect(labels(at("views:\n  - type: |"))).toEqual(["table", "cards", "list", "kanban"]);
     expect(labels(at("views:\n  - type: list\n    markers: |"))).toEqual([
@@ -334,12 +357,13 @@ describe("baseDiagnostics", () => {
     expect(text.slice(d?.from, d?.to)).toBe("foo");
   });
 
-  it("warns for summaries of the base, not of a view, and for an unknown file field", () => {
+  it("underlines an unknown function in a summary of the base, and no key", () => {
     const text =
-      "summaries:\n  a: Sum\nviews:\n  - type: table\n    summaries:\n      a: Sum\n    order:\n      - file.nope\n";
+      "summaries:\n  a: values.mean().round(3)\n  b: values.avg()\nviews:\n" +
+      "  - type: table\n    summaries:\n      a: b\n    order:\n      - file.nope\n";
     const found = baseDiagnostics(text);
-    expect(found.map((d) => d.severity)).toEqual(["warning", "warning"]);
-    expect(text.slice(found[0]?.from, found[0]?.to)).toBe("summaries");
+    expect(found.map((d) => d.severity)).toEqual(["error", "warning"]);
+    expect(text.slice(found[0]?.from, found[0]?.to)).toBe("avg");
     expect(text.slice(found[1]?.from, found[1]?.to)).toBe("file.nope");
   });
 

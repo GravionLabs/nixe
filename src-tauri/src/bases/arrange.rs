@@ -154,6 +154,8 @@ pub struct Groups {
     direction: Direction,
     /// The value of each group; its position is the number the rows carry.
     values: Vec<Value>,
+    /// The entry of `groupOrder` of each group; empty without `groupOrder`.
+    entries: Vec<Yaml>,
     /// The group of a value, by what makes it the same as another.
     known: HashMap<String, usize>,
     /// With `groupOrder` the groups are fixed: one per entry, in that order.
@@ -165,6 +167,7 @@ impl Groups {
         let mut groups = Groups {
             direction,
             values: Vec::new(),
+            entries: Vec::new(),
             known: HashMap::new(),
             listed: order.is_some(),
         };
@@ -175,6 +178,7 @@ impl Groups {
             if let std::collections::hash_map::Entry::Vacant(free) = groups.known.entry(key) {
                 free.insert(groups.values.len());
                 groups.values.push(value);
+                groups.entries.push(entry.clone());
             }
         }
         groups
@@ -201,12 +205,18 @@ impl Groups {
         Some(index)
     }
 
+    /// The entry of `groupOrder` the group `index` was made of.
+    pub fn entry(&self, index: usize) -> Option<&Yaml> {
+        self.entries.get(index)
+    }
+
     /// The groups in the order they show, each with its number and value. `used` says whether a
     /// group has a row: an automatic group without one does not show, a listed one does.
-    pub fn ordered(self, used: impl Fn(usize) -> bool) -> Vec<(usize, Value)> {
+    pub fn ordered(&self, used: impl Fn(usize) -> bool) -> Vec<(usize, Value)> {
         let mut groups: Vec<(usize, Value)> = self
             .values
-            .into_iter()
+            .iter()
+            .cloned()
             .enumerate()
             .filter(|(i, _)| self.listed || used(*i))
             .collect();

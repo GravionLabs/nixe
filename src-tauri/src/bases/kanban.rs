@@ -1,8 +1,10 @@
 //! The `kanban` view: its settings (`image`, `imageFit`, `imageAspectRatio`, `columnWidth`, the
 //! keys Obsidian writes into a `.base` file). The columns are the groups of the query; the frontend
-//! makes them of the rows.
+//! makes them of the rows and writes the value of a column (`writable`) into the note of a card moved
+//! there.
 
 use serde::Serialize;
+use serde_json::Value;
 
 use super::cards::{cover_settings, number, Covers, ImageFit};
 use super::parse::View;
@@ -43,4 +45,21 @@ pub(super) fn compile(view: &View, unsupported: &mut Vec<String>) -> Result<Kanb
         },
         covers: cover.covers,
     })
+}
+
+/// The largest whole number the frontend reads and writes without changing it.
+const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+
+/// The value a card gets that is moved to a column of `value`; `None` when it cannot be written back
+/// as it is: a mapping, a list that holds one, and a whole number too large for the frontend.
+pub(super) fn writable(value: Value) -> Option<Value> {
+    fn is_plain(value: &Value) -> bool {
+        match value {
+            Value::Object(_) => false,
+            Value::Array(items) => items.iter().all(is_plain),
+            Value::Number(n) => n.is_f64() || n.as_f64().is_some_and(|n| n.abs() <= MAX_SAFE),
+            Value::Null | Value::Bool(_) | Value::String(_) => true,
+        }
+    }
+    is_plain(&value).then_some(value)
 }

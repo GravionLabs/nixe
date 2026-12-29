@@ -167,6 +167,8 @@ pub enum Expr {
     Each(Box<Each>),
     Search(Box<Search>),
     Local(Local),
+    /// `values` of a summary formula: the values of the column.
+    Values,
     /// A field of a value by its name, like `.year` or `.city`.
     Field(Box<Expr>, String),
     /// `value[key]`: an item of a list or a field.
@@ -183,6 +185,7 @@ impl Expr {
             Expr::Formula(name) => names.push(name),
             Expr::Null
             | Expr::Local(_)
+            | Expr::Values
             | Expr::Text(_)
             | Expr::Number(_)
             | Expr::Bool(_)
@@ -231,6 +234,20 @@ impl Expr {
 /// wrong, without naming the expression. `origin` names the formula or filter the expression is of,
 /// so that its calls of `random()` differ from those of every other one.
 pub fn parse(source: &str, origin: impl Hash, patterns: &Patterns) -> Result<Expr, String> {
+    parse_as(source, origin, patterns, false)
+}
+
+/// Parses a summary formula: `values` are the values of the column, and it reads no note.
+pub fn parse_summary(source: &str, origin: impl Hash, patterns: &Patterns) -> Result<Expr, String> {
+    parse_as(source, origin, patterns, true)
+}
+
+fn parse_as(
+    source: &str,
+    origin: impl Hash,
+    patterns: &Patterns,
+    summary: bool,
+) -> Result<Expr, String> {
     let mut hasher = DefaultHasher::new();
     origin.hash(&mut hasher);
     let mut parser = Parser {
@@ -241,6 +258,7 @@ pub fn parse(source: &str, origin: impl Hash, patterns: &Patterns) -> Result<Exp
         origin: hasher.finish(),
         randoms: 0,
         patterns,
+        summary,
     };
     let expr = parser.binary(0)?;
     match parser.peek() {
@@ -378,6 +396,31 @@ mod tests {
         let expr = parse("formula.a.b[formula.c]").unwrap();
         expr.formulas(&mut names);
         assert_eq!(names, ["a", "c"]);
+    }
+
+    #[test]
+    fn a_summary_formula_has_values_and_reads_no_note() {
+        let summary = |source| parse_summary(source, (), &Patterns::default());
+        assert_eq!(summary("values"), Ok(Expr::Values));
+        assert_eq!(parse("values"), Ok(Expr::Property("values".into())));
+        assert!(summary("values.filter(value > values.mean() + index)").is_ok());
+        assert!(summary("values.reduce(acc + value, 0) + random() + max(1, 2)").is_ok());
+        for (source, named) in [
+            ("price + 1", "the property `price`"),
+            ("value", "the property `value`"),
+            ("values.map(price)", "the property `price`"),
+            ("note.price", "`note.price`"),
+            ("note['my price']", "`note.my price`"),
+            ("file.size", "`file.size`"),
+            ("file.hasTag('a')", "`file.hasTag`"),
+            ("this", "`this`"),
+            ("this.price", "`this.price`"),
+            ("formula.ppu", "`formula.ppu`"),
+        ] {
+            let error = summary(source).unwrap_err();
+            let wanted = format!("a summary cannot read {named}:");
+            assert!(error.starts_with(&wanted), "{source}: {error}");
+        }
     }
 
     #[test]
