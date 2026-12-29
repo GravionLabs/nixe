@@ -9,18 +9,18 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
 vi.mock("../../core/file/backend", () => ({ backend: { backlinks: vi.fn() } }));
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { TabsService } from "../../core/tabs/tabs.service";
-import { ask } from "@tauri-apps/plugin-dialog";
 import { backend } from "../../core/file/backend";
 import { ShellService } from "../../core/shell/shell.service";
 import { VaultUndoService } from "../../core/workspace/vault-undo.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BasesViewComponent, baseRows } from "./bases-view.component";
+import { DialogService } from "../../core/dialog/dialog.service";
+import { DialogFake } from "../../../testing/dialog-fake";
 
 describe("baseRows", () => {
   it("keeps the .base files, sorted by name, with their folder", () => {
@@ -55,6 +55,7 @@ describe("BasesViewComponent", () => {
   };
   const shell = { show: vi.fn() };
   const reveal = vi.fn();
+  let dialogs: DialogFake;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -62,6 +63,7 @@ describe("BasesViewComponent", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    dialogs = new DialogFake();
     vaultFiles.set([]);
     undo.notice.set(null);
     vi.mocked(backend.backlinks).mockResolvedValue([]);
@@ -69,6 +71,7 @@ describe("BasesViewComponent", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialogs },
         { provide: WorkspaceService, useValue: { vaultFiles, vaultRoot: signal("/v"), reveal } },
         { provide: TabsService, useValue: tabs },
         { provide: CommandRegistry, useValue: commands },
@@ -260,7 +263,7 @@ describe("BasesViewComponent", () => {
       ops.trashRestorable.mockResolvedValue("/v/.trash/Books.base");
       const { run } = setup();
       await run("Delete");
-      expect(ask).not.toHaveBeenCalled();
+      expect(dialogs.asked).toEqual([]);
       expect(ops.trashRestorable).toHaveBeenCalledWith("/v/z/Books.base");
       expect(undo.notice()?.undo).toBe(true);
       await undo.notice()?.run?.();
@@ -272,11 +275,10 @@ describe("BasesViewComponent", () => {
         { source: "n.md", kind: "embed" },
         { source: "m.md", kind: "link" },
       ] as never);
-      vi.mocked(ask).mockResolvedValue(false);
       const { run } = setup();
       await run("Delete");
-      expect(vi.mocked(ask).mock.calls[0][0]).toContain("• n.md");
-      expect(vi.mocked(ask).mock.calls[0][0]).not.toContain("m.md");
+      expect(dialogs.asked[0]!.message).toContain("• n.md");
+      expect(dialogs.asked[0]!.message).not.toContain("m.md");
       expect(ops.trashRestorable).not.toHaveBeenCalled();
     });
 

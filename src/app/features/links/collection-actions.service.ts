@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from "@angular/core";
-import { ask } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../../core/dialog/dialog.service";
 import { backend } from "../../core/file/backend";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { basename, joinPath } from "../../core/markdown/paths";
@@ -59,6 +59,7 @@ const below = (parent: string, name: string): string => (parent ? `${parent}/${n
  */
 @Injectable({ providedIn: "root" })
 export class CollectionActionsService {
+  private readonly dialogs = inject(DialogService);
   private readonly links = inject(LinkActionsService);
   private readonly newLink = inject(NewLinkService);
   private readonly ops = inject(VaultOpsService);
@@ -243,7 +244,7 @@ export class CollectionActionsService {
               $localize`:@@links.collection.deleteClash:${clashes.join(", ")}:names: already in “${into}:folder:”. Nothing was moved.`,
             );
           }
-          const confirmed = await ask(
+          const confirmed = await this.dialogs.ask(
             $localize`:@@links.collection.deleteConfirm:Delete the collection “${collection}:name:”? Everything in it moves into “${into}:folder:”, and the links to the moved notes are updated.`,
             {
               title: $localize`:@@links.collection.deleteTitle:Delete collection`,

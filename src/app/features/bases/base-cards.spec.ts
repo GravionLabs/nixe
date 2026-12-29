@@ -4,10 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (path: string) => `asset://${path}` }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { openUrl } from "@tauri-apps/plugin-opener";
 import type { BaseResult } from "../../core/file/backend";
 import { fakeBackend, initBaseTests, render } from "./base.testing";
 
@@ -115,7 +112,7 @@ describe("BaseComponent cards", () => {
     expect(view.tabs.openPreview).toHaveBeenCalledWith("/vault/books/Dune.md");
 
     first.querySelector<HTMLButtonElement>("dd button")!.click();
-    expect(openUrl).toHaveBeenCalledWith("https://example.com/source");
+    expect(view.opener.urls).toEqual(["https://example.com/source"]);
     expect(view.tabs.openPreview).toHaveBeenCalledTimes(1);
   });
 

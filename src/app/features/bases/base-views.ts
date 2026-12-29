@@ -1,8 +1,8 @@
-import { afterNextRender, computed, signal } from "@angular/core";
+import { afterNextRender, computed, inject, signal } from "@angular/core";
 import type { Injector, Signal, WritableSignal } from "@angular/core";
 import type { HxMenu, HxMenuItem } from "@gravionlabs/helix-ui";
-import { ask } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../../core/dialog/dialog.service";
 import { backend } from "../../core/file/backend";
 import type { BaseResult, BaseView } from "../../core/file/backend";
 import { commandErrorMessage } from "../../core/i18n/command-error";
@@ -39,6 +39,7 @@ export class BaseViews {
   );
 
   readonly canEdit: Signal<boolean>;
+  private readonly dialogs = inject(DialogService);
 
   constructor(private readonly context: ViewsHost) {
     this.canEdit = context.canEdit;
@@ -188,7 +189,10 @@ export class BaseViews {
         throw new Error(
           $localize`:@@base.view.unlinkable:A view that is embedded cannot have [ ] | # or a leading ^ in its name.`,
         );
-      if (changes.length > 0 && !(await ask(this.relinkMessage(changes), this.relinkOptions())))
+      if (
+        changes.length > 0 &&
+        !(await this.dialogs.ask(this.relinkMessage(changes), this.relinkOptions()))
+      )
         return false;
       if (!(await this.context.writer.apply({ kind: "renameView", view: index, name }))) {
         this.cancelRename();
@@ -259,7 +263,7 @@ export class BaseViews {
         shown.push(
           $localize`:@@base.view.relink.more:… and ${notes.length - shown.length}:count: more`,
         );
-      const ok = await ask(
+      const ok = await this.dialogs.ask(
         $localize`:@@base.view.deleteEmbedded:The view ${name}:name: is embedded or linked in ${notes.length}:count: note(s). They will show it as missing.\n\n${shown.join("\n")}:list:`,
         {
           title: $localize`:@@base.view.deleteTitle:Delete view`,

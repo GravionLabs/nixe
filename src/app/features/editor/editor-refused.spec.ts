@@ -7,7 +7,6 @@ import { signal } from "@angular/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
 
 import { backend } from "../../core/file/backend";
 import { EditorComponent } from "./editor.component";

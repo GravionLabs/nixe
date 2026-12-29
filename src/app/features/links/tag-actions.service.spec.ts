@@ -7,11 +7,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn(), save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), revealItemInDir: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
-import { ask } from "@tauri-apps/plugin-dialog";
 
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { TabsService } from "../../core/tabs/tabs.service";
@@ -21,6 +18,8 @@ import type { LinkItem } from "../../core/links/link-list";
 import { LinksViewService } from "../../core/links/links-view.service";
 import { TagActionsService, tagChange, tagName } from "./tag-actions.service";
 import { tagMenu } from "./tag-menu";
+import { DialogService } from "../../core/dialog/dialog.service";
+import { DialogFake } from "../../../testing/dialog-fake";
 
 const link = (path: string, tags: string[]): LinkItem =>
   ({ path, title: path, tags, collection: "" }) as unknown as LinkItem;
@@ -71,18 +70,22 @@ describe("TagActionsService", () => {
 
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
+  let dialogs: DialogFake;
+
   beforeEach(() => {
     vi.clearAllMocks();
     vaultRoot.set("/v");
     tabs.notice.set(null);
     notes.editProperty.mockResolvedValue(undefined);
-    vi.mocked(ask).mockResolvedValue(true);
     vi.mocked(invoke).mockImplementation(async (command: string) =>
       command === "git_checkpoint" ? true : command === "git_commit_operation" ? made : undefined,
     );
+    dialogs = new DialogFake();
+    dialogs.yes = true;
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialogs },
         { provide: TabsService, useValue: tabs },
         { provide: NoteEditService, useValue: notes },
         { provide: VaultUndoService, useValue: undo },
@@ -147,14 +150,14 @@ describe("TagActionsService", () => {
 
   it("asks before it removes, with the number of links", async () => {
     await service().remove("x", links);
-    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("2 links");
+    expect(dialogs.asked[0]!.message).toContain("2 links");
     const change = notes.editProperty.mock.calls[0]![2] as (v: unknown) => unknown;
     expect(change(["x", "y"])).toEqual(["y"]);
     expect(calls("git_commit_operation")).toHaveLength(1);
   });
 
   it("removes nothing when the user declines", async () => {
-    vi.mocked(ask).mockResolvedValue(false);
+    dialogs.yes = false;
     await service().remove("x", links);
     expect(notes.editProperty).not.toHaveBeenCalled();
     expect(calls("git_checkpoint")).toHaveLength(0);
@@ -184,6 +187,6 @@ describe("TagActionsService", () => {
     const [group] = tagMenu("x", actions, () => links);
     expect(group!.items!.map((item) => item.label)).toEqual(["Rename", "Remove from all links"]);
     group!.items![1]!.command!({} as never);
-    await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+    await vi.waitFor(() => expect(dialogs.asked).not.toEqual([]));
   });
 });

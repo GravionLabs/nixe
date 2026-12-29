@@ -3,9 +3,8 @@ import type { ElementRef } from "@angular/core";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { HxButton, HxInput, HxList, HxListRow, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
 
-import { ask } from "@tauri-apps/plugin-dialog";
-
 import { CommandRegistry } from "../../core/commands/command-registry";
+import { DialogService } from "../../core/dialog/dialog.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { backend } from "../../core/file/backend";
 import { isBasePath, joinPath } from "../../core/markdown/paths";
@@ -53,6 +52,7 @@ export function baseRows(files: readonly string[]): BaseRow[] {
   styleUrl: "./bases-view.component.css",
 })
 export class BasesViewComponent {
+  private readonly dialogs = inject(DialogService);
   private readonly workspace = inject(WorkspaceService);
   private readonly tabs = inject(TabsService);
   private readonly commands = inject(CommandRegistry);
@@ -158,7 +158,7 @@ export class BasesViewComponent {
           shown.push(
             $localize`:@@base.delete.more:… and ${notes.length - shown.length}:count: more`,
           );
-        const ok = await ask(
+        const ok = await this.dialogs.ask(
           $localize`:@@base.delete.embedded:The base ${row.name}:name: is embedded in ${notes.length}:count: note(s). They will show it as missing.\n\n${shown.join("\n")}:list:`,
           {
             title: $localize`:@@base.delete.title:Delete base`,

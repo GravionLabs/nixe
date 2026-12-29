@@ -24,9 +24,9 @@ import {
   HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { isUrl } from "../../core/capture/capture-core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { listen } from "@tauri-apps/api/event";
+import { OpenerService } from "../../core/dialog/opener.service";
 import type { BaseResult, LinkArchiveChanged, NoteFormats } from "../../core/file/backend";
 import { LINK_ARCHIVE_EVENT } from "../../core/file/backend";
 import { backend } from "../../core/file/backend";
@@ -162,6 +162,7 @@ export class LinksComponent {
     () => 1,
     COLLECTION_RULES,
   );
+  private readonly opener = inject(OpenerService);
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
   protected readonly newLink = inject(NewLinkService);
@@ -570,10 +571,7 @@ export class LinksComponent {
     });
   }
 
-  /**
-   * A click opens the note in a tab, at `anchor` when given; with Ctrl or Cmd it opens the page in
-   * the system browser.
-   */
+  /** A click opens the note (at `anchor`); with Ctrl or Cmd the page in the browser. */
   protected async open(
     link: LinkItem,
     event: MouseEvent | KeyboardEvent,
@@ -583,7 +581,7 @@ export class LinksComponent {
     const root = this.workspace.vaultRoot();
     try {
       if (external) {
-        if (link.url) await openUrl(link.url);
+        if (link.url) await this.opener.openUrl(link.url);
         else this.tabs.notice.set(noAddress(link.title));
       } else if (root) {
         const path = joinPath(root, link.path);

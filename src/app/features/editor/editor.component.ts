@@ -17,8 +17,8 @@ import type { Extension } from "@codemirror/state";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { HxButton, HxMessageService } from "@gravionlabs/helix-ui";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { OpenerService } from "../../core/dialog/opener.service";
 import { countText } from "../../core/editor/text-stats";
 import { formatView, formatsAt } from "./format-view";
 import { FormatToolboxComponent, TOOLBOX_OFFSET } from "./format-toolbox.component";
@@ -105,6 +105,7 @@ export class EditorComponent implements OnDestroy {
   private readonly workspace = inject(WorkspaceService);
   private readonly ops = inject(VaultOpsService);
   private readonly workspaces = inject(WorkspacesService);
+  private readonly opener = inject(OpenerService);
   private readonly links = inject(LinkClickService);
   private readonly readers = inject(ReaderTabsService);
   private readonly preview = inject(LinkPreviewService);
@@ -732,10 +733,7 @@ export class EditorComponent implements OnDestroy {
     this.conflict.set(diskText);
   }
 
-  /**
-   * Another tab shows the same note: its typing is taken over as a change that is not saved again
-   * (the tab that typed saves it); its save is an own write, not an external change.
-   */
+  /** Typing in another tab of the note is taken over, not saved twice. */
   private onRemote(text: string, saved: boolean): void {
     const session = this.session;
     const view = this.view;
@@ -871,7 +869,7 @@ export class EditorComponent implements OnDestroy {
       switch (href.kind) {
         case "external":
           if (isRemoteEpubUrl(href.url)) await this.openReader(href.url);
-          else await openUrl(href.url);
+          else await this.opener.openUrl(href.url);
           break;
         case "local": {
           const current = this.session?.path;

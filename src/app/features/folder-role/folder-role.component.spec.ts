@@ -7,7 +7,6 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { FolderRoleComponent } from "./folder-role.component";

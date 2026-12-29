@@ -37,7 +37,7 @@ function oxlint(): string[] {
 }
 
 describe("lint probe", () => {
-  it("oxlint reports the Angular class rules, the inline template, the class suffixes, one class per file, $localize at module load, an import from core to features and a type-aware rule", () => {
+  it("oxlint reports the Angular class rules, the inline template, the class suffixes, one class per file, $localize at module load, an import from core to features, an import of the dialog or opener plugin and a type-aware rule", () => {
     expect(oxlint().sort()).toEqual([
       // An import from features in a file that stands in for one of src/app/core/.
       "core-import-probe.ts eslint(no-restricted-imports)",
@@ -48,6 +48,9 @@ describe("lint probe", () => {
       "localize-probe.ts nixe(no-module-level-localize)",
       "localize-probe.ts nixe(no-module-level-localize)",
       "localize-probe.ts nixe(no-module-level-localize)",
+      // The dialog and the opener plugin, in a file that stands in for one of src/app/.
+      "plugin-import-probe.ts eslint(no-restricted-imports)",
+      "plugin-import-probe.ts eslint(no-restricted-imports)",
       "probe.component.ts @angular-eslint(component-selector)",
       "probe.component.ts @angular-eslint(no-empty-lifecycle-method)",
       "probe.component.ts @angular-eslint(no-output-native)",

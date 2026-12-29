@@ -1,7 +1,7 @@
 import { Component, computed, inject, output } from "@angular/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { HxButton, HxList, HxListRow } from "@gravionlabs/helix-ui";
 
+import { OpenerService } from "../../core/dialog/opener.service";
 import { EditorService } from "../../core/editor/editor.service";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { DocumentService } from "../../core/file/document.service";
@@ -19,6 +19,7 @@ import { OutlineService } from "../../core/outline/outline.service";
 })
 export class OutlineComponent {
   protected readonly outline = inject(OutlineService);
+  private readonly opener = inject(OpenerService);
   private readonly doc = inject(DocumentService);
   private readonly editor = inject(EditorService);
   private readonly bookmarks = inject(BookmarksService);
@@ -74,7 +75,7 @@ export class OutlineComponent {
     if (target?.dest) viewer?.goToDestination(target.dest);
     else if (target?.url) {
       const url = openablePdfUrl(target.url);
-      if (url) openUrl(url).catch(() => undefined);
+      if (url) this.opener.openUrl(url).catch(() => undefined);
     }
   }
 }
