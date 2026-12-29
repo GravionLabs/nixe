@@ -95,7 +95,7 @@ fn type_name(value: &Value) -> &'static str {
     }
 }
 
-fn unavailable(name: &str, value: &Value) -> String {
+pub fn unavailable(name: &str, value: &Value) -> String {
     format!("`{name}` is not available on a {}", type_name(value))
 }
 

@@ -1,5 +1,7 @@
 //! The expression language of filters and formulas (<https://obsidian.md/help/bases/syntax>):
 //! literals, note properties, `file.*` fields, `formula.*` properties, functions and operators.
+//! `value`, `index` and `acc` are names of their own only inside a list function, which the parser
+//! decides: a formula that is referred to there never sees them.
 //! Parsing checks every function name and its number of arguments.
 
 mod parser;
@@ -7,7 +9,7 @@ mod tokens;
 
 use super::date::Part;
 use super::functions::{Global, Method};
-use parser::Parser;
+use parser::{Locals, Parser};
 use tokens::{describe, tokens};
 
 /// A field of `file.`.
@@ -75,8 +77,48 @@ pub enum Op {
     Rem,
 }
 
+/// A name the expression of a list function has for the item it runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Local {
+    Value,
+    /// The position of the item, from 0.
+    Index,
+    /// What `reduce` has so far.
+    Acc,
+}
+
+/// A function that runs an expression for each item of a list.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ListFunction {
+    Filter,
+    Map,
+    /// With the value it starts with.
+    Reduce(Expr),
+}
+
+impl ListFunction {
+    /// The function as it is written.
+    pub fn name(&self) -> &'static str {
+        match self {
+            ListFunction::Filter => "filter",
+            ListFunction::Map => "map",
+            ListFunction::Reduce(_) => "reduce",
+        }
+    }
+}
+
+/// `list.filter(body)`, `list.map(body)` or `list.reduce(body, start)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Each {
+    pub list: Expr,
+    pub function: ListFunction,
+    /// Evaluated for each item.
+    pub body: Expr,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
+    Null,
     Text(String),
     Number(f64),
     Bool(bool),
@@ -97,6 +139,8 @@ pub enum Expr {
     ThisCall(Function, Vec<Expr>),
     Global(Global, Vec<Expr>),
     Method(Box<Expr>, Method, Vec<Expr>),
+    Each(Box<Each>),
+    Local(Local),
     /// `.length` of a value.
     Length(Box<Expr>),
     /// A field of a date, like `.year`.
@@ -111,7 +155,9 @@ impl Expr {
     pub fn formulas<'a>(&'a self, names: &mut Vec<&'a str>) {
         match self {
             Expr::Formula(name) => names.push(name),
-            Expr::Text(_)
+            Expr::Null
+            | Expr::Local(_)
+            | Expr::Text(_)
             | Expr::Number(_)
             | Expr::Bool(_)
             | Expr::Property(_)
@@ -128,6 +174,13 @@ impl Expr {
             Expr::Method(receiver, _, args) => {
                 receiver.formulas(names);
                 args.iter().for_each(|a| a.formulas(names));
+            }
+            Expr::Each(each) => {
+                each.list.formulas(names);
+                each.body.formulas(names);
+                if let ListFunction::Reduce(start) = &each.function {
+                    start.formulas(names);
+                }
             }
             Expr::Length(inner) | Expr::Part(inner, _) | Expr::Not(inner) | Expr::Negate(inner) => {
                 inner.formulas(names)
@@ -146,6 +199,7 @@ pub fn parse(source: &str) -> Result<Expr, String> {
         tokens: tokens(source)?,
         next: 0,
         depth: 0,
+        locals: Locals::None,
     };
     let expr = parser.binary(0)?;
     match parser.peek() {
@@ -256,6 +310,11 @@ mod tests {
             ("if(a)", "`if` needs 2 to 3 arguments"),
             ("min()", "`min` needs at least 1 argument"),
             ("number(1, 2)", "`number` needs exactly 1 argument"),
+            ("tags.filter()", "`filter` needs exactly 1 argument"),
+            ("tags.map(value, 1)", "`map` needs exactly 1 argument"),
+            ("tags.reduce(acc)", "`reduce` needs exactly 2 arguments"),
+            ("tags.map(value.name)", "unknown field `name`"),
+            ("filter(value)", "unknown function `filter`"),
             ("file.hasTags('x')", "unknown function `file.hasTags`"),
             ("note.lower()", "unknown function `note.lower`"),
             ("status.size", "unknown field `size`"),

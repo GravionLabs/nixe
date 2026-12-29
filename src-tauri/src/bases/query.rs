@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 use super::arrange::{self, Arrangement, Groups, SortKey};
 use super::cell::{cell, value_cell, MAX_FORMULA_CELLS};
-use super::eval::{self, Context};
+use super::eval::{self, Context, Work};
 use super::formula::Formulas;
 use super::key::{Key, MAX_FORMULA_KEYS};
 use super::result::{BaseColumn, BaseGroup, BaseGrouping, BaseResult, BaseRow};
@@ -128,12 +128,16 @@ pub fn query(
         .map(|path| this_file(conn, &index.notes, path))
         .transpose()?;
     let this = this.as_deref();
+    // One for the whole query: a base must not keep the core busy, however many notes there are.
+    let work = Work::new();
+    let context_of =
+        |note| Context::new(note, &resolver, &formulas, now.into(), &work).with_this(this);
     let mut matches: Vec<Match> = Vec::new();
     let mut key_room = MAX_FORMULA_KEYS;
     // A sort by a click has its own, so it takes nothing from the keys of the view.
     let mut click_room = MAX_FORMULA_KEYS;
     'notes: for note in &index.notes {
-        let context = Context::new(note, &resolver, &formulas, now.into()).with_this(this);
+        let context = context_of(note);
         for (place, filter) in filters.iter().flatten() {
             let matches = context.matches(filter).map_err(|e| {
                 format!(
@@ -157,15 +161,22 @@ pub fn query(
         let keys = sort_keys
             .iter()
             .map(|key| {
-                let room = if key.strict {
-                    &mut key_room
-                } else {
-                    &mut click_room
-                };
-                key.value(&context, "sort", room)
+                if !key.strict {
+                    return Ok(eval::Value::Null);
+                }
+                key.value(&context, "sort", &mut key_room)
             })
             .collect::<Result<_, _>>()?;
         matches.push(Match { note, keys, group });
+    }
+    // A sort by a click comes last: what it takes of the work never fails a filter or a saved sort.
+    if sort_keys.iter().any(|key| !key.strict) {
+        for m in &mut matches {
+            let context = context_of(m.note);
+            for (key, value) in sort_keys.iter().zip(&mut m.keys).filter(|(k, _)| !k.strict) {
+                *value = key.value(&context, "sort", &mut click_room)?;
+            }
+        }
     }
     // Stable, so equal rows stay sorted by path.
     matches.sort_by(|a, b| {
@@ -210,7 +221,7 @@ pub fn query(
     let rows = matches
         .into_iter()
         .map(|m| {
-            let context = Context::new(m.note, &resolver, &formulas, now.into()).with_this(this);
+            let context = context_of(m.note);
             let cells = sources
                 .iter()
                 .map(|s| cell(&context, s, &mut room))
