@@ -27,6 +27,8 @@ export interface ViewCell {
   html: HtmlValue | null;
   /** Set for an image of a formula: the cell shows it instead of the text. */
   image: BaseCover | null;
+  /** Set for an icon of a formula, its name: the cell shows the icon instead of the text. */
+  icon: string | null;
   /** The cell could not be evaluated; the text says why. */
   failed: boolean;
   /** Set for a cell of a note property that can be edited in the table. */
@@ -182,6 +184,7 @@ function viewCell(cell: BaseCell, path: string, itsName: boolean): ViewCell {
     url: link?.url ?? null,
     html: cell.type === "html" ? { source: text, path } : null,
     image: cell.type === "image" ? (cell.value as BaseImage).image : null,
+    icon: cell.type === "icon" ? text : null,
     failed: cell.type === "error",
     edit: null,
   };

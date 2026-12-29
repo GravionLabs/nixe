@@ -4,6 +4,7 @@ import { HxButton, HxCheckbox } from "@gravionlabs/helix-ui";
 import type { BaseCover } from "../../core/file/backend";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseHtmlComponent } from "./base-html.component";
+import { BaseIconComponent } from "./base-icon.component";
 import type { ViewCell } from "./base-rows";
 import { baseText } from "./base-texts";
 import { coverImage, imageName } from "./cover-image";
@@ -11,7 +12,7 @@ import { coverImage, imageName } from "./cover-image";
 /** A value of a note, in a cell of the table, in a card or in a list item. */
 @Component({
   selector: "app-base-value",
-  imports: [BaseHtmlComponent, HxButton, HxCheckbox],
+  imports: [BaseHtmlComponent, BaseIconComponent, HxButton, HxCheckbox],
   templateUrl: "./base-value.component.html",
   styleUrl: "./base-value.component.css",
 })
@@ -21,7 +22,7 @@ export class BaseValueComponent {
   @Output() readonly opened = new EventEmitter<string>();
   /** An address outside the app was chosen. */
   @Output() readonly openedUrl = new EventEmitter<string>();
-  /** A click on HTML beside its links. */
+  /** A click on an icon, or on HTML beside its links. */
   @Output() readonly beside = new EventEmitter<void>();
   protected readonly text = baseText;
   protected readonly name = imageName;

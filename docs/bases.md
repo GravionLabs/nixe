@@ -421,7 +421,7 @@ tags or links, and its cells are read-only. The columns are the entries of the v
 | `file.name` | The name of the note without its extension, of any other file with it (`photo.png`); a click opens the file as the file tree does: a note as a preview, a book in the reader, a base in its tab, any other file in the app of the system |
 | every other [`file.` field](#file-fields) | The value of the field; dates in local time as `YYYY-MM-DD hh:mm:ss`, lists separated by commas, `file.properties` as `key: value` items |
 | `status`, `note.status`, `note["status"]` | The note property `status` (the name ignores case) |
-| `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, [HTML](#html) shows as such, an [image](#images) is shown, an error shows in the cell |
+| `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, [HTML](#html) shows as such, an [image](#images) is shown, as is an [icon](#icons), an error shows in the cell |
 
 Without `order` the only column is `file.name`; the same column is shown when no entry of `order` is
 supported. `properties.<id>.displayName` sets the header of a column. A checkbox property shows as a
@@ -863,6 +863,7 @@ negative (`(-5).abs()`).
 | `html(text)` | The text shown as [HTML](#html) |
 | `escapeHTML(text)` | The text with `&`, `<`, `>`, `"` and `'` as entities, to be put into [HTML](#html) |
 | `image(x)` | The [image](#images) a path, a link or a web address names |
+| `icon(name)` | The Lucide [icon](#icons) of that name |
 
 #### Random numbers
 
@@ -887,8 +888,8 @@ The numbers are not meant for security.
 | Any value | Value |
 | --- | --- |
 | `x.isTruthy()` | Whether `x` counts as true ([values](#values)) |
-| `x.isType(type)` | Whether `x` has the type `"null"`, `"boolean"`, `"number"`, `"string"`, `"date"`, `"duration"`, `"list"`, `"object"`, `"link"`, `"html"` or `"image"` |
-| `x.toString()` | `x` as text: lists joined by commas, dates in local time, durations in words, a link as `[[target]]`, [HTML](#html) as its source, an [image](#images) as its path or address, empty for no value |
+| `x.isType(type)` | Whether `x` has the type `"null"`, `"boolean"`, `"number"`, `"string"`, `"date"`, `"duration"`, `"list"`, `"object"`, `"link"`, `"html"`, `"image"` or `"icon"` |
+| `x.toString()` | `x` as text: lists joined by commas, dates in local time, durations in words, a link as `[[target]]`, [HTML](#html) as its source, an [image](#images) as its path or address, an [icon](#icons) as its name, empty for no value |
 
 | Text | Value |
 | --- | --- |
@@ -936,7 +937,7 @@ The numbers are not meant for security.
 | `l.join(separator)` | The items as one text with the separator between them |
 | `l.flat()` | The items of lists inside the list in their place, one level deep |
 | `l.unique()` | Without repeated items; the first one stays |
-| `l.sort()` | Smallest first. Items of different types are grouped: booleans, numbers, dates, durations, texts (also [HTML](#html), by its source, and [images](#images), by their path or address), links, lists and mappings, missing values |
+| `l.sort()` | Smallest first. Items of different types are grouped: booleans, numbers, dates, durations, texts (also [HTML](#html), by its source, [images](#images), by their path or address, and [icons](#icons), by their name), links, lists and mappings, missing values |
 | `l.reverse()` | Backwards |
 | `l.mean()`, `l.sum()`, `l.min()`, `l.max()`, `l.median()`, `l.stddev()`, `l.earliest()`, `l.latest()` | The value of the [summary](#summaries) of the same meaning (`mean` is `Average`) over the items; no value without an item that fits |
 | `l.slice(start, [end])` | The items from `start` (counted from 0) up to before `end`; a negative position counts from the end |
@@ -1156,6 +1157,29 @@ formulas:
   image. Two images are equal when that text is; an image does not equal a text.
 - A formula with `image()` can be the `image` of a [cards](#cards) or [kanban](#kanban) view.
 
+#### Icons
+
+`icon(name)` shows the [Lucide icon](https://lucide.dev/icons/) of that name in a cell, a card or a
+list item:
+
+```yaml
+formulas:
+  next: icon("arrow-right")
+```
+
+- **The name** is written as Lucide writes it (`arrow-right`), also with the prefix `lucide-`. A name
+  without an icon shows as text.
+- **Shown** as large as the text around it and in its color. The name is its accessible name and
+  tooltip. A click on it does what a click beside it does.
+- **Loaded** with the first icon that is shown; the icons are part of the app, nothing comes from the
+  network.
+- **No value** for a missing property. A value that is no text (a number, a list, a link) is an
+  error.
+- **Type**: `isType("icon")` is true. `toString()`, `join`, sorting, grouping, the headings of
+  groups, an entry of a list, the text of a link (`link("Note", icon("plus"))`),
+  [`nixe base`](cli.md#bases) and [`base_rows`](mcp.md#rows-of-a-base) use the name as written. Two
+  icons are equal when their names are; an icon does not equal a text.
+
 ### Values
 
 - A missing property has no value. It equals only another missing one, is in no order (`<`, `>`, …
@@ -1179,7 +1203,7 @@ silently sorted or cut wrongly:
 - a [summary](#summaries) of a view by a name that is neither built in nor defined in the base
 - columns of unknown `file.` fields, and a `sort`, `groupBy` or `image` by one
 
-In filters and formulas, other functions (`image`, `icon`), look-around in [regular expressions](#regular-expressions) and other fields of values
+In filters and formulas, other functions, look-around in [regular expressions](#regular-expressions) and other fields of values
 are not supported: they are [errors](#errors).
 
 Other keys are ignored. Other view types, a form that changes the definition (only its
@@ -1351,6 +1375,7 @@ state and chooses the component of the view. What it needs for that lives beside
 | `base-table.component.ts` | the table: the headers with their menu and **+**, the cells, the name of a new note |
 | `base-cards.component.ts`, `base-value.component.ts`, `base-covers.ts` | the cards, a value of a cell, card or list item, the covers |
 | `base-html.component.ts` | the HTML of a formula: the only place that puts HTML into the page, always through `MarkdownService.sanitizeHtml` |
+| `base-icon.component.ts` | the icon of `icon()`: the only file that imports `lucide`, with a dynamic import, so the icons are a chunk of their own |
 | `base-list.component.ts`, `base-list.ts` | the list, and the items it makes of the rows |
 | `base-kanban.component.ts`, `base-kanban.ts`, `base-group-picker.ts` | the board, the columns it makes of the rows, and **Group by** |
 | `base-card-moves.ts`, `base-card-drag.ts` | the cards moved to another column: what is written, shown and undone; and the drag, which only finds the card and the column |
@@ -1384,7 +1409,7 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
 | `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on the work of a query (`scope.rs`), the functions with a pattern (`search.rs`) |
 | `regex.rs`, `regex/` | regular expressions: the limits, the search, the translation of the JavaScript syntax (`translate.rs`); the only place that uses the crate `regex` |
-| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones, `html` and `escapeHTML` (`html.rs`, which only marks a text as HTML), `image` (`image.rs`, by the rules of `cards.rs`) and those of a text, a list, a number, a date and a pattern |
+| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones, `html` and `escapeHTML` (`html.rs`, which only marks a text as HTML), `image` (`image.rs`, by the rules of `cards.rs`), `icon` (in `global.rs`; the core only passes the name, `base-icon.component.ts` has the icons) and those of a text, a list, a number, a date and a pattern |
 | `date.rs`, `error.rs` | dates and durations, the errors |
 
 An edited cell and a moved card go to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the

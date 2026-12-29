@@ -436,7 +436,7 @@ mod tests {
             ("1.", "expected a name after `.`"),
             ("'open", "not closed"),
             ("'open\\", "not closed"),
-            ("icon('x')", "unknown function `icon`"),
+            ("sparkle('x')", "unknown function `sparkle`"),
             ("html()", "`html` needs exactly 1 argument"),
             ("today(1)", "`today` needs no arguments"),
             ("random(1)", "`random` needs no arguments"),

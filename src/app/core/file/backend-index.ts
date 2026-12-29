@@ -213,7 +213,7 @@ export interface BaseLink {
 export interface BaseCell {
   /**
    * `html`: the value is the source as the base wrote it, not cleaned. `image`: the value is a
-   * `BaseImage`.
+   * `BaseImage`. `icon`: the value is the name of a Lucide icon.
    */
   type:
     | "text"
@@ -224,6 +224,7 @@ export interface BaseCell {
     | "link"
     | "html"
     | "image"
+    | "icon"
     | "error"
     | null;
   value: unknown;

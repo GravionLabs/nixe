@@ -24,6 +24,8 @@ describe("BaseTableComponent", () => {
     note: null,
     url: null,
     html: null,
+    image: null,
+    icon: null,
     failed: false,
     edit: null,
     ...links,

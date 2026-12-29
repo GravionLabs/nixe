@@ -49,6 +49,8 @@ pub enum Value {
     Html(String),
     /// What `image()` was given, with the image it names.
     Image(Image),
+    /// The name of a Lucide icon as `icon()` was given it; the frontend has the icons.
+    Icon(String),
 }
 
 impl Value {
@@ -58,7 +60,7 @@ impl Value {
             Value::Null => false,
             Value::Bool(b) => *b,
             Value::Number(n) => *n != 0.0 && !n.is_nan(),
-            Value::Text(s) | Value::Html(s) => !s.is_empty(),
+            Value::Text(s) | Value::Html(s) | Value::Icon(s) => !s.is_empty(),
             Value::Image(image) => !image.text().is_empty(),
             Value::Date(_) | Value::Duration(_) | Value::Link(_) => true,
             Value::List(items) => !items.is_empty(),
@@ -66,10 +68,10 @@ impl Value {
         }
     }
 
-    /// The text that stands for a text, HTML or an image wherever values are ordered or written.
+    /// The text that stands for a text, HTML, an icon or an image wherever values are ordered or written.
     pub fn as_text(&self) -> Option<&str> {
         match self {
-            Value::Text(s) | Value::Html(s) => Some(s),
+            Value::Text(s) | Value::Html(s) | Value::Icon(s) => Some(s),
             Value::Image(image) => Some(image.text()),
             _ => None,
         }

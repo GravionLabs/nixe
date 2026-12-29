@@ -111,7 +111,7 @@ fn sort_key(value: &Yaml, place: &str) -> Result<SortKey, String> {
 pub(super) fn is_missing(value: &Value) -> bool {
     match value {
         Value::Null => true,
-        Value::Text(_) | Value::Html(_) | Value::Image(_) => {
+        Value::Text(_) | Value::Html(_) | Value::Image(_) | Value::Icon(_) => {
             value.as_text().is_some_and(str::is_empty)
         }
         Value::List(items) => items.is_empty(),
