@@ -31,6 +31,10 @@ pub(crate) fn notes() -> Vec<(String, String)> {
         blocks.push(format!(
             "- {fence}\n  %% a comment\n  [[Old]] plan\n  {fence}\n"
         ));
+        // And on the line of a footnote.
+        blocks.push(format!(
+            "[^1]: {fence}\n    %% a comment\n    [[Old]] plan\n    {fence}\n"
+        ));
     }
     blocks
         .into_iter()

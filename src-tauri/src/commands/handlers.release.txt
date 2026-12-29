@@ -160,6 +160,7 @@ relink_preview
 remove_folder_role
 rename_path
 rename_role_folder
+rename_tag
 replace_apply
 replace_preview
 replace_text_file

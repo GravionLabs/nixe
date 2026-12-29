@@ -7,6 +7,7 @@ pub(crate) mod periodic;
 pub(crate) mod reader;
 pub(crate) mod release;
 pub(crate) mod settings;
+pub(crate) mod tags;
 pub(crate) mod vault_git;
 pub(crate) mod vault_ops;
 pub(crate) mod watch;
@@ -67,6 +68,7 @@ macro_rules! command_handler {
             commands::vault_ops::undo_vault_operation,
             commands::vault_ops::replace_preview,
             commands::vault_ops::replace_apply,
+            commands::tags::rename_tag,
             commands::files::trash_path,
             commands::files::conflict_pair,
             commands::files::resolve_conflict,

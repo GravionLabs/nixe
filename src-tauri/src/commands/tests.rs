@@ -174,6 +174,7 @@ fn the_commands_that_walk_the_vault_are_async() {
         "merge_preview",
         "merge_note",
         "rename_role_folder",
+        "rename_tag",
         "export_site",
     ];
     let mut declared = std::collections::BTreeMap::new();

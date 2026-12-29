@@ -20,6 +20,7 @@ pub mod profile;
 pub mod relink;
 pub mod replace;
 pub mod resolve;
+pub mod retag;
 
 pub(crate) const SKIPPED_DIRS: &[&str] = &[".obsidian", ".git", ".trash"];
 

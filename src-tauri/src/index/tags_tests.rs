@@ -126,3 +126,25 @@ fn highlight_files_do_not_count_and_no_tags_is_an_empty_list() {
     assert_eq!(inserted, 1);
     assert_eq!(tag_tree(&conn).unwrap(), []);
 }
+
+#[test]
+fn a_renamed_tag_is_listed_and_the_old_one_is_not() {
+    let (root, mut conn) = vault(
+        "tag-renamed",
+        &[
+            ("a.md", "---\ntags: [Work, home]\n---\n#work/next"),
+            ("b.md", "#WORK and #job and #workshop"),
+        ],
+    );
+    crate::vault::retag::rename_tag(&root, "work", "job", None).unwrap();
+    run(&mut conn, &root);
+    assert_eq!(
+        tag_tree(&conn).unwrap(),
+        [
+            row("home", 1, 1),
+            row("job", 2, 2),
+            row("job/next", 1, 1),
+            row("workshop", 1, 1),
+        ]
+    );
+}
