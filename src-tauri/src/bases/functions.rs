@@ -6,6 +6,7 @@ mod date;
 mod global;
 mod list;
 mod number;
+pub mod pattern;
 mod table;
 mod text;
 
@@ -22,13 +23,13 @@ pub use table::{Global, Method};
 use text::string_method;
 
 /// Most bytes of text plus items a function or an operator may build.
-const MAX_SIZE: usize = 100_000;
+pub const MAX_SIZE: usize = 100_000;
 /// Most lists and mappings inside each other.
 const MAX_NESTING: usize = 50;
 /// The size of a date: `YYYY-MM-DD hh:mm:ss`.
 const DATE_SIZE: usize = 19;
 
-fn too_large() -> String {
+pub fn too_large() -> String {
     "the value is too large".into()
 }
 

@@ -135,8 +135,23 @@ views:
     order: [file.name, price, pages, formula.per_page]
 ```
 
+### Clean up a text
+
+`/pattern/flags` is a regular expression, as in JavaScript. It works in `matches`, `replace` and `split`:
+
+```yaml
+# Diary.base
+filters: '/^\d{4}-\d{2}-\d{2}/.matches(file.name)'
+formulas:
+  month: 'file.name.replace(/^(\d+)-(\d+).*$/, "$2/$1")'
+views:
+  - type: table
+    order: [file.name, formula.month]
+```
+
 ## Good to know
 
 - A base without a filter shows **every** file, also images and PDFs.
 - A value in a table is edited; cards are read only.
+- Regular expressions have no look-ahead and look-behind (`(?=…)`, `(?<=…)`), unlike those of Obsidian.
 - Summaries below a column are not supported yet. The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.
