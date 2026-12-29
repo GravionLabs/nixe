@@ -18,12 +18,15 @@ const MAX_NOTE_SIZE: usize = 1_000_000;
 mod file;
 mod links;
 mod operators;
+mod scope;
 use crate::index::read::{IndexedProperty, NoteFile};
 use crate::{moment::Now, vault::resolve::Resolver};
 use links::holds_link;
 pub use links::{bare_target, Link};
 use operators::binary;
 pub use operators::{equal, order};
+use scope::Scope;
+pub use scope::Work;
 
 /// A value of the language.
 #[derive(Debug, Clone, PartialEq)]
@@ -97,6 +100,10 @@ pub struct Context<'a> {
     values: RefCell<HashMap<usize, Result<Value, String>>>,
     /// The size of those values.
     kept: Cell<usize>,
+    /// The items the list functions are at, the innermost last.
+    scopes: RefCell<Vec<Scope>>,
+    /// The work the list functions of the query may still do.
+    work: &'a Work,
 }
 
 /// Why a filter could not be applied to a note.
@@ -113,6 +120,7 @@ impl<'a> Context<'a> {
         resolver: &'a Resolver,
         formulas: &'a Formulas,
         now: Now,
+        work: &'a Work,
     ) -> Self {
         Context {
             note,
@@ -122,6 +130,8 @@ impl<'a> Context<'a> {
             this: None,
             values: RefCell::default(),
             kept: Cell::new(0),
+            scopes: RefCell::default(),
+            work,
         }
     }
 
@@ -134,7 +144,7 @@ impl<'a> Context<'a> {
     /// The context of the file of `this`, to read its properties and fields.
     fn of_this(&self) -> Option<Context<'a>> {
         self.this
-            .map(|this| Context::new(this, self.resolver, self.formulas, self.now))
+            .map(|this| Context::new(this, self.resolver, self.formulas, self.now, self.work))
     }
 
     /// The link to the file of `this`.
@@ -219,19 +229,78 @@ impl<'a> Context<'a> {
         Ok(value)
     }
 
+    /// The value of `expr`. It recurses deeply: only what is small stays in here, the rest is out of
+    /// line, so that the stack frame is small.
     pub fn eval(&self, expr: &Expr) -> Result<Value, String> {
-        let all = |exprs: &[Expr]| -> Result<Vec<Value>, String> {
-            exprs.iter().map(|e| self.eval(e)).collect()
-        };
+        if self.in_list_function() {
+            self.eval_counted(expr)
+        } else {
+            self.eval_plain(expr)
+        }
+    }
+
+    /// The value of `expr` inside a list function. It counts as work: 1 before it is evaluated,
+    /// then its size.
+    #[inline(never)]
+    fn eval_counted(&self, expr: &Expr) -> Result<Value, String> {
+        self.charge(1)?;
+        self.charge_search(expr)?;
+        let value = self.eval_plain(expr)?;
+        self.charge(functions::size(&value)?)?;
+        Ok(value)
+    }
+
+    fn eval_plain(&self, expr: &Expr) -> Result<Value, String> {
+        match expr {
+            Expr::Binary(op, left, right) => self.operate(*op, left, right),
+            Expr::Each(each) => self.eval_each(each),
+            Expr::List(_) | Expr::Call(..) | Expr::Global(..) => self.eval_call(expr),
+            Expr::Method(..) | Expr::This | Expr::ThisCall(..) => self.eval_other(expr),
+            Expr::Length(inner) => functions::length(&self.eval(inner)?),
+            Expr::Part(inner, part) => functions::part(&self.eval(inner)?, *part),
+            Expr::Not(inner) => Ok(Value::Bool(!self.eval(inner)?.is_true())),
+            Expr::Negate(inner) => Ok(match self.eval(inner)? {
+                Value::Number(n) => Value::Number(-n),
+                _ => Value::Null,
+            }),
+            _ => self.eval_leaf(expr),
+        }
+    }
+
+    /// The value of an expression without another one inside.
+    #[inline(never)]
+    fn eval_leaf(&self, expr: &Expr) -> Result<Value, String> {
         Ok(match expr {
+            Expr::Null => Value::Null,
             Expr::Text(s) => Value::Text(s.clone()),
             Expr::Number(n) => Value::Number(*n),
             Expr::Bool(b) => Value::Bool(*b),
-            Expr::List(items) => functions::list_of(items.iter().map(|item| self.eval(item)))?,
+            Expr::Local(local) => self.local(*local),
             Expr::Property(name) => self.property(name).map_or(Value::Null, property_value),
             Expr::File(field) => self.field(*field),
             Expr::Formula(name) => self.formula(name)?,
-            Expr::Call(function, args) => Value::Bool(self.call(*function, &all(args)?)),
+            Expr::ThisProperty(name) => self
+                .of_this()
+                .and_then(|this| this.property(name).map(property_value))
+                .unwrap_or(Value::Null),
+            Expr::ThisFile(field) => self.of_this().map_or(Value::Null, |c| c.field(*field)),
+            _ => Value::Null,
+        })
+    }
+
+    /// The value of a list, a global function or a function of `file.`.
+    #[inline(never)]
+    fn eval_call(&self, expr: &Expr) -> Result<Value, String> {
+        let all = |exprs: &[Expr]| -> Result<Vec<Value>, String> {
+            exprs.iter().map(|e| self.eval(e)).collect()
+        };
+        match expr {
+            Expr::List(items) => functions::list_of(items.iter().map(|item| self.eval(item))),
+            Expr::Call(function, args) => {
+                let args = all(args)?;
+                self.charge(self.searched(*function, &args))?;
+                Ok(Value::Bool(self.call(*function, &args)))
+            }
             // Only the chosen branch is evaluated.
             Expr::Global(Global::If, args) => {
                 let condition = args.first().map(|c| self.eval(c)).transpose()?;
@@ -240,35 +309,15 @@ impl<'a> Context<'a> {
                 } else {
                     2
                 };
-                args.get(branch).map_or(Ok(Value::Null), |b| self.eval(b))?
+                args.get(branch).map_or(Ok(Value::Null), |b| self.eval(b))
             }
-            Expr::Global(Global::Link, args) => functions::link(&all(args)?, self.resolver)?,
-            Expr::Global(function, args) => functions::global(*function, all(args)?, self.now)?,
-            Expr::Method(..)
-            | Expr::This
-            | Expr::ThisProperty(_)
-            | Expr::ThisFile(_)
-            | Expr::ThisCall(..) => self.eval_other(expr)?,
-            Expr::Length(inner) => functions::length(&self.eval(inner)?)?,
-            Expr::Part(inner, part) => functions::part(&self.eval(inner)?, *part)?,
-            Expr::Not(inner) => Value::Bool(!self.eval(inner)?.is_true()),
-            Expr::Negate(inner) => match self.eval(inner)? {
-                Value::Number(n) => Value::Number(-n),
-                _ => Value::Null,
-            },
-            Expr::Binary(op, expr_left, expr_right) => {
-                let left = self.eval(expr_left)?;
-                match op {
-                    Op::And => Value::Bool(left.is_true() && self.eval(expr_right)?.is_true()),
-                    Op::Or => Value::Bool(left.is_true() || self.eval(expr_right)?.is_true()),
-                    _ => self.operate(*op, left, expr_right)?,
-                }
-            }
-        })
+            Expr::Global(Global::Link, args) => functions::link(&all(args)?, self.resolver),
+            Expr::Global(function, args) => functions::global(*function, all(args)?, self.now),
+            _ => Ok(Value::Null),
+        }
     }
 
-    /// The value of a method or of an expression that reads `this`. Out of line, like `operate`:
-    /// `eval` recurses deeply and needs a small stack frame.
+    /// The value of a method, of `this` or of a file function of it.
     #[inline(never)]
     fn eval_other(&self, expr: &Expr) -> Result<Value, String> {
         let all = |exprs: &[Expr]| -> Result<Vec<Value>, String> {
@@ -295,28 +344,43 @@ impl<'a> Context<'a> {
                         .map(|arg| links::as_links(arg, self.resolver))
                         .collect::<Result<_, _>>()?;
                 }
+                // Each argument is looked for in the whole value.
+                if searches && args.len() > 1 && self.in_list_function() {
+                    self.charge(functions::size(&value)?.saturating_mul(args.len() - 1))?;
+                }
                 functions::method(value, *method, &args, self.now)?
             }
             Expr::This => self.this_link(),
-            Expr::ThisProperty(name) => self
-                .of_this()
-                .and_then(|this| this.property(name).map(property_value))
-                .unwrap_or(Value::Null),
-            Expr::ThisFile(field) => self.of_this().map_or(Value::Null, |c| c.field(*field)),
             Expr::ThisCall(function, args) => {
                 let args = all(args)?;
-                self.of_this()
-                    .map_or(Value::Null, |c| Value::Bool(c.call(*function, &args)))
+                match self.of_this() {
+                    Some(this) => {
+                        self.charge(this.searched(*function, &args))?;
+                        Value::Bool(this.call(*function, &args))
+                    }
+                    None => Value::Null,
+                }
             }
             _ => Value::Null,
         })
     }
 
-    /// Every operator but `&&` and `||`, on the value of the left side. What `==` and `!=`
-    /// compare with a link is read as a link.
+    /// The value of an operator; `&&` and `||` evaluate the right side only when it decides.
     #[inline(never)]
-    fn operate(&self, op: Op, mut left: Value, right_expr: &Expr) -> Result<Value, String> {
-        let mut right = self.eval(right_expr)?;
+    fn operate(&self, op: Op, left: &Expr, right: &Expr) -> Result<Value, String> {
+        let left = self.eval(left)?;
+        match op {
+            Op::And if !left.is_true() => Ok(Value::Bool(false)),
+            Op::Or if left.is_true() => Ok(Value::Bool(true)),
+            Op::And | Op::Or => Ok(Value::Bool(self.eval(right)?.is_true())),
+            _ => self.combine(op, left, self.eval(right)?),
+        }
+    }
+
+    /// The value of any other operator on two values. What `==` and `!=` compare with a link is
+    /// read as a link.
+    #[inline(never)]
+    fn combine(&self, op: Op, mut left: Value, mut right: Value) -> Result<Value, String> {
         if matches!(op, Op::Eq | Op::Ne) && (holds_link(&left) || holds_link(&right)) {
             left = links::as_links(left, self.resolver)?;
             right = links::as_links(right, self.resolver)?;
