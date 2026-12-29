@@ -100,14 +100,34 @@
                 hx-list-row
                 type="button"
                 class="tag"
+                aria-haspopup="menu"
+                [attr.data-key]="node.key"
                 [style.--depth]="node.level - 1"
                 [attr.aria-label]="label(node)"
                 [attr.title]="label(node)"
                 (click)="tags.openSearch(node.tag, $event.ctrlKey || $event.metaKey)"
                 (keydown)="onKey($event, node)"
+                (contextmenu)="onContextMenu($event, node)"
+                (pointerdown)="longPress.press($event, node)"
               >
                 <span class="hx-list-row-label">{{ node.name }}</span>
                 <span class="total">{{ node.total }}</span>
+              </button>
+              <button
+                hx-button
+                variant="text"
+                severity="secondary"
+                size="small"
+                iconOnly
+                type="button"
+                class="more"
+                tabindex="-1"
+                aria-haspopup="menu"
+                [attr.aria-label]="menuLabel(node)"
+                [hx-tooltip]="menuLabel(node)"
+                (click)="openMenuBelow(node, $any($event.currentTarget))"
+              >
+                <span class="hx-button-icon" aria-hidden="true">…</span>
               </button>
             </li>
           }
@@ -115,4 +135,14 @@
       </hx-list>
     }
   }
+}
+<hx-menu
+  #menu
+  popup
+  ariaLabel="Tag actions"
+  i18n-ariaLabel="@@tags.menu.aria"
+  [model]="menuItems()"
+/>
+@if (renaming(); as node) {
+  <app-tag-rename-dialog [node]="node" (closed)="renaming.set(null)" />
 }

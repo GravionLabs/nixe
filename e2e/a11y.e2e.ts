@@ -180,6 +180,17 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     const tree = page.getByRole("tree", { name: "Tags" });
     await expect(tree.getByRole("treeitem").first()).toBeVisible();
   },
+  // With both hints: the vault has no Git, and the new name exists.
+  "tag-rename": async (page) => {
+    await ready(page, { fake: true, script: { ...FAKE_VAULT, git_vault_status: null } });
+    await openView(page, "tags");
+    await page.getByRole("button", { name: "Actions for tag work" }).click();
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Rename tag" });
+    await dialog.getByRole("textbox", { name: "New name" }).fill("home");
+    await expect(dialog.getByText("cannot be undone")).toBeVisible();
+    await expect(dialog.getByText("both become one")).toBeVisible();
+  },
   "base-table": openBase,
   "base-cards": async (page) => {
     await openBase(page);
