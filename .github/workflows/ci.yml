@@ -81,6 +81,7 @@ jobs:
           crate_embeds='src/app/core/export/export-core\.ts|src/app/features/links/links-base\.json'
           crate_embeds+='|docs/backend/tauri-commands\.md|docs/vault-git\.md|schemas/vault-(profile|config)\.schema\.json'
           crate_embeds+='|skills/vault/vault-setup/assets/standard-roles\.json'
+          crate_embeds+='|fixtures/search-syntax\.json'
           # The inputs of the built app, the vault that its start check opens and the script (#1950).
           start_inputs='^(\.github/workflows/ci\.yml|\.github/actions/pnpm-cache/|scripts/start-check-e2e\.mjs|fixtures/vault/'
           start_inputs+='|src/|src-tauri/|\.cargo/|patches/|rust-toolchain\.toml$|angular\.json|tsconfig[^/]*\.json'
