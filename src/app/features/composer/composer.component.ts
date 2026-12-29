@@ -10,7 +10,7 @@ import { commandErrorMessage } from "../../core/i18n/command-error";
 @Component({
   selector: "app-composer",
   templateUrl: "./composer.component.html",
-  styleUrl: "../palette/palette.component.css",
+  styleUrl: "./composer.component.css",
   imports: [HxButton, HxDialog, HxField, HxInput],
 })
 export class ComposerComponent {

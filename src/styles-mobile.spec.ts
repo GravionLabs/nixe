@@ -42,7 +42,6 @@ describe("mobile labels and zoom (#153)", () => {
       "app/features/bookmarks/bookmarks.component.ts",
       "app/features/conflict-bar/conflict-bar.component.ts",
       "app/shared/panel/empty-state.component.ts",
-      "app/features/palette/key-hints.component.ts",
       "app/shared/diff/diff.component.ts",
     ];
     for (const f of files) {

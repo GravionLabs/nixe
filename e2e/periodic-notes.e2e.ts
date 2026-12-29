@@ -12,7 +12,7 @@ for (const [command, name] of [
     const run = async () => {
       await openPalette(page);
       await page.getByRole("combobox").fill(command);
-      await page.getByRole("option", { name: command }).click();
+      await page.getByRole("option", { name: new RegExp(`^${command}`) }).click();
     };
     const path = page.getByRole("navigation", { name: "Path of the note" });
     await takeCalls(page);
@@ -37,7 +37,7 @@ test("goes from a day to its week, its month and the month before", async ({ pag
   const run = async (command: string) => {
     await openPalette(page);
     await page.getByRole("combobox").fill(command);
-    await page.getByRole("option", { name: command }).click();
+    await page.getByRole("option", { name: new RegExp(`^${command}`) }).click();
   };
   const path = page.getByRole("navigation", { name: "Path of the note" });
   await run("Open this month's note");
