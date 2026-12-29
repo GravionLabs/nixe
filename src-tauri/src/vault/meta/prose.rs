@@ -127,7 +127,7 @@ impl Prose {
                     at += cell.len() + 1;
                 }
             }
-            Kind::Ends | Kind::Code => {}
+            Kind::Ends | Kind::Underline | Kind::Code => {}
         }
     }
 
