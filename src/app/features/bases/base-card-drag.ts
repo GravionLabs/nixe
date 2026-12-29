@@ -10,14 +10,12 @@ const STEP = 12;
 export interface DraggedCard {
   path: string;
   title: string;
-  /** The column the drag started in. */
-  from: number;
   /** The pointer, for the label that follows it. */
   x: number;
   y: number;
 }
 
-/** What finds the column of an element: its place on the board. */
+/** What finds the column of an element: its key, which stays when its place changes. */
 const COLUMN = "[data-column]";
 
 /** Keeps the click of a release from opening the note below the pointer. */
@@ -40,17 +38,19 @@ export class BaseCardDrag {
   /** The card that is dragged; null while there is no drag. */
   readonly dragged = signal<DraggedCard | null>(null);
   /** The other column below the pointer. */
-  readonly over = signal<number | null>(null);
+  readonly over = signal<string | null>(null);
   private stop: (() => void) | null = null;
 
   constructor(
     /** The element that scrolls sideways and holds the columns (`data-column`). */
     private readonly board: () => HTMLElement | null,
-    private readonly drop: (path: string, column: number) => void,
+    /** The column a card is in now, as `data-column` names it: a new result may move it. */
+    private readonly columnOf: (path: string) => string | null,
+    private readonly drop: (path: string, column: string) => void,
   ) {}
 
   /** A press on a card; it becomes a drag once the pointer moves. */
-  press(event: PointerEvent, card: { path: string; title: string }, from: number): void {
+  press(event: PointerEvent, card: { path: string; title: string }): void {
     // A touch scrolls the board; with Ctrl a press opens the menu on a Mac.
     if (event.button !== 0 || event.ctrlKey || event.pointerType === "touch") return;
     if (event.target instanceof Element && event.target.closest(".card-menu")) return;
@@ -67,7 +67,7 @@ export class BaseCardDrag {
       const { left, right } = board.getBoundingClientRect();
       if (at.x < left + EDGE) board.scrollLeft -= STEP;
       else if (at.x > right - EDGE) board.scrollLeft += STEP;
-      this.over.set(this.columnAt(at.x, at.y, from));
+      this.over.set(this.columnAt(at.x, at.y, at.path));
       frame = requestAnimationFrame(scroll);
     };
     const move = (e: PointerEvent): void => {
@@ -79,14 +79,14 @@ export class BaseCardDrag {
       e.preventDefault();
       window.getSelection()?.removeAllRanges();
       const { path, title } = card;
-      this.dragged.set({ path, title, from, x: e.clientX, y: e.clientY });
-      this.over.set(this.columnAt(e.clientX, e.clientY, from));
+      this.dragged.set({ path, title, x: e.clientX, y: e.clientY });
+      this.over.set(this.columnAt(e.clientX, e.clientY, card.path));
       if (!started) frame = requestAnimationFrame(scroll);
     };
     const up = (e: PointerEvent): void => {
       if (!mine(e)) return;
       const dragged = this.dragged() !== null;
-      const column = dragged ? this.columnAt(e.clientX, e.clientY, from) : null;
+      const column = dragged ? this.columnAt(e.clientX, e.clientY, card.path) : null;
       this.cancel();
       if (!dragged) return;
       swallowClick();
@@ -128,11 +128,11 @@ export class BaseCardDrag {
     this.over.set(null);
   }
 
-  /** The column at a point; null outside of the columns and on the one the card came from. */
-  private columnAt(x: number, y: number, from: number): number | null {
+  /** The column at a point; null outside of the columns and on the one the card is in. */
+  private columnAt(x: number, y: number, path: string): string | null {
     const element = document.elementFromPoint(x, y)?.closest(COLUMN);
     if (!element || !this.board()?.contains(element)) return null;
-    const column = Number(element.getAttribute("data-column"));
-    return column === from ? null : column;
+    const column = element.getAttribute("data-column");
+    return column === this.columnOf(path) ? null : column;
   }
 }

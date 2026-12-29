@@ -1169,6 +1169,9 @@ key and `Shift+F10` open it as well. It works by keyboard and by touch.
   they are. **No value** leaves the key without a value (`status:`).
 - The card shows in its new column at once. When the value cannot be written, the card goes back and a
   message names the note and the reason. Of two quick moves of a card the last one counts.
+- The board may change while a card is dragged or its menu is open, for example after a sync. The card
+  still gets the value of the column that was chosen; when that column is gone from the board, the
+  card brings it back.
 - A note that is open in an editor takes the change there with its unsaved text, and a note that changed
   on disk meanwhile is not overwritten, by the rules of [Editing cells](#editing-cells).
 - The message *`<note>` moved to `<column>`* offers **Undo** for 8 seconds. Undo writes the old value

@@ -92,7 +92,16 @@ function setup(first: BaseResult, { note = NOTE, editable = true } = {}) {
       ]),
     );
   };
+  const target = (path: string, column: number) =>
+    moves.targets(path).find(({ key }) => key === moves.columnKey(column));
+  /** Chooses the column at `column` for the card, when it is offered. */
+  const move = async (path: string, column: number) => {
+    const to = target(path, column);
+    if (to) await moves.move(path, to);
+  };
   return {
+    target,
+    move,
     result,
     notes,
     notice,
@@ -112,7 +121,7 @@ describe("BaseCardMoves", () => {
   it("writes the value of the column into the line of the property and shows the card there", async () => {
     const view = setup(three());
 
-    const done = view.moves.move("p/a.md", 2);
+    const done = view.move("p/a.md", 2);
     expect(view.columns()).toEqual({ Planned: ["b.md"], Doing: [], Done: ["c.md", "p/a.md"] });
     expect(view.moves.shown()!.rows.at(-1)!.cells).toEqual([text("Done")]);
     await done;
@@ -135,14 +144,14 @@ describe("BaseCardMoves", () => {
     ["no value", cell(null, null), null, "status: # c"],
   ])("writes %s with its type", async (_name, value, write, line) => {
     const view = setup(board([PLANNED, ["p/a.md"]], [group(value, 0, write), []]));
-    await view.moves.move("p/a.md", 1);
+    await view.move("p/a.md", 1);
     expect(view.text()).toBe(NOTE.replace("status: Planned # c", line));
   });
 
   it("puts the card back and names the note and the reason when the write fails", async () => {
     const view = setup(three());
     view.notes.failures = ["the note changed on disk"];
-    await view.moves.move("p/a.md", 1);
+    await view.move("p/a.md", 1);
 
     expect(view.columns()["Planned"]).toEqual(["p/a.md", "b.md"]);
     expect(view.notice()).toBe("a was not moved: the note changed on disk");
@@ -153,8 +162,8 @@ describe("BaseCardMoves", () => {
   it("ends two quick moves in the last column", async () => {
     const view = setup(three());
     view.notes.hold = true;
-    const first = view.moves.move("p/a.md", 1);
-    const second = view.moves.move("p/a.md", 2);
+    const first = view.move("p/a.md", 1);
+    const second = view.move("p/a.md", 2);
     view.notes.release();
     await first;
     expect(view.columns()["Done"]).toEqual(["c.md", "p/a.md"]);
@@ -174,7 +183,7 @@ describe("BaseCardMoves", () => {
     async (_n, failures, column, value) => {
       const view = setup(three());
       view.notes.failures = failures;
-      await Promise.all([view.moves.move("p/a.md", 1), view.moves.move("p/a.md", 2)]);
+      await Promise.all([view.move("p/a.md", 1), view.move("p/a.md", 2)]);
 
       expect(view.columns()[column]).toContain("p/a.md");
       expect(view.text()).toContain(`status: ${value}`);
@@ -184,7 +193,7 @@ describe("BaseCardMoves", () => {
   it("keeps the card in place when an answer comes during the write, also without its column", async () => {
     const view = setup(three());
     view.notes.hold = true;
-    const done = view.moves.move("p/a.md", 1);
+    const done = view.move("p/a.md", 1);
     // Read before the write: the empty column is gone from it.
     const asked = view.moves.asked();
     view.result.set(board([PLANNED, ["p/a.md", "b.md"]], [DONE, ["c.md"]], [NONE, ["d.md"]]));
@@ -208,7 +217,7 @@ describe("BaseCardMoves", () => {
 
   it("lets a note leave the board and keeps the offer to undo", async () => {
     const view = setup(three());
-    await view.moves.move("p/a.md", 2);
+    await view.move("p/a.md", 2);
     view.result.set(board([PLANNED, ["b.md"]], [DONE, ["c.md"]]));
     view.moves.answered(view.moves.asked());
 
@@ -220,7 +229,7 @@ describe("BaseCardMoves", () => {
   it("undoes a move byte for byte and shows the card in its old column", async () => {
     const quoted = NOTE.replace("Planned", '"Planned"');
     const view = setup(three(), { note: quoted });
-    await view.moves.move("p/a.md", 1);
+    await view.move("p/a.md", 1);
     await view.undo();
 
     expect(view.text()).toBe(quoted);
@@ -229,7 +238,7 @@ describe("BaseCardMoves", () => {
 
   it("undoes only the property when the text was changed since", async () => {
     const view = setup(three());
-    await view.moves.move("p/a.md", 1);
+    await view.move("p/a.md", 1);
     view.notes.files["/v/p/a.md"] += "More\n";
     await view.undo();
     expect(view.text()).toBe(`${NOTE}More\n`);
@@ -238,7 +247,7 @@ describe("BaseCardMoves", () => {
   it("removes the key on undo when the note had none", async () => {
     const note = "---\nowner: Ada\n---\n";
     const view = setup(board([PLANNED, []], [NONE, ["p/a.md"]]), { note });
-    await view.moves.move("p/a.md", 0);
+    await view.move("p/a.md", 0);
     expect(view.text()).toBe("---\nowner: Ada\nstatus: Planned\n---\n");
     view.notes.files["/v/p/a.md"] += "More\n";
     await view.undo();
@@ -247,7 +256,7 @@ describe("BaseCardMoves", () => {
 
   it("undoes nothing when the property was changed again, and says so", async () => {
     const view = setup(three());
-    await view.moves.move("p/a.md", 1);
+    await view.move("p/a.md", 1);
     const changed = NOTE.replace("Planned", "Blocked");
     view.notes.files["/v/p/a.md"] = changed;
     await view.undo();
@@ -261,14 +270,14 @@ describe("BaseCardMoves", () => {
 
   it("offers no undo when the note held the value already", async () => {
     const view = setup(three(), { note: NOTE.replace("Planned", "Done") });
-    await view.moves.move("p/a.md", 2);
+    await view.move("p/a.md", 2);
     expect(view.undoNotice()).toMatchObject({ undo: false });
   });
 
   it("forgets the moves of a file that is no longer shown", async () => {
     const view = setup(three());
     view.notes.hold = true;
-    const done = view.moves.move("p/a.md", 1);
+    const done = view.move("p/a.md", 1);
     view.moves.clear();
     view.notes.release();
     await done;
@@ -276,11 +285,40 @@ describe("BaseCardMoves", () => {
     expect(view.text()).toContain("status: Doing");
   });
 
-  it("writes nothing for the column of the card", async () => {
+  it.each([
+    ["at another place", board([DOING, ["p/a.md"]], [DONE, ["c.md"]], [NONE, ["d.md"]])],
+    ["gone", board([DOING, ["p/a.md"]], [NONE, ["d.md"]])],
+    ["gone, with no other one left", board([DOING, ["p/a.md"]])],
+  ])("moves to the chosen column when a newer result has it %s", async (_name, newer) => {
+    const view = setup(
+      board([PLANNED, ["b.md"]], [DOING, ["p/a.md"]], [DONE, ["c.md"]], [NONE, ["d.md"]]),
+    );
+    const done = view.target("p/a.md", 2)!;
+    view.result.set(newer);
+    await view.moves.move("p/a.md", done);
+
+    expect(view.text()).toBe(NOTE.replace("Planned", "Done"));
+    expect(view.columns()["Done"]).toContain("p/a.md");
+    expect(view.undoNotice()).toMatchObject({ text: "a moved to Done" });
+  });
+
+  it("writes nothing when the card is in the chosen column by now", async () => {
     const view = setup(three());
-    await view.moves.move("p/a.md", 0);
+    const done = view.target("p/a.md", 2)!;
+    view.result.set(board([PLANNED, ["b.md"]], [DONE, ["c.md", "p/a.md"]]));
+    await view.moves.move("p/a.md", done);
     expect(view.text()).toBe(NOTE);
     expect(view.undoNotice()).toBeNull();
+  });
+
+  it("writes nothing when the board is grouped by another property by now", async () => {
+    const view = setup(three());
+    const done = view.target("p/a.md", 2)!;
+    const other = three();
+    other.grouping!.property = "stage";
+    view.result.set(other);
+    await view.moves.move("p/a.md", done);
+    expect(view.text()).toBe(NOTE);
   });
 
   it("offers the other columns that have a value to write", () => {
@@ -288,22 +326,31 @@ describe("BaseCardMoves", () => {
     const view = setup(
       board([PLANNED, ["p/a.md", "pic.png"]], [mapping, ["m.md"]], [DONE, []], [NONE, []]),
     );
-    expect(view.moves.targets("p/a.md")).toEqual([
-      { column: 2, name: "Done" },
-      { column: 3, name: "No value" },
+    expect(view.moves.targets("p/a.md").map(({ name }) => name)).toEqual(["Done", "No value"]);
+    expect([0, 1, 2, 3].map((c) => view.moves.columnKey(c) !== null)).toEqual([
+      true,
+      false,
+      true,
+      true,
     ]);
-    expect([0, 1, 2, 3].map((c) => view.moves.accepts(c))).toEqual([true, false, true, true]);
     // A file that is no note, and a card in a column of mappings.
     expect(view.moves.movable("pic.png")).toBe(false);
     expect(view.moves.movable("m.md")).toBe(false);
   });
 
+  it("offers no move on a board with one column", () => {
+    const view = setup(board([PLANNED, ["p/a.md"]]));
+    expect(view.moves.movable("p/a.md")).toBe(false);
+  });
+
   it("moves no card in the reading view or on a board grouped by a formula", async () => {
     const formula = three();
     formula.grouping!.property = null;
+    const target = setup(three()).target("p/a.md", 1)!;
     for (const view of [setup(three(), { editable: false }), setup(formula)]) {
       expect(view.moves.movable("p/a.md")).toBe(false);
-      await view.moves.move("p/a.md", 1);
+      expect(view.moves.targets("p/a.md")).toEqual([]);
+      await view.moves.move("p/a.md", target);
       expect(view.text()).toBe(NOTE);
     }
   });

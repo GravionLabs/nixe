@@ -62,7 +62,11 @@ export class BaseKanbanComponent {
   protected readonly text = baseText;
   protected readonly drag = new BaseCardDrag(
     () => this.board()?.nativeElement ?? null,
-    (path, column) => void this.moves.move(path, column),
+    (path) => this.moves.columnOf(path),
+    (path, column) => {
+      const target = this.moves.targets(path).find(({ key }) => key === column);
+      if (target) void this.moves.move(path, target);
+    },
   );
   /** The entries of the menu of the card it was opened for. */
   protected readonly menuItems = signal<HxMenuItem[]>([]);
@@ -78,8 +82,8 @@ export class BaseKanbanComponent {
   }
 
   /** A press on a card that can be moved may become a drag. */
-  protected press(event: PointerEvent, row: ViewRow, column: number): void {
-    if (this.moves.movable(row.path)) this.drag.press(event, row, column);
+  protected press(event: PointerEvent, row: ViewRow): void {
+    if (this.moves.movable(row.path)) this.drag.press(event, row);
   }
 
   /** The **…** button of a card. */
@@ -109,10 +113,10 @@ export class BaseKanbanComponent {
   }
 
   private fillMenu(path: string): void {
-    const items = this.moves.targets(path).map(({ column, name }) => ({
-      label: name,
+    const items = this.moves.targets(path).map((target) => ({
+      label: target.name,
       command: () => {
-        void this.moves.move(path, column);
+        void this.moves.move(path, target);
         // The card is drawn anew in its column: the keyboard goes on from there.
         afterNextRender(() => this.menuButton(path)?.focus(), { injector: this.injector });
       },

@@ -28,12 +28,12 @@
   [style.--column-width]="kanban.columnWidth + 'px'"
 >
   @for (column of columns; track column.key) {
-    @let place = $index;
+    @let key = moves.columnKey($index);
     <section
       class="board-column"
       role="region"
-      [class.drop-target]="drag.over() === $index"
-      [attr.data-column]="moves.accepts($index) ? $index : null"
+      [class.drop-target]="key !== null && drag.over() === key"
+      [attr.data-column]="key"
       [attr.aria-label]="column.group ? column.group.value : allCards"
     >
       @if (column.group; as group) {
@@ -46,7 +46,7 @@
           @let movable = moves.movable(row.path);
           <li [class.dragged]="drag.dragged()?.path === row.path">
             <app-base-card
-              (pointerdown)="press($event, row, place)"
+              (pointerdown)="press($event, row)"
               (contextmenu)="contextMenu($event, row.path, cardMenu)"
               (keydown)="menuKey($event, row.path, cardMenu)"
               [attr.data-card]="row.path"

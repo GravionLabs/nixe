@@ -24,11 +24,14 @@ export interface MovedCard {
   storedAt: number;
 }
 
-/** A column a card can be moved to. */
+/** A column a card can be moved to. It stays the same column when a newer result is shown. */
 export interface MoveTarget {
-  /** Its place on the board. */
-  column: number;
+  /** What tells the column from the others, see `BaseCardMoves.columnKey`. */
+  key: string;
   name: string;
+  group: BaseGroup;
+  /** The property the board was grouped by. */
+  property: string;
 }
 
 interface Context {
@@ -116,13 +119,12 @@ export class BaseCardMoves {
     return result && withMoves(result, this.moved());
   });
   private readonly groups = computed(() => this.shown()?.grouping?.groups ?? []);
-  /** The column of each card that can be moved, by its path. */
+  /** The column of each card whose value can be written, by its path. */
   private readonly places = computed<ReadonlyMap<string, number>>(() => {
     const places = new Map<string, number>();
     const result = this.shown();
     const groups = this.groups();
     if (!this.context.editable || !result?.kanban || !result.grouping?.property) return places;
-    if (groups.filter((group) => group.write !== undefined).length < 2) return places;
     let start = 0;
     groups.forEach((group, column) => {
       const rows = result.rows.slice(start, (start += group.rows));
@@ -132,6 +134,10 @@ export class BaseCardMoves {
     });
     return places;
   });
+  /** Whether there is another column to move a card to. */
+  private readonly choice = computed(
+    () => this.groups().filter((group) => group.write !== undefined).length > 1,
+  );
   /** Counts the finished writes. */
   private writes = 0;
   /** Counts the shown files: a write for the one before changes nothing here. */
@@ -165,34 +171,48 @@ export class BaseCardMoves {
 
   /** Whether the card of `path` can be moved to another column. */
   movable(path: string): boolean {
-    return this.places().has(path);
+    return this.choice() && this.places().has(path);
   }
 
-  /** Whether a card can be moved to the column at `column`. */
-  accepts(column: number): boolean {
-    return this.groups()[column]?.write !== undefined;
+  /**
+   * What tells the column at `column` from the others, also in the next result, where its place may
+   * be another one; null when no card can be moved to it.
+   */
+  columnKey(column: number): string | null {
+    const group = this.groups()[column];
+    return group?.write === undefined ? null : groupKey(group);
+  }
+
+  /** The key of the column the card of `path` is in now; null when it cannot be moved. */
+  columnOf(path: string): string | null {
+    const column = this.places().get(path);
+    return column === undefined ? null : this.columnKey(column);
   }
 
   /** The columns the card of `path` can be moved to; none when it cannot be moved. */
   targets(path: string): MoveTarget[] {
-    const from = this.places().get(path);
-    if (from === undefined) return [];
-    return this.groups().flatMap((group, column) =>
-      !this.accepts(column) || column === from ? [] : [{ column, name: groupName(group) }],
-    );
+    const from = this.columnOf(path);
+    const property = this.shown()?.grouping?.property;
+    if (from === null || !property) return [];
+    return this.groups().flatMap((group, column) => {
+      const key = this.columnKey(column);
+      return key === null || key === from ? [] : [{ key, name: groupName(group), group, property }];
+    });
   }
 
   /**
-   * Writes the value of the column at `to` into the note of the card and offers Undo. When it cannot
-   * be written, the card goes back and a message says why. Resolves when the write has ended.
+   * Writes the value of the column `to` into the note of the card and offers Undo. When it cannot
+   * be written, the card goes back and a message says why. The column may be gone from the board by
+   * now: the card brings it back. Resolves when the write has ended.
    */
-  async move(path: string, to: number): Promise<void> {
+  async move(path: string, to: MoveTarget): Promise<void> {
     const root = this.context.vaultRoot();
     const property = this.shown()?.grouping?.property;
     const at = this.places().get(path);
-    const target = this.groups()[to];
-    if (!root || !property || at === undefined || at === to) return;
-    if (!target || target.write === undefined) return;
+    const target = to.group;
+    if (!root || at === undefined || this.columnOf(path) === to.key) return;
+    // The board is grouped by something else by now: the value is not one of that property.
+    if (!property || property !== to.property) return;
     const from = this.groups()[at]!;
     const value = target.write;
     const file = joinPath(root, path);
@@ -221,7 +241,7 @@ export class BaseCardMoves {
     };
     const notUndone = (reason: string) => baseText.undoFailed(note, reason);
     this.context.undoNotice.set({
-      text: baseText.moved(note, groupName(target)),
+      text: baseText.moved(note, to.name),
       // The note held the value already: there is nothing to take back.
       undo: before !== after,
       error: false,
