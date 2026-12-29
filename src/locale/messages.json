@@ -1079,6 +1079,7 @@
     "base.view.duplicate": "Duplicate",
     "base.view.showTable": "Show as table",
     "base.view.showCards": "Show as cards",
+    "base.view.showList": "Show as list",
     "base.view.delete": "Delete",
     "base.view.empty": "The name cannot be empty.",
     "base.view.taken": "Another view has this name.",

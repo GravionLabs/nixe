@@ -33,6 +33,7 @@ import { baseFilters, baseFormulas, baseSort } from "./base-edit-read";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { BaseFiltering } from "./base-filtering";
 import { BaseLinks } from "./base-links";
+import { BaseListComponent } from "./base-list.component";
 import { BaseNoteNaming } from "./base-note-naming";
 import { BaseRename, baseStem } from "./base-rename";
 import { FILE_NAME, viewRows } from "./base-rows";
@@ -68,6 +69,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
   imports: [
     BaseCardsComponent,
     BaseFilterBarComponent,
+    BaseListComponent,
     BaseSourceComponent,
     BaseTableComponent,
     HxSelectButton,
@@ -150,16 +152,20 @@ export class BaseComponent {
   protected readonly showHint = computed(() => {
     const columns = this.result()?.columns ?? [];
     return (
-      !this.block && !this.editingSource() && columns.length === 1 && columns[0]!.id === FILE_NAME
+      !this.block &&
+      !this.editingSource() &&
+      !this.result()?.list &&
+      columns.length === 1 &&
+      columns[0]!.id === FILE_NAME
     );
   });
   /**
    * The **+** at the end of the table header adds a column to the shown view (#1015): only in the
-   * tab of a `.base` file, and not in a cards view.
+   * tab of a `.base` file, and not in a cards or list view.
    */
   protected readonly canAddColumn = computed(() => {
     const result = this.result();
-    return !this.block && !this.editingSource() && !!result && !result.cards;
+    return !this.block && !this.editingSource() && !!result && !result.cards && !result.list;
   });
   private readonly writer = new BaseWriter(() => this.file(), this.source);
   protected readonly columnFailure = this.writer.columnFailure;
@@ -229,6 +235,7 @@ export class BaseComponent {
     element: this.element.nativeElement,
     injector: inject(Injector),
   });
+  protected readonly labels = computed(() => (this.result()?.columns ?? []).map((c) => c.label));
   protected readonly rows = computed<ViewRow[]>(() => {
     const result = this.result();
     if (!result) return [];

@@ -853,6 +853,7 @@
     "base.view.duplicate": "Duplizieren",
     "base.view.showTable": "Als Tabelle anzeigen",
     "base.view.showCards": "Als Karten anzeigen",
+    "base.view.showList": "Als Liste anzeigen",
     "base.view.delete": "Löschen",
     "base.view.empty": "Der Name darf nicht leer sein.",
     "base.view.taken": "Eine andere Ansicht hat diesen Namen.",

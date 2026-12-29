@@ -146,6 +146,7 @@ screens of the demo build:
 | `tag-rename` | The dialog that renames a tag, with the hints about a merge and the missing undo. The spec takes the scripted backend (`?backend=fake`) without Git for it. |
 | `base-table` | A base as a table. The spec adds two books and their base to the demo vault. |
 | `base-cards` | The same base as cards. |
+| `base-list` | The same base as a list. |
 | `vault-health` | The vault health tab. The demo vault has no problems, so the spec takes the scripted backend (`?backend=fake`) with a report that fills the broken links, missing headings, orphans, duplicates and unused attachments. Dead links are not checked. |
 | `bookmarks` | The Bookmarks view with a bookmarked note. |
 | `pdf` | The PDF tab with the sample PDF. |
