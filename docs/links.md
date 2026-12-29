@@ -188,6 +188,17 @@ session without the cookies or storage of the app. A format that the platform ca
 that does not load within 30 s or a file that cannot be written is logged and becomes
 `unavailable` with its reason; the note stays.
 
+On Windows the load event of WebView2 also comes for a navigation that failed, so after the 1.5 s
+the app asks for the address of the page (DevTools method `Page.getFrameTree`,
+`links/render/devtools.rs`, at most 60 s). A page that did not load (no server, a certificate or
+proxy error) gives no copy and no reader text from the page: each format is `unavailable` with a
+reason that names the address, the reader text stays as it is, and an older copy stays (**Archive
+again**). The same holds when the address itself is a download, with a reason that says so, and when
+the check fails. The render window cancels every download and writes no downloaded file; a download
+that a loaded page starts on its own is cancelled, and the copies of that page are still made. A
+page with an HTTP error status of its own (404) counts as loaded here; the fetch before the render
+handles it, as on the other systems.
+
 `nixe clip` has no webview: it saves the note (and the `html` copy) and prints
 `the screenshot and pdf archive is made by the desktop app only; skipped` as a warning.
 

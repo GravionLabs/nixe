@@ -60,6 +60,33 @@ pub fn then_clear<T>(
     captured.and_then(|value| cleared.map(|()| value))
 }
 
+/// Whether the render window holds the page of its address, from the answer of
+/// `Page.getFrameTree`. The load event of WebView2 also comes for a navigation that failed, and for
+/// an address that is a download, which the window cancels (`download_cancelled`). A page that
+/// loaded and started a download on its own passes.
+pub fn loaded(answer: &str, download_cancelled: bool) -> Result<(), RenderError> {
+    let answer = json(answer)?;
+    let frame = &answer["frameTree"]["frame"];
+    let Some(address) = frame["url"].as_str() else {
+        return Err(RenderError::Failed("the web view named no page".into()));
+    };
+    let failed = frame["unreachableUrl"]
+        .as_str()
+        .is_some_and(|u| !u.is_empty());
+    if !failed && (address.starts_with("http://") || address.starts_with("https://")) {
+        return Ok(());
+    }
+    // Nothing took the place of the empty page that the window starts with.
+    let empty = address.is_empty() || address == "about:blank";
+    Err(RenderError::Failed(
+        if !failed && empty && download_cancelled {
+            "the address is a download, not a page".into()
+        } else {
+            "the page did not load".into()
+        },
+    ))
+}
+
 fn json(answer: &str) -> Result<Value, RenderError> {
     serde_json::from_str(answer)
         .map_err(|e| RenderError::Failed(format!("the answer of the web view is no JSON: {e}")))
@@ -71,6 +98,63 @@ mod tests {
 
     fn reason(answer: &str) -> String {
         html(answer).unwrap_err().to_string()
+    }
+
+    fn tree(frame: &str) -> String {
+        format!(r#"{{"frameTree":{{"frame":{frame}}}}}"#)
+    }
+
+    fn not_loaded(frame: &str, download_cancelled: bool) -> String {
+        loaded(&tree(frame), download_cancelled)
+            .unwrap_err()
+            .to_string()
+    }
+
+    #[test]
+    fn a_loaded_web_page_passes_also_with_a_cancelled_download() {
+        for address in ["http://127.0.0.1:1/", "https://example.com/a?b=1"] {
+            let answer = tree(&format!(r#"{{"id":"1","url":"{address}"}}"#));
+            assert_eq!(loaded(&answer, false), Ok(()), "{address}");
+            assert_eq!(loaded(&answer, true), Ok(()), "{address}");
+        }
+    }
+
+    #[test]
+    fn a_frame_with_an_unreachable_address_did_not_load() {
+        let frame = r#"{"url":"https://example.com/","unreachableUrl":"https://example.com/"}"#;
+        assert_eq!(not_loaded(frame, false), "the page did not load");
+        assert_eq!(not_loaded(frame, true), "the page did not load");
+    }
+
+    #[test]
+    fn the_error_page_of_the_browser_did_not_load() {
+        let frame = r#"{"url":"chrome-error://chromewebdata/"}"#;
+        assert_eq!(not_loaded(frame, false), "the page did not load");
+    }
+
+    #[test]
+    fn an_empty_page_did_not_load_and_names_a_cancelled_download() {
+        for frame in [r#"{"url":""}"#, r#"{"url":"about:blank"}"#] {
+            assert_eq!(not_loaded(frame, false), "the page did not load", "{frame}");
+            assert_eq!(
+                not_loaded(frame, true),
+                "the address is a download, not a page",
+                "{frame}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_answer_without_a_frame_is_an_error() {
+        for answer in ["{}", "null", r#"{"frameTree":{"frame":{}}}"#] {
+            let reason = loaded(answer, false).unwrap_err().to_string();
+            assert_eq!(reason, "the web view named no page", "{answer}");
+        }
+        let reason = loaded("<html>", false).unwrap_err().to_string();
+        assert!(
+            reason.starts_with("the answer of the web view is no JSON: "),
+            "{reason}"
+        );
     }
 
     #[test]
