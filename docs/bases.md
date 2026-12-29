@@ -95,7 +95,8 @@ While typing, the editor completes and checks the YAML (`features/bases/base-com
 - Completion (after a character, or Ctrl+Space) offers the keys of a base and of a view (`filters`,
   `formulas`, `properties`, `views`, `type`, `name`, `order`, `sort`, `groupBy`, …), the values of `type`, the property
   names of the vault and the `file.` fields in `order` and in expressions, and the functions with their signature
-  (`file.hasTag("a", "b")`, `if(condition, then, [else])`, and after a dot the functions of a value). In an
+  (`file.hasTag("a", "b")`, `if(condition, then, [else])`, and after a dot the functions of a value). Inside `filter`, `map` and `reduce`
+  it offers [`value`, `index` and `acc`](#expressions-for-each-item). In an
   expression a name with spaces is inserted as `note["name"]`. Nothing is offered inside a comment or for the name of a formula.
 - A moment after typing stops, invalid YAML and an unknown function in `filters` or `formulas` are underlined as errors at
   their place, with the message on hover. The first problem, an error before a warning, is also written with its line
@@ -802,8 +803,46 @@ negative (`(-5).abs()`).
 | `l.reverse()` | Backwards |
 | `l.slice(start, [end])` | The items from `start` (counted from 0) up to before `end`; a negative position counts from the end |
 | `l.isEmpty()` | Whether it has no item |
+| `l.filter(expression)` | The items for which the expression is true ([values](#values)) |
+| `l.map(expression)` | The value of the expression for each item |
+| `l.reduce(expression, start)` | One value: the expression runs for each item with `acc`, what it gave for the item before (`start` for the first one); `start` for an empty list |
 
 The functions of a list give a new list; the property or formula keeps its items.
+
+#### Expressions for each item
+
+The expression of `filter`, `map` and `reduce` is evaluated for each item of the list, with these names:
+
+| Name | Value |
+| --- | --- |
+| `value` | The item |
+| `index` | Its position, counted from 0 |
+| `acc` | Only in `reduce`: the value so far |
+
+```yaml
+formulas:
+  high: "marks.filter(value > 2)"
+  next: "marks.map(value + 1)"
+  sum: "marks.reduce(acc + value, 0)"
+  largest: 'marks.filter(value.isType("number")).reduce(if(acc == null || value > acc, value, acc), null)'
+  long: "lists.map(value.filter(value > 1).length)"
+```
+
+- Properties of the note, `file.`, `this` and `formula.` work inside as elsewhere. A formula that is used
+  there does not see the names.
+- In a list function inside another one the names mean the inner list (an `acc` of the outer `reduce` is
+  not visible in an inner `map`). The list the inner function is called on, and the `start` of an inner
+  `reduce`, still see the outer names: the first `value` of `value.filter(value > 1)` is the outer item.
+- Everywhere else `value`, `index` and `acc` are properties of the note, `acc` also in `filter` and `map`.
+  Inside, `note.value` is the property.
+- An error for one item is the error of the whole expression.
+- The work inside the list functions of one query is limited to 50 000 000: each value that is evaluated
+  there counts 1 plus its size (characters and items). What is looked through counts too: the properties
+  of the note for a property, its links for `file.links` and `file.embeds`, the tags, links or properties
+  for a file function, and the list or text once more for each further argument of `containsAll` and
+  `containsAny`. Beyond the limit a cell, the filter or the sort shows the error `the list functions take
+  too long`; all further list functions of the query then fail as well. A sort by a click on a column
+  is evaluated after the filters and the saved sort, so it never makes these fail.
 
 - On a missing value, or with a missing argument, a function has no value. Exceptions: `isTruthy` is
   false, `isEmpty` true, `isType("null")` true, `toString` empty, `list` empty, and `if` takes a
@@ -876,6 +915,7 @@ target where there is no file), and `toString` and `join` give that text.
 
 - A missing property has no value. It equals only another missing one, is in no order (`<`, `>`, …
   are false) and counts as false.
+- `null` is no value.
 - False are: no value, `false`, `0`, an empty text, list or mapping. Everything else is true.
 - `==` needs the same type: `"5"` is not `5`, texts compare with case, lists item by item. A date
   or a duration also equals a text that names it.
@@ -894,8 +934,7 @@ silently sorted or cut wrongly:
 - `summaries` of the base and of the view
 - columns of unknown `file.` fields, and a `sort`, `groupBy` or `image` by one
 
-In filters and formulas, other functions (the list functions `filter`, `map` and `reduce`,
-`html`, `image`, `icon`, `random`, object functions), regular expressions and other fields of values
+In filters and formulas, access to an item or a field (`x[0]`, `value.name`), other functions (`html`, `image`, `icon`, `random`, object functions), regular expressions and other fields of values
 are not supported: they are [errors](#errors).
 
 Other keys are ignored. Other view types, a form that changes the definition (only its
@@ -961,7 +1000,7 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `result.rs`, `cell.rs` | the answer types, the cells |
 | `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs` | the file, its filters, its formulas, the settings of a cards view |
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
-| `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links |
+| `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on their work (`scope.rs`) |
 | `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones and those of a text, a list, a number and a date |
 | `date.rs`, `error.rs` | dates and durations, the errors |
 
@@ -973,6 +1012,6 @@ The YAML of a base tab lives in the `BaseSourceService` of the tab (`core/editor
 one per tab like its document and editor services): it reads the file, saves with the `AutoSaver` and
 `ExternalChangeTracker` of the note editor (`core/editor/editor-core.ts`) and writes with
 `replace_text_file`. `BaseSourceComponent` (`features/bases/base-source.component.ts`) is the
-CodeMirror editor, with the completion and the linter of `base-completion.ts` (pure functions over the text; the property names come from the command `properties`). A vault change makes the tab read the file again (`checkDisk`). The write
+CodeMirror editor, with the completion and the linter of `base-completion.ts` (pure functions over the text, with the names inside a list function from `base-list-names.ts`; the property names come from the command `properties`). A vault change makes the tab read the file again (`checkDisk`). The write
 commands accept a `.base` file only below the vault root (`editor_write_root` in
 `src-tauri/src/write.rs`); the other writers (CLI, capture, daily notes) still write notes only.

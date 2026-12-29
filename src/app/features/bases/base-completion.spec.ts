@@ -52,6 +52,48 @@ describe("baseCompletions", () => {
     expect(labels(at("formulas:\n  x: file.ba|"))).toContain("file.backlinks");
   });
 
+  it("offers the list functions with their signature", () => {
+    const options = at("formulas:\n  x: tags.|")?.options ?? [];
+    const signature = (name: string) => options.find((o) => o.label === name)?.detail;
+    expect(signature("filter")).toBe("(expression)");
+    expect(signature("map")).toBe("(expression)");
+    expect(signature("reduce")).toBe("(expression, start)");
+  });
+
+  it.each([
+    ["x: tags.filter(|", ["value", "index"]],
+    ["x: tags.map(if(value > 1, |", ["value", "index"]],
+    ["x: tags.reduce(acc + [|", ["value", "index", "acc"]],
+    // The start of `reduce` is outside, as is what follows the function.
+    ["x: tags.reduce(acc + value, |", []],
+    ["x: tags.map(value.length) + |", []],
+    // The innermost function counts, and its receiver sees the outer one.
+    ["x: tags.reduce(tags.map(|", ["value", "index"]],
+    ["x: tags.reduce(tags.map(1).length + |", ["value", "index", "acc"]],
+    ["x: tags.map(tags.reduce(acc, |", ["value", "index"]],
+    // Texts and the quotes of the YAML.
+    [`x: 'tags.filter(value == ")" || |`, ["value", "index"]],
+    [`x: "tags.filter(value == \\")\\" || |`, ["value", "index"]],
+    [`x: '".map(" + |`, []],
+    [`x: tags.filter(value == "|`, []],
+  ])("offers in `%s` the names %j", (line, wanted) => {
+    const names = (at(`formulas:\n  ${line}`)?.options ?? [])
+      .filter((o) => o.type === "variable")
+      .map((o) => o.label);
+    expect(names).toEqual(wanted);
+  });
+
+  it("offers the names in a filter", () => {
+    expect(labels(at("filters:\n  and:\n    - tags.filter(val|"))).toContain("value");
+  });
+
+  it("writes a property called like a name of a list function as one of the note", () => {
+    const text = "formulas:\n  x: tags.map(val";
+    const found = baseCompletions(text, text.length, ["value"])?.options ?? [];
+    const property = found.find((o) => o.type === "property" && o.label === "value");
+    expect(property?.apply).toBe('note["value"]');
+  });
+
   it("offers nothing in a comment or for a formula name", () => {
     expect(at("# fil|")).toBeNull();
     expect(at("formulas:\n  na|")).toBeNull();
@@ -62,6 +104,12 @@ describe("unknownFunctions", () => {
   it("finds an unknown global, method and file function", () => {
     const names = unknownFunctions('foo(1) && a.bar() && file.hasTags("x")').map((f) => f.name);
     expect(names).toEqual(["foo", "bar", "hasTags"]);
+  });
+
+  it("accepts the list functions and their names", () => {
+    expect(
+      unknownFunctions("a.filter(value > 1).map(value + index).reduce(acc + value, null)"),
+    ).toEqual([]);
   });
 
   it("accepts the supported functions and ignores texts", () => {

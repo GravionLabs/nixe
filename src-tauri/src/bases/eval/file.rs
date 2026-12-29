@@ -63,6 +63,21 @@ impl Context<'_> {
         }
     }
 
+    /// How many tags, links or properties of the note `call` looks through.
+    pub(super) fn searched(&self, function: Function, args: &[Value]) -> usize {
+        let entries = match function {
+            Function::HasTag => self.note.tags.len(),
+            Function::InFolder => 0,
+            Function::HasLink => self.note.links.len(),
+            Function::HasProperty => self.note.properties.len(),
+        };
+        let values = args.iter().map(|arg| match arg {
+            Value::List(items) => items.len(),
+            _ => 1,
+        });
+        entries.saturating_mul(values.sum())
+    }
+
     pub(super) fn call(&self, function: Function, args: &[Value]) -> bool {
         // The parser checked the number of arguments; a list counts as its items.
         let mut values = args.iter().flat_map(|arg| match arg {
