@@ -51,7 +51,7 @@ impl Renderer for FakeRenderer {
             .iter()
             .map(|f| {
                 let result = if self.unsupported.contains(f) {
-                    Err(RenderError::Unsupported(format!(
+                    Err(RenderError::Failed(format!(
                         "{} is not available on this platform yet",
                         f.name()
                     )))
@@ -177,21 +177,22 @@ fn a_format_the_platform_cannot_make_is_unavailable_with_its_reason() {
     let f = fixture(r#"["screenshot","pdf"]"#);
     let note = f.save("https://example.com/a");
     let mut renderer = FakeRenderer::new();
-    renderer.unsupported = vec![Format::Pdf];
+    // The case of Windows: no screenshot, and the PDF of the same job is still made.
+    renderer.unsupported = vec![Format::Screenshot];
     f.queue.run_until_idle(&Worker {
         fetcher: &down,
         renderer: Some(&renderer),
     });
     let state = f.state("Links/Page title.md");
-    assert_eq!(state["screenshot"], FormatState::Done);
+    assert_eq!(state["pdf"], FormatState::Done);
     assert_eq!(
-        state["pdf"],
-        unavailable("pdf is not available on this platform yet")
+        state["screenshot"],
+        unavailable("screenshot is not available on this platform yet")
     );
     let text = std::fs::read_to_string(&note).unwrap();
-    assert!(text.contains("  - .archive/Page title.png\n"), "{text}");
-    assert!(!text.contains(".pdf"), "{text}");
-    assert!(!f.root.join("Links/.archive/Page title.pdf").exists());
+    assert!(text.contains("  - .archive/Page title.pdf\n"), "{text}");
+    assert!(!text.contains(".png"), "{text}");
+    assert!(!f.root.join("Links/.archive/Page title.png").exists());
 }
 
 #[test]

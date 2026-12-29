@@ -115,6 +115,7 @@ security-framework = "3"
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 # The silent PDF export (#599): `PrintToPdf` of the WebView2 that Tauri uses.
+# The DOM of a saved link (#2187): a DevTools method of the same WebView2.
 webview2-com = "0.39"
 windows-core = "0.62"
 

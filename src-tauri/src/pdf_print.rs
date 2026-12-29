@@ -1,7 +1,8 @@
 //! The silent PDF of `nixe export --format pdf --out <file>` (#599): the hidden export window
 //! holds the finished document and the web view of the platform prints it into a file. No dialog,
 //! no header or footer. What each web view honours of `@page` is recorded in `docs/export.md`.
-//! On macOS the PDF of a link note is made the same way (`links::render`).
+//! On macOS and Windows the PDF of a link note is made the same way
+//! (`links::render`).
 
 use std::fs;
 use std::io::Read;

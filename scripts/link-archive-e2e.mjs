@@ -7,7 +7,7 @@
 //   pnpm tauri build --debug --no-bundle
 //   node scripts/link-archive-e2e.mjs src-tauri/target/debug/nixe [directory for the files]
 //
-// On Linux it needs a display (`xvfb-run -a node ...`). Windows has neither copy of a link yet.
+// On Linux it needs a display (`xvfb-run -a node ...`).
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -112,10 +112,6 @@ function render(binary, extra) {
 }
 
 export async function main(binary, keep) {
-  if (platform === "win32") {
-    console.log("link archive: skipped, no copy of a link on Windows yet");
-    return;
-  }
   const work = mkdtempSync(join(tmpdir(), "nixe-link-e2e-"));
   const server = createServer((_request, response) => {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
