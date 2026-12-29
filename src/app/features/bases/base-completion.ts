@@ -3,6 +3,7 @@ import type { Diagnostic } from "@codemirror/lint";
 import type { Pair, Scalar } from "yaml";
 import { isMap, isPair, isScalar, parseDocument, visit } from "yaml";
 
+import { FILE_FIELDS, FILE_FUNCTIONS, GLOBAL_FUNCTIONS, METHODS } from "./base-function-names";
 import { listNames } from "./base-list-names";
 import { maskPatterns } from "./base-patterns";
 import { SUMMARY_NAMES } from "./base-summary-names";
@@ -49,97 +50,6 @@ const VIEW_KEYS = [
 ];
 const GROUP_KEYS = ["and", "or", "not"];
 const SORT_KEYS = ["property", "direction"];
-
-/** The `file.` fields (`file.properties` included). */
-export const FILE_FIELDS = [
-  "name",
-  "basename",
-  "path",
-  "folder",
-  "ext",
-  "size",
-  "ctime",
-  "mtime",
-  "tags",
-  "links",
-  "embeds",
-  "backlinks",
-  "properties",
-];
-
-/** The functions of `file.`, with their signature. */
-const FILE_FUNCTIONS: Record<string, string> = {
-  hasTag: '("a", "b")',
-  inFolder: '("folder")',
-  hasLink: '("Note")',
-  hasProperty: '("name")',
-};
-
-/** The global functions, with their signature. */
-const GLOBAL_FUNCTIONS: Record<string, string> = {
-  if: "(condition, then, [else])",
-  list: "(x)",
-  number: "(x)",
-  date: "(x)",
-  duration: "(x)",
-  now: "()",
-  today: "()",
-  random: "()",
-  min: "(a, b, …)",
-  max: "(a, b, …)",
-  link: "(path, [text])",
-  html: "(text)",
-  escapeHTML: "(text)",
-  image: "(x)",
-};
-
-/** The functions of a value (`x.lower()`), with their signature. */
-const METHODS: Record<string, string> = {
-  isTruthy: "()",
-  isType: "(type)",
-  toString: "()",
-  isEmpty: "()",
-  contains: "(a)",
-  containsAll: "(a, b, …)",
-  containsAny: "(a, b, …)",
-  startsWith: "(a)",
-  endsWith: "(a)",
-  matches: "(text)",
-  lower: "()",
-  title: "()",
-  trim: "()",
-  reverse: "()",
-  replace: "(a or /a/, b)",
-  slice: "(start, [end])",
-  split: "(separator or /a/, [n])",
-  repeat: "(n)",
-  join: "(separator)",
-  flat: "()",
-  unique: "()",
-  sort: "()",
-  mean: "()",
-  sum: "()",
-  min: "()",
-  max: "()",
-  median: "()",
-  stddev: "()",
-  earliest: "()",
-  latest: "()",
-  keys: "()",
-  values: "()",
-  filter: "(expression)",
-  map: "(expression)",
-  reduce: "(expression, start)",
-  format: "(format)",
-  date: "()",
-  time: "()",
-  relative: "()",
-  abs: "()",
-  ceil: "()",
-  floor: "()",
-  round: "([digits])",
-  toFixed: "(digits)",
-};
 
 /** The keys that hold an expression or a property as their value. */
 const EXPRESSION_KEYS = new Set(["filters", "formulas", "groupBy", "image", "property"]);
