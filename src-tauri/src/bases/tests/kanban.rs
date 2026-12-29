@@ -147,3 +147,90 @@ fn every_view_of_the_kanban_fixture_is_answered() {
         assert!(result.unsupported.is_empty(), "{:?}", result.unsupported);
     }
 }
+
+/// An index of notes with the `v` each frontmatter has, one note per entry.
+fn notes_with(values: &[(&str, &str)]) -> (TestDir, Connection) {
+    let dir = TestDir::new("nixe-bases-kanban-write-");
+    let vault = dir.join("vault");
+    fs::create_dir_all(&vault).unwrap();
+    for (name, front) in values {
+        fs::write(
+            vault.join(format!("{name}.md")),
+            format!("---\n{front}\n---\n"),
+        )
+        .unwrap();
+    }
+    let mut conn = index::open(&dir.join("index.sqlite")).unwrap();
+    index::scan(&mut conn, &vault, |_| {}).unwrap();
+    (dir, conn)
+}
+
+/// What a card gets that is moved to each group, as the frontend reads it; `"absent"` when the
+/// field is not there.
+fn writes(result: &BaseResult) -> Vec<serde_json::Value> {
+    let grouping = serde_json::to_value(&result.grouping).unwrap();
+    grouping["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g.get("write").cloned().unwrap_or(json!("absent")))
+        .collect()
+}
+
+#[test]
+fn a_group_names_the_value_to_write_as_its_first_note_has_it() {
+    for (value, written) in [
+        ("3", json!(3)),
+        ("1.5", json!(1.5)),
+        ("true", json!(true)),
+        ("'3'", json!("3")),
+        ("2024-05-01", json!("2024-05-01")),
+        // The heading shows such a date in another notation.
+        ("2024-05-01T10:30:00", json!("2024-05-01T10:30:00")),
+        ("[a, 2]", json!(["a", 2])),
+        ("'[[Atlas]]'", json!("[[Atlas]]")),
+        ("{ a: 1 }", json!("absent")),
+        ("[{ a: 1 }]", json!("absent")),
+        ("9007199254740993", json!("absent")),
+    ] {
+        let (_dir, conn) = notes_with(&[("A", &format!("v: {value}")), ("B", "w: 1")]);
+        let result = kanban_view(&conn, "    groupBy: { property: note.v }\n").unwrap();
+        assert_eq!(
+            result.grouping.as_ref().unwrap().property.as_deref(),
+            Some("v")
+        );
+        assert_eq!(writes(&result), [written, json!(null)], "{value}");
+    }
+}
+
+#[test]
+fn the_first_shown_note_gives_the_spelling_and_an_empty_group_takes_its_entry() {
+    let (_dir, conn) = notes_with(&[("A", "v: 3"), ("B", "V: '3'"), ("C", "v: ''")]);
+    let keys = "    groupBy: { property: v }\n    \
+                groupOrder: [3, 4, [x], { a: 1 }, null]\n    \
+                sort: [{ property: file.name, direction: DESC }]\n";
+    let result = kanban_view(&conn, keys).unwrap();
+    assert_eq!(
+        writes(&result),
+        [
+            json!("3"),
+            json!(4),
+            json!(["x"]),
+            json!("absent"),
+            json!(null)
+        ]
+    );
+}
+
+#[test]
+fn a_board_grouped_by_a_formula_or_a_file_field_names_nothing_to_write() {
+    let (_dir, conn) = projects();
+    for property in ["formula.s", "file.folder", "file.name"] {
+        let source = format!(
+            "formulas:\n  s: status\nviews:\n  - type: kanban\n    groupBy: {{ property: {property} }}\n"
+        );
+        let result = query_now(&conn, &source, None).unwrap();
+        assert_eq!(result.grouping.as_ref().unwrap().property, None);
+        assert!(writes(&result).iter().all(|w| w == "absent"), "{property}");
+    }
+}

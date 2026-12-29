@@ -524,7 +524,7 @@ a choice of the moment: it is not written, and switching the view drops it.
 ## Editing cells
 
 In a table (in the tab of a `.base` file and in the [live preview](#in-the-live-preview)), a cell
-of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards), [lists](#list), [boards](#kanban) and every cell of a file that is no note.
+of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards), [lists](#list), the values on a [board](#kanban) (a card is [moved](#moving-a-card) there) and every cell of a file that is no note.
 
 A click on a cell shows its input; a checkbox is switched at once. Enter or leaving the cell takes
 the value, Escape drops it.
@@ -1126,7 +1126,8 @@ as in a table, and the cards of a column keep the order of the sort.
 
 The first entry of `order` is the title of a card and opens the file; without a value for a file, the
 title is the name of the file. The other entries stand below it with header and value, and their links
-work, as in the [cards view](#cards). The values are read-only.
+work, as in the [cards view](#cards). The values are read-only; the value of a column changes when its
+card is [moved](#moving-a-card).
 
 ```yaml
 views:
@@ -1152,8 +1153,43 @@ without `groupBy` shows all cards in one column without a heading and says that 
 property to group by; the tab offers **Edit base** there. The board is a region with the name of the
 base, each column a region with its value as label and a list of cards.
 
-Differences from Obsidian ([help page](https://obsidian.md/help/bases/views/kanban)): cards and columns
-cannot be dragged, the property to group by is chosen in the YAML, there is no **+** that creates a note
+### Moving a card
+
+A card dragged onto another column gets the value of that column: it is written into the property of
+`groupBy` in the frontmatter of the note, in the way of an [edited cell](#editing-cells), so only the
+lines of that property change. Near the left or right edge the board scrolls. Dropping the card on its
+own column or outside of the columns, or pressing Escape, writes nothing. A touch scrolls and drags
+nothing.
+
+The **…** button of a card has **Move to** with the names of the other columns; a right click, the menu
+key and `Shift+F10` open it as well. It works by keyboard and by touch.
+
+- The written value is that of the first note of the column, with its type and notation; for an empty
+  column it is the entry of `groupOrder`. Numbers, checkboxes, dates with their time and lists stay what
+  they are. **No value** leaves the key without a value (`status:`).
+- The card shows in its new column at once. When the value cannot be written, the card goes back and a
+  message names the note and the reason. Of two quick moves of a card the last one counts.
+- A note that is open in an editor takes the change there with its unsaved text, and a note that changed
+  on disk meanwhile is not overwritten, by the rules of [Editing cells](#editing-cells).
+- The message *`<note>` moved to `<column>`* offers **Undo** for 8 seconds. Undo writes the old value
+  back, or removes the key when the note had none. When the property was changed again in between, it
+  changes nothing and says so. A note that no longer matches the filters leaves the board; the message
+  stays.
+
+A card cannot be moved, and has no **…** button:
+
+- on a board grouped by a formula or a `file.` field: grouping by `file.folder` moves no file,
+- when the file is no note,
+- from and to a column whose value is a mapping, a list that holds one, or a whole number beyond
+  9007199254740991, which could not be written back unchanged,
+- when there is no other column to move it to,
+- in the reading view. In the tab of the base and in the live preview it can be moved.
+
+### Differences of the board
+
+Differences from Obsidian ([help page](https://obsidian.md/help/bases/views/kanban)): columns
+cannot be dragged, a card dragged on a board grouped by `file.folder` does not move its file (see
+[Moving a card](#moving-a-card)), the property to group by is chosen in the YAML, there is no **+** that creates a note
 in a column, no menu for the groups, and the column of the files without a value is called
 **No value**, not **None**. The keys follow bases saved by Obsidian, for example
 [this one](https://github.com/RAGTUX-COM/Scoria/blob/main/docs/scoria-demo/Volcanoes.base)
@@ -1197,6 +1233,7 @@ state and chooses the component of the view. What it needs for that lives beside
 | `base-html.component.ts` | the HTML of a formula: the only place that puts HTML into the page, always through `MarkdownService.sanitizeHtml` |
 | `base-list.component.ts`, `base-list.ts` | the list, and the items it makes of the rows |
 | `base-kanban.component.ts`, `base-kanban.ts` | the board, and the columns it makes of the rows |
+| `base-card-moves.ts`, `base-card-drag.ts` | the cards moved to another column: what is written, shown and undone; and the drag, which only finds the card and the column |
 | `base-card.component.ts` | one card of the cards view and of the board |
 | `base-views.ts` | the view switcher: add, rename, duplicate, type and delete |
 | `base-sorting.ts`, `base-column-arrange.ts`, `base-column-picker.ts` | the column headers: sort, hide and move, add |
@@ -1222,14 +1259,14 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `mod.rs` | the entry of the module: the columns of a view, `views` |
 | `query.rs`, `key.rs`, `arrange.rs` | the query of a view, its sort and group keys, sorting and grouping |
 | `result.rs`, `cell.rs` | the answer types, the cells |
-| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs`, `kanban.rs` | the file, its filters, its formulas, the settings of a cards, a list and a kanban view |
+| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs`, `kanban.rs` | the file, its filters, its formulas, the settings of a cards, a list and a kanban view, and which value of a column can be written back (`kanban.rs`) |
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
 | `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on the work of a query (`scope.rs`), the functions with a pattern (`search.rs`) |
 | `regex.rs`, `regex/` | regular expressions: the limits, the search, the translation of the JavaScript syntax (`translate.rs`); the only place that uses the crate `regex` |
 | `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones, `html` and `escapeHTML` (`html.rs`, which only marks a text as HTML) and those of a text, a list, a number, a date and a pattern |
 | `date.rs`, `error.rs` | dates and durations, the errors |
 
-An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
+An edited cell and a moved card go to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
 frontmatter with `editFrontmatter` in the open editor, or writes the file with
 `replace_text_file`.
 

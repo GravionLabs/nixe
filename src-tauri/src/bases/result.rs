@@ -44,12 +44,19 @@ pub struct BaseGroup {
     pub value: BaseCell,
     /// How many of the rows belong to it; they follow those of the groups before it.
     pub rows: usize,
+    /// What the property of the grouping gets when a card is moved here, as the notes of the group
+    /// write it; `null` for the group without a value. Absent when no card can be moved here or
+    /// from here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub write: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BaseGrouping {
     /// The header of the property the rows are grouped by.
     pub label: String,
+    /// The note property the rows are grouped by; `None` for a `file.` field and a formula.
+    pub property: Option<String>,
     /// The groups in the order they show.
     pub groups: Vec<BaseGroup>,
 }

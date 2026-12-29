@@ -56,6 +56,37 @@
   margin: 0;
 }
 
+/* A card on its way: nothing is selected, and its title follows the pointer. */
+:host(.dragging) .board-scroll {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.board-column li.dragged {
+  opacity: 0.5;
+}
+
+.board-column.drop-target {
+  outline: 2px solid var(--h-primary-color);
+  outline-offset: var(--h-space-1);
+  border-radius: var(--h-border-radius-sm);
+}
+
+.drag-label {
+  position: fixed;
+  z-index: 10;
+  max-width: 260px;
+  padding: var(--h-space-1) var(--h-space-2);
+  overflow: hidden;
+  border: 1px solid var(--h-content-border-color);
+  border-radius: var(--h-border-radius-lg);
+  background: var(--h-content-background);
+  /* The column below the pointer is found through it. */
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A base in a note: see `base.component.css`. Its host is the placeholder of the note, not
    an `app-base` element. */
 :host-context(.embedded) .board-scroll {

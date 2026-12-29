@@ -76,9 +76,13 @@ function guardAnchor(pair: Pair, yamlText: string): void {
   }
 }
 
-/** `key: value` as YAML, one entry, without the trailing newline. A long text is not folded. */
+/**
+ * `key: value` as YAML, one entry, without the trailing newline. A long text is not folded; no value
+ * is a bare `key:`.
+ */
 function entry(key: string, value: unknown): string {
-  return stringify({ [key]: value }, { lineWidth: 0 }).replace(/\n$/, "");
+  const nullStr = value === null ? "" : "null";
+  return stringify({ [key]: value }, { lineWidth: 0, nullStr }).replace(/\n$/, "");
 }
 
 /**

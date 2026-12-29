@@ -24,12 +24,16 @@
   class="board-scroll"
   role="region"
   [attr.aria-label]="name"
+  #board
   [style.--column-width]="kanban.columnWidth + 'px'"
 >
   @for (column of columns; track column.key) {
+    @let place = $index;
     <section
       class="board-column"
       role="region"
+      [class.drop-target]="drag.over() === $index"
+      [attr.data-column]="moves.accepts($index) ? $index : null"
       [attr.aria-label]="column.group ? column.group.value : allCards"
     >
       @if (column.group; as group) {
@@ -39,9 +43,16 @@
       }
       <ul>
         @for (row of column.cards; track row.key) {
-          <li>
+          @let movable = moves.movable(row.path);
+          <li [class.dragged]="drag.dragged()?.path === row.path">
             <app-base-card
+              (pointerdown)="press($event, row, place)"
+              (contextmenu)="contextMenu($event, row.path, cardMenu)"
+              (keydown)="menuKey($event, row.path, cardMenu)"
+              [attr.data-card]="row.path"
               [row]="row"
+              [menuLabel]="movable ? text.cardMenu(row.title) : null"
+              (menu)="openMenu($event, row.path, cardMenu)"
               [settings]="kanban"
               [covers]="covers"
               (opened)="opened.emit($event)"
@@ -55,3 +66,16 @@
     <p class="message" i18n="@@base.noFiles">No files</p>
   }
 </div>
+
+<hx-menu popup [ariaLabel]="text.moveTo()" [model]="menuItems()" #cardMenu />
+
+@if (drag.dragged(); as card) {
+  <div
+    class="drag-label"
+    aria-hidden="true"
+    [style.left.px]="card.x + 12"
+    [style.top.px]="card.y + 12"
+  >
+    {{ card.title }}
+  </div>
+}

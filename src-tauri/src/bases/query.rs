@@ -216,11 +216,30 @@ pub fn query(
                 .collect();
             // Stable, so the rows of a group keep their order.
             matches.sort_by_key(|m| places.get(&m.group).copied());
+            let property = key.source.property();
+            let mut firsts = std::collections::HashMap::<usize, &NoteFile>::new();
+            for m in &matches {
+                firsts.entry(m.group).or_insert(m.note);
+            }
+            // As the first row of the group writes it, else as `groupOrder` does.
+            let write = |group: usize, value: &eval::Value| {
+                let property = property.as_deref()?;
+                if *value == eval::Value::Null {
+                    return Some(serde_json::Value::Null);
+                }
+                let raw = match firsts.get(&group) {
+                    Some(first) => context_of(first).property(property)?.value.clone(),
+                    None => serde_json::to_value(groups.entry(group)?).ok()?,
+                };
+                kanban::writable(raw)
+            };
             Some(BaseGrouping {
                 label: label(&base, &key.id, &key.source),
+                property: property.clone(),
                 groups: ordered
                     .into_iter()
                     .map(|(group, value)| BaseGroup {
+                        write: write(group, &value),
                         value: value_cell(value),
                         rows: sizes.get(&group).copied().unwrap_or(0),
                     })
