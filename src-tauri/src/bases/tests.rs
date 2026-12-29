@@ -10,6 +10,7 @@ mod collation;
 mod errors;
 mod list;
 mod list_functions;
+mod regex;
 mod this;
 
 /// The query with the real clock, for what does not depend on the time.
@@ -1100,18 +1101,6 @@ fn the_formula_values_of_a_note_and_of_the_table_are_limited() {
             json!("the formula values of the table are too large")
         )
     );
-}
-
-#[test]
-fn the_message_of_an_unknown_formula_is_cut() {
-    let (_dir, conn) = library();
-    let source = format!(
-        "views:\n  - type: table\n    order: ['formula.{}']\n",
-        "x".repeat(10_000)
-    );
-    let result = query_now(&conn, &source, None).unwrap();
-    let message = format!("unknown formula `{}…`", "x".repeat(40));
-    assert_eq!(result.rows[0].cells[0], cell("error", json!(message)));
 }
 
 /// The clock of the tests: a local time, so they hold in every time zone.

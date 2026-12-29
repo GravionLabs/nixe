@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::expr::{self, Expr};
+use super::regex::Patterns;
 
 /// Most characters of a message; it can quote a whole file, and every cell may repeat it.
 const MAX_MESSAGE: usize = 300;
@@ -41,6 +42,8 @@ pub struct Formula {
 pub struct Formulas {
     indexes: HashMap<String, usize>,
     list: Vec<Result<Formula, Rc<str>>>,
+    /// The regular expressions the formulas have left for the filters.
+    pub patterns: Patterns,
 }
 
 impl Formulas {
@@ -52,12 +55,15 @@ impl Formulas {
             .map(|(index, (name, _))| (name.clone(), index))
             .collect();
         let mut errors: Vec<Broken> = vec![None; sources.len()];
+        let patterns = Patterns::default();
         let exprs: Vec<Option<Expr>> = sources
             .iter()
             .zip(&mut errors)
             .map(|((name, source), error)| {
                 let parsed = match source {
-                    Some(source) => expr::parse(source).map_err(|e| format!("{e} in `{source}`")),
+                    Some(source) => {
+                        expr::parse(source, &patterns).map_err(|e| format!("{e} in `{source}`"))
+                    }
                     None => Err("the expression must be a text".into()),
                 };
                 parsed
@@ -98,7 +104,11 @@ impl Formulas {
                 (_, error) => Err(error.unwrap_or_else(|| "unknown formula".into())),
             })
             .collect();
-        Formulas { indexes, list }
+        Formulas {
+            indexes,
+            list,
+            patterns,
+        }
     }
 
     /// The index of the formula `name`.

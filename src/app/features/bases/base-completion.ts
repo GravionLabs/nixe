@@ -4,6 +4,7 @@ import type { Pair, Scalar } from "yaml";
 import { isPair, isScalar, parseDocument, visit } from "yaml";
 
 import { listNames } from "./base-list-names";
+import { maskPatterns } from "./base-patterns";
 
 /**
  * Completion and diagnostics for the YAML of a base (#1021). Both are pure functions over the text,
@@ -97,13 +98,14 @@ const METHODS: Record<string, string> = {
   containsAny: "(a, b, …)",
   startsWith: "(a)",
   endsWith: "(a)",
+  matches: "(text)",
   lower: "()",
   title: "()",
   trim: "()",
   reverse: "()",
-  replace: "(a, b)",
+  replace: "(a or /a/, b)",
   slice: "(start, [end])",
-  split: "(separator, [n])",
+  split: "(separator or /a/, [n])",
   repeat: "(n)",
   join: "(separator)",
   flat: "()",
@@ -340,9 +342,10 @@ const FILE_FIELD_SET = new Set(FILE_FIELDS);
 
 /**
  * The names of functions an expression calls that no function of that name exists for: a global
- * one, one of a value, or of `file.`. A call inside a text is not looked at.
+ * one, one of a value, or of `file.`. A call inside a text or a pattern is not looked at.
  */
-export function unknownFunctions(expression: string): { from: number; to: number; name: string }[] {
+export function unknownFunctions(written: string): { from: number; to: number; name: string }[] {
+  const expression = maskPatterns(written);
   const found: { from: number; to: number; name: string }[] = [];
   let i = 0;
   while (i < expression.length) {
