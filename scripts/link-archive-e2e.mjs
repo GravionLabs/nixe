@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // End-to-end check of the screenshot, the PDF and the DOM of a saved link (#1238, #1239, #1998)
-// with a debug build of the app (the screenshot on macOS only): a local page 3000 CSS pixels high
-// with a text that its script writes, rendered by `AppRenderer` in the real web view. Run by
-// pdf-export-e2e.mjs, or alone:
+// with a debug build of the app (the screenshot on macOS and Windows only): a local page 3000 CSS
+// pixels high with a text that its script writes, rendered by `AppRenderer` in the real web view.
+// Run by pdf-export-e2e.mjs, or alone:
 //
 //   pnpm tauri build --debug --no-bundle
 //   node scripts/link-archive-e2e.mjs src-tauri/target/debug/nixe [directory for the files]
@@ -131,10 +131,15 @@ export async function main(binary, keep) {
     });
     check(status === 0, `link archive: the render ended with ${status}`);
     // WebKitGTK makes no snapshot of the hidden window under Xvfb: no screenshot on Linux.
-    for (const name of platform === "darwin" ? ["page.png", "page-2.png"] : []) {
+    for (const name of platform === "linux" ? [] : ["page.png", "page-2.png"]) {
       const image = readPng(readFileSync(join(out, name)));
       const size = `${image.width} x ${image.height}`;
       console.log(`  link archive ${name}: ${size}`);
+      // macOS may write more pixels than points; Windows fixes the scale factor at 1.
+      check(
+        platform !== "win32" || image.width === 1280,
+        `link archive ${name}: ${size}, not 1280 wide`,
+      );
       check(image.height >= 2 * image.width, `link archive ${name}: ${size}, not the full page`);
       check(hasBottomBlock(image), `link archive ${name}: the block at the bottom is missing`);
     }

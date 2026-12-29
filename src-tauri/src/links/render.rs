@@ -7,7 +7,8 @@
 //! file, so the page has no IPC, and it has its own data store (a private session), so it shares
 //! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView
 //! (macOS) makes the screenshot with `takeSnapshot` and the PDF with the silent print of
-//! `pdf_print`; WebView2 (Windows) makes the PDF the same way and has no screenshot yet. All
+//! `pdf_print`; WebView2 (Windows) makes the screenshot with the DevTools protocol and the PDF as
+//! macOS does. All
 //! three give the DOM of the page, for the reader text. A format that a platform cannot render
 //! is logged and skipped.
 //!
@@ -31,16 +32,18 @@ const VIEWPORT_HEIGHT: f64 = 800.0;
 const SETTLE: Duration = Duration::from_millis(1500);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(60);
-/// The screenshot of macOS cuts a higher page here, so the web view stays within what it can draw.
-#[cfg(any(target_os = "macos", test))]
+/// The screenshot of macOS and Windows cuts a higher page here, so the web view stays within what
+/// it can draw.
+#[cfg(any(target_os = "macos", windows, test))]
 const MAX_SNAPSHOT_HEIGHT: f64 = 16384.0;
 /// Time for the layout after the web view got the height of the page, also for images that load
 /// only when they come into view.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 const RELAYOUT: Duration = Duration::from_millis(1000);
-/// Where the window of a screenshot is on macOS: outside every screen. WKWebView draws no more
-/// than the first viewport of a hidden window, also after the view got the height of the page.
-#[cfg(target_os = "macos")]
+/// Where the window of a screenshot is on macOS and Windows: outside every screen. WKWebView
+/// draws no more than the first viewport of a hidden window, also after the view got the height of
+/// the page.
+#[cfg(any(target_os = "macos", windows))]
 const OFF_SCREEN: f64 = -30000.0;
 /// The label prefix of the render windows; no capability file names it.
 pub const WINDOW_PREFIX: &str = "link-render";
@@ -114,7 +117,8 @@ impl AppRenderer {
         Self { app }
     }
 
-    /// `screenshot`: the window is for a screenshot, which on macOS needs it to be drawn.
+    /// `screenshot`: the window is for a screenshot, which on macOS and Windows needs it to be
+    /// drawn.
     fn load(&self, url: &str, screenshot: bool) -> Result<tauri::WebviewWindow, RenderError> {
         use std::sync::atomic::{AtomicU32, Ordering};
         static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -149,11 +153,19 @@ impl AppRenderer {
         } else {
             builder
         };
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
         let _ = screenshot;
         let window = builder
             .build()
             .map_err(|e| RenderError::Failed(e.to_string()))?;
+        // Not through the builder: it drops a position outside every screen on Windows.
+        #[cfg(windows)]
+        if screenshot {
+            if let Err(e) = self::windows::show_off_screen(&window) {
+                let _ = window.destroy();
+                return Err(e);
+            }
+        }
         match rx.recv_timeout(LOAD_TIMEOUT) {
             Ok(()) => {
                 std::thread::sleep(SETTLE);
@@ -238,7 +250,7 @@ fn ask<T: Send + 'static>(
 
 /// The height of the web view for the screenshot: the whole page, at least the viewport and at
 /// most [`MAX_SNAPSHOT_HEIGHT`].
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", windows, test))]
 fn snapshot_height(document: f64) -> f64 {
     document.ceil().clamp(VIEWPORT_HEIGHT, MAX_SNAPSHOT_HEIGHT)
 }
@@ -432,49 +444,13 @@ mod platform {
 mod devtools;
 
 #[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "WebView2 is a COM API, the window styles are Win32"
+)]
 mod windows;
 #[cfg(windows)]
-use windows::{capture, capture_dom};
-
-#[cfg(windows)]
-mod platform {
-    use std::sync::mpsc::Sender;
-
-    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
-    use windows_core::HSTRING;
-
-    use super::RenderError;
-
-    /// Runs on the main thread: calls a method of the DevTools protocol with its parameters as
-    /// JSON; `reply` gets the answer as JSON text.
-    #[expect(unsafe_code, reason = "WebView2 is a COM API")]
-    pub fn call_devtools(
-        webview: tauri::webview::PlatformWebview,
-        method: &str,
-        params: &str,
-        reply: Sender<Result<String, RenderError>>,
-    ) {
-        let done = reply.clone();
-        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
-            move |result: windows_core::Result<()>, answer: String| {
-                let answer = result.map(|()| answer);
-                let _ = done.send(answer.map_err(|e| RenderError::Failed(e.to_string())));
-                Ok(())
-            },
-        ));
-        let (method, params) = (HSTRING::from(method), HSTRING::from(params));
-        // SAFETY: COM calls on the main thread, on the objects of the live web view.
-        let started = unsafe {
-            webview
-                .controller()
-                .CoreWebView2()
-                .and_then(|core| core.CallDevToolsProtocolMethod(&method, &params, &handler))
-        };
-        if let Err(e) = started {
-            let _ = reply.send(Err(RenderError::Failed(e.to_string())));
-        }
-    }
-}
+use self::windows::{capture, capture_dom};
 
 #[cfg(test)]
 mod tests;

@@ -118,6 +118,9 @@ keyring = { version = "3", features = ["windows-native"] }
 # The DOM of a saved link (#2187): a DevTools method of the same WebView2.
 webview2-com = "0.39"
 windows-core = "0.62"
+# The window of the screenshot of a link note (#2189): shown off the screen without focus. The
+# version of `tauri`, whose `hwnd` it takes.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 # The silent PDF export (#599): the print operation of the WKWebView that Tauri uses.
 # The screenshot of a link note (#1239): `takeSnapshot` of the same view, the PNG through AppKit.

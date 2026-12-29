@@ -152,7 +152,7 @@ A page can change or go offline. Nixe can keep a copy of it next to the note:
 | Copy | What it is | Made by |
 |---|---|---|
 | `html` | The page as one file, with its pictures | The app and `nixe clip` |
-| `screenshot` | A picture of the whole page | The app on macOS and Linux |
+| `screenshot` | A picture of the whole page | The app on macOS, Linux and Windows |
 | `pdf` | The page as a PDF | The app on macOS, Linux and Windows |
 
 Copies are off at first. To turn them on:
