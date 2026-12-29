@@ -28,7 +28,7 @@ const result: BaseResult = {
 describe("viewRows", () => {
   it("puts the heading of a group before its rows and names the file of a row", () => {
     const [group, row] = viewRows(result, new Map(), false);
-    expect(group!.group).toEqual({ label: "Kind", value: "book", count: 1 });
+    expect(group!.group).toEqual({ label: "Kind", value: "book", count: 1, summaries: null });
     expect(row!.title).toBe("Dune");
     expect(row!.cells[0]!.note).toBe("sub/Dune.md");
     expect(row!.properties.map((p) => p.label)).toEqual(["Count"]);

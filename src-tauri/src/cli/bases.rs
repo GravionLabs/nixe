@@ -157,6 +157,7 @@ mod tests {
                 })
                 .collect(),
             grouping,
+            summaries: None,
             cards: None,
             list: None,
             kanban: None,
@@ -205,6 +206,7 @@ mod tests {
                 value,
             },
             rows,
+            summaries: None,
         };
         let grouping = BaseGrouping {
             label: "State".into(),

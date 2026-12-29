@@ -38,7 +38,7 @@ import { BaseLinks } from "./base-links";
 import { BaseListComponent } from "./base-list.component";
 import { BaseNoteNaming } from "./base-note-naming";
 import { BaseRename, baseStem } from "./base-rename";
-import { FILE_NAME, viewRows } from "./base-rows";
+import { FILE_NAME, viewRows, viewSummaries } from "./base-rows";
 import type { ViewRow } from "./base-rows";
 import { BaseSorting } from "./base-sorting";
 import { onRequest } from "./base-source-requests";
@@ -247,6 +247,7 @@ export class BaseComponent {
     element: this.element.nativeElement,
     injector: inject(Injector),
   });
+  protected readonly summaries = computed(() => viewSummaries(this.result()?.summaries));
   protected readonly labels = computed(() => (this.result()?.columns ?? []).map((c) => c.label));
   protected readonly rows = computed<ViewRow[]>(() => {
     const result = this.result();

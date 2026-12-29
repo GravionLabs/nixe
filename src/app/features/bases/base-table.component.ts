@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from "@angular/common";
 import {
   Component,
   type ElementRef,
@@ -17,6 +18,7 @@ import {
   HxMenu,
   HxPopover,
   HxTableBody,
+  HxTableFooter,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
 
@@ -26,7 +28,7 @@ import type { BaseCellEdits } from "./base-cell-edits";
 import type { BaseColumnArrange } from "./base-column-arrange";
 import type { BaseColumnPicker } from "./base-column-picker";
 import type { BaseNoteNaming } from "./base-note-naming";
-import type { ViewRow } from "./base-rows";
+import type { ViewRow, ViewSummary } from "./base-rows";
 import type { BaseSorting } from "./base-sorting";
 import { baseText } from "./base-texts";
 import { BaseValueComponent } from "./base-value.component";
@@ -45,7 +47,9 @@ import { BaseValueComponent } from "./base-value.component";
     HxMenu,
     HxPopover,
     HxTableBody,
+    HxTableFooter,
     HxTooltip,
+    NgTemplateOutlet,
   ],
   templateUrl: "./base-table.component.html",
   styleUrl: "./base-table.component.css",
@@ -57,6 +61,8 @@ import { BaseValueComponent } from "./base-value.component";
 })
 export class BaseTableComponent {
   @Input({ required: true }) rows!: ViewRow[];
+  /** One entry per column over all rows, shown below them; null without summaries. */
+  @Input() summaries: (ViewSummary | null)[] | null = null;
   @Input({ required: true }) columns!: HxColumn[];
   /** The name of the base: the label of the table. */
   @Input({ required: true }) name!: string;
@@ -75,6 +81,15 @@ export class BaseTableComponent {
   private readonly noteInput = viewChild<ElementRef<HTMLInputElement>>("noteInput");
   protected readonly text = baseText;
   protected readonly stemOf = (path: string): string => basename(path).replace(/\.md$/iu, "");
+
+  /**
+   * The columns the heading of a group spans: up to the first one with a summary, which stands
+   * in a cell of its own unless it is the first column.
+   */
+  protected headingSpan(summaries: (ViewSummary | null)[] | null): number {
+    const first = summaries?.findIndex((summary) => summary !== null) ?? -1;
+    return first < 0 ? this.columns.length : Math.max(first, 1);
+  }
 
   constructor() {
     effect(() => {
