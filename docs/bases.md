@@ -683,9 +683,36 @@ An entry is a text. Quote an expression that YAML would read as something else: 
   spaces or `-` needs the bracket form. A property written as `YYYY-MM-DD`, optionally with a time,
   is a [date](#dates-and-durations).
 - [Formulas](#formulas): `formula.total`, `formula["my total"]`.
+- [Items and fields](#items-and-fields) of a value: `tags[0]`, `address.city`.
 - [Functions](#functions), global ones (`max(a, b)`) and those of a value (`title.lower()`).
 - Operators, tightest first: `!` and unary `-`; `*` `/` `%`; `+` `-`; `<` `<=` `>` `>=`;
   `==` `!=`; `&&`; `||`. Parentheses group.
+
+### Items and fields
+
+`[…]` with a number reads an item of a list by its position, counted from 0: `tags[0]`,
+`file.name.split(" - ")[1]`. A position that is not there, a negative one or one that is no whole
+number gives no value.
+
+A mapping of the frontmatter, and `file.properties`, is an object. `.name` or `["name"]` reads its
+field:
+
+```yaml
+formulas:
+  city: address.city # also address["city"] and note.address.city
+  status: file.properties.status
+  ends: events.map(value.endTime) # events: [{endTime: "10:00"}]
+```
+
+- The exact name wins over one that differs in case only. A field that is not there gives no value,
+  as do an item and a field of a missing value.
+- On an object every name is a field, so a field `length` or `year` is that field, and one that is not
+  there has no value. On texts, lists and dates `length`, `year` and the other fields keep their
+  meaning.
+- A field a value does not have (`status.size` on a text), and `[…]` with a number on a value that is
+  no list, is an [error](#errors). A misspelled field is found when a note is evaluated, so in a filter
+  the message names the note.
+- A date inside a mapping or in `file.properties` is a text; `date()` reads it.
 
 ### This
 
@@ -784,6 +811,12 @@ negative (`(-5).abs()`).
 | `n.round([digits])` | Rounded to a whole number or to `digits` decimal places; a half goes up |
 | `n.toFixed(digits)` | A text with exactly `digits` decimal places |
 | `n.isEmpty()` | Whether there is no number |
+
+| Object | Value |
+| --- | --- |
+| `o.keys()` | The names of its fields |
+| `o.values()` | The values of its fields, in the order of `keys()` |
+| `o.isEmpty()` | Whether it has no field |
 
 | Date | Value |
 | --- | --- |
@@ -989,7 +1022,7 @@ silently sorted or cut wrongly:
 - `summaries` of the base and of the view
 - columns of unknown `file.` fields, and a `sort`, `groupBy` or `image` by one
 
-In filters and formulas, access to an item or a field (`x[0]`, `value.name`), other functions (`html`, `image`, `icon`, `random`, object functions), look-around in [regular expressions](#regular-expressions) and other fields of values
+In filters and formulas, other functions (`html`, `image`, `icon`, `random`), look-around in [regular expressions](#regular-expressions) and other fields of values
 are not supported: they are [errors](#errors).
 
 Other keys are ignored. Other view types, a form that changes the definition (only its
