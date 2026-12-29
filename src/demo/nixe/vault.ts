@@ -24,6 +24,7 @@ import type {
 } from "../../app/core/file/backend";
 
 import { MAX_HITS, searchNotes } from "./search";
+import { valueMatches } from "./properties";
 
 const WIKILINK = /(!?)\[\[([^\]|#^]+)(?:#([^\]|^]*))?(?:\^([^\]|]*))?(?:\|([^\]]*))?\]\]/g;
 const TAG = /(?:^|\s)#([A-Za-z][\w/-]*)/g;
@@ -201,18 +202,12 @@ export class DemoVault {
    * those whose value equals it (case-insensitive) or, for a list, contains it.
    */
   notesByProperty(key: string, value: string | null): PropertyMatch[] {
-    const wanted = value?.toLowerCase() ?? null;
-    const matches = (v: unknown): boolean =>
-      Array.isArray(v)
-        ? v.some(matches)
-        : (typeof v === "string" || typeof v === "number" || typeof v === "boolean") &&
-          String(v).toLowerCase() === wanted;
     const out: PropertyMatch[] = [];
     for (const path of this.notePaths()) {
       const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(this.read(`${this.root}/${path}`));
       const data = (frontmatter ? parse(frontmatter[1]!) : null) as Record<string, unknown> | null;
       const found = Object.entries(data ?? {}).find(([k]) => k.toLowerCase() === key.toLowerCase());
-      if (!found || (wanted !== null && !matches(found[1]))) continue;
+      if (!found || (value !== null && !valueMatches(found[1], value))) continue;
       out.push({ path, title: this.title(path), value: found[1] });
     }
     return out;

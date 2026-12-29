@@ -10,6 +10,8 @@ use crate::diacritics::fold_match;
 
 pub use super::query::{parse_query, Expr, Leaf};
 use super::query_eval::matching;
+use super::read::value_matches;
+use super::{tags::fold_case, NOT_HIGHLIGHT};
 
 /// Notes returned per search.
 pub const MAX_HITS: usize = 50;
@@ -208,7 +210,40 @@ fn answer(
             Ok(possible.clone())
         }
         Leaf::Root(_) => Ok(HashSet::new()),
+        Leaf::Property { name, value } => with_property(conn, name, value.as_deref()),
     }
+}
+
+/// The notes with the property `name` and, when given, the `value`; highlight files have none.
+fn with_property(
+    conn: &Connection,
+    name: &str,
+    value: Option<&str>,
+) -> rusqlite::Result<HashSet<i64>> {
+    let sql = format!(
+        "SELECT p.note_id, p.key, p.value FROM properties p JOIN notes n ON n.id = p.note_id \
+         WHERE {NOT_HIGHLIGHT}"
+    );
+    let mut statement = conn.prepare_cached(&sql)?;
+    let mut rows = statement.query([])?;
+    let mut found = HashSet::new();
+    // The names are compared here: SQLite folds the case of ASCII letters only.
+    while let Some(row) = rows.next()? {
+        if fold_case(&row.get::<_, String>(1)?) != name {
+            continue;
+        }
+        let matches = match value {
+            Some(wanted) => {
+                let raw: String = row.get(2)?;
+                value_matches(&serde_json::from_str(&raw).unwrap_or_default(), wanted)
+            }
+            None => true,
+        };
+        if matches {
+            found.insert(row.get(0)?);
+        }
+    }
+    Ok(found)
 }
 
 fn ids(conn: &Connection, sql: &str, args: impl Params) -> rusqlite::Result<HashSet<i64>> {

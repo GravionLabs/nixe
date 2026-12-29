@@ -1973,6 +1973,8 @@
     "search.operator.or": "either of two terms, for example tea OR coffee",
     "search.operator.exclude": "without what follows, for example -draft or -tag:#old",
     "search.operator.group": "group terms in parentheses, for example (tea OR coffee) cake",
+    "search.operator.property": "notes with a property in the frontmatter, for example [status]",
+    "search.operator.propertyValue": "notes with this value of a property, for example [status:done]",
     "search.operator.phrase": "an exact phrase",
     "search.operator.root": "notes of one folder of the workspace, for example root:Wiki",
     "search.title": "Search",

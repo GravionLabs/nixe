@@ -1416,6 +1416,8 @@
     "search.results.aria": "Ergebnisse",
     "search.operator.tag": "Notizen mit einem Tag, verschachtelte Tags eingeschlossen",
     "search.operator.path": "Notizen in einem Ordner, zum Beispiel path:work/",
+    "search.operator.property": "Notizen mit einer Eigenschaft im Frontmatter, zum Beispiel [status]",
+    "search.operator.propertyValue": "Notizen mit diesem Wert einer Eigenschaft, zum Beispiel [status:done]",
     "search.operator.phrase": "eine genaue Wortfolge",
     "search.operator.file": "Notizen, deren Dateiname den Text enthält, zum Beispiel file:meeting",
     "search.operator.or": "einer von zwei Begriffen, zum Beispiel Tee OR Kaffee",

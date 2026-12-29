@@ -1,5 +1,12 @@
-/** The operators the help of the Search view lists: what is inserted, and what it does. */
-export function searchOperators(): readonly { insert: string; text: string }[] {
+/** An operator of the help: what it inserts, what it shows when that differs, what it does. */
+export interface SearchOperator {
+  insert: string;
+  label?: string;
+  text: string;
+}
+
+/** The operators the help of the Search view lists. */
+export function searchOperators(): readonly SearchOperator[] {
   return [
     {
       insert: "tag:#",
@@ -26,11 +33,21 @@ export function searchOperators(): readonly { insert: string; text: string }[] {
       text: $localize`:@@search.operator.group:group terms in parentheses, for example (tea OR coffee) cake`,
     },
     { insert: '""', text: $localize`:@@search.operator.phrase:an exact phrase` },
+    {
+      insert: "[",
+      label: "[property]",
+      text: $localize`:@@search.operator.property:notes with a property in the frontmatter, for example [status]`,
+    },
+    {
+      insert: "[",
+      label: "[property:value]",
+      text: $localize`:@@search.operator.propertyValue:notes with this value of a property, for example [status:done]`,
+    },
   ];
 }
 
 /** Offered while the workspace has several folders. */
-export function rootOperator(): { insert: string; text: string } {
+export function rootOperator(): SearchOperator {
   return {
     insert: "root:",
     text: $localize`:@@search.operator.root:notes of one folder of the workspace, for example root:Wiki`,

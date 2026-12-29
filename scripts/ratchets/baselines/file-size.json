@@ -77,7 +77,7 @@
   "src/app/features/viewer/viewer-link-highlights.spec.ts": 526,
   "src/app/features/viewer/viewer.component.ts": 865,
   "src/demo/nixe/demo.ts": 542,
-  "src/demo/nixe/vault.ts": 517,
+  "src/demo/nixe/vault.ts": 512,
   "src/styles.scss": 941,
   "src/testing/ios-release-scripts.spec.ts": 600,
   "test/skills/vault/vault-setup.test.ts": 837
