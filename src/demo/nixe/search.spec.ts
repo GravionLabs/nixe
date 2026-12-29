@@ -44,6 +44,23 @@ describe("the search of the demo backend", () => {
   });
 });
 
+describe("line: and section: in the demo backend", () => {
+  const note = {
+    path: "n.md",
+    title: "n",
+    text: "dog alone\n# Pets\nthe dog\nand the cat\n```\n# no\n```\n## Other\ndog cat",
+  };
+  const lines = (query: string): number[] =>
+    searchNotes([note], query, null).flatMap((hit) => hit.snippets.map((s) => s.line));
+
+  it("marks the lines that satisfy them", () => {
+    expect(lines("line:(dog cat)")).toEqual([9]);
+    expect(lines("section:(the cat)")).toEqual([3, 4]);
+    expect(lines("line:(dog cat) alone")).toEqual([1, 9]);
+    expect(lines("alone -line:(dog fish)")).toEqual([1]);
+  });
+});
+
 interface Fixture {
   notes: { path: string; text: string }[];
   cases: { query: string; paths: string[] }[];

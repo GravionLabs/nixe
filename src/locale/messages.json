@@ -1985,6 +1985,8 @@
     "search.operator.group": "group terms in parentheses, for example (tea OR coffee) cake",
     "search.operator.property": "notes with a property in the frontmatter, for example [status]",
     "search.operator.propertyValue": "notes with this value of a property, for example [status:done]",
+    "search.operator.line": "notes with a line that holds all terms, for example line:(mix flour)",
+    "search.operator.section": "notes with a section, from one heading to the next, that holds all terms",
     "search.operator.phrase": "an exact phrase",
     "search.operator.root": "notes of one folder of the workspace, for example root:Wiki",
     "search.title": "Search",

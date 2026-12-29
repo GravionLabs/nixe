@@ -1,6 +1,6 @@
 // The search of the demo backend: the rules of the core (src-tauri/src/index/query.rs) over the
 // text of the notes. No ranking: the hits keep the order of the notes.
-import type { SearchTerm } from "../../app/core/index/search-query";
+import type { SearchExpr, SearchTerm } from "../../app/core/index/search-query";
 import {
   parseSearchQuery,
   satisfies,
@@ -47,6 +47,60 @@ function ranges(haystack: Word[], term: SearchTerm): [number, number][] {
   });
 }
 
+const HEADING = /^ {0,3}#{1,6}[ \t]+(?!#+[ \t]*$)\S/u;
+
+/**
+ * The sections of a note as line numbers: the text before the first heading and each heading with
+ * the lines up to the next one; the frontmatter is in none. A `#` line in a fence is no heading
+ * (the core also knows fences in quotes and lists).
+ */
+function sections(text: string): number[][] {
+  const lines = text.split("\n");
+  const first = /^---\n[\s\S]*?\n(?:---|\.\.\.)(?:\n|$)/u.exec(text)?.[0].split("\n").length ?? 1;
+  const out: number[][] = [[]];
+  let fence = "";
+  for (let i = first - 1; i < lines.length; i++) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/u.exec(lines[i]!)?.[1] ?? "";
+    if (fence) {
+      if (marker.startsWith(fence) && lines[i]!.trim() === marker) fence = "";
+    } else if (marker) {
+      fence = marker;
+    } else if (HEADING.test(lines[i]!)) {
+      out.push([]);
+    }
+    out.at(-1)!.push(i);
+  }
+  return out;
+}
+
+/** Whether the lines `piece` satisfy `inner`; a piece without a word satisfies nothing. */
+function pieceMatches(inner: SearchExpr, lines: string[], piece: number[]): boolean {
+  const haystack = piece.flatMap((i) => words(lines[i]!));
+  return (
+    haystack.length > 0 &&
+    satisfies(
+      inner,
+      (leaf) =>
+        leaf.kind === "text" && (!!leaf.term.ignored || ranges(haystack, leaf.term).length > 0),
+    )
+  );
+}
+
+type Scoped = Extract<SearchExpr, { kind: "line" | "section" }>;
+
+/** The pieces of a note that satisfy a `line:` or `section:`. */
+function matchingPieces({ kind, inner }: Scoped, text: string): number[][] {
+  const lines = text.split("\n");
+  const pieces = kind === "line" ? lines.map((_, i) => [i]) : sections(text);
+  return pieces.filter((piece) => pieceMatches(inner, lines, piece));
+}
+
+/** The leaves that are not below a "not". */
+function leaves(expr: SearchExpr): SearchExpr[] {
+  if (expr.kind === "all" || expr.kind === "any") return expr.parts.flatMap(leaves);
+  return expr.kind === "not" ? [] : [expr];
+}
+
 /** The tags of a note: `#name` in the text and `tags:` of the frontmatter. */
 function tags(text: string): string[] {
   const inline = [...text.matchAll(/(?:^|\s)#([A-Za-z][\w/-]*)/g)].map((m) => m[1]!);
@@ -87,7 +141,8 @@ export function searchNotes(
 ): (DemoNote & { snippets: { line: number; text: string }[] })[] {
   const expr = searchedExpr(parseSearchQuery(input), root !== null);
   if (!expr) return [];
-  const terms = searchTerms(expr);
+  const wanted = leaves(expr);
+  const plain = wanted.flatMap((leaf) => (leaf.kind === "text" ? [leaf.term] : []));
   return notes.flatMap((note) => {
     const haystack = words(`${note.title}\n${note.text}`);
     const noted = tags(note.text);
@@ -107,12 +162,24 @@ export function searchNotes(
           return leaf.value === root?.toLowerCase();
         case "property":
           return hasProperty(note, leaf.name, leaf.value);
+        case "line":
+        case "section":
+          return matchingPieces(leaf, note.text).length > 0;
         default:
           return false;
       }
     });
     if (!matches) return [];
+    // The terms of a scope are marked in the pieces that satisfy it only.
+    const scopedTerms = new Map<number, SearchTerm[]>();
+    for (const leaf of wanted) {
+      if (leaf.kind !== "line" && leaf.kind !== "section") continue;
+      for (const i of matchingPieces(leaf, note.text).flat()) {
+        scopedTerms.set(i, [...(scopedTerms.get(i) ?? []), ...searchTerms(leaf.inner)]);
+      }
+    }
     const snippets = note.text.split("\n").flatMap((line, i) => {
+      const terms = [...plain, ...(scopedTerms.get(i) ?? [])];
       const text = terms.length ? mark(line, terms) : null;
       return text === null ? [] : [{ line: i + 1, text }];
     });
