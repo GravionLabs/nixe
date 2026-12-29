@@ -14,7 +14,7 @@ const openPath = vi.fn();
 
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { isPdfPath, isReaderPath } from "../../core/markdown/paths";
-import { BaseComponent } from "../bases/base.component";
+import { BaseLinks } from "../bases/base-links";
 import { EditorComponent } from "../editor/editor.component";
 import { ViewerComponent } from "../viewer/viewer.component";
 import { linkClicksOf, readerTabsOf, wikilinkClick } from "../../../testing/link-click-stand";
@@ -219,8 +219,16 @@ describe("a click on an embed of a PDF", () => {
 
 describe("a row of a base that is a PDF", () => {
   it("opens the PDF tab, not the system app", async () => {
-    const self = stand(BaseComponent);
-    await (BaseComponent.prototype as any).open.call(self, "Papers/Study.PDF");
+    const self = stand(BaseLinks);
+    const links = new BaseLinks(
+      self.workspace.vaultRoot,
+      self.tabs,
+      self.readers,
+      { previewTabs: () => true } as any,
+      self.opener,
+      self.tabs.notice,
+    );
+    await links.open("Papers/Study.PDF");
     expect(self.pdfs.open).toHaveBeenCalledWith("/v/Papers/Study.PDF");
     expect(openPath).not.toHaveBeenCalled();
     expect(self.tabs.openPreview).not.toHaveBeenCalled();
