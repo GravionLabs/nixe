@@ -7,6 +7,11 @@
   color: var(--h-text-muted-color);
 }
 
+.board-tools {
+  flex: none;
+  padding: var(--h-space-2) var(--h-space-3) 0;
+}
+
 /* The board scrolls sideways, each column on its own. */
 .board-scroll {
   box-sizing: border-box;

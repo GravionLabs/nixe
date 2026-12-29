@@ -10,6 +10,7 @@ import type {
   RenameView,
   DuplicateView,
   SetViewType,
+  SetGroupBy,
   BaseEdit,
 } from "./base-edit-types";
 import { FILE_NAME } from "./base-edit-types";
@@ -53,6 +54,7 @@ export function expectedBase(before: unknown, edit: Exclude<BaseEdit, DuplicateV
   if (edit.kind === "hideColumn" || edit.kind === "moveColumn") return withOrder(before, edit);
   if (edit.kind === "addView" || edit.kind === "renameView" || edit.kind === "setViewType")
     return withView(before, edit);
+  if (edit.kind === "setGroupBy") return withGroupBy(before, edit);
   if (edit.kind === "deleteView") return withoutView(before, edit.view);
   if (edit.kind === "setSort")
     return withKey(before, edit.view, "sort", edit.sort.length ? edit.sort : undefined);
@@ -77,6 +79,29 @@ export function withKey(before: unknown, index: number, key: string, value: unkn
   copy[index] = value === undefined ? rest : { ...rest, [key]: value };
   root["views"] = copy;
   return root;
+}
+
+/** Whether two names of `groupBy` mean the same property: `note.x` is `x`. */
+export function sameProperty(a: unknown, b: string): boolean {
+  const plain = (name: string): string => name.replace(/^note\./, "");
+  return typeof a === "string" && plain(a) === plain(b);
+}
+
+export function withGroupBy(before: unknown, edit: SetGroupBy): unknown {
+  const views = isRecord(before) ? before["views"] : null;
+  const view: unknown = Array.isArray(views) ? views[edit.view] : null;
+  if (!isRecord(view)) return null;
+  const old = isRecord(view["groupBy"]) ? view["groupBy"] : {};
+  // Obsidian once wrote the property as `column`; it is renamed.
+  const { column, property, direction, ...others } = old;
+  const same = sameProperty(property ?? column, edit.property);
+  const groupBy = {
+    ...others,
+    property: same && property !== undefined ? property : edit.property,
+    direction: direction ?? "ASC",
+  };
+  const next = withKey(before, edit.view, "groupBy", groupBy);
+  return same ? next : withKey(next, edit.view, "groupOrder", undefined);
 }
 
 export function withView(before: unknown, edit: AddView | RenameView | SetViewType): unknown {

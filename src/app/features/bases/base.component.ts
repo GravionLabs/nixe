@@ -32,6 +32,7 @@ import { BaseEmbed } from "./base-embed";
 import { baseFilters, baseFormulas, baseSort } from "./base-edit-read";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { BaseFiltering } from "./base-filtering";
+import { BaseGroupPicker } from "./base-group-picker";
 import { BaseKanbanComponent } from "./base-kanban.component";
 import { BaseLinks } from "./base-links";
 import { BaseListComponent } from "./base-list.component";
@@ -180,6 +181,7 @@ export class BaseComponent {
   private readonly writer = new BaseWriter(() => this.file(), this.source);
   protected readonly columnFailure = this.writer.columnFailure;
   protected readonly picker = new BaseColumnPicker(this.result, this.active, this.writer);
+  protected readonly groupPicker = new BaseGroupPicker(this.picker, this.active, this.writer);
   protected readonly filtering = new BaseFiltering(
     () => this.workspace.vaultRoot(),
     this.active,

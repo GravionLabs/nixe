@@ -84,6 +84,22 @@ describe("BaseComponent in a note", () => {
     }
   });
 
+  it("offers no Group by on a board in a base block or an embed", async () => {
+    fakeBackend(async () => ({
+      ...table("Dune"),
+      kanban: { image: false, imageFit: "cover", imageAspectRatio: 1, columnWidth: 300 },
+    }));
+    for (const block of [
+      { source: "views:\n  - type: kanban\n", note: "/vault/Home.md", choice: choice() },
+      { embed: "Library.base", note: "/vault/Home.md", choice: choice() },
+    ]) {
+      const { fixture, el } = renderBlock(block, ["Library.base", "Home.md"]);
+      await settle(fixture);
+      expect(el.querySelector("app-base-kanban")).not.toBeNull();
+      expect(el.querySelector(".group-by")).toBeNull();
+    }
+  });
+
   it("keeps a clicked sort as a choice of the moment in a block, and writes no file", async () => {
     const queries: (BaseSort | null)[] = [];
     fakeBackend(async (_source, _view, sort) => {
