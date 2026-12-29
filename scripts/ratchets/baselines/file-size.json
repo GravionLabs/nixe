@@ -17,7 +17,6 @@
   "src-tauri/src/links/collections.rs": 598,
   "src-tauri/src/links/import/mod.rs": 569,
   "src-tauri/src/links/note.rs": 507,
-  "src-tauri/src/links/render.rs": 765,
   "src-tauri/src/mcp.rs": 548,
   "src-tauri/src/mcp_write.rs": 622,
   "src-tauri/src/native_host.rs": 537,

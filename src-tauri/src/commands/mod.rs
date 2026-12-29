@@ -200,7 +200,7 @@ macro_rules! command_handler {
             index::health_commands::vault_health,
             index::commands::check_dead_links,
             #[cfg(desktop)]
-            links::render::clip_link,
+            links::clip_command::clip_link,
             #[cfg(desktop)]
             links::queue::archive_link_again,
             commands::watch::watch_file,
