@@ -2,65 +2,66 @@
 //! `path:`, `file:` and `root:`. Everything else is text: every word and phrase is quoted before
 //! it reaches FTS5, so no input can break a `MATCH` expression.
 
-/// A user query split into its parts.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Query {
-    /// FTS5 `MATCH` expression; `None` when the query has no text terms.
-    pub fts: Option<String>,
-    /// Lower-cased words and phrases to highlight.
-    pub terms: Vec<String>,
-    /// `tag:` operands without `#`, case-folded.
-    pub tags: Vec<String>,
-    /// `path:` operands: a vault-relative prefix.
-    pub paths: Vec<String>,
-    /// `file:` operands, lower-cased: parts of the file name.
-    pub files: Vec<String>,
-    /// `root:` operands (#117): names of workspace roots, lower-cased. A search in one vault
-    /// ignores them; a workspace search keeps only the notes of the named roots.
-    pub roots: Vec<String>,
-    /// The terms with a leading minus.
-    pub not: Excluded,
+/// What a query asks of a note: leaves, combined.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Expr {
+    /// Every part; without parts, every note.
+    All(Vec<Expr>),
+    /// At least one of the parts.
+    Any(Vec<Expr>),
+    Not(Box<Expr>),
+    Leaf(Leaf),
 }
 
-/// What a note must not match.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Excluded {
-    /// FTS5 `MATCH` expression of the excluded words and phrases: a note matching it is left out.
-    pub fts: Option<String>,
-    pub tags: Vec<String>,
-    pub paths: Vec<String>,
-    pub files: Vec<String>,
-    pub roots: Vec<String>,
+/// One question to the index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Leaf {
+    Text(Term),
+    /// A `tag:` operand without `#`, case-folded.
+    Tag(String),
+    /// A `path:` operand: a vault-relative prefix.
+    Path(String),
+    /// A `file:` operand, lower-cased: a part of the file name.
+    File(String),
+    /// A `root:` operand (#117): the name of a workspace root, lower-cased.
+    Root(String),
 }
 
-impl Query {
-    /// Whether there is nothing to look for: excluded terms alone find nothing.
-    pub fn is_empty(&self) -> bool {
-        !self.has_note_terms() && self.roots.is_empty()
-    }
+/// A word or phrase as it enters a `MATCH` expression and as it is highlighted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Term {
+    pub fts: String,
+    /// Lower-cased.
+    pub highlight: String,
+    /// A phrase without a word beside other words: it keeps every note, as FTS5 drops it from an
+    /// implicit `AND`.
+    pub ignored: bool,
+}
 
-    /// Whether there is something to look for in one vault, where `root:` says nothing.
-    pub(super) fn has_note_terms(&self) -> bool {
-        self.fts.is_some()
-            || !self.tags.is_empty()
-            || !self.paths.is_empty()
-            || !self.files.is_empty()
-    }
-
-    /// Whether the `root:` operands keep the root `name`; without any, every root stays.
-    pub(super) fn names_root(&self, name: &str) -> bool {
-        let named = |roots: &[String]| roots.iter().any(|n| name.eq_ignore_ascii_case(n));
-        (self.roots.is_empty() || named(&self.roots)) && !named(&self.not.roots)
-    }
-
-    /// Whether the `file:` operands keep the note at `path`.
-    pub(super) fn keeps_file(&self, path: &str) -> bool {
-        if self.files.is_empty() && self.not.files.is_empty() {
-            return true;
+impl Expr {
+    /// The words and phrases the query looks for: those that are not below a "not".
+    pub fn terms(&self) -> Vec<&Term> {
+        match self {
+            Expr::All(parts) | Expr::Any(parts) => parts.iter().flat_map(Expr::terms).collect(),
+            Expr::Leaf(Leaf::Text(term)) => vec![term],
+            Expr::Leaf(_) | Expr::Not(_) => Vec::new(),
         }
-        let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
-        self.files.iter().all(|f| name.contains(f))
-            && !self.not.files.iter().any(|f| name.contains(f))
+    }
+
+    /// The expression for a search of one vault, where `root:` says nothing; `None` when nothing
+    /// else is left.
+    pub(super) fn without_roots(&self) -> Option<Expr> {
+        let kept = |parts: &[Expr]| {
+            let kept: Vec<Expr> = parts.iter().filter_map(Expr::without_roots).collect();
+            (!kept.is_empty()).then_some(kept)
+        };
+        match self {
+            Expr::All(parts) => kept(parts).map(Expr::All),
+            Expr::Any(parts) => kept(parts).map(Expr::Any),
+            Expr::Not(part) => part.without_roots().map(|p| Expr::Not(Box::new(p))),
+            Expr::Leaf(Leaf::Root(_)) => None,
+            Expr::Leaf(leaf) => Some(Expr::Leaf(leaf.clone())),
+        }
     }
 }
 
@@ -72,12 +73,6 @@ struct Token {
     negated: bool,
 }
 
-/// A word or phrase as it enters a `MATCH` expression and as it is highlighted.
-struct Term {
-    fts: String,
-    highlight: String,
-}
-
 /// The word or phrase of a token; `None` for an operand and for a token without anything to find.
 fn text_term(token: &Token) -> Option<Term> {
     if token.quoted {
@@ -85,6 +80,7 @@ fn text_term(token: &Token) -> Option<Term> {
         return (!words.is_empty()).then(|| Term {
             fts: format!("\"{}\"", words.replace('"', "\"\"")),
             highlight: words.to_lowercase(),
+            ignored: false,
         });
     }
     if ["tag:", "path:", "file:", "root:"]
@@ -97,6 +93,7 @@ fn text_term(token: &Token) -> Option<Term> {
     word.chars().any(char::is_alphanumeric).then(|| Term {
         fts: format!("\"{word}\"*"),
         highlight: word.to_lowercase(),
+        ignored: false,
     })
 }
 
@@ -104,11 +101,12 @@ fn text_term(token: &Token) -> Option<Term> {
 /// text"` matches exactly as a phrase, an upper-case `OR` between two of them asks for either, and
 /// `tag:#name`, `path:folder/`, `file:name` and `root:name` (a workspace root;
 /// `root:"two words"`) narrow the result. A leading minus excludes what follows it.
-pub fn parse_query(input: &str) -> Query {
-    let mut q = Query::default();
+pub fn parse_query(input: &str) -> Expr {
     // Each group is one term, or the terms an `OR` joins; a note matches every group.
-    let mut groups: Vec<Vec<String>> = Vec::new();
-    let mut excluded: Vec<String> = Vec::new();
+    let mut groups: Vec<Vec<Term>> = Vec::new();
+    // A note is in one of the named roots, so they are alternatives; all else is asked together.
+    let mut roots: Vec<Expr> = Vec::new();
+    let mut narrowed: Vec<Expr> = Vec::new();
     let tokens = tokenize(input);
     let mut tokens = tokens.iter().peekable();
     // Whether the last token was a term that is looked for, so an `OR` can follow it.
@@ -118,89 +116,88 @@ pub fn parse_query(input: &str) -> Query {
             let next = tokens.peek().filter(|t| !t.negated);
             if let (Some(term), Some(group)) = (next.and_then(|t| text_term(t)), groups.last_mut())
             {
-                group.push(term.fts);
-                q.terms.push(term.highlight);
+                group.push(term);
                 tokens.next();
                 continue;
             }
         }
         after_term = false;
-        if let Some(term) = text_term(token) {
-            if token.negated {
-                excluded.push(term.fts);
-            } else {
-                groups.push(vec![term.fts]);
-                q.terms.push(term.highlight);
+        let leaf = if let Some(term) = text_term(token) {
+            if !token.negated {
+                groups.push(vec![term]);
                 after_term = true;
+                continue;
             }
-        } else if !token.quoted {
-            operand(&mut q, &token.text, token.negated);
+            Leaf::Text(term)
+        } else {
+            match (!token.quoted).then(|| operand(&token.text)).flatten() {
+                Some(leaf) => leaf,
+                None => continue,
+            }
+        };
+        let is_root = matches!(leaf, Leaf::Root(_));
+        let leaf = Expr::Leaf(leaf);
+        if token.negated {
+            narrowed.push(Expr::Not(Box::new(leaf)));
+        } else if is_root {
+            roots.push(leaf);
+        } else {
+            narrowed.push(leaf);
         }
     }
-    q.fts = match_all(&groups);
-    q.not.fts = (!excluded.is_empty()).then(|| excluded.join(" OR "));
-    q
+    ignore_wordless(&mut groups);
+    let mut parts = Vec::new();
+    if !roots.is_empty() {
+        parts.push(any_of(roots));
+    }
+    parts.extend(groups.into_iter().map(|group| {
+        any_of(
+            group
+                .into_iter()
+                .map(|t| Expr::Leaf(Leaf::Text(t)))
+                .collect(),
+        )
+    }));
+    parts.extend(narrowed);
+    Expr::All(parts)
 }
 
-/// Adds the operand of `tag:`, `path:`, `file:` or `root:`; an empty one says nothing.
-fn operand(q: &mut Query, token: &str, negated: bool) {
-    let (list, value) = if let Some(tag) = token.strip_prefix("tag:") {
+/// The one part itself, or any of several.
+fn any_of(mut parts: Vec<Expr>) -> Expr {
+    match parts.len() {
+        1 => parts.remove(0),
+        _ => Expr::Any(parts),
+    }
+}
+
+/// Marks the phrases FTS5 drops: those without a word, when the query has no `OR` and another term
+/// has one. Alone, or in a query with an `OR`, such a phrase finds nothing.
+fn ignore_wordless(groups: &mut [Vec<Term>]) {
+    let has_word = |t: &Term| t.highlight.chars().any(char::is_alphanumeric);
+    if groups.iter().any(|g| g.len() > 1) || !groups.iter().flatten().any(has_word) {
+        return;
+    }
+    for term in groups.iter_mut().flatten() {
+        term.ignored = !has_word(term);
+    }
+}
+
+/// The leaf of `tag:`, `path:`, `file:` or `root:`; an empty operand says nothing.
+fn operand(token: &str) -> Option<Leaf> {
+    let (value, leaf): (String, fn(String) -> Leaf) = if let Some(tag) = token.strip_prefix("tag:")
+    {
         let tag = tag.trim_start_matches('#').trim_end_matches('/');
-        let list = if negated {
-            &mut q.not.tags
-        } else {
-            &mut q.tags
-        };
-        (list, super::tags::fold_case(tag))
+        (super::tags::fold_case(tag), Leaf::Tag)
     } else if let Some(root) = token.strip_prefix("root:") {
-        let list = if negated {
-            &mut q.not.roots
-        } else {
-            &mut q.roots
-        };
-        (list, root.trim().to_lowercase())
+        (root.trim().to_lowercase(), Leaf::Root)
     } else if let Some(path) = token.strip_prefix("path:") {
         let path = path.trim_start_matches("./").trim_start_matches('/');
-        let list = if negated {
-            &mut q.not.paths
-        } else {
-            &mut q.paths
-        };
-        (list, path.to_string())
-    } else if let Some(file) = token.strip_prefix("file:") {
-        let list = if negated {
-            &mut q.not.files
-        } else {
-            &mut q.files
-        };
-        (list, file.to_lowercase())
+        (path.to_string(), Leaf::Path)
     } else {
-        return;
+        let file = token.strip_prefix("file:")?;
+        (file.to_lowercase(), Leaf::File)
     };
-    if !value.is_empty() {
-        list.push(value);
-    }
-}
-
-/// The `MATCH` expression that asks for every group.
-fn match_all(groups: &[Vec<String>]) -> Option<String> {
-    if groups.is_empty() {
-        return None;
-    }
-    // FTS5 takes no implicit AND next to parentheses, so a query with an OR writes it out.
-    let and = if groups.iter().any(|g| g.len() > 1) {
-        " AND "
-    } else {
-        " "
-    };
-    let parts: Vec<String> = groups
-        .iter()
-        .map(|g| match g.as_slice() {
-            [one] => one.clone(),
-            many => format!("({})", many.join(" OR ")),
-        })
-        .collect();
-    Some(parts.join(and))
+    (!value.is_empty()).then(|| leaf(value))
 }
 
 /// Splits on whitespace; a `"…"` group (also directly after an operator or a minus) is one token.
