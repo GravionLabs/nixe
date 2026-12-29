@@ -216,6 +216,10 @@ describe("unknownFunctions", () => {
     ).toEqual([]);
   });
 
+  it("knows random", () => {
+    expect(unknownFunctions("random() < 0.5")).toEqual([]);
+  });
+
   it("accepts the access to items and fields", () => {
     const text = [
       "tags[0].lower()",

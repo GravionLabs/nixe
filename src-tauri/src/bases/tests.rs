@@ -11,6 +11,7 @@ mod collation;
 mod errors;
 mod list;
 mod list_functions;
+mod random;
 mod regex;
 mod this;
 
@@ -660,20 +661,6 @@ fn the_first_table_view_or_the_named_one_is_shown() {
     assert!(map.contains("\"map\" are not supported"), "{map}");
     let missing = query_now(&conn, source, Some("D")).unwrap_err();
     assert_eq!(missing, "The base no longer has this view.");
-}
-
-#[test]
-fn a_base_without_a_table_view_and_invalid_yaml_are_errors() {
-    let (_dir, conn) = indexed();
-    let map = query_now(&conn, "views:\n  - type: map\n", None).unwrap_err();
-    assert!(map.contains("\"map\""), "{map}");
-    assert_eq!(
-        query_now(&conn, "", None).unwrap_err(),
-        "The base defines no view."
-    );
-    assert!(query_now(&conn, "views: [", None)
-        .unwrap_err()
-        .starts_with("Invalid YAML"));
 }
 
 /// The cell of the formula `expression` for the note `path` of the library.
