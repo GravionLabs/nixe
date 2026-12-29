@@ -43,7 +43,7 @@ test("shows a base as a board and chooses what it groups by", async ({ page }) =
   const region = page.getByRole("region", { name: "Books.base" });
   await expect(region.getByRole("region", { name: "Jane Austen" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Group by: author" })).toBeVisible();
-  await page.getByRole("button", { name: "Edit base" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Edit base" }).click();
   await expect(page.locator(".cm-content")).toContainText("property: author");
   await expect(page.locator(".cm-content")).toContainText("direction: ASC");
 });
