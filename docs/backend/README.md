@@ -114,7 +114,8 @@ and the removal of comments by the site export (`site::comments`). A fenced bloc
 are not read or rewritten, and a `%%` in it (a Mermaid comment) opens no comment. Only the scan of the
 tags reads the blocks of a note itself (`vault/meta/blocks.rs`), as it also has to know paragraphs,
 indented code and HTML comments: it keeps the open quotes, list items and footnotes
-(`blocks/containers.rs`) and follows the rules of the reader for what ends them.
+(`blocks/containers.rs`) and follows the rules of the reader for what ends them. A line that holds only a comment is no
+text, unless the lines that go on from it end in the underline of a heading.
 
 What a tag is, is decided in one place too (`vault/meta/tags.rs`): the index and the rename of a tag
 (`vault/retag.rs`) use the same scanner, which returns the places of the tags

@@ -2,7 +2,7 @@ use super::*;
 use crate::git;
 use crate::test_dir::TestDir;
 
-fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
+pub(super) fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
     retag(text, &Renaming::new(from, to).unwrap()).unwrap()
 }
 
