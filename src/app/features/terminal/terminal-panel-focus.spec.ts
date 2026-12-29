@@ -46,7 +46,7 @@ describe("panelFocus", () => {
 
   it("counts the focus the panel had before the palette took it", () => {
     inPanel().focus();
-    const search = field("palette-panel");
+    const search = field("hx-command-palette-panel");
     press(search);
     search.focus();
     expect(focus.inPanel()).toBe(true);

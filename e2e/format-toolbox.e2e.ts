@@ -117,7 +117,7 @@ test("the command hides and shows it", async ({ page }) => {
   const run = async () => {
     await openPalette(page);
     await page.getByRole("combobox").fill(">Toggle formatting toolbox");
-    await page.getByRole("button", { name: /^Toggle formatting toolbox/ }).click();
+    await page.getByRole("option", { name: /^Toggle formatting toolbox/ }).click();
   };
   await run();
   await expect(toolbox(page)).toHaveCount(0);

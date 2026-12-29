@@ -22,7 +22,10 @@ import { NewLinkService } from "../links/new-link.service";
 import { LinkPasteService } from "../links/link-paste.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { CommandRegistry } from "./command-registry";
-import { PaletteService, parseQuery } from "./palette.service";
+import { HxPaletteRegistry } from "@gravionlabs/helix-app";
+import { PaletteService } from "./palette.service";
+import { parseQuery, resultsText } from "./palette-modes";
+import { paletteDriver } from "./palette.testing";
 
 const tick = () => new Promise((r) => setTimeout(r));
 
@@ -61,11 +64,9 @@ describe("PaletteService", () => {
   const vaultRoot = signal<string | null>("/v");
   const paste = vi.fn();
   const openCollection = vi.fn();
-  /** A typed text with the pause over. */
-  const type = (text: string) => {
-    palette.setQuery(text);
-    palette.flush();
-  };
+  let driver: ReturnType<typeof paletteDriver>;
+  const type = (text: string) => driver.type(text);
+
   beforeEach(() => {
     vi.clearAllMocks();
     pendingLine.set(null);
@@ -117,6 +118,7 @@ describe("PaletteService", () => {
     });
     registry = TestBed.inject(CommandRegistry);
     palette = TestBed.inject(PaletteService);
+    driver = paletteDriver(palette, TestBed.inject(HxPaletteRegistry));
     registry.register({
       id: "toggle-sidebar",
       group: "View",
@@ -133,7 +135,7 @@ describe("PaletteService", () => {
     });
   });
 
-  const kinds = () => palette.items().map((i) => i.kind);
+  const kinds = () => driver.items().map((i) => i.kind);
 
   it("finds notes without a prefix", () => {
     palette.open();
@@ -145,7 +147,7 @@ describe("PaletteService", () => {
     palette.open("https://example.com/a");
     expect(kinds()).toEqual(["saveLink"]);
     type(" https://example.com/a ");
-    const item = palette.current()!;
+    const item = driver.current()!;
     expect(item).toEqual({ kind: "saveLink", url: "https://example.com/a" });
     await palette.run(item);
     expect(paste).toHaveBeenCalledWith("https://example.com/a", null);
@@ -157,7 +159,7 @@ describe("PaletteService", () => {
 
   it("opens the New link dialog with the URL on Ctrl/Cmd+Enter", async () => {
     palette.open("https://example.com/a");
-    await palette.run(palette.current()!, true);
+    await palette.run(driver.current()!, true);
     expect(openCollection).toHaveBeenCalledWith(null, "https://example.com/a");
     expect(paste).not.toHaveBeenCalled();
   });
@@ -172,12 +174,12 @@ describe("PaletteService", () => {
   it("lists commands alphabetically after >, skipping unavailable ones", () => {
     palette.open(">");
     expect(palette.mode()).toBe("commands");
-    expect(palette.items().map((i) => (i.kind === "command" ? i.command.id : ""))).toEqual([
+    expect(driver.items().map((i) => (i.kind === "command" ? i.command.id : ""))).toEqual([
       "toggle-sidebar",
       "zoom-in",
     ]);
     type(">tsb");
-    expect(palette.items().map((i) => (i.kind === "command" ? i.command.id : ""))).toEqual([
+    expect(driver.items().map((i) => (i.kind === "command" ? i.command.id : ""))).toEqual([
       "toggle-sidebar",
     ]);
   });
@@ -187,7 +189,7 @@ describe("PaletteService", () => {
     registry.register({ id: "back", group: "Navigate", title: "Back", run: () => {} });
     registry.register({ id: "open", group: "File", title: "Open", run: () => {} });
     palette.open(">");
-    const rows = palette
+    const rows = driver
       .items()
       .map((i) => (i.kind === "command" ? [i.command.id, i.section, i.label] : []));
     expect(rows).toEqual([
@@ -202,7 +204,7 @@ describe("PaletteService", () => {
   it("ranks a query by match and labels the group instead of headings", () => {
     registry.register({ id: "zoom-out", group: "Edit", title: "Zoom out", run: () => {} });
     type(">zoom");
-    const rows = palette
+    const rows = driver
       .items()
       .map((i) => (i.kind === "command" ? [i.command.id, i.section, i.label] : []));
     expect(rows).toEqual([
@@ -213,9 +215,9 @@ describe("PaletteService", () => {
 
   it("puts recently run commands first when the query is empty", async () => {
     palette.open(">");
-    await palette.run(palette.items()[1]);
+    await palette.run(driver.items()[1]);
     palette.open(">");
-    expect(palette.items().map((i) => (i.kind === "command" ? i.command.id : ""))).toEqual([
+    expect(driver.items().map((i) => (i.kind === "command" ? i.command.id : ""))).toEqual([
       "zoom-in",
       "toggle-sidebar",
     ]);
@@ -225,19 +227,19 @@ describe("PaletteService", () => {
     const run = vi.fn();
     registry.register({ id: "x", group: "Other", title: "Xylophone", run });
     palette.open(">xylo");
-    await palette.run(palette.current()!);
+    await palette.run(driver.current()!);
     expect(run).toHaveBeenCalledOnce();
     expect(palette.visible()).toBe(false);
   });
 
   it("lists the headings of the open note after @ and scrolls to the chosen one", async () => {
     palette.open("@");
-    expect(palette.items().map((i) => (i.kind === "heading" ? i.heading.text : ""))).toEqual([
+    expect(driver.items().map((i) => (i.kind === "heading" ? i.heading.text : ""))).toEqual([
       "Intro",
       "Details",
     ]);
     type("@det");
-    await palette.run(palette.current()!);
+    await palette.run(driver.current()!);
     expect(scrollToLine).toHaveBeenCalledWith(5);
     expect(palette.visible()).toBe(false);
   });
@@ -245,12 +247,12 @@ describe("PaletteService", () => {
   it("lists tags after # and searches the chosen one", async () => {
     palette.open("#");
     await tick();
-    expect(palette.items().map((i) => (i.kind === "tag" ? i.tag.tag : ""))).toEqual([
+    expect(driver.items().map((i) => (i.kind === "tag" ? i.tag.tag : ""))).toEqual([
       "todo",
       "idea",
     ]);
     type("#ide");
-    await palette.run(palette.current()!);
+    await palette.run(driver.current()!);
     expect(show).toHaveBeenCalledWith("search");
     expect(searchQuery).toHaveBeenCalledWith("tag:#idea");
     expect(searchRemember).toHaveBeenCalledWith("tag:#idea");
@@ -259,14 +261,14 @@ describe("PaletteService", () => {
   it("lists templates after / with the recently inserted first", async () => {
     palette.open("/");
     await tick();
-    expect(palette.items().map((i) => (i.kind === "template" ? i.entry.name : ""))).toEqual([
+    expect(driver.items().map((i) => (i.kind === "template" ? i.entry.name : ""))).toEqual([
       "Daily",
       "Meeting",
     ]);
-    await palette.run(palette.items()[1]);
+    await palette.run(driver.items()[1]);
     expect(insert).toHaveBeenCalledWith({ path: "T/Meeting.md", name: "Meeting" });
     palette.open("/");
-    expect(palette.items().map((i) => (i.kind === "template" ? i.entry.name : ""))).toEqual([
+    expect(driver.items().map((i) => (i.kind === "template" ? i.entry.name : ""))).toEqual([
       "Meeting",
       "Daily",
     ]);
@@ -276,9 +278,10 @@ describe("PaletteService", () => {
     templateList.mockRejectedValue(new Error("No template folder."));
     palette.open("/");
     await tick();
-    expect(palette.items()).toEqual([]);
+    expect(driver.items()).toEqual([]);
     expect(palette.notice()).toBe("No template folder.");
     type("");
+    TestBed.tick();
     expect(palette.notice()).toBeNull();
   });
 
@@ -295,7 +298,7 @@ describe("PaletteService", () => {
   it("opens the recent vaults after ~", async () => {
     palette.open("~");
     expect(kinds()).toEqual(["vault", "vault"]);
-    await palette.run(palette.items()[1]);
+    await palette.run(driver.items()[1]);
     expect(choose).toHaveBeenCalledWith("/b");
   });
 
@@ -312,10 +315,10 @@ describe("PaletteService", () => {
 
   it("opens a note, in a new tab on request", async () => {
     palette.open();
-    await palette.run(palette.current()!);
+    await palette.run(driver.current()!);
     expect(docOpen).toHaveBeenCalledWith("/v/Alpha.md");
     palette.open();
-    await palette.run(palette.current()!, true);
+    await palette.run(driver.current()!, true);
     expect(newTab).toHaveBeenCalledWith("/v/Alpha.md");
   });
 
@@ -342,24 +345,99 @@ describe("PaletteService", () => {
       truncated: false,
     });
     palette.open();
-    await palette.run(palette.items()[0]);
+    await palette.run(driver.items()[0]);
     expect(palette.visible()).toBe(false);
     expect(openReader).toHaveBeenLastCalledWith("/v/Papers/Doc.PDF");
     palette.open();
-    await palette.run(palette.items()[1], true);
+    await palette.run(driver.items()[1], true);
     expect(openReader).toHaveBeenLastCalledWith("/w/spec.pdf");
     expect(docOpen).not.toHaveBeenCalled();
     expect(newTab).not.toHaveBeenCalled();
   });
 
-  it("wraps the selection and has no current item when nothing matches", () => {
+  it("registers one mode per prefix, ranking itself, and runs a row with and without Mod", async () => {
+    const hx = TestBed.inject(HxPaletteRegistry);
+    expect(hx.modes().map((m) => [m.prefix, m.filter])).toEqual(
+      ["", ">", "@", "#", "/", "~"].map((prefix) => [prefix, false]),
+    );
+    palette.open();
+    driver.enter(false);
+    await tick();
+    expect(docOpen).toHaveBeenCalledWith("/v/Alpha.md");
+    palette.open();
+    driver.enter(true);
+    await tick();
+    expect(newTab).toHaveBeenCalledWith("/v/Alpha.md");
+    expect(palette.visible()).toBe(false);
+  });
+
+  it("reports a run that fails", async () => {
+    const failed = vi.fn();
+    palette.failures.subscribe(failed);
+    docOpen.mockRejectedValueOnce(new Error("gone"));
+    palette.open();
+    driver.enter(false);
+    await tick();
+    expect(failed).toHaveBeenCalledWith(expect.stringContaining("gone"));
+  });
+
+  it("builds the rows: headings, texts, shortcuts and ids", () => {
+    registry.register({
+      id: "new-note",
+      group: "File",
+      title: "New note",
+      detail: "in Inbox",
+      shortcut: "Mod+N",
+      run: () => {},
+    });
     palette.open(">");
-    palette.move(-1);
-    expect(palette.selected()).toBe(1);
-    palette.move(1);
-    expect(palette.selected()).toBe(0);
-    type(">zzzz");
-    expect(palette.current()).toBeNull();
+    const [row] = driver.rows();
+    expect(row).toMatchObject({ label: "New note", group: "File", detail: "in Inbox" });
+    expect(row!.keys).toHaveLength(2);
+    search.mockReturnValue({
+      matches: [
+        {
+          entry: { path: "A.md", title: "Alpha", aliases: ["Al"], root: "W", rootPath: "/w" },
+          label: "Al",
+          isAlias: true,
+          score: 0,
+          ranges: [{ start: 0, end: 2 }],
+          scattered: false,
+        },
+      ],
+      truncated: true,
+    });
+    type("al");
+    expect(driver.rows()[0]).toMatchObject({
+      label: "Al",
+      detail: "alias of Alpha",
+      hint: "W A.md",
+      group: "Notes",
+      ranges: [{ start: 0, end: 2 }],
+    });
+    expect(driver.rows()[1]).toMatchObject({ label: "Create “al”", group: "Notes" });
+    expect(driver.hints()[0]).toContain("More notes match");
+  });
+
+  it.each([
+    ["", ["commands", "headings", "tags", "templates", "move", "close"]],
+    [">", ["run", "move", "close"]],
+    ["@", ["open", "move", "close"]],
+    ["~", ["open", "move", "close"]],
+    ["https://example.com/a", ["save as link", "New link dialog", "move", "close"]],
+    ["al", ["to create", "move", "close"]],
+  ])("shows the key hints for %j", (query, labels) => {
+    search.mockReturnValue({ matches: [], truncated: false });
+    palette.open(query);
+    expect(driver.hints()).toEqual(labels);
+  });
+
+  it("counts no result for Create note", () => {
+    search.mockReturnValue({ matches: [], truncated: false });
+    palette.open("al");
+    expect(resultsText("notes", driver.rows(), 1)).toBe("No notes match");
+    expect(resultsText("notes", driver.rows(), 2)).toBe("1 result");
+    expect(resultsText("notes", driver.rows(), 3)).toBe("2 results");
   });
 
   describe("choices", () => {
@@ -373,14 +451,17 @@ describe("PaletteService", () => {
       expect(palette.visible()).toBe(true);
       expect(palette.mode()).toBe("choices");
       // The current entry is not offered.
-      expect(palette.items().map((i) => (i.kind === "choice" ? i.choice.label : ""))).toEqual([
+      expect(driver.items().map((i) => (i.kind === "choice" ? i.choice.label : ""))).toEqual([
         "Alpha",
         "Gamma",
       ]);
+      type(">");
+      expect(palette.mode()).toBe("choices");
+      expect(driver.items()).toHaveLength(0);
       type("alp");
       expect(palette.mode()).toBe("choices");
-      expect(palette.items()).toHaveLength(1);
-      await palette.run(palette.items()[0]!);
+      expect(driver.items()).toHaveLength(1);
+      await palette.run(driver.items()[0]!);
       expect(run).toHaveBeenCalled();
       expect(palette.visible()).toBe(false);
     });
