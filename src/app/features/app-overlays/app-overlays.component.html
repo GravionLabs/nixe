@@ -67,9 +67,13 @@
   }
 }
 
-@if (palette.visible()) {
-  <app-palette (failed)="actions.showError($event)" />
-}
+<hx-command-palette
+  appPaletteOverlay
+  #paletteOverlay="appPaletteOverlay"
+  [ariaLabel]="paletteOverlay.label()"
+  [delay]="paletteOverlay.delay"
+  [resultsLabel]="paletteOverlay.results"
+/>
 
 <app-link-preview />
 

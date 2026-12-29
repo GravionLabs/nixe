@@ -1,4 +1,6 @@
 import { Component, inject } from "@angular/core";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { HxCommandPalette } from "@gravionlabs/helix-app";
 import { HxConfirmDialog, HxToast } from "@gravionlabs/helix-ui";
 
 import { ComposerService } from "../../core/composer/composer.service";
@@ -26,7 +28,7 @@ import { LinkActionsService } from "../../core/links/link-actions.service";
 import { LinkDialogComponent } from "../links/link-dialog.component";
 import { NewLinkComponent } from "../links/new-link.component";
 import { NewVaultComponent } from "../new-vault/new-vault.component";
-import { PaletteComponent } from "../palette/palette.component";
+import { PaletteOverlayDirective } from "../palette/palette-overlay.directive";
 import { PhotoInboxComponent } from "../photo-inbox/photo-inbox.component";
 import { PluginModalComponent } from "../plugin-modal/plugin-modal.component";
 import { ReleaseNotesDialogComponent } from "../release-notes/release-notes-dialog.component";
@@ -57,7 +59,8 @@ import { RootChoiceComponent } from "../workspace/root-choice.component";
     LinkPreviewComponent,
     NewLinkComponent,
     NewVaultComponent,
-    PaletteComponent,
+    HxCommandPalette,
+    PaletteOverlayDirective,
     PhotoInboxComponent,
     PluginModalComponent,
     ReleaseNotesDialogComponent,
@@ -86,8 +89,13 @@ export class AppOverlaysComponent {
   protected readonly scriptTriggers = inject(ScriptTriggersService);
   protected readonly highlights = inject(HighlightsService);
   protected readonly skills = inject(SkillsService);
-  protected readonly palette = inject(PaletteService);
   protected readonly licenses = inject(LicensesService);
   protected readonly releaseNotes = inject(ReleaseNotesService);
   protected readonly pluginModals = inject(PluginModals);
+
+  constructor() {
+    inject(PaletteService)
+      .failures.pipe(takeUntilDestroyed())
+      .subscribe((message) => this.actions.showError(message));
+  }
 }

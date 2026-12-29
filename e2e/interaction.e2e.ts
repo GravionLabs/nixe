@@ -28,17 +28,17 @@ for (const width of [1280, 720]) {
     await openPalette(page);
     const input = page.getByRole("combobox");
     await input.fill(">");
-    const list = page.locator("#palette-list");
-    await expect(list.locator("li.group", { hasText: "File" })).toBeVisible();
-    await expect(list.locator("li.group", { hasText: "View" })).toBeVisible();
+    const list = page.getByRole("listbox");
+    await expect(list.locator(".hx-quick-pick-heading", { hasText: "File" })).toBeVisible();
+    await expect(list.locator(".hx-quick-pick-heading", { hasText: "View" })).toBeVisible();
     const inputBox = await input.boundingBox();
     const listBox = await list.boundingBox();
     expect(inputBox!.width).toBeGreaterThan(listBox!.width - 24);
     // The headings are no options: the selection stays on a command row.
-    const headings = await list.locator("li.group").allTextContents();
+    const headings = await list.locator(".hx-quick-pick-heading").allTextContents();
     for (let i = 0; i < 3; i++) {
       await page.keyboard.press("ArrowDown");
-      const selected = list.locator("li[role=option][aria-selected=true]");
+      const selected = list.locator("[role=option][aria-selected=true]");
       await expect(selected).toHaveCount(1);
       const text = (await selected.innerText()).trim();
       expect(headings.some((h) => text === h.trim())).toBe(false);

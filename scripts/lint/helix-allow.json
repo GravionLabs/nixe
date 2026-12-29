@@ -22,5 +22,55 @@
       "reason": "Secondary text and widgets in the note area use 0.85em so they scale with --nixe-note-font-size and the editor zoom (STYLEGUIDE.md, Typography and spacing); the type scale has fixed rem steps"
     }
   ],
-  "eslint": []
+  "eslint": [
+    {
+      "files": [
+        "src/app/features/backlinks/backlinks.component.html",
+        "src/app/features/bases/base-cards.component.html",
+        "src/app/features/bases/base-cell.component.html",
+        "src/app/features/composer/composer.component.html",
+        "src/app/features/conflict-bar/conflict-merge.component.html",
+        "src/app/features/editor/external-compare.component.html",
+        "src/app/features/folder-role/folder-role.component.html",
+        "src/app/features/git/git.component.html",
+        "src/app/features/health/health.component.html",
+        "src/app/features/links/links.component.html",
+        "src/app/features/review/review-tab.component.html",
+        "src/app/features/settings/shortcut-setting.component.html",
+        "src/app/features/sync-indicator/sync-sheet.component.html",
+        "src/app/features/workspace/root-choice.component.html"
+      ],
+      "rules": ["helix/button-look"],
+      "reason": "Predates the rule, which came with helix-lint 23.23.0 (#2068); the button looks move to the job table in their own change. Remove a file once it follows"
+    },
+    {
+      "files": [
+        "src/app/features/capture/capture.component.html",
+        "src/app/features/clone/clone.component.html",
+        "src/app/features/composer/composer.component.html",
+        "src/app/features/conflict-bar/conflict-merge.component.html",
+        "src/app/features/folder-role/folder-role.component.html",
+        "src/app/features/git/git.component.html",
+        "src/app/features/highlights/highlight-comment-dialog.component.html",
+        "src/app/features/links/link-dialog.component.html",
+        "src/app/features/links/new-link.component.html",
+        "src/app/features/new-vault/new-vault.component.html",
+        "src/app/features/note-bar/note-bar.component.html",
+        "src/app/features/scripts/script-inputs-dialog.component.html",
+        "src/app/features/scripts/script-name-dialog.component.html",
+        "src/app/features/skills/skill-run-dialog.component.html",
+        "src/app/features/tags/tag-rename-dialog.component.html"
+      ],
+      "rules": ["helix/form-directive"],
+      "reason": "Predates the rule, which came with helix-lint 23.23.0 (#2068); hxForm changes when errors show, so the forms move in their own change. Remove a file once it follows"
+    },
+    {
+      "files": [
+        "src/app/features/properties/properties.component.html",
+        "src/app/features/scripts/script-trust-dialog.component.html"
+      ],
+      "rules": ["helix/no-raw-control"],
+      "reason": "The fieldset and the number input predate the check of helix-lint 23.23.0 (#2068). Remove a file once it follows"
+    }
+  ]
 }

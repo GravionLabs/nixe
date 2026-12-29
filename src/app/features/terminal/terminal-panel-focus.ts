@@ -11,8 +11,8 @@ export function panelFocus() {
   const injector = inject(Injector);
   /** The focus was last in the panel. */
   let had = false;
-  // Not `app-palette`: hx-dialog renders the palette in an overlay, outside of that element.
-  const inPalette = (element: Element | null) => !!element?.closest(".palette-panel");
+  // Not `hx-command-palette`: hx-dialog renders the palette in an overlay, outside of that element.
+  const inPalette = (element: Element | null) => !!element?.closest(".hx-command-palette-panel");
   const onFocus = (event: Event) => {
     const target = event.target as Element;
     if (!inPalette(target)) had = host.contains(target);

@@ -1,8 +1,12 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
+import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
+import type { Signal } from "@angular/core";
+import { HxPaletteRegistry } from "@gravionlabs/helix-app";
+import { Subject } from "rxjs";
 
 import { isUrl } from "../capture/capture-core";
 import { LinkPasteService } from "../links/link-paste.service";
 import { NewLinkService } from "../links/new-link.service";
+import { commandErrorMessage } from "../i18n/command-error";
 import { DocumentService } from "../file/document.service";
 import { EditorService } from "../editor/editor.service";
 import type { TagCount } from "../file/backend";
@@ -25,8 +29,11 @@ import {
   CommandRegistry,
   commandGroupLabel,
 } from "./command-registry";
+import type { PaletteRow } from "./palette-modes";
+import { MODE_PREFIX, paletteMode, paletteRows, parseQuery } from "./palette-modes";
 import type { PaletteChoice, PaletteItem } from "./palette-search";
-import { filterBy, firstChoice, searchCommands, searchItems } from "./palette-search";
+import { filterBy, searchCommands, searchItems } from "./palette-search";
+import { ShortcutService } from "./shortcut.service";
 
 export type { PaletteChoice, PaletteItem };
 
@@ -39,51 +46,6 @@ export type PaletteMode =
   | "templates"
   | "vaults"
   | "choices";
-
-/** The prefix character of each mode; notes and the choices of a command have none. */
-export const MODE_PREFIX: Readonly<Record<Exclude<PaletteMode, "notes" | "choices">, string>> = {
-  commands: ">",
-  headings: "@",
-  tags: "#",
-  templates: "/",
-  vaults: "~",
-};
-
-/** The prefixes shown as hints in the empty input. */
-export const PREFIX_HINTS: readonly { prefix: string; label: string }[] = [
-  {
-    prefix: ">",
-    get label() {
-      return $localize`:@@command.palette.hintCommands:commands`;
-    },
-  },
-  {
-    prefix: "@",
-    get label() {
-      return $localize`:@@command.palette.hintHeadings:headings`;
-    },
-  },
-  {
-    prefix: "#",
-    get label() {
-      return $localize`:@@command.palette.hintTags:tags`;
-    },
-  },
-  {
-    prefix: "/",
-    get label() {
-      return $localize`:@@command.palette.hintTemplates:templates`;
-    },
-  },
-];
-
-/** The mode and the search text of what is typed: the first character picks the mode. */
-export function parseQuery(raw: string): { mode: PaletteMode; text: string } {
-  for (const [mode, prefix] of Object.entries(MODE_PREFIX)) {
-    if (raw.startsWith(prefix)) return { mode: mode as PaletteMode, text: raw.slice(1).trim() };
-  }
-  return { mode: "notes", text: raw };
-}
 
 const MAX_RECENT_USED = 20;
 
@@ -100,12 +62,14 @@ function recentFirst<T>(items: readonly T[], key: (item: T) => string, recent: r
 export const SEARCH_PAUSE_MS = 100;
 
 /**
- * The one overlay: quick switcher, command palette, headings, tags, templates and recent vaults.
- * The text of the input picks the mode by its first character; deleting the prefix changes the
- * mode without closing the overlay.
+ * The one overlay: quick switcher, command palette, headings, tags, templates and recent vaults, shown
+ * by `hx-command-palette`. The text of the input picks the mode by its first character; deleting the
+ * prefix changes the mode without closing the overlay.
  */
 @Injectable({ providedIn: "root" })
 export class PaletteService {
+  private readonly hx = inject(HxPaletteRegistry);
+  private readonly shortcuts = inject(ShortcutService);
   private readonly registry = inject(CommandRegistry);
   private readonly switcher = inject(SwitcherService);
   private readonly outline = inject(OutlineService);
@@ -122,16 +86,17 @@ export class PaletteService {
   private readonly linkPaste = inject(LinkPasteService);
   private readonly newLink = inject(NewLinkService);
 
-  readonly visible = signal(false);
+  readonly visible = this.hx.isOpen;
   /** The text of the input, prefix included. */
-  readonly query = signal("");
-  /** The text the list is made of: `query` after the pause. */
-  readonly searched = signal("");
-  private pause: ReturnType<typeof setTimeout> | undefined;
+  readonly query = this.hx.query;
+  /** The id of the selected row, for the key hints; the overlay reports it. */
+  readonly highlighted = signal<string | undefined>(undefined);
+  /** The messages of the runs that failed. */
+  readonly failures = new Subject<string>();
+  /** The rows of the list shown last. */
+  latest: readonly PaletteRow[] = [];
   /** The mode that was loaded last; null before the first one of an opening. */
   private prepared: PaletteMode | null = null;
-  /** The row chosen with the arrow keys; null for the first choice of the list. */
-  private readonly picked = signal<number | null>(null);
   /** Bumped on open so that `when` conditions are evaluated again. */
   private readonly opened = signal(0);
   private readonly tagList = signal<TagCount[]>([]);
@@ -143,44 +108,72 @@ export class PaletteService {
   /** Paths of the templates inserted from the palette, newest first. */
   private readonly usedTemplates = signal<string[]>([]);
 
-  /** The second step of a command: its entries replace the modes until the palette closes. */
+  /** The second step of a command: its entries replace the modes until the palette opens again. */
   private readonly choices = signal<readonly PaletteChoice[] | null>(null);
   /** What the choices are for, shown in the empty input; null for the general text. */
   readonly title = signal<string | null>(null);
 
-  readonly mode = computed<PaletteMode>(() =>
-    this.choices() ? "choices" : parseQuery(this.searched()).mode,
-  );
-  readonly text = computed(() =>
-    this.choices() ? this.searched().trim() : parseQuery(this.searched()).text,
-  );
+  readonly mode = computed<PaletteMode>(() => this.modeOf(this.hx.query()));
 
-  private readonly noteSearch = computed(() =>
-    this.mode() === "notes" ? this.switcher.search(this.text()) : { matches: [], truncated: false },
-  );
+  /** The search of the notes for one text, kept for the list and its hints. */
+  private noteSearch?: { text: string; result: Signal<ReturnType<SwitcherService["search"]>> };
+  private removeModes: (() => void)[] = [];
+
+  constructor() {
+    this.useModes(false);
+    // A typed prefix, or a deleted one, loads the mode it picks.
+    effect(() => {
+      if (!this.hx.isOpen()) return;
+      const mode = this.modeOf(this.hx.query());
+      untracked(() => this.enter(mode));
+    });
+  }
+
+  private modeOf(query: string): PaletteMode {
+    return this.choices() ? "choices" : parseQuery(query).mode;
+  }
+
+  /** Registers the modes; a second step has only its own, so a prefix is plain text in it. */
+  private useModes(choosing: boolean): void {
+    this.removeModes.forEach((remove) => remove());
+    const modes: PaletteMode[] = choosing
+      ? ["choices"]
+      : ["notes", ...(Object.keys(MODE_PREFIX) as PaletteMode[])];
+    this.removeModes = modes.map((mode) => this.hx.registerMode(paletteMode(this, mode)));
+  }
+
+  private notes(text: string) {
+    if (this.noteSearch?.text !== text) {
+      this.noteSearch = { text, result: computed(() => this.switcher.search(text)) };
+    }
+    return this.noteSearch.result();
+  }
+
   /** True when more notes match than the list shows. */
-  readonly truncated = computed(() => this.noteSearch().truncated);
+  truncated(mode: PaletteMode, text: string): boolean {
+    return mode === "notes" && this.notes(text).truncated;
+  }
 
-  /** The text when it is one `http` or `https` URL and a vault is open, else null. */
-  private readonly linkUrl = computed(() => {
-    const text = this.text().trim();
-    return this.mode() === "notes" && this.workspace.vaultRoot() !== null && isUrl(text)
-      ? text
-      : null;
-  });
+  /** The rows of a mode for the text after its prefix. */
+  rows(mode: PaletteMode, text: string): readonly PaletteRow[] {
+    this.latest = paletteRows(this.list(mode, text), text, (id) => this.shortcuts.keys(id));
+    return this.latest;
+  }
 
-  readonly items = computed<PaletteItem[]>(() => {
+  /** What a mode lists for the text after its prefix. */
+  list(mode: PaletteMode, text: string): PaletteItem[] {
     this.opened();
-    const text = this.text();
-    switch (this.mode()) {
-      case "notes":
+    switch (mode) {
+      case "notes": {
+        const url = text.trim();
         return searchItems({
           text,
-          notes: this.noteSearch().matches,
+          notes: this.notes(text).matches,
           named: this.switcher.hasNoteNamed(text),
           commands: this.commands(),
-          url: this.linkUrl(),
+          url: this.workspace.vaultRoot() !== null && isUrl(url) ? url : null,
         });
+      }
       case "commands": {
         const all = this.commands();
         // Ranked by match; the group is a label at the end of the row.
@@ -235,9 +228,7 @@ export class PaletteService {
           choice,
         }));
     }
-  });
-
-  readonly selected = computed(() => this.picked() ?? firstChoice(this.items()));
+  }
 
   private commands() {
     return this.registry.available().sort((a, b) => a.title.localeCompare(b.title));
@@ -247,11 +238,15 @@ export class PaletteService {
   open(query = ""): void {
     this.choices.set(null);
     this.title.set(null);
+    this.useModes(false);
+    this.show(query);
+  }
+
+  private show(query: string): void {
     this.opened.update((n) => n + 1);
     this.prepared = null;
-    this.query.set(query);
-    this.apply();
-    this.visible.set(true);
+    this.hx.open(query);
+    this.enter(this.modeOf(query));
   }
 
   /** Opens the overlay in the templates mode; fails with the reason when none can be inserted. */
@@ -266,39 +261,17 @@ export class PaletteService {
    * chosen.
    */
   choose(choices: readonly PaletteChoice[], title: string | null = null): void {
-    this.open();
     this.title.set(title);
     this.choices.set(choices.filter((c) => !c.current));
+    this.useModes(true);
+    this.show("");
   }
 
   close(): void {
-    this.dropPause();
-    this.visible.set(false);
-    this.choices.set(null);
+    this.hx.close();
   }
 
-  /** A typed text: the input shows it at once, the list after the pause. */
-  setQuery(query: string): void {
-    this.query.set(query);
-    this.dropPause();
-    this.pause = setTimeout(() => this.apply(), SEARCH_PAUSE_MS);
-  }
-
-  /** Brings the list up to the input now; a key that acts on the list calls this first. */
-  flush(): void {
-    if (this.pause !== undefined) this.apply();
-  }
-
-  private dropPause(): void {
-    clearTimeout(this.pause);
-    this.pause = undefined;
-  }
-
-  private apply(): void {
-    this.dropPause();
-    this.searched.set(this.query());
-    this.picked.set(null);
-    const mode = this.mode();
+  private enter(mode: PaletteMode): void {
     if (mode === this.prepared) return;
     this.prepared = mode;
     this.notice.set(null);
@@ -329,22 +302,9 @@ export class PaletteService {
     }
   }
 
-  /** Moves the selection, wrapping around. */
-  move(delta: number): void {
-    this.flush();
-    const n = this.items().length;
-    if (n) this.picked.set((this.selected() + delta + n) % n);
-  }
-
-  /** What Enter runs: the selected row of the list of the text as it is typed now. */
-  take(): PaletteItem | null {
-    this.flush();
-    return this.current();
-  }
-
-  /** The selected item; null when nothing matches. */
-  current(): PaletteItem | null {
-    return this.items()[this.selected()] ?? null;
+  /** Runs a chosen row and reports a failure; `newTab` is Mod of the Enter or click. */
+  pick(item: PaletteItem, newTab: boolean): void {
+    this.run(item, newTab).catch((err: unknown) => this.failures.next(commandErrorMessage(err)));
   }
 
   /**

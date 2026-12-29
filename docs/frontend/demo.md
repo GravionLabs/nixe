@@ -166,7 +166,7 @@ To scan a new screen, add it to `SCREENS` of the spec and to the table above.
 
 | Entry | Reason |
 | --- | --- |
-| `nested-interactive` of `command-palette` | The palette of Nixe (`palette.component.html`) puts a button (`tabindex="-1"`) inside each `role="option"` of its list. |
+| `scrollable-region-focusable` of `command-palette` | Helix: the box that scrolls in `hx-quick-pick` takes no focus. The focus stays in the field, and the arrow keys scroll the selected row into view. |
 
 A dependency update can remove a violation, mostly one of Helix. Its entry is then stale and the
 scan fails, although the update is good. Finish the update in its own pull request: run
