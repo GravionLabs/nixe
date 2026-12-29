@@ -16,6 +16,7 @@ pub mod read;
 mod reader;
 mod scan;
 pub mod search;
+pub(crate) mod search_run;
 mod status;
 pub mod tags;
 pub mod tasks;

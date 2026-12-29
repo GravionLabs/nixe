@@ -43,6 +43,7 @@ export const COMMAND_ERROR_CODES = [
   "not-chosen",
   "not-openable",
   "base",
+  "search-too-long",
   "unknown",
 ] as const;
 
@@ -117,6 +118,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   "not-chosen": (p) =>
     $localize`:@@error.notChosen:Nixe has no access to ${p["path"] ?? ""}:path:. Open its folder or add it to the workspace.`,
   base: (_, detail) => detail,
+  "search-too-long": () =>
+    $localize`:Shown in the place of the results of a search that was ended after 10 seconds@@error.searchTooLong:The search took too long. Add a word or a filter.`,
   unknown: (_, detail) => detail,
 };
 

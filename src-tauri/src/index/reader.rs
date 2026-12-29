@@ -15,7 +15,7 @@ impl IndexState {
         open(&self.db()?).map_err(|e| e.to_string())
     }
 
-    fn db(&self) -> Result<PathBuf, String> {
+    pub(super) fn db(&self) -> Result<PathBuf, String> {
         let db = self.db.lock().unwrap().clone();
         Ok(db.ok_or("no vault is indexed yet")?)
     }
@@ -32,7 +32,7 @@ impl IndexState {
 }
 
 /// One connection to an index, opened by the first read and reused by the next ones. The reads
-/// take turns on it, as they did on the main thread before; a read of another index file, or one
+/// take turns on it; a read of another index file, or one
 /// that failed, opens it anew.
 #[derive(Default, Clone)]
 pub(crate) struct Reader(Arc<Mutex<Option<(PathBuf, Connection)>>>);
@@ -44,10 +44,20 @@ impl Reader {
         db: &Path,
         read: impl FnOnce(&Connection) -> Result<T, String>,
     ) -> Result<T, String> {
+        self.read_or(db, |e| e.to_string(), read)
+    }
+
+    /// `read_now` with an error of its own; `unopened` makes it from the failure to open `db`.
+    pub(crate) fn read_or<T, E>(
+        &self,
+        db: &Path,
+        unopened: impl FnOnce(rusqlite::Error) -> E,
+        read: impl FnOnce(&Connection) -> Result<T, E>,
+    ) -> Result<T, E> {
         let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if slot.as_ref().is_none_or(|(open_on, _)| open_on != db) {
             *slot = None;
-            *slot = Some((db.to_path_buf(), open(db).map_err(|e| e.to_string())?));
+            *slot = Some((db.to_path_buf(), open(db).map_err(unopened)?));
         }
         let (_, conn) = slot.as_ref().expect("the reader was just opened");
         let answer = read(conn);

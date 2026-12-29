@@ -10,6 +10,7 @@ use crate::diacritics::fold_match;
 
 pub use super::query::{parse_query, Expr, Leaf};
 use super::query_eval::matching;
+pub use super::search_run::{SearchError, Stop};
 
 /// Notes returned per search.
 pub const MAX_HITS: usize = 50;
@@ -72,14 +73,26 @@ struct Candidate {
 
 /// Notes matching `query`, best first, with up to three matching lines each.
 pub fn search(conn: &Connection, input: &str) -> rusqlite::Result<Vec<SearchHit>> {
+    search_until(conn, input, &Stop::never()).map_err(SearchError::of_unlimited)
+}
+
+/// `search` that `stop` may end between two notes.
+pub fn search_until(
+    conn: &Connection,
+    input: &str,
+    stop: &Stop,
+) -> Result<Vec<SearchHit>, SearchError> {
     // A single vault has no roots: a query of `root:` operands alone selects nothing.
     let Some(q) = parse_query(input).without_roots() else {
         return Ok(Vec::new());
     };
     let terms = highlights(&q);
-    candidates(conn, &q, None, Some(MAX_HITS))?
+    candidates(conn, &q, None, Some(MAX_HITS), stop)?
         .into_iter()
-        .map(|c| hit(conn, &terms, c))
+        .map(|c| {
+            stop.check()?;
+            Ok(hit(conn, &terms, c)?)
+        })
         .collect()
 }
 
@@ -94,11 +107,20 @@ pub struct SearchRoot<'a> {
 /// by root order and path), at most `MAX_HITS`; each hit names its root. A `root:` operand keeps
 /// only the roots it names. Snippets are cut for the winners only.
 pub fn search_roots(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<SearchHit>> {
+    search_roots_until(roots, input, &Stop::never()).map_err(SearchError::of_unlimited)
+}
+
+/// `search_roots` that `stop` may end between two notes.
+pub fn search_roots_until(
+    roots: &[SearchRoot],
+    input: &str,
+    stop: &Stop,
+) -> Result<Vec<SearchHit>, SearchError> {
     let q = parse_query(input);
     let terms = highlights(&q);
     let mut all: Vec<(usize, Candidate)> = Vec::new();
     for (i, root) in roots.iter().enumerate() {
-        for c in candidates(root.conn, &q, Some(root.name), Some(MAX_HITS))? {
+        for c in candidates(root.conn, &q, Some(root.name), Some(MAX_HITS), stop)? {
             all.push((i, c));
         }
     }
@@ -111,6 +133,7 @@ pub fn search_roots(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<S
     all.truncate(MAX_HITS);
     all.into_iter()
         .map(|(i, c)| {
+            stop.check()?;
             let root = &roots[i];
             let mut h = hit(root.conn, &terms, c)?;
             h.root = Some(root.name.to_string());
@@ -130,12 +153,22 @@ pub struct GraphMatch {
 
 /// Every note of `roots` matching `input`, without a limit and without snippets (#1225), in the
 /// syntax of `search_roots`. Hidden files (highlight files included) are no notes here.
+#[cfg(test)]
 pub fn matching_notes(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<GraphMatch>> {
+    matching_notes_until(roots, input, &Stop::never()).map_err(SearchError::of_unlimited)
+}
+
+/// `matching_notes` that `stop` may end.
+pub fn matching_notes_until(
+    roots: &[SearchRoot],
+    input: &str,
+    stop: &Stop,
+) -> Result<Vec<GraphMatch>, SearchError> {
     let q = parse_query(input);
     let mut out = Vec::new();
     for (i, root) in roots.iter().enumerate() {
         out.extend(
-            candidates(root.conn, &q, Some(root.name), None)?
+            candidates(root.conn, &q, Some(root.name), None, stop)?
                 .into_iter()
                 .filter(|c| !super::read::is_hidden(&c.path))
                 .map(|c| GraphMatch {
@@ -153,19 +186,21 @@ fn candidates(
     q: &Expr,
     root: Option<&str>,
     limit: Option<usize>,
-) -> rusqlite::Result<Vec<Candidate>> {
+    stop: &Stop,
+) -> Result<Vec<Candidate>, SearchError> {
     let notes: HashMap<i64, String> = conn
         .prepare_cached("SELECT id, path FROM notes")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let all = notes.keys().copied().collect();
     let found = matching(q, &all, |leaf, possible| {
-        answer(conn, &notes, root, leaf, possible)
+        stop.check()?;
+        Ok::<_, SearchError>(answer(conn, &notes, root, leaf, possible)?)
     })?;
     if found.is_empty() {
         return Ok(Vec::new());
     }
-    ranked(conn, q, &found, limit)
+    Ok(ranked(conn, q, &found, limit)?)
 }
 
 /// The notes one leaf is true for; it may leave out those that are not `possible` anymore.
