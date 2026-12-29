@@ -37,7 +37,9 @@ export class SearchService {
   readonly problem = computed(() => {
     const error = this.failure()?.error;
     if (this.index.status().state === "error") return null;
-    return commandErrorOf(error)?.code === "search-too-long" ? commandErrorMessage(error) : null;
+    const code = commandErrorOf(error)?.code;
+    const named = code === "search-too-long" || code === "invalid-search";
+    return named ? commandErrorMessage(error) : null;
   });
 
   /** Changes whenever the results must be read again: the index finished or was updated. */

@@ -115,6 +115,10 @@ fn a_set_that_cannot_be_used_fails_and_names_the_case() {
             r#"{"cases": [{"query": "a", "expected": "Note.md"}, {"query": "a", "expected": "Gone.md"}]}"#,
             "case 2: Gone.md: no such note in the vault",
         ),
+        (
+            r#"{"cases": [{"query": "/a(/", "expected": "Note.md"}]}"#,
+            "case 1: /a(/: invalid regular expression: unclosed group",
+        ),
     ] {
         std::fs::write(&set, text).unwrap();
         assert_eq!(

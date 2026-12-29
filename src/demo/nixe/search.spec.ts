@@ -111,3 +111,35 @@ describe("the shared cases of the search syntax", () => {
     expect(found.sort()).toEqual([...expected].sort());
   });
 });
+
+describe("regular expressions in the demo backend", () => {
+  const note = { path: "n.md", title: "Title", text: "ab ab\nstart\nend\n- [ ] ab task" };
+  const marked = (query: string): [number, string][] =>
+    searchNotes([note], query, null).flatMap((hit) =>
+      hit.snippets.map((s): [number, string] => [
+        s.line,
+        s.text.replaceAll("\u0001", "<").replaceAll("\u0002", ">"),
+      ]),
+    );
+
+  it("marks where the matches start, up to the end of the line", () => {
+    expect(marked("/ab/")).toEqual([
+      [1, "<ab> <ab>"],
+      [4, "- [ ] <ab> task"],
+    ]);
+    expect(marked("/art\\s+end/")).toEqual([[2, "st<art>"]]);
+    expect(marked("line:/^sta/")).toEqual([[2, "<sta>rt"]]);
+    expect(marked("task:/^ab/")).toEqual([[4, "- [ ] <ab> task"]]);
+  });
+
+  it("finds a note by an empty match without a mark, and nothing by the title", () => {
+    expect(searchNotes([note], "/x*/", null)).toHaveLength(1);
+    expect(marked("/x*/")).toEqual([]);
+    expect(searchNotes([note], "/title/", null)).toEqual([]);
+  });
+
+  it("finds nothing with an invalid expression", () => {
+    expect(searchNotes([note], "ab OR /a(/", null)).toEqual([]);
+    expect(searchNotes([note], "ab -/a(/", null)).toEqual([]);
+  });
+});

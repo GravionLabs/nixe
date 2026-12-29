@@ -70,7 +70,12 @@ pub(super) fn run(
                 case.expected
             )));
         }
-        let hits = search::search(&conn, &case.query)?;
+        let hits = search::search(&conn, &case.query).map_err(|e| match e {
+            search::SearchError::Invalid(_) => {
+                failed(format!("case {}: {}: {e}", i + 1, case.query))
+            }
+            other => other.into(),
+        })?;
         let rank = rank_of(hits.iter().map(|h| h.path.as_str()), &case.expected);
         results.push(CaseResult {
             query: case.query,

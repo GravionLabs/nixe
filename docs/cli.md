@@ -9,7 +9,7 @@ named `search`.
 
 | Command | Prints |
 |---|---|
-| `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`, `file:name` (part of the file name, any case), `[property]` and `[property:value]`, an upper-case `OR` between two terms or groups, parentheses that group, and a leading `-` that excludes (`-word`, `-"a phrase"`, `-tag:#x`, `-path:dir/`; a query of exclusions alone finds nothing; see [Query syntax](#query-syntax)). Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
+| `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`, `file:name` (part of the file name, any case), `/regular expression/`, `[property]` and `[property:value]`, an upper-case `OR` between two terms or groups, parentheses that group, and a leading `-` that excludes (`-word`, `-"a phrase"`, `-tag:#x`, `-path:dir/`; a query of exclusions alone finds nothing; see [Query syntax](#query-syntax)). Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
 | `nixe backlinks <note>` | Links that point to the note (a note linking to itself excluded). |
 | `nixe links <note>` | Links, embeds, Markdown links and images and HTML `img`/`a` inside the note, with their resolved target. |
 | `nixe tags` | Every tag with the number of notes using it, most used first. Tags that differ only in case are one; filtering by a tag (`--tag`, `tag:`) ignores case too. |
@@ -38,6 +38,7 @@ The app's Search view, the graph filter, `nixe search` and the MCP `search` shar
 | `task:(a b)`, `task:word`, `task:"a phrase"` | Notes with one task whose text satisfies the group, word or phrase |
 | `task-todo:…`, `task-done:…` | The same among open (`[ ]`) or done (`[x]`, `[X]`) tasks only |
 | `task:""`, `task-todo:""`, `task-done:""` | Notes with any such task |
+| `/expression/` | Notes whose text matches the regular expression, see below |
 | `tag:#name`, `-tag:#name` | Notes with (without) the tag or a tag nested below it |
 | `path:dir/`, `-path:dir/` | Notes (not) below the vault-relative prefix |
 | `file:name`, `-file:name` | Notes whose file name, without its folder, (does not) contain `name`, any case |
@@ -62,6 +63,25 @@ parentheses, and also take `""`: any task. What a task is follows [Tasks](#tasks
 the template folder count, as they do in every search. Only the text behind the checkbox is compared.
 A hit shows the lines of the matching tasks with the terms marked, without a mark for `""`.
 `-task-todo:""` leaves out the notes with an open task; like every exclusion it needs a term beside it.
+
+`/expression/` is a regular expression over the text of a note, frontmatter included; the title is
+not searched. Upper and lower case are equal unless the expression says `(?-i)`, and `^` and `$`
+stand for the bounds of a line. It may hold blanks, quotes and parentheses; `\/` is a slash in it.
+A `/` opens one only at the start of a term, and only when the next `/` without a backslash is
+followed by a blank, `)` or the end, so `/usr/bin/`, `1/2`, `and/or` and `/open` stay text. It
+combines with all other terms (`-/x/`, `/a/ OR b`, `section:/a/`, `task-todo:/a/`). A hit counts
+and shows the lines where a match starts, marked up to the end of the line; an empty match (`/x*/`)
+finds the note and marks nothing. The text is read of the notes the other terms leave over only; a
+newer search of the app and the time limit of 10 seconds end it between two notes.
+
+The syntax is that of the Rust crate [`regex`](https://docs.rs/regex/latest/regex/#syntax), with a
+compiled size of at most 1 MiB. An expression that is none, one above that size and one with a
+backreference or look-around finds nothing and says why: the Search view shows the reason under the
+field, `nixe search` prints it and exits with 2, the MCP `search` returns it as an error, and `nixe
+eval` names the query and exits with 1. Until this syntax, `/word/` looked for the word. Unlike in
+Obsidian there are no backreferences, no look-around and no `path:/…/`. The vault replace does not
+use this syntax: it reads the search field literally or with its own **Regex** switch, and keeps
+the slashes.
 
 `(` opens a group only at the start of a term: at the start of the query, after a blank, a minus or
 another `(`. So `f(x)`, `NEAR(c d)` and a parenthesis inside quotes are text. A group that is not

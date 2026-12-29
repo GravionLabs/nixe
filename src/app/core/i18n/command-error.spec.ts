@@ -67,6 +67,12 @@ describe("commandErrorMessage", () => {
     expect(explainSyncError(blocked)).toBe(commandErrorMessage(blocked));
   });
 
+  it("names the reason of a regular expression that is none", () => {
+    expect(commandErrorMessage(error("invalid-search", { reason: "unclosed group" }))).toBe(
+      "The regular expression is not valid: unclosed group",
+    );
+  });
+
   it("asks to try again when another Git action holds the vault", () => {
     const raw = "vault-busy: another Git action of the vault is still running, try again";
     expect(commandErrorMessage(error("vault-busy", {}, raw))).toBe(

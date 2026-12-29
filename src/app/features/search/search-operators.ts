@@ -54,6 +54,11 @@ export function searchOperators(): readonly SearchOperator[] {
     },
     { insert: '""', text: $localize`:@@search.operator.phrase:an exact phrase` },
     {
+      insert: "/",
+      label: "/…/",
+      text: $localize`:@@search.operator.regex:a regular expression over the text of a note, for example /colou?r/`,
+    },
+    {
       insert: "[",
       label: "[property]",
       text: $localize`:@@search.operator.property:notes with a property in the frontmatter, for example [status]`,

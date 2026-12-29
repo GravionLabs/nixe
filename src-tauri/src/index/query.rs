@@ -1,8 +1,8 @@
 //! The syntax of a search query: words, phrases, `OR`, a leading minus, parentheses, the
 //! operands `tag:`, `path:`, `file:` and `root:`, the property filters `[name]` and
 //! `[name:value]`, the scopes `line:` and `section:` and the task operators `task:`,
-//! `task-todo:` and `task-done:`. Everything else is text: every word and phrase is quoted before
-//! it reaches FTS5, so no input can break a `MATCH` expression.
+//! `task-todo:` and `task-done:` and `/regular expressions/`. Everything else is text: every word
+//! and phrase is quoted before it reaches FTS5, so no input can break a `MATCH` expression.
 
 /// What a query asks of a note: leaves, combined.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +19,8 @@ pub enum Expr {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Leaf {
     Text(Term),
+    /// A `/regular expression/` over the text of a note.
+    Regex(Pattern),
     /// A `tag:` operand without `#`, case-folded.
     Tag(String),
     /// A `path:` operand: a vault-relative prefix.
@@ -33,13 +35,13 @@ pub enum Leaf {
         value: Option<String>,
     },
     /// `line:` or `section:`: one piece of the note satisfies `inner`, whose leaves are all
-    /// [`Leaf::Text`].
+    /// [`Leaf::Text`] or [`Leaf::Regex`].
     Scoped {
         scope: Scope,
         inner: Box<Expr>,
     },
     /// `task:`, `task-todo:` or `task-done:`: the text of one task satisfies `inner`, whose leaves
-    /// are all [`Leaf::Text`]. An empty [`Expr::All`] asks for any task.
+    /// are all [`Leaf::Text`] or [`Leaf::Regex`]. An empty [`Expr::All`] asks for any task.
     Task {
         /// Open tasks only (`Some(false)`), done ones only (`Some(true)`) or both.
         done: Option<bool>,
@@ -80,6 +82,46 @@ impl Expr {
             .collect()
     }
 
+    /// The expressions the query looks for, also inside `line:`, `section:` and `task:`: those
+    /// that are not below a "not".
+    pub fn patterns(&self) -> Vec<&Pattern> {
+        self.leaves()
+            .into_iter()
+            .flat_map(|leaf| match leaf {
+                Leaf::Regex(pattern) => vec![pattern],
+                Leaf::Scoped { inner, .. } | Leaf::Task { inner, .. } => inner.patterns(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
+    /// Whether any leaf is an expression, also below a "not".
+    pub(super) fn has_pattern(&self) -> bool {
+        self.any_leaf(&|leaf| matches!(leaf, Leaf::Regex(_)))
+    }
+
+    /// Why the first expression that cannot be searched for is none, also below a "not".
+    pub(super) fn pattern_error(&self) -> Option<&str> {
+        match self {
+            Expr::All(parts) | Expr::Any(parts) => parts.iter().find_map(Expr::pattern_error),
+            Expr::Not(part) => part.pattern_error(),
+            Expr::Leaf(Leaf::Regex(pattern)) => pattern.error(),
+            Expr::Leaf(Leaf::Scoped { inner, .. } | Leaf::Task { inner, .. }) => {
+                inner.pattern_error()
+            }
+            Expr::Leaf(_) => None,
+        }
+    }
+
+    fn any_leaf(&self, is: &dyn Fn(&Leaf) -> bool) -> bool {
+        match self {
+            Expr::All(parts) | Expr::Any(parts) => parts.iter().any(|p| p.any_leaf(is)),
+            Expr::Not(part) => part.any_leaf(is),
+            Expr::Leaf(Leaf::Scoped { inner, .. } | Leaf::Task { inner, .. }) => inner.any_leaf(is),
+            Expr::Leaf(leaf) => is(leaf),
+        }
+    }
+
     /// The leaves that are not below a "not".
     pub fn leaves(&self) -> Vec<&Leaf> {
         match self {
@@ -106,8 +148,10 @@ impl Expr {
     }
 }
 
+mod pattern;
 mod tokens;
 
+pub use pattern::Pattern;
 use tokens::{tokenize, Lead, Token, Word};
 
 /// Groups nested deeper than this are not opened: their parentheses say nothing.
@@ -143,7 +187,8 @@ fn text_term(token: &Word) -> Option<Term> {
 /// workspace root; `root:"two words"`) narrow the result, as `[property]` and `[property:value]`
 /// do. `line:` and `section:` before a word, a phrase or a group ask for one line or section that
 /// satisfies it, where operands are text. `task:`, `task-todo:` (open) and `task-done:` (done) do the
-/// same for the text of one task, and `""` asks for any. A leading minus excludes what follows it.
+/// same for the text of one task, and `""` asks for any. A term between two slashes is a regular
+/// expression. A leading minus excludes what follows it.
 /// A group that is not closed ends with the query.
 pub fn parse_query(input: &str) -> Expr {
     let mut tokens = tokenize(input).into_iter().peekable();
@@ -169,6 +214,7 @@ fn sequence(tokens: &mut Tokens, has_or: &mut bool) -> Vec<Expr> {
             Token::Word(word)
                 if joinable
                     && !word.quoted
+                    && !word.regex
                     && !word.negated
                     && word.lead.is_none()
                     && word.text == "OR" =>
@@ -234,6 +280,8 @@ fn sequence(tokens: &mut Tokens, has_or: &mut bool) -> Vec<Expr> {
     }
     parts.extend(texts);
     parts.extend(narrowed);
+    // An expression reads the text of every note that is left, so all other parts narrow first.
+    parts.sort_by_key(Expr::has_pattern);
     parts
 }
 
@@ -255,6 +303,8 @@ fn part(token: Token, tokens: &mut Tokens, has_or: &mut bool) -> Option<Expr> {
                 && word.text.trim().is_empty();
             let expr = if any_task {
                 Expr::All(Vec::new())
+            } else if word.regex {
+                Expr::Leaf(Leaf::Regex(Pattern::new(&word.text)))
             } else {
                 Expr::Leaf(match text_term(&word) {
                     Some(term) => Leaf::Text(term),

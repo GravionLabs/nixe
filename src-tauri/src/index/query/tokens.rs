@@ -24,6 +24,8 @@ pub(super) struct Word {
     pub(super) text: String,
     /// The word was written in quotes: a phrase, never an operator.
     pub(super) quoted: bool,
+    /// The word was written between slashes: a regular expression, without them.
+    pub(super) regex: bool,
     /// The word had a leading minus.
     pub(super) negated: bool,
     /// The operator the word stands behind, without parentheses.
@@ -130,9 +132,34 @@ fn filter_part(chars: &mut Chars, is_value: bool) -> Option<(String, char)> {
     None
 }
 
+/// The expression between the `/` at `chars`, which then has passed it, and the next `/` without a
+/// backslash; `None`, and the slash stays text, unless a blank, `)` or the end follows that one.
+fn expression(chars: &mut Chars) -> Option<String> {
+    let mut rest = chars.clone();
+    rest.next_if_eq(&'/')?;
+    let mut pattern = String::new();
+    loop {
+        match rest.next()? {
+            '/' => break,
+            '\0' => return None,
+            '\\' => {
+                pattern.push('\\');
+                pattern.push(rest.next_if(|&c| c != '\0')?);
+            }
+            c => pattern.push(c),
+        }
+    }
+    if rest.peek().is_some_and(|&c| !separates(c) && c != ')') {
+        return None;
+    }
+    *chars = rest;
+    Some(pattern)
+}
+
 /// Splits on whitespace; a `"…"` text (also directly after an operator or a minus) is one word.
 /// A `(` groups and a `[` opens a property filter at the start of a term only, and a `)` ends a
-/// group unless it answers a `(` inside a word. The operators of [`Lead`] at the start of a term
+/// group unless it answers a `(` inside a word. A `/` at the start of a term may open an
+/// [`expression`], which holds blanks, quotes and parentheses. The operators of [`Lead`] at the start of a term
 /// lead what follows; inside them there is no filter and no further such operator.
 pub(super) fn tokenize(input: &str) -> Vec<Token> {
     let mut out = Vec::new();
@@ -207,6 +234,19 @@ pub(super) fn tokenize(input: &str) -> Vec<Token> {
                 continue;
             }
         }
+        if starts_term {
+            if let Some(text) = expression(&mut chars) {
+                out.push(Token::Word(Word {
+                    text,
+                    quoted: false,
+                    regex: true,
+                    negated,
+                    lead,
+                    literal,
+                }));
+                continue;
+            }
+        }
         let quoted = chars.next_if_eq(&'"').is_some();
         let mut text = String::new();
         if quoted {
@@ -236,6 +276,7 @@ pub(super) fn tokenize(input: &str) -> Vec<Token> {
         out.push(Token::Word(Word {
             text,
             quoted,
+            regex: false,
             negated,
             lead,
             literal,

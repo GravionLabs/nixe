@@ -48,6 +48,43 @@ function ranges(haystack: Word[], term: SearchTerm): [number, number][] {
   });
 }
 
+/** The expression as the demo searches it; null when it is none. */
+function compile(pattern: string): RegExp | null {
+  try {
+    return new RegExp(pattern, "gimu");
+  } catch {
+    return null;
+  }
+}
+
+/** Where the matches of `pattern` start: the line and the range in it, up to its end at the latest. */
+function patternRanges(pattern: string, text: string): [number, [number, number]][] {
+  const found = [...text.matchAll(compile(pattern)!)].filter((m) => m[0]);
+  return found.map((m) => {
+    const before = text.slice(0, m.index).split("\n");
+    const line = before.length - 1;
+    const start = before[line]!.length;
+    const end = Math.min(start + m[0].length, text.split("\n")[line]!.length);
+    return [line, [start, end]];
+  });
+}
+
+/** Every expression of `expr`, also below a "not". */
+function allPatterns(expr: SearchExpr): string[] {
+  if (expr.kind === "all" || expr.kind === "any") return expr.parts.flatMap(allPatterns);
+  if (expr.kind === "not") return allPatterns(expr.part);
+  if ("inner" in expr) return allPatterns(expr.inner);
+  return expr.kind === "regex" ? [expr.pattern] : [];
+}
+
+/** The expressions of `expr` that are not below a "not". */
+function patternsOf(expr: SearchExpr): string[] {
+  return leaves(expr).flatMap((leaf) => {
+    if ("inner" in leaf) return patternsOf(leaf.inner);
+    return leaf.kind === "regex" ? [leaf.pattern] : [];
+  });
+}
+
 const HEADING = /^ {0,3}#{1,6}[ \t]+(?!#+[ \t]*$)\S/u;
 
 /**
@@ -74,16 +111,21 @@ function sections(text: string): number[][] {
   return out;
 }
 
-/** Whether the lines `piece` satisfy `inner`; a piece without a word satisfies nothing. */
+/**
+ * Whether the lines `piece` satisfy `inner`; a piece without a word satisfies nothing but an
+ * expression.
+ */
 function pieceMatches(inner: SearchExpr, lines: string[], piece: number[]): boolean {
   const haystack = piece.flatMap((i) => words(lines[i]!));
+  const text = piece.map((i) => lines[i]!).join("\n");
   return (
-    haystack.length > 0 &&
-    satisfies(
-      inner,
-      (leaf) =>
-        leaf.kind === "text" && (!!leaf.term.ignored || ranges(haystack, leaf.term).length > 0),
-    )
+    (haystack.length > 0 || patternsOf(inner).length > 0) &&
+    satisfies(inner, (leaf) => {
+      if (leaf.kind === "regex") return compile(leaf.pattern)!.test(text);
+      return (
+        leaf.kind === "text" && (!!leaf.term.ignored || ranges(haystack, leaf.term).length > 0)
+      );
+    })
   );
 }
 
@@ -201,19 +243,22 @@ function hasProperty(note: DemoNote, name: string, value: string | null): boolea
 
 /**
  * The line with the matches between `\u0001` and `\u0002`; `taskTerms` are looked for behind the
- * checkbox only. Null when it has none, unless `listed`.
+ * checkbox only, `others` are the ranges of the expressions. Null when it has none, unless
+ * `listed`.
  */
 function mark(
   line: string,
   terms: SearchTerm[],
   taskTerms: SearchTerm[],
   listed: boolean,
+  others: [number, number][],
 ): string | null {
   const haystack = words(line);
   const checkbox = line.indexOf("]");
   const found = [
     ...terms.flatMap((term) => ranges(haystack, term)),
     ...taskTerms.flatMap((term) => ranges(haystack, term)).filter(([start]) => start > checkbox),
+    ...others.filter(([start, end]) => start < end),
   ].sort((a, b) => a[0] - b[0]);
   if (!found.length && !listed) return null;
   let out = "";
@@ -232,8 +277,9 @@ export function searchNotes(
   root: string | null,
 ): (DemoNote & { snippets: { line: number; text: string }[] })[] {
   const expr = searchedExpr(parseSearchQuery(input), root !== null);
-  if (!expr) return [];
+  if (!expr || allPatterns(expr).some((pattern) => !compile(pattern))) return [];
   const wanted = leaves(expr);
+  const patterns = wanted.flatMap((leaf) => (leaf.kind === "regex" ? [leaf.pattern] : []));
   const plain = wanted.flatMap((leaf) => (leaf.kind === "text" ? [leaf.term] : []));
   return notes.flatMap((note) => {
     const haystack = words(`${note.title}\n${note.text}`);
@@ -244,6 +290,8 @@ export function searchNotes(
       switch (leaf.kind) {
         case "text":
           return !!leaf.term.ignored || ranges(haystack, leaf.term).length > 0;
+        case "regex":
+          return compile(leaf.pattern)!.test(note.text);
         case "tag":
           return noted.some((t) => t === leaf.value || t.startsWith(`${leaf.value}/`));
         case "path":
@@ -266,23 +314,46 @@ export function searchNotes(
     if (!matches) return [];
     // The terms of a scope are marked in the pieces that satisfy it only, those of a task operator
     // in the lines of its tasks, which are listed also without a mark.
+    const lines = note.text.split("\n");
     const scopedTerms = new Map<number, SearchTerm[]>();
     const taskTerms = new Map<number, SearchTerm[]>();
+    const matched = new Map<number, [number, number][]>();
+    /** Marks the matches of `found` in `text`, which starts at `line` and `column` of the note. */
+    const markPatterns = (found: string[], text: string, line: number, column = 0): void => {
+      for (const pattern of found) {
+        for (const [at, [start, end]] of patternRanges(pattern, text)) {
+          const range: [number, number] = [start + column, end + column];
+          matched.set(line + at, [...(matched.get(line + at) ?? []), range]);
+        }
+      }
+    };
+    markPatterns(patterns, note.text, 0);
     for (const leaf of wanted) {
       if (leaf.kind === "task") {
         for (const { line } of matchingTasks(leaf, note.text)) {
           taskTerms.set(line, [...(taskTerms.get(line) ?? []), ...searchTerms(leaf.inner)]);
+          // `^` stands right behind the checkbox.
+          const source = lines[line]!;
+          const behind = source.slice(source.indexOf("]") + 1).trimStart();
+          markPatterns(patternsOf(leaf.inner), behind, line, source.length - behind.length);
         }
       }
       if (leaf.kind !== "line" && leaf.kind !== "section") continue;
-      for (const i of matchingPieces(leaf, note.text).flat()) {
-        scopedTerms.set(i, [...(scopedTerms.get(i) ?? []), ...searchTerms(leaf.inner)]);
+      for (const piece of matchingPieces(leaf, note.text)) {
+        const text = piece.map((i) => lines[i]!).join("\n");
+        markPatterns(patternsOf(leaf.inner), text, piece[0]!);
+        for (const i of piece) {
+          scopedTerms.set(i, [...(scopedTerms.get(i) ?? []), ...searchTerms(leaf.inner)]);
+        }
       }
     }
-    const snippets = note.text.split("\n").flatMap((line, i) => {
+    const snippets = lines.flatMap((line, i) => {
       const terms = [...plain, ...(scopedTerms.get(i) ?? [])];
       const task = taskTerms.get(i);
-      const text = terms.length || task ? mark(line, terms, task ?? [], !!task) : null;
+      const found = matched.get(i);
+      const listed = !!task || !!found;
+      const text =
+        terms.length || listed ? mark(line, terms, task ?? [], listed, found ?? []) : null;
       return text === null ? [] : [{ line: i + 1, text }];
     });
     return [{ ...note, snippets }];

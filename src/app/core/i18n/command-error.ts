@@ -44,6 +44,7 @@ export const COMMAND_ERROR_CODES = [
   "not-openable",
   "base",
   "search-too-long",
+  "invalid-search",
   "unknown",
 ] as const;
 
@@ -120,6 +121,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   base: (_, detail) => detail,
   "search-too-long": () =>
     $localize`:Shown in the place of the results of a search that was ended after 10 seconds@@error.searchTooLong:The search took too long. Add a word or a filter.`,
+  "invalid-search": (p) =>
+    $localize`:Shown in the place of the results of a search; reason is the English text of the regex library@@error.invalidSearch:The regular expression is not valid: ${p["reason"] ?? ""}:reason:`,
   unknown: (_, detail) => detail,
 };
 

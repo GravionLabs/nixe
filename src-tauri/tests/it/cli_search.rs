@@ -41,3 +41,26 @@ fn search_leaves_out_what_follows_a_minus() {
     // A single dash is no option of the command line: the term reaches the query.
     assert_eq!(found(&["pie", "-cherry"]), ["Apple.md"]);
 }
+
+#[test]
+fn search_names_the_reason_of_an_invalid_expression_and_exits_with_2() {
+    let base = TestDir::new("nixe-cli-invalid-");
+    let vault = base.join("vault");
+    std::fs::create_dir_all(&vault).unwrap();
+    std::fs::write(vault.join("a.md"), "a(").unwrap();
+    let data = base.join("data");
+    // Where the app data directory resolves to on each platform.
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_nixe"))
+        .envs(["HOME", "XDG_DATA_HOME", "APPDATA"].map(|key| (key, &data)))
+        .args(["search", "/a(/", "--vault"])
+        .arg(&vault)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.starts_with("nixe: invalid regular expression: unclosed group\n"),
+        "{stderr}"
+    );
+}

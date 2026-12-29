@@ -14,6 +14,8 @@ export type SearchExpr =
   | { kind: "all" | "any"; parts: SearchExpr[] }
   | { kind: "not"; part: SearchExpr }
   | { kind: "text"; term: SearchTerm }
+  /** A `/regular expression/` without its slashes. */
+  | { kind: "regex"; pattern: string }
   /**
    * An operand: a `tag:` without `#` (lower-cased), a `path:` prefix, a part of a `file:` name or
    * the name of a `root:` (both lower-cased).
@@ -21,11 +23,11 @@ export type SearchExpr =
   | { kind: "tag" | "path" | "file" | "root"; value: string }
   /** A `[name]` or `[name:value]` filter on the frontmatter, both lower-cased. */
   | { kind: "property"; name: string; value: string | null }
-  /** `line:` or `section:`: one piece of the note satisfies `inner`, which holds text only. */
+  /** `line:` or `section:`: one piece of the note satisfies `inner`, which holds text and expressions. */
   | { kind: "line" | "section"; inner: SearchExpr }
   /**
    * `task:`, `task-todo:` or `task-done:`: the text of one task satisfies `inner`, which holds text
-   * only; an empty "all" asks for any task. `done` is null for both states.
+   * and expressions; an empty "all" asks for any task. `done` is null for both states.
    */
   | { kind: "task"; done: boolean | null; inner: SearchExpr };
 
@@ -44,6 +46,7 @@ interface Word {
   text: string;
   /** Written in quotes: a phrase, never an operator. */
   quoted: boolean;
+  regex?: boolean; // Written between slashes.
   negated: boolean;
   /** The operator the word stands behind, without parentheses. */
   lead?: Lead;
@@ -130,9 +133,30 @@ function leadOperator(chars: string[], at: number, inGroup: boolean): Lead | nul
 }
 
 /**
+ * The expression between the `/` at `at` and the next `/` without a backslash, and the position
+ * behind it; null, and the slash stays text, unless a blank, `)` or the end follows that one.
+ */
+function expression(chars: string[], at: number): { pattern: string; at: number } | null {
+  if (chars[at] !== "/") return null;
+  for (let i = at + 1, pattern = ""; i < chars.length; i++) {
+    let c = chars[i]!;
+    if (c === "\0") return null;
+    if (c === "/") {
+      const next = chars[i + 1];
+      const ends = next === undefined || next === ")" || SPACE.test(next);
+      return ends ? { pattern, at: i + 1 } : null;
+    }
+    if (c === "\\") c += chars[++i] ?? "";
+    pattern += c;
+  }
+  return null;
+}
+
+/**
  * Splits on whitespace; a `"…"` text (also after an operator or a minus) is one word. A `(` groups
  * and a `[` opens a property filter at the start of a term only, and a `)` ends a group unless it
- * answers a `(` inside a word. The operators of `Lead` at the start of a term lead what follows;
+ * answers a `(` inside a word. A `/` at the start of a term may open an `expression`, which holds
+ * blanks, quotes and parentheses. The operators of `Lead` at the start of a term lead what follows;
  * inside them there is no filter and no further such operator.
  */
 function tokenize(input: string): { tokens: Token[]; closer: string } {
@@ -204,9 +228,12 @@ function tokenize(input: string): { tokens: Token[]; closer: string } {
       tokens.push({ filter: found.filter, negated });
       continue;
     }
+    const regex = startsTerm ? expression(chars, at) : null;
     const quoted = chars[at] === '"';
     let text = "";
-    if (quoted) {
+    if (regex) {
+      ({ pattern: text, at } = regex);
+    } else if (quoted) {
       at++;
       text = quotedText();
     } else {
@@ -225,6 +252,7 @@ function tokenize(input: string): { tokens: Token[]; closer: string } {
       }
     }
     const word: Word = { text, quoted, negated };
+    if (regex) word.regex = true;
     if (lead) word.lead = lead;
     if (literal) word.literal = true;
     tokens.push({ word });
@@ -304,11 +332,12 @@ function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
       expr = token.filter;
       negated = token.negated;
     } else if ("word" in token) {
-      const { lead, quoted, text, literal } = token.word;
+      const { lead, quoted, regex, text, literal } = token.word;
       const term = textTerm(token.word);
       // `task:""` asks for any task.
       if (lead?.startsWith("task") && quoted && !text.trim())
         expr = led(lead, { kind: "all", parts: [] });
+      else if (regex) expr = led(lead, { kind: "regex", pattern: text });
       else if (term) expr = led(lead, { kind: "text", term });
       else if (!quoted && !literal) expr = operand(text);
       negated = token.word.negated;
@@ -326,7 +355,7 @@ function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
       const token = tokens[at++]!;
       if ("close" in token) break;
       const word = "word" in token ? token.word : null;
-      const plain = word && !word.quoted && !word.negated && !word.lead;
+      const plain = word && !word.quoted && !word.regex && !word.negated && !word.lead;
       if (joinable && plain && word.text === "OR") {
         const next = tokens[at];
         const usable = next && !("close" in next) && !isNegated(next);
