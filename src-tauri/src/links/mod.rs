@@ -10,6 +10,8 @@ pub mod archive;
 pub mod batch;
 pub mod cards;
 #[cfg(desktop)]
+pub mod clip_command;
+#[cfg(desktop)]
 pub mod collections;
 pub mod dead;
 pub mod export;
