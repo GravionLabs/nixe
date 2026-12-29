@@ -61,6 +61,37 @@ describe("line: and section: in the demo backend", () => {
   });
 });
 
+describe("task: in the demo backend", () => {
+  const note = {
+    path: "n.md",
+    title: "n",
+    text: [
+      "---",
+      "a: - [ ] call",
+      "---",
+      "call",
+      "- [ ] call the bank",
+      "  * [X] call Ann x",
+      "~~~",
+      "- [ ] call fenced",
+      "~~~",
+      "`%%` - [ ] no task",
+      "%% open",
+      "- [ ] call hidden",
+      "%%",
+      "- [ ]",
+    ].join("\n"),
+  };
+  const found = (query: string): { line: number; text: string }[] =>
+    searchNotes([note], query, null).flatMap((hit) => hit.snippets);
+
+  it("lists the matching tasks and marks them behind the checkbox", () => {
+    expect(found("task-done:x")).toEqual([{ line: 6, text: "  * [X] call Ann \u0001x\u0002" }]);
+    expect(found('task:""').map((s) => s.line)).toEqual([5, 6, 14]);
+    expect(found("task-todo:call")).toEqual([{ line: 5, text: "- [ ] \u0001call\u0002 the bank" }]);
+  });
+});
+
 interface Fixture {
   notes: { path: string; text: string }[];
   cases: { query: string; paths: string[] }[];

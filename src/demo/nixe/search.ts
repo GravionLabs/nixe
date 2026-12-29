@@ -2,6 +2,7 @@
 // text of the notes. No ranking: the hits keep the order of the notes.
 import type { SearchExpr, SearchTerm } from "../../app/core/index/search-query";
 import {
+  anyTask,
   parseSearchQuery,
   satisfies,
   searchedExpr,
@@ -95,6 +96,85 @@ function matchingPieces({ kind, inner }: Scoped, text: string): number[][] {
   return pieces.filter((piece) => pieceMatches(inner, lines, piece));
 }
 
+/** A line without its `%%comments%%`; `open` says whether one of an earlier line goes on. */
+function uncomment(line: string, open: boolean): { text: string; open: boolean } {
+  let text = "";
+  for (let i = 0; i < line.length;) {
+    if (open) {
+      const end = line.indexOf("%%", i);
+      if (end < 0) break;
+      open = false;
+      i = end + 2;
+      continue;
+    }
+    // A code span keeps its `%%`.
+    const rest = line.slice(i);
+    const code = /^(`+)[\s\S]*?(?<!`)\1(?!`)/u.exec(rest)?.[0] ?? /^`+/u.exec(rest)?.[0];
+    if (code) {
+      text += code;
+      i += code.length;
+    } else if (line.startsWith("%%", i)) {
+      open = true;
+      i += 2;
+    } else {
+      text += line[i++];
+    }
+  }
+  return { text, open };
+}
+
+/** The marker of the table `tasks` (`TASK_LINE` of the core). */
+const TASK = /^(?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]/u;
+/** A code fence, also in a quote or a list item. */
+const FENCE = /^(?:\s|>|[-*+] |\d+[.)] )*(`{3,}|~{3,})(.*)$/u;
+
+interface Task {
+  /** 0-based. */
+  line: number;
+  done: boolean;
+  text: string;
+}
+
+/** The tasks of a note: none in the frontmatter, in code blocks or in comments. */
+function tasks(source: string): Task[] {
+  const lines = source.split("\n").map((line) => line.replace(/\r$/u, ""));
+  const first = /^---\n[\s\S]*?\n(?:---|\.\.\.)(?:\n|$)/u.exec(source)?.[0].split("\n").length ?? 1;
+  const out: Task[] = [];
+  let fence = "";
+  let comment = false;
+  for (let i = first - 1; i < lines.length; i++) {
+    const line = lines[i]!;
+    const [, marker = "", info = ""] = FENCE.exec(line) ?? [];
+    if (fence) {
+      if (marker.startsWith(fence) && !info.trim()) fence = "";
+      continue;
+    }
+    if (marker && !comment && !(marker.startsWith("`") && info.includes("`"))) {
+      fence = marker;
+      continue;
+    }
+    const inside = comment;
+    const { text, open } = uncomment(line, comment);
+    comment = open;
+    const found = inside ? null : TASK.exec(line);
+    if (found) {
+      out.push({ line: i, done: found[1] !== " ", text: text.slice(found[0].length).trim() });
+    }
+  }
+  return out;
+}
+
+type TaskLeaf = Extract<SearchExpr, { kind: "task" }>;
+
+/** The tasks of a note that satisfy a `task:`, `task-todo:` or `task-done:`. */
+function matchingTasks({ done, inner }: TaskLeaf, text: string): Task[] {
+  return tasks(text).filter(
+    (task) =>
+      (done === null || task.done === done) &&
+      (anyTask(inner) || pieceMatches(inner, [task.text], [0])),
+  );
+}
+
 /** The leaves that are not below a "not". */
 function leaves(expr: SearchExpr): SearchExpr[] {
   if (expr.kind === "all" || expr.kind === "any") return expr.parts.flatMap(leaves);
@@ -119,11 +199,23 @@ function hasProperty(note: DemoNote, name: string, value: string | null): boolea
   );
 }
 
-/** The line with the matches between `\u0001` and `\u0002`, null when it has none. */
-function mark(line: string, terms: SearchTerm[]): string | null {
+/**
+ * The line with the matches between `\u0001` and `\u0002`; `taskTerms` are looked for behind the
+ * checkbox only. Null when it has none, unless `listed`.
+ */
+function mark(
+  line: string,
+  terms: SearchTerm[],
+  taskTerms: SearchTerm[],
+  listed: boolean,
+): string | null {
   const haystack = words(line);
-  const found = terms.flatMap((term) => ranges(haystack, term)).sort((a, b) => a[0] - b[0]);
-  if (!found.length) return null;
+  const checkbox = line.indexOf("]");
+  const found = [
+    ...terms.flatMap((term) => ranges(haystack, term)),
+    ...taskTerms.flatMap((term) => ranges(haystack, term)).filter(([start]) => start > checkbox),
+  ].sort((a, b) => a[0] - b[0]);
+  if (!found.length && !listed) return null;
   let out = "";
   let pos = 0;
   for (const [start, end] of found) {
@@ -165,14 +257,23 @@ export function searchNotes(
         case "line":
         case "section":
           return matchingPieces(leaf, note.text).length > 0;
+        case "task":
+          return matchingTasks(leaf, note.text).length > 0;
         default:
           return false;
       }
     });
     if (!matches) return [];
-    // The terms of a scope are marked in the pieces that satisfy it only.
+    // The terms of a scope are marked in the pieces that satisfy it only, those of a task operator
+    // in the lines of its tasks, which are listed also without a mark.
     const scopedTerms = new Map<number, SearchTerm[]>();
+    const taskTerms = new Map<number, SearchTerm[]>();
     for (const leaf of wanted) {
+      if (leaf.kind === "task") {
+        for (const { line } of matchingTasks(leaf, note.text)) {
+          taskTerms.set(line, [...(taskTerms.get(line) ?? []), ...searchTerms(leaf.inner)]);
+        }
+      }
       if (leaf.kind !== "line" && leaf.kind !== "section") continue;
       for (const i of matchingPieces(leaf, note.text).flat()) {
         scopedTerms.set(i, [...(scopedTerms.get(i) ?? []), ...searchTerms(leaf.inner)]);
@@ -180,7 +281,8 @@ export function searchNotes(
     }
     const snippets = note.text.split("\n").flatMap((line, i) => {
       const terms = [...plain, ...(scopedTerms.get(i) ?? [])];
-      const text = terms.length ? mark(line, terms) : null;
+      const task = taskTerms.get(i);
+      const text = terms.length || task ? mark(line, terms, task ?? [], !!task) : null;
       return text === null ? [] : [{ line: i + 1, text }];
     });
     return [{ ...note, snippets }];

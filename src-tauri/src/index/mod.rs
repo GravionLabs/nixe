@@ -269,6 +269,8 @@ mod tags_tests;
 #[cfg(test)]
 mod task_filter_tests;
 #[cfg(test)]
+mod task_search_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod text_match_tests;

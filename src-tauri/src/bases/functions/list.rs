@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use super::super::eval::{equal, order, Value};
+use super::super::summary::Summary;
 use super::{
     bounded, list_of, name_of, range, text_of, too_large, type_name, unavailable, Method, MAX_SIZE,
 };
@@ -76,9 +77,30 @@ pub(super) fn list_method(
             let (start, end) = range(method, args, items.len())?;
             Value::List(items.drain(start..end).collect())
         }
-        _ => return Err(unavailable(name_of(method), &Value::List(items))),
+        _ => {
+            let Some(summary) = summary_of(method) else {
+                return Err(unavailable(name_of(method), &Value::List(items)));
+            };
+            let items: Vec<&Value> = items.iter().collect();
+            summary.of(&items).unwrap_or(Value::Null)
+        }
     };
     bounded(result)
+}
+
+/// The built-in summary a function of a list stands for.
+fn summary_of(method: Method) -> Option<Summary> {
+    Some(match method {
+        Method::Mean => Summary::Average,
+        Method::Sum => Summary::Sum,
+        Method::Min => Summary::Min,
+        Method::Max => Summary::Max,
+        Method::Median => Summary::Median,
+        Method::Stddev => Summary::Stddev,
+        Method::Earliest => Summary::Earliest,
+        Method::Latest => Summary::Latest,
+        _ => return None,
+    })
 }
 
 /// What two items that are the same have in common: `unique` keeps the first of them.

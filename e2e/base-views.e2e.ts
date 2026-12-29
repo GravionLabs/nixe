@@ -30,6 +30,25 @@ test("switches a base to a list and opens a note from it", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Emma", selected: true })).toBeVisible();
 });
 
+test("shows a base as a board and chooses what it groups by", async ({ page }) => {
+  await page.addInitScript((notes) => (window.__demoNotes = notes), BOOKS);
+  await ready(page);
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="bases"]').click();
+  await page.getByRole("list", { name: "Bases" }).getByRole("button", { name: "Books" }).click();
+  await page.getByRole("button", { name: "View menu" }).click();
+  await page.getByRole("menuitem", { name: "Show as kanban" }).click();
+
+  await page.getByRole("button", { name: "Group by" }).click();
+  await page.getByRole("option", { name: "author", exact: true }).click();
+
+  const region = page.getByRole("region", { name: "Books.base" });
+  await expect(region.getByRole("region", { name: "Jane Austen" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Group by: author" })).toBeVisible();
+  await page.getByRole("main").getByRole("button", { name: "Edit base" }).click();
+  await expect(page.locator(".cm-content")).toContainText("property: author");
+  await expect(page.locator(".cm-content")).toContainText("direction: ASC");
+});
+
 test("shows a base as a board that scrolls inside the page", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 });
   const board = `filters: type == "book"

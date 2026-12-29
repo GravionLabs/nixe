@@ -55,6 +55,8 @@ pub(super) struct Parser<'p> {
     /// The calls of `random()` so far.
     pub(super) randoms: usize,
     pub(super) patterns: &'p Patterns,
+    /// Whether this is a summary formula.
+    pub(super) summary: bool,
 }
 
 impl Parser<'_> {
@@ -294,12 +296,30 @@ impl Parser<'_> {
             "null" => Ok(Expr::Null),
             "true" => Ok(Expr::Bool(true)),
             "false" => Ok(Expr::Bool(false)),
+            "values" if self.summary => Ok(Expr::Values),
+            _ if self.summary => Err(self.note_access(&name)),
             "file" => self.file(),
             "note" => self.member("note").map(Expr::Property),
             "formula" => self.member("formula").map(Expr::Formula),
             "this" => self.this(),
             _ => Ok(Expr::Property(name)),
         }
+    }
+
+    /// Why a summary formula cannot use `name`, which the tokens that follow complete.
+    fn note_access(&self, name: &str) -> String {
+        let read = match name {
+            "file" | "note" | "formula" | "this" => {
+                let member = match self.tokens.get(self.next..) {
+                    Some([Token::Symbol("."), Token::Name(member), ..])
+                    | Some([Token::Symbol("["), Token::Text(member), ..]) => format!(".{member}"),
+                    _ => String::new(),
+                };
+                format!("`{name}{member}`")
+            }
+            _ => format!("the property `{name}`"),
+        };
+        format!("a summary cannot read {read}: it has `values` only, no note")
     }
 
     /// A call of `random()`: its seed is that of its place in the expression.

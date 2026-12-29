@@ -21,6 +21,9 @@ Above the results you see how many there are. Sort them by **Relevance**, **Name
 | `"sourdough bread"` | The exact phrase |
 | `line:(mix flour)` | Notes where one line has both words; `line:mix` and `line:"mix the flour"` need no parentheses |
 | `section:(dog cat)` | Notes where one section has both words |
+| `task:(call bank)` | Notes where one [task](#tasks) has both words; `task:call` and `task:"call the bank"` need no parentheses |
+| `task-todo:call` `task-done:call` | The same among open or done tasks only |
+| `task:""` `task-todo:""` `task-done:""` | Notes with any task, any open one or any done one |
 | `tag:#recipe` | Notes with the tag, also `#recipe/bread` |
 | `path:Projects/` | Notes in the folder and below |
 | `file:meeting` | Notes whose file name contains *meeting*, upper or lower case |
@@ -50,6 +53,12 @@ Earlier versions read parentheses as text: now `-(a b)` excludes both words toge
 `line:(mix flour)` asks for both words on one line, `section:(dog cat)` for both in one section: a heading with the text up to the next heading, or the text before the first heading. The frontmatter is in no section, and a `#` line in a code block is no heading. Inside the parentheses, words, phrases, `OR`, the minus and groups work as elsewhere: `line:(rye -wheat)` needs a line with *rye* and without *wheat*. `tag:`, `path:` and the other operators are plain text there. `-line:(a b)` leaves out the notes where one line has both. The hit shows the lines that fit.
 
 Earlier versions read `line:word` as the words *line word*, and `section:word` likewise; in quotes (`"line word"`) you still find them.
+
+### Tasks
+
+`task:(call OR email)` asks for one task whose text matches: a list item with `[ ]` (open) or `[x]` (done), as in the Tasks view. Words in two different tasks do not count, and neither do code blocks, `%%comments%%` or other marks such as `[/]`. `task-todo:` looks at open tasks only and `task-done:` at done ones; `""` asks for any such task. Inside the parentheses the same rules hold as for lines. `-task-todo:""` leaves out the notes with an open task; like every minus it needs something to look for beside it, such as `tag:#project -task-todo:""`. The hit shows the lines of the tasks, and a click opens the note there.
+
+Earlier versions read `task:call` as the words *task call*; in quotes (`"task call"`) you still find them.
 
 ### Properties
 

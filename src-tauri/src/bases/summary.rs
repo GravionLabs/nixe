@@ -1,8 +1,10 @@
 //! The summaries of a table: `summaries` of its view names one per property
 //! (<https://obsidian.md/help/bases/syntax>, Summaries), computed over the values of the shown rows.
+//! A name is built in, or a formula over `values` in `summaries` of the base.
 
 use std::collections::HashSet;
 use std::ops::Range;
+use std::rc::Rc;
 
 use serde_yaml_ng::Value as Yaml;
 
@@ -10,10 +12,19 @@ use super::arrange::is_missing;
 use super::cell::value_cell;
 use super::date::{Date, Duration};
 use super::eval::Value;
+use super::expr::{self, Expr};
+use super::formula::clip;
 use super::functions;
 use super::parse::View;
+use super::regex::Patterns;
 use super::result::{BaseCell, BaseSummary};
 use super::{source_of, Source};
+
+/// Most size (`functions::size`) of the values a summary formula takes. A column has one per row,
+/// so it is larger than the limit for the values of one note.
+const MAX_VALUES: usize = 2_000_000;
+/// Most characters of the message of a summary formula.
+const MAX_MESSAGE: usize = 300;
 
 /// A built-in summary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +99,14 @@ impl Summary {
             ),
         }
     }
+}
+
+/// `value`, unless the formulas of the table have no room left for it: each group has its own.
+fn take(room: &mut usize, value: Value) -> Result<Value, String> {
+    let left = room.checked_sub(functions::size(&value)?);
+    *room = left.unwrap_or(0);
+    left.map(|_| value)
+        .ok_or_else(|| "the summary values of the table are too large".into())
 }
 
 /// `summary` of the numbers among `values`; `None` without one and for a result out of range.
@@ -165,18 +184,54 @@ fn checked(values: &[&Value], wanted: bool) -> Option<Value> {
 /// The values of a column in the order of the rows; an error is that of a failed formula.
 pub(super) type Values = Vec<Result<Value, String>>;
 
+/// How the values of a column are summed.
+#[derive(Debug, Clone)]
+enum Rule {
+    BuiltIn(Summary),
+    /// A formula of the base, or why it cannot be evaluated.
+    Formula(Rc<Result<Expr, String>>),
+}
+
+/// The formula `name` of the base, whose expression is `source`.
+fn formula(name: &str, source: Option<&str>, patterns: &Patterns) -> Rule {
+    let parsed = match source {
+        Some(source) => expr::parse_summary(source, ("summary", name), patterns)
+            .map_err(|e| format!("{e} in `{source}`")),
+        None => Err("the expression must be a text".into()),
+    };
+    Rule::Formula(Rc::new(parsed.map_err(|e| failed(name, &e))))
+}
+
+fn failed(name: &str, error: &str) -> String {
+    clip(&format!("summary `{name}`: {error}"), MAX_MESSAGE)
+}
+
+/// `values` as the list a formula takes; an error once it is too large.
+fn list(values: &[&Value]) -> Result<Value, String> {
+    let mut size = 0usize;
+    for value in values {
+        size = size.saturating_add(1 + functions::size(value)?);
+        if size > MAX_VALUES {
+            return Err("the values of the column are too large for a summary formula".into());
+        }
+    }
+    Ok(Value::List(values.iter().copied().cloned().collect()))
+}
+
 /// The summaries of the shown table view, by column.
 pub(super) struct Summaries {
-    columns: Vec<Option<(String, Summary)>>,
+    columns: Vec<Option<(String, Rule)>>,
 }
 
 impl Summaries {
     /// Reads `summaries` of `view` for the columns `sources`; `None` when no column has one. A
-    /// name that is not built in is named in `unsupported`, a property without a column is
-    /// ignored. The error is the message the tab shows.
+    /// name is one of the formulas of the base (`defined`), which wins, or built in; any other is
+    /// named in `unsupported`. A property without a column is ignored. The error is the message the tab shows.
     pub(super) fn compile(
         view: &View,
         sources: &[Source],
+        defined: &[(String, Option<String>)],
+        patterns: &Patterns,
         unsupported: &mut Vec<String>,
     ) -> Result<Option<Summaries>, String> {
         let invalid =
@@ -199,9 +254,15 @@ impl Summaries {
             if !sources.contains(&source) {
                 continue;
             }
-            let Some(summary) = Summary::from_name(name) else {
-                unsupported.push(format!("summary {name} of {property}"));
-                continue;
+            let rule = match defined.iter().find(|(n, _)| n == name) {
+                Some((_, source)) => formula(name, source.as_deref(), patterns),
+                None => match Summary::from_name(name) {
+                    Some(summary) => Rule::BuiltIn(summary),
+                    None => {
+                        unsupported.push(format!("summary {name} of {property}"));
+                        continue;
+                    }
+                },
             };
             for (column, _) in columns
                 .iter_mut()
@@ -209,7 +270,7 @@ impl Summaries {
                 .filter(|(_, s)| **s == source)
             {
                 // The first entry of a property wins: `price` before `note.price`.
-                column.get_or_insert_with(|| (name.to_string(), summary));
+                column.get_or_insert_with(|| (name.to_string(), rule.clone()));
             }
         }
         Ok(columns
@@ -224,24 +285,39 @@ impl Summaries {
     }
 
     /// One entry per column over the `rows` of `values`, which holds the values of the columns
-    /// that are summed.
-    pub(super) fn over(&self, values: &[Values], rows: Range<usize>) -> Vec<Option<BaseSummary>> {
+    /// that are summed. `evaluate` gives the value of a formula with the list as `values`; `room`
+    /// is what is left for the values of the formulas of the table.
+    pub(super) fn over(
+        &self,
+        values: &[Values],
+        rows: Range<usize>,
+        room: &mut usize,
+        evaluate: &dyn Fn(&Expr, &Value) -> Result<Value, String>,
+    ) -> Vec<Option<BaseSummary>> {
         self.columns
             .iter()
             .zip(values)
             .map(|(column, values)| {
-                let (name, summary) = column.as_ref()?;
+                let (name, rule) = column.as_ref()?;
                 let values: Result<Vec<&Value>, &String> = values
                     .get(rows.clone())
                     .unwrap_or_default()
                     .iter()
                     .map(Result::as_ref)
                     .collect();
-                let value = match values {
-                    Ok(values) => summary
+                let value = match (values, rule) {
+                    (Err(error), _) => BaseCell::error(error.clone()),
+                    (Ok(values), Rule::BuiltIn(summary)) => summary
                         .of(&values)
                         .map_or_else(BaseCell::default, value_cell),
-                    Err(error) => BaseCell::error(error.clone()),
+                    (Ok(values), Rule::Formula(formula)) => match formula.as_ref() {
+                        Err(error) => BaseCell::error(error.clone()),
+                        Ok(expr) => list(&values)
+                            .and_then(|list| evaluate(expr, &list))
+                            .and_then(functions::bounded)
+                            .and_then(|value| take(room, value))
+                            .map_or_else(|e| BaseCell::error(failed(name, &e)), value_cell),
+                    },
                 };
                 Some(BaseSummary {
                     name: name.clone(),

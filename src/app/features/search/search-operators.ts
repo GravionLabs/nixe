@@ -40,6 +40,18 @@ export function searchOperators(): readonly SearchOperator[] {
       insert: "section:(",
       text: $localize`:@@search.operator.section:notes with a section, from one heading to the next, that holds all terms`,
     },
+    {
+      insert: "task:",
+      text: $localize`:@@search.operator.task:notes with a task that holds the terms, for example task:(call bank); task:"" finds any task`,
+    },
+    {
+      insert: "task-todo:",
+      text: $localize`:@@search.operator.taskTodo:the same among open tasks only`,
+    },
+    {
+      insert: "task-done:",
+      text: $localize`:@@search.operator.taskDone:the same among done tasks only`,
+    },
     { insert: '""', text: $localize`:@@search.operator.phrase:an exact phrase` },
     {
       insert: "[",

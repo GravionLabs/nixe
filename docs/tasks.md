@@ -10,6 +10,13 @@ What counts as a task, and what is left out (for example the notes of the templa
 same as for `nixe tasks`: see [cli.md](cli.md#tasks). The additional folders of a workspace are not
 listed.
 
+## In the search
+
+The search finds notes by their tasks: `task:`, `task-todo:` (open) and `task-done:` (done), for
+example `task-todo:(call bank)` or `task:""` for any task; see [cli.md](cli.md#query-syntax). It reads
+the same table as the view, but also finds the tasks of the template folder. `task:call` looked for
+the words *task call* before.
+
 ## The list
 
 - Grouped by note (title and folder), in the order of path and line.
