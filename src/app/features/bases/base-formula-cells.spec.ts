@@ -111,4 +111,28 @@ describe("BaseComponent formula cells", () => {
     const opened = view.tabs.openPreview.mock.calls.map(([path]) => path);
     expect(opened.slice(1)).toEqual(place.endsWith(" dd") ? ["/vault/Row.md"] : []);
   });
+
+  it.each([
+    ["table", "tbody td", {}],
+    [
+      "cards",
+      ".card dd",
+      { cards: { image: false, imageFit: "cover", imageAspectRatio: 1, cardSize: 200 } },
+    ],
+    ["list", ".items li", { list: { markers: "bullet", indentProperties: false, separator: "," } }],
+  ] as const)("shows the image of a formula in a %s", async (_, place, kind) => {
+    const address = "https://example.org/a.png";
+    const image = { text: address, image: { type: "url", value: address } };
+    fakeBackend(async () => ({
+      ...formulas,
+      columns: [{ id: "formula.x", label: "x" }],
+      rows: [{ ...formulas.rows[0]!, cells: [{ type: "image", value: image }] }],
+      ...kind,
+    }));
+    const view = render();
+    await view.settle();
+    const img = view.el.querySelector(`${place} img`)!;
+    expect(img.getAttribute("src")).toBe(address);
+    expect(img.getAttribute("alt")).toBe("a.png");
+  });
 });

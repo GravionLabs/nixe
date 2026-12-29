@@ -239,7 +239,7 @@ pub fn query(
                 .iter()
                 .map(|s| cell(&context, s, &mut room))
                 .collect();
-            let cover = covers.and_then(|covers| covers.cover(&context, &resolver, &index.files));
+            let cover = covers.and_then(|covers| covers.cover(&context, &resolver));
             BaseRow {
                 path: m.note.path.clone(),
                 note: m.note.note,

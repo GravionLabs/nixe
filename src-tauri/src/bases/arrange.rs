@@ -111,7 +111,9 @@ fn sort_key(value: &Yaml, place: &str) -> Result<SortKey, String> {
 fn is_missing(value: &Value) -> bool {
     match value {
         Value::Null => true,
-        Value::Text(s) | Value::Html(s) => s.is_empty(),
+        Value::Text(_) | Value::Html(_) | Value::Image(_) => {
+            value.as_text().is_some_and(str::is_empty)
+        }
         Value::List(items) => items.is_empty(),
         _ => false,
     }
@@ -128,11 +130,11 @@ pub fn compare(a: &Value, b: &Value, direction: Direction) -> Ordering {
     }
 }
 
-/// The order of the rows and of `sort()`: texts, HTML by its source and links by `collate` (the operators `<` and `>`
+/// The order of the rows and of `sort()`: texts, HTML by its source, images by their
+/// path or address and links by `collate` (the operators `<` and `>`
 /// compare texts by their chars), lists item by item, the rest as `functions::ascending`.
 pub(super) fn ascending(a: &Value, b: &Value) -> Ordering {
     match (a, b) {
-        (Value::Text(a) | Value::Html(a), Value::Text(b) | Value::Html(b)) => collate(a, b),
         (Value::Link(a), Value::Link(b)) => collate(a.text(), b.text()),
         (Value::List(a), Value::List(b)) => a
             .iter()
@@ -140,7 +142,10 @@ pub(super) fn ascending(a: &Value, b: &Value) -> Ordering {
             .map(|(a, b)| ascending(a, b))
             .find(|o| o.is_ne())
             .unwrap_or_else(|| a.len().cmp(&b.len())),
-        _ => functions::ascending(a, b),
+        _ => match (a.as_text(), b.as_text()) {
+            (Some(a), Some(b)) => collate(a, b),
+            _ => functions::ascending(a, b),
+        },
     }
 }
 

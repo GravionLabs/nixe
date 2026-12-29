@@ -175,10 +175,12 @@ pub(crate) fn view_label(name: Option<&str>, index: usize) -> String {
     name.map_or_else(|| format!("View {}", index + 1), str::to_string)
 }
 
-/// A cell as plain JSON: a link is `{text, path, url}`, a failed formula `{error}`.
+/// A cell as plain JSON: a link is `{text, path, url}`, an image its path or address, a failed
+/// formula `{error}`.
 pub(crate) fn cell_json(cell: &BaseCell) -> Value {
     match cell.kind.as_deref() {
         Some("error") => json!({ "error": cell.value }),
+        Some("image") => cell.value["text"].clone(),
         _ => cell.value.clone(),
     }
 }
@@ -187,7 +189,7 @@ pub(crate) fn cell_json(cell: &BaseCell) -> Value {
 pub(crate) fn cell_text(cell: &BaseCell) -> String {
     let text = match cell.kind.as_deref() {
         Some("error") => format!("Error: {}", value_text(&cell.value)),
-        Some("link") => value_text(&cell.value["text"]),
+        Some("link" | "image") => value_text(&cell.value["text"]),
         _ => value_text(&cell.value),
     };
     one_line(&text)

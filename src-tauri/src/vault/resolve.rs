@@ -83,6 +83,11 @@ pub struct Resolver {
 }
 
 impl Resolver {
+    /// The files the targets are resolved against, in the order they were given.
+    pub fn files(&self) -> &[String] {
+        &self.files
+    }
+
     pub fn new<S: AsRef<str>>(files: &[S]) -> Self {
         let files: Vec<String> = files.iter().map(|f| f.as_ref().to_string()).collect();
         let mut exact: HashMap<String, Vec<usize>> = HashMap::new();

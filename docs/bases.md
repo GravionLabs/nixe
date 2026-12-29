@@ -419,7 +419,7 @@ tags or links, and its cells are read-only. The columns are the entries of the v
 | `file.name` | The name of the note without its extension, of any other file with it (`photo.png`); a click opens the file as the file tree does: a note as a preview, a book in the reader, a base in its tab, any other file in the app of the system |
 | every other [`file.` field](#file-fields) | The value of the field; dates in local time as `YYYY-MM-DD hh:mm:ss`, lists separated by commas, `file.properties` as `key: value` items |
 | `status`, `note.status`, `note["status"]` | The note property `status` (the name ignores case) |
-| `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, [HTML](#html) shows as such, an error shows in the cell |
+| `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, [HTML](#html) shows as such, an [image](#images) is shown, an error shows in the cell |
 
 Without `order` the only column is `file.name`; the same column is shown when no entry of `order` is
 supported. `properties.<id>.displayName` sets the header of a column. A checkbox property shows as a
@@ -610,6 +610,7 @@ The value of the `image` property names the cover; it is resolved like an image 
 | `https://…`, `http://…` | The web image. As in notes, the app's content policy loads `https:` only |
 | `"#ff8800"` | The color |
 | a [link](#links) from a formula | Its file or web address |
+| an [image](#images) from a formula | Its file or web address |
 
 Images are the files notes embed as images (`png`, `jpg`, `jpeg`, `gif`, `svg`, `webp`, `bmp`,
 `avif`). A card with no value, a list, another kind of value or file, a file that is not in the
@@ -786,6 +787,7 @@ negative (`(-5).abs()`).
 | `link(path, [text])` | A [link](#links) |
 | `html(text)` | The text shown as [HTML](#html) |
 | `escapeHTML(text)` | The text with `&`, `<`, `>`, `"` and `'` as entities, to be put into [HTML](#html) |
+| `image(x)` | The [image](#images) a path, a link or a web address names |
 
 #### Random numbers
 
@@ -810,8 +812,8 @@ The numbers are not meant for security.
 | Any value | Value |
 | --- | --- |
 | `x.isTruthy()` | Whether `x` counts as true ([values](#values)) |
-| `x.isType(type)` | Whether `x` has the type `"null"`, `"boolean"`, `"number"`, `"string"`, `"date"`, `"duration"`, `"list"`, `"object"`, `"link"` or `"html"` |
-| `x.toString()` | `x` as text: lists joined by commas, dates in local time, durations in words, a link as `[[target]]`, [HTML](#html) as its source, empty for no value |
+| `x.isType(type)` | Whether `x` has the type `"null"`, `"boolean"`, `"number"`, `"string"`, `"date"`, `"duration"`, `"list"`, `"object"`, `"link"`, `"html"` or `"image"` |
+| `x.toString()` | `x` as text: lists joined by commas, dates in local time, durations in words, a link as `[[target]]`, [HTML](#html) as its source, an [image](#images) as its path or address, empty for no value |
 
 | Text | Value |
 | --- | --- |
@@ -859,7 +861,7 @@ The numbers are not meant for security.
 | `l.join(separator)` | The items as one text with the separator between them |
 | `l.flat()` | The items of lists inside the list in their place, one level deep |
 | `l.unique()` | Without repeated items; the first one stays |
-| `l.sort()` | Smallest first. Items of different types are grouped: booleans, numbers, dates, durations, texts (also [HTML](#html), by its source), links, lists and mappings, missing values |
+| `l.sort()` | Smallest first. Items of different types are grouped: booleans, numbers, dates, durations, texts (also [HTML](#html), by its source, and [images](#images), by their path or address), links, lists and mappings, missing values |
 | `l.reverse()` | Backwards |
 | `l.slice(start, [end])` | The items from `start` (counted from 0) up to before `end`; a negative position counts from the end |
 | `l.isEmpty()` | Whether it has no item |
@@ -1053,6 +1055,31 @@ the cell shows something else than the note says.
   grouping and the headings of groups use the source, as do an entry of a list,
   [`nixe base`](cli.md#bases) and [`base_rows`](mcp.md#rows-of-a-base).
 
+#### Images
+
+`image(x)` shows an image in a cell, a card or a list item. `x` is a path, a
+[link](#links) or a web address, mostly from a property:
+
+```yaml
+formulas:
+  photo: image(cover)
+```
+
+- **What names an image** is what names a [cover](#cover-images), seen from the note of the row, but
+  a color: a file of the vault with an image extension, or an `http` or `https` address (the app's
+  content policy loads `https:` only). A `data:` address, a path outside the vault, a color and any
+  other file are not loaded.
+- **Shown** at most 160 px high and as wide as its place, loaded when it comes into view, with the
+  name of the file as its alternative text. An image that names nothing, or cannot be loaded, shows
+  as text. A click on it does what a click beside it does.
+- **No value** for a missing property. A value that is no text or link (a number, a list) is an
+  error.
+- **Type**: `isType("image")` is true. `toString()`, `join`, sorting, grouping, the headings of
+  groups, an entry of a list, [`nixe base`](cli.md#bases) and [`base_rows`](mcp.md#rows-of-a-base)
+  use the path in the vault or the address as text, and the argument as written when it names no
+  image. Two images are equal when that text is; an image does not equal a text.
+- A formula with `image()` can be the `image` of a [cards](#cards) or [kanban](#kanban) view.
+
 ### Values
 
 - A missing property has no value. It equals only another missing one, is in no order (`<`, `>`, …
@@ -1226,7 +1253,7 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
 | `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on the work of a query (`scope.rs`), the functions with a pattern (`search.rs`) |
 | `regex.rs`, `regex/` | regular expressions: the limits, the search, the translation of the JavaScript syntax (`translate.rs`); the only place that uses the crate `regex` |
-| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones, `html` and `escapeHTML` (`html.rs`, which only marks a text as HTML) and those of a text, a list, a number, a date and a pattern |
+| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones, `html` and `escapeHTML` (`html.rs`, which only marks a text as HTML), `image` (`image.rs`, by the rules of `cards.rs`) and those of a text, a list, a number, a date and a pattern |
 | `date.rs`, `error.rs` | dates and durations, the errors |
 
 An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the

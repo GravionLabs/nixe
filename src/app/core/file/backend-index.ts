@@ -210,9 +210,31 @@ export interface BaseLink {
  * the message, that of a `link` cell a `BaseLink`.
  */
 export interface BaseCell {
-  /** `html`: the value is the source as the base wrote it, not cleaned. */
-  type: "text" | "number" | "checkbox" | "date" | "list" | "link" | "html" | "error" | null;
+  /**
+   * `html`: the value is the source as the base wrote it, not cleaned. `image`: the value is a
+   * `BaseImage`.
+   */
+  type:
+    | "text"
+    | "number"
+    | "checkbox"
+    | "date"
+    | "list"
+    | "link"
+    | "html"
+    | "image"
+    | "error"
+    | null;
   value: unknown;
+}
+
+/**
+ * The value of an `image` cell: `text` is the path in the vault or the address, the source of the
+ * formula when it names no image; `image` is what may be loaded.
+ */
+export interface BaseImage {
+  text: string;
+  image: BaseCover | null;
 }
 
 export interface BaseRow {
