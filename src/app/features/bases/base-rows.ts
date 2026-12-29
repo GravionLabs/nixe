@@ -15,10 +15,19 @@ export interface ViewCell {
   note: string | null;
   /** The address a click opens outside the app. */
   url: string | null;
+  /** Set for HTML of a formula: the cell shows it instead of the text, which is its source. */
+  html: HtmlValue | null;
   /** The cell could not be evaluated; the text says why. */
   failed: boolean;
   /** Set for a cell of a note property that can be edited in the table. */
   edit: CellEdit | null;
+}
+
+/** HTML as the base wrote it, not cleaned: only `BaseHtmlComponent` puts it into the page. */
+export interface HtmlValue {
+  source: string;
+  /** The file of the row, relative to the vault: links and images are those of this note. */
+  path: string;
 }
 
 export interface CellEdit {
@@ -78,7 +87,7 @@ export function viewRows(
       const property = column?.property;
       const change = property ? edited.get(editKey(row.path, property)) : undefined;
       const shown = change ? cellOfValue(change.value) : cell;
-      const view = viewCell(shown, column?.id === FILE_NAME ? row.path : null);
+      const view = viewCell(shown, row.path, column?.id === FILE_NAME);
       // A file that is no note has no properties to write.
       if (!column || !property || !row.note) return view;
       const editor = readOnly ? null : cellEditor(property, shown, columnCells[i] ?? []);
@@ -122,16 +131,18 @@ function groupRow(label: string, group: BaseGroup, index: number): ViewRow {
   };
 }
 
-/** `rowNote` is the note of the row when the cell is its name. */
-function viewCell(cell: BaseCell, rowNote: string | null): ViewCell {
+/** `path` is the file of the row, which the cell opens when it is `itsName`. */
+function viewCell(cell: BaseCell, path: string, itsName: boolean): ViewCell {
   const link = cell.type === "link" ? (cell.value as BaseLink) : null;
   // Only notes open in a tab; a link to another file or to no file is text.
   const linked = link?.path && isMarkdownPath(link.path) ? link.path : null;
+  const text = cellText(cell);
   return {
-    text: cellText(cell),
+    text,
     checked: cell.type === "checkbox" ? cell.value === true : null,
-    note: rowNote ?? linked,
+    note: itsName ? path : linked,
     url: link?.url ?? null,
+    html: cell.type === "html" ? { source: text, path } : null,
     failed: cell.type === "error",
     edit: null,
   };

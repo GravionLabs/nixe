@@ -67,6 +67,7 @@ pub(super) fn value_cell(value: eval::Value) -> BaseCell {
         eval::Value::Bool(b) => typed("checkbox", b.into()),
         eval::Value::Number(n) => typed("number", plain(eval::Value::Number(n))),
         eval::Value::Text(s) => typed("text", s.into()),
+        eval::Value::Html(source) => typed("html", source.into()),
         eval::Value::Date(date) => date
             .text()
             .map_or_else(BaseCell::default, |date| typed("date", date.into())),
@@ -110,7 +111,7 @@ fn plain(value: eval::Value) -> Value {
         // Whole numbers without a fraction, as they are written.
         eval::Value::Number(n) if n.fract() == 0.0 && n.abs() < 1e15 => (n as i64).into(),
         eval::Value::Number(n) => n.into(),
-        eval::Value::Text(s) => s.into(),
+        eval::Value::Text(s) | eval::Value::Html(s) => s.into(),
         eval::Value::Date(date) => date.text().into(),
         eval::Value::Duration(duration) => duration.text().into(),
         eval::Value::List(items) => items.into_iter().map(plain).collect::<Vec<_>>().into(),

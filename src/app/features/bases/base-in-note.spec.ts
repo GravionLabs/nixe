@@ -143,4 +143,22 @@ describe("BaseComponent in a note", () => {
     missing.fixture.detectChanges();
     expect(missing.el.querySelector(".edit-base")).toBeNull();
   });
+
+  it.each([
+    ["reading view", false],
+    ["live preview", true],
+  ])("shows the HTML of a formula in the %s", async (_, editable) => {
+    const base = onlyFileName();
+    fakeBackend(async () => ({
+      ...base,
+      columns: [{ id: "formula.x", label: "x" }],
+      rows: [{ ...base.rows[0]!, cells: [{ type: "html", value: "<b>bold</b>" }] }],
+    }));
+    const { fixture, el } = renderBlock(
+      { source: "views: []", note: "/vault/Home.md", choice: choice(), editable },
+      ["Home.md"],
+    );
+    await settle(fixture);
+    expect(el.querySelector("td b")!.textContent).toBe("bold");
+  });
 });

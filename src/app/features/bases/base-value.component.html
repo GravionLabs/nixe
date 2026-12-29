@@ -32,6 +32,13 @@
     [checked]="cell.checked"
     [attr.aria-label]="cell.checked ? text.yes() : text.no()"
   />
+} @else if (cell.html; as html) {
+  <app-base-html
+    [value]="html"
+    (opened)="opened.emit($event)"
+    (openedUrl)="openedUrl.emit($event)"
+    (beside)="beside.emit()"
+  />
 } @else {
   {{ cell.text }}
 }

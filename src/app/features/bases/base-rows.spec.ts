@@ -41,4 +41,23 @@ describe("viewRows", () => {
     expect(cell.text).toBe("4");
     expect(cell.edit).toBeNull();
   });
+
+  it("hands the source of HTML and the file of its row on, and heads a group with the source", () => {
+    const html = { type: "html" as const, value: "<b>x</b>" };
+    const [group, row] = viewRows(
+      {
+        ...result,
+        columns: [{ id: "formula.x", label: "x" }],
+        rows: [{ ...result.rows[0]!, cells: [html] }],
+        grouping: { label: "x", groups: [{ value: html, rows: 1 }] },
+      },
+      new Map(),
+      false,
+    );
+    expect(group!.group!.value).toBe("<b>x</b>");
+    expect(row!.cells[0]).toMatchObject({
+      text: "<b>x</b>",
+      html: { source: "<b>x</b>", path: "sub/Dune.md" },
+    });
+  });
 });
