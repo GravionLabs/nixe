@@ -22,6 +22,7 @@ import { BaseCardsComponent } from "./base-cards.component";
 import { BaseKanbanComponent } from "./base-kanban.component";
 import { BaseCellComponent } from "./base-cell.component";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
+import { BaseHtmlComponent } from "./base-html.component";
 import { BaseListComponent } from "./base-list.component";
 import { BaseSourceComponent } from "./base-source.component";
 import { BaseTableComponent } from "./base-table.component";
@@ -44,6 +45,7 @@ export function overrideBaseComponents(): void {
     BaseKanbanComponent,
     BaseCellComponent,
     BaseFilterBarComponent,
+    BaseHtmlComponent,
     BaseListComponent,
     BaseSourceComponent,
     BaseTableComponent,
@@ -217,7 +219,10 @@ export function render(previewTabs = true) {
       { provide: TabsService, useValue: tabs },
       { provide: ReaderTabsService, useValue: { open: openReader } },
       { provide: VaultOpsService, useValue: renamer },
-      { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
+      {
+        provide: WorkspaceService,
+        useValue: { vaultRoot: signal("/vault"), vaultFiles: signal(["books/Emma.md"]) },
+      },
     ],
   });
   overrideBaseComponents();

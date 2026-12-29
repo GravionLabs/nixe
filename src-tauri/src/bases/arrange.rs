@@ -111,7 +111,7 @@ fn sort_key(value: &Yaml, place: &str) -> Result<SortKey, String> {
 pub(super) fn is_missing(value: &Value) -> bool {
     match value {
         Value::Null => true,
-        Value::Text(s) => s.is_empty(),
+        Value::Text(s) | Value::Html(s) => s.is_empty(),
         Value::List(items) => items.is_empty(),
         _ => false,
     }
@@ -128,11 +128,11 @@ pub fn compare(a: &Value, b: &Value, direction: Direction) -> Ordering {
     }
 }
 
-/// The order of the rows and of `sort()`: texts and links by `collate` (the operators `<` and `>`
+/// The order of the rows and of `sort()`: texts, HTML by its source and links by `collate` (the operators `<` and `>`
 /// compare texts by their chars), lists item by item, the rest as `functions::ascending`.
 pub(super) fn ascending(a: &Value, b: &Value) -> Ordering {
     match (a, b) {
-        (Value::Text(a), Value::Text(b)) => collate(a, b),
+        (Value::Text(a) | Value::Html(a), Value::Text(b) | Value::Html(b)) => collate(a, b),
         (Value::Link(a), Value::Link(b)) => collate(a.text(), b.text()),
         (Value::List(a), Value::List(b)) => a
             .iter()

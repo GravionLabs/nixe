@@ -44,6 +44,12 @@ Notes and script results may hold raw HTML, so the sanitizer
   (`app-attributes.ts`) and the sanitizer keeps only those. A new attribute of a markdown-it token is
   marked by itself; a plugin that builds HTML as text writes the name with `appData()`.
 
+`MarkdownService.sanitizeHtml(html, context)` cleans HTML that is not part of a note with the same
+sanitizer: the same profile, and images resolved as in the note `context.filePath`. It reads no Markdown
+and keeps no `data-*` attribute at all. Its caller is `BaseHtmlComponent`
+(`features/bases/base-html.component.ts`), which shows [`html()`](../bases.md#html) of a base; the HTML
+comes from a `.base` file or a `base` block, which may be shared, so it is trusted no more than a note.
+
 Mermaid renders after the sanitizer and keeps its own styles; `cleanDiagram` takes forms, inputs,
 image maps and the app's attributes out of the finished diagram. The sanitizer is an own DOMPurify
 instance, so these rules do not reach other users of the library.

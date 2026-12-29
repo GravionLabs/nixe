@@ -88,6 +88,8 @@ const GLOBAL_FUNCTIONS: Record<string, string> = {
   min: "(a, b, …)",
   max: "(a, b, …)",
   link: "(path, [text])",
+  html: "(text)",
+  escapeHTML: "(text)",
 };
 
 /** The functions of a value (`x.lower()`), with their signature. */

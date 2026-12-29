@@ -188,6 +188,22 @@ views:
     order: [file.name, formula.month]
 ```
 
+### A colored label
+
+`html("…")` shows its text as HTML. Put a property into it with `escapeHTML`, so that a `<` or `&` in it stays a character:
+
+```yaml
+# Tasks.base
+filters: file.inFolder("Projects")
+formulas:
+  label: 'html("<b style=\"color: green\">" + escapeHTML(status) + "</b>")'
+views:
+  - type: table
+    order: [file.name, formula.label]
+```
+
+Scripts, forms and style sheets are left out, as in a note.
+
 ### A compact reading list
 
 A list shows one line per note: the first property of `order`, then the others.

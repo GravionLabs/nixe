@@ -85,6 +85,12 @@ fn each_kind_of_cell_as_json_and_as_text() {
             "a, 2, ",
         ),
         (cell("link", link.clone()), link, "The book"),
+        // HTML stays its source.
+        (
+            cell("html", json!("<b>a</b>\n&amp;")),
+            json!("<b>a</b>\n&amp;"),
+            "<b>a</b> &amp;",
+        ),
         (
             cell("error", json!("no such function")),
             json!({"error": "no such function"}),
@@ -219,4 +225,15 @@ fn a_cap_cuts_the_values_of_the_summaries_and_keeps_those_of_all_rows() {
     assert!(got[0].is_none());
     let values: Vec<&Value> = got.iter().flatten().map(|s| &s.value).collect();
     assert_eq!(values, [&json!(format!("{}…", "x".repeat(199))), &json!(3)]);
+}
+
+#[test]
+fn html_is_capped_as_a_text() {
+    let source = format!("<b>{}</b>", "x".repeat(200));
+    let value = cell_json(&cell("html", json!(source)));
+
+    let got = cap(answer_of(vec![vec![value]], None), 50);
+
+    let cut = format!("<b>{}…", "x".repeat(196));
+    assert_eq!(got.rows[0].cells, [json!(cut)]);
 }

@@ -58,7 +58,11 @@ function makeBar(label: string): HTMLElement {
  */
 export function decorateCodeBlocks(root: HTMLElement): void {
   for (const pre of Array.from(root.querySelectorAll<HTMLElement>("pre"))) {
-    if (pre.classList.contains("mermaid") || pre.closest(`.${CODE_BLOCK_CLASS}, .mermaid-error`))
+    // The HTML of a base (`html()`) is shown as it is.
+    if (
+      pre.classList.contains("mermaid") ||
+      pre.closest(`.${CODE_BLOCK_CLASS}, .mermaid-error, .base-block`)
+    )
       continue;
     const wrap = document.createElement("div");
     wrap.className = CODE_BLOCK_CLASS;

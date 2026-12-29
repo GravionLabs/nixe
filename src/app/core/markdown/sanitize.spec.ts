@@ -270,3 +270,72 @@ describe("images that the index resolves vault-wide", () => {
     ]);
   });
 });
+
+describe("HTML written outside a note", () => {
+  const outside = { filePath: "/v/notes/n.md", wikiRoot: "/v", vaultRoot: "/v", vaultFiles: [] };
+
+  function clean(html: string): HTMLElement {
+    const root = document.createElement("div");
+    root.innerHTML = new MarkdownService().sanitizeHtml(html, outside);
+    return root;
+  }
+
+  it("keeps what formats a text, without reading Markdown", () => {
+    expect(clean('<b>bold</b> *plain* <span style="color: red">x</span>').innerHTML).toBe(
+      '<b>bold</b> *plain* <span style="color: red">x</span>',
+    );
+  });
+
+  it.each([
+    ["script", "<script>alert(1)</script>"],
+    ["script", "<svg><script>alert(1)</script></svg>"],
+    ["style", "<style>body { display: none }</style>x"],
+    ["form", '<form action="https://example.com">x</form>'],
+    ["button", '<button formaction="https://example.com">x</button>'],
+    ["input", '<input type="text">'],
+    ["input", '<input type="submit">'],
+    ["input", "<input>"],
+    ["iframe", '<iframe src="https://example.com"></iframe>'],
+    ["[onclick]", '<b onclick="alert(1)">x</b>'],
+    ["[onerror]", '<img src="x" onerror="alert(1)">'],
+    ["[onload]", '<svg onload="alert(1)"></svg>'],
+    ["[href]", '<a href="javascript:alert(1)">x</a>'],
+    ["[href]", '<a href=" java&#10;script:alert(1)">x</a>'],
+    ["[data-tag]", '<a data-tag="x">x</a>'],
+    ["[data-target]", '<a class="wikilink" data-target="Secret">x</a>'],
+    ["[data-source-path]", '<p data-source-path="/v/a.md" data-line="1">x</p>'],
+    ["[data-base]", '<div class="base-block" data-base="views">x</div>'],
+  ])("has no %s: %s", (selector, html) => {
+    expect(clean(html).querySelector(selector)).toBeNull();
+  });
+
+  it("keeps a checkbox", () => {
+    expect(clean('<input type="checkbox" checked>').querySelector("input")).not.toBeNull();
+  });
+
+  it.each([
+    ["fixed", ""],
+    ["absolute", ""],
+    ["sticky", ""],
+    ["static", "static"],
+    ["relative", "relative"],
+  ])("turns position: %s into '%s'", (position, kept) => {
+    const el = clean(`<div style="position: ${position}">x</div>`).querySelector("div")!;
+    expect(el.style.position).toBe(kept);
+  });
+
+  it("forgets its context, also after an error", () => {
+    const service = new MarkdownService();
+    const failing = {
+      ...outside,
+      get filePath(): string {
+        throw new Error("no path");
+      },
+    };
+    expect(() => service.sanitizeHtml('<img src="a.png">', failing)).toThrow("no path");
+    // Without a context an image keeps its address: the render after it has to set its own.
+    expect((service as unknown as { current: unknown }).current).toBeNull();
+    service.sanitizeHtml('<img src="a.png">', outside);
+    expect((service as unknown as { current: unknown }).current).toBeNull();
+  });
+});

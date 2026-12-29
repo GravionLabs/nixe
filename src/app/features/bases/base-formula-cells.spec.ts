@@ -69,4 +69,46 @@ describe("BaseComponent formula cells", () => {
     await view.settle();
     expect(view.tabs.notice()).toBe("not allowed");
   });
+
+  it.each([
+    ["table", "tbody td", {}],
+    [
+      "cards",
+      ".card dd",
+      { cards: { image: false, imageFit: "cover", imageAspectRatio: 1, cardSize: 200 } },
+    ],
+    [
+      "kanban",
+      ".board-column dd",
+      { kanban: { image: false, imageFit: "cover", imageAspectRatio: 1, columnWidth: 300 } },
+    ],
+    ["list", ".items li", { list: { markers: "bullet", indentProperties: false, separator: "," } }],
+  ] as const)("shows the HTML of a formula in a %s and opens its links", async (_, place, kind) => {
+    const source = '<b>bold</b> <a href="https://example.org">web</a> <a href="Emma">note</a>';
+    // The first value of a card on a board is its title.
+    const title = "kanban" in kind ? [{ type: "text" as const, value: "Title" }] : [];
+    fakeBackend(async () => ({
+      ...formulas,
+      columns: [...title.map(() => ({ id: "t", label: "t" })), { id: "formula.x", label: "x" }],
+      rows: [{ ...formulas.rows[0]!, cells: [...title, { type: "html", value: source }] }],
+      ...kind,
+    }));
+    const view = render();
+    await view.settle();
+    const cell = view.el.querySelector(place)!;
+    expect(cell.querySelector("b")!.textContent).toBe("bold");
+    const [web, note] = cell.querySelectorAll("a");
+    web!.click();
+    note!.click();
+    await view.settle();
+    expect(view.opener.urls).toEqual(["https://example.org"]);
+    expect(view.tabs.openPreview).toHaveBeenCalledWith("/vault/books/Emma.md");
+    expect(view.tabs.openPreview).toHaveBeenCalledTimes(1);
+
+    // Beside a link the HTML is part of the card, which opens its note.
+    cell.querySelector("b")!.click();
+    await view.settle();
+    const opened = view.tabs.openPreview.mock.calls.map(([path]) => path);
+    expect(opened.slice(1)).toEqual(place.endsWith(" dd") ? ["/vault/Row.md"] : []);
+  });
 });
