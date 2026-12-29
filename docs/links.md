@@ -206,7 +206,7 @@ handles it, as on the other systems.
 |---|---|---|---|
 | Linux | WebKitGTK | `webkit_web_view_get_snapshot`, full document | GTK print operation to a file |
 | macOS | WKWebView | `takeSnapshot` of the web view at the height of the page, in a window shown outside the screen without focus (a hidden one is drawn only one viewport high); a page higher than 16384 CSS pixels is cut there | the silent print of the [PDF export](export.md) into a temporary file: A4, 18 mm margins, no dialog |
-| Windows | WebView2 | not wired yet: `unavailable` | the silent print of the [PDF export](export.md) (`PrintToPdf`) into a temporary file: A4, 18 mm margins, no dialog |
+| Windows | WebView2 | `Page.captureScreenshot` of the DevTools protocol with a metrics override at 1280 pixels and the height of the page (the same at every display scale), in a window shown outside the screen without focus and without a taskbar entry; a page higher than 16384 CSS pixels is cut there | the silent print of the [PDF export](export.md) (`PrintToPdf`) into a temporary file: A4, 18 mm margins, no dialog |
 
 ### Archive queue (app)
 
