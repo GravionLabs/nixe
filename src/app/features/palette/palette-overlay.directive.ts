@@ -66,6 +66,21 @@ export class PaletteOverlayDirective {
         element.removeEventListener("input", onInput, true);
       });
     });
+    // Helix keeps a selected row as long as it is listed, also when a better one arrives later, as the
+    // notes do while they load.
+    afterRenderEffect(() => {
+      const picker = (
+        this.component as unknown as { picker: () => HxQuickPick | undefined }
+      ).picker();
+      picker?.items();
+      if (picker) untracked(() => this.selectFirstChoice(picker));
+    });
+  }
+
+  /** Selects the first choice of the list shown, unless a key moved the selection. */
+  private selectFirstChoice(picker: HxQuickPick): void {
+    const rows = this.palette.latest;
+    if (!this.moved) picker.active.set(rows[firstChoice(rows.map((row) => row.value))]?.id);
   }
 
   /** Moves the selection Helix put on the first row to the first choice. */
