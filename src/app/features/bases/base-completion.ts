@@ -277,7 +277,7 @@ export function baseCompletions(
       where.item &&
       (parent === "filters" || parent === "and" || parent === "or" || parent === "not")
     ) {
-      return { from, options: expressionOptions(word, properties, listNames(valueText)) };
+      return expressionCompletions(pos, word, properties, listNames(valueText));
     }
     if (parent === "sort") return { from, options: keyOptions(SORT_KEYS) };
     if (parent === "formulas") return null;
@@ -290,13 +290,31 @@ export function baseCompletions(
     return null;
   }
 
-  if (where.key !== null && EXPRESSION_KEYS.has(where.key)) {
-    return { from, options: expressionOptions(word, properties, listNames(valueText)) };
-  }
-  if (parent === "formulas" || parent === "filters" || GROUP_KEYS.includes(parent ?? "")) {
-    return { from, options: expressionOptions(word, properties, listNames(valueText)) };
+  if (
+    (where.key !== null && EXPRESSION_KEYS.has(where.key)) ||
+    parent === "formulas" ||
+    parent === "filters" ||
+    GROUP_KEYS.includes(parent ?? "")
+  ) {
+    return expressionCompletions(pos, word, properties, listNames(valueText));
   }
   return null;
+}
+
+/**
+ * The completions of an expression that ends in `word`. CodeMirror matches the labels with the text
+ * from `from` on, so the functions of a value start after the dot and leave the value itself.
+ */
+function expressionCompletions(
+  pos: number,
+  word: string,
+  properties: readonly string[],
+  names: readonly string[],
+): BaseCompletions {
+  const options = expressionOptions(word, properties, names);
+  const ofValue = options[0]?.type === "method";
+  const length = ofValue ? word.length - word.lastIndexOf(".") - 1 : word.length;
+  return { from: pos - length, options };
 }
 
 /**
@@ -330,7 +348,10 @@ export function baseCompletionSource(properties: () => readonly string[]) {
     if (!result) return null;
     // Typing a key or a name needs at least one character; Ctrl+Space shows all.
     if (!context.explicit && result.from === context.pos) return null;
-    return { from: result.from, options: result.options, validFor: /^[\w.]*$/ };
+    // A dot asks again, as the options after it are others; those of `file.` are already there.
+    const afterDot = context.state.sliceDoc(result.from - 1, result.from) === ".";
+    const validFor = afterDot ? /^\w*$/ : /^(file\.)?\w*$/;
+    return { from: result.from, options: result.options, validFor };
   };
 }
 
