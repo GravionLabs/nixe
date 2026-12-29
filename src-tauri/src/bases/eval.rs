@@ -20,6 +20,7 @@ mod links;
 mod operators;
 mod random;
 mod scope;
+mod search;
 use crate::index::read::{IndexedProperty, NoteFile};
 use crate::{moment::Now, vault::resolve::Resolver};
 use links::holds_link;
@@ -106,7 +107,7 @@ pub struct Context<'a> {
     /// How many of them were there before the formula that is evaluated: its `random()` is the
     /// same wherever the formula is first used.
     outer: Cell<usize>,
-    /// The work the list functions of the query may still do.
+    /// The work the list functions and patterns of the query may still do.
     work: &'a Work,
 }
 
@@ -262,6 +263,7 @@ impl<'a> Context<'a> {
         match expr {
             Expr::Binary(op, left, right) => self.operate(*op, left, right),
             Expr::Each(each) => self.eval_each(each),
+            Expr::Search(search) => self.eval_search(search),
             Expr::List(_) | Expr::Call(..) | Expr::Global(..) => self.eval_call(expr),
             Expr::Method(..) | Expr::This | Expr::ThisCall(..) => self.eval_other(expr),
             Expr::Length(inner) => functions::length(&self.eval(inner)?),

@@ -11,6 +11,7 @@ mod errors;
 mod list;
 mod list_functions;
 mod random;
+mod regex;
 mod this;
 
 /// The query with the real clock, for what does not depend on the time.
@@ -661,20 +662,6 @@ fn the_first_table_view_or_the_named_one_is_shown() {
     assert_eq!(missing, "The base no longer has this view.");
 }
 
-#[test]
-fn a_base_without_a_table_view_and_invalid_yaml_are_errors() {
-    let (_dir, conn) = indexed();
-    let map = query_now(&conn, "views:\n  - type: map\n", None).unwrap_err();
-    assert!(map.contains("\"map\""), "{map}");
-    assert_eq!(
-        query_now(&conn, "", None).unwrap_err(),
-        "The base defines no view."
-    );
-    assert!(query_now(&conn, "views: [", None)
-        .unwrap_err()
-        .starts_with("Invalid YAML"));
-}
-
 /// The cell of the formula `expression` for the note `path` of the library.
 fn evaluated(conn: &Connection, path: &str, expression: &str) -> BaseCell {
     let source = serde_json::json!({
@@ -1101,18 +1088,6 @@ fn the_formula_values_of_a_note_and_of_the_table_are_limited() {
             json!("the formula values of the table are too large")
         )
     );
-}
-
-#[test]
-fn the_message_of_an_unknown_formula_is_cut() {
-    let (_dir, conn) = library();
-    let source = format!(
-        "views:\n  - type: table\n    order: ['formula.{}']\n",
-        "x".repeat(10_000)
-    );
-    let result = query_now(&conn, &source, None).unwrap();
-    let message = format!("unknown formula `{}…`", "x".repeat(40));
-    assert_eq!(result.rows[0].cells[0], cell("error", json!(message)));
 }
 
 /// The clock of the tests: a local time, so they hold in every time zone.

@@ -84,11 +84,21 @@ describe("baseCompletions", () => {
     [`x: "tags.filter(value == \\")\\" || |`, ["value", "index"]],
     [`x: '".map(" + |`, []],
     [`x: tags.filter(value == "|`, []],
+    // The brackets and quotes of a pattern are none; a `/` behind a value divides.
+    ['x: tags.filter(/[)"]\\)/.matches(|', ["value", "index"]],
+    ["x: tags.filter(/a(|", []],
+    ["x: tags.map(value / 2) + (1 / |", []],
+    ["x: tags.map((value) / 2 / |", ["value", "index"]],
   ])("offers in `%s` the names %j", (line, wanted) => {
     const names = (at(`formulas:\n  ${line}`)?.options ?? [])
       .filter((o) => o.type === "variable")
       .map((o) => o.label);
     expect(names).toEqual(wanted);
+  });
+
+  it("offers matches after a pattern", () => {
+    const options = at("formulas:\n  x: /a/.|")?.options ?? [];
+    expect(options.find((o) => o.label === "matches")?.detail).toBe("(text)");
   });
 
   it("offers the names in a filter", () => {
@@ -126,6 +136,25 @@ describe("unknownFunctions", () => {
 
   it("accepts the supported functions and ignores texts", () => {
     expect(unknownFunctions('if(a.lower().contains("x(y)"), now(), file.hasTag("b"))')).toEqual([]);
+  });
+
+  it.each([
+    String.raw`/foo(1)"/.matches(file.name)`,
+    String.raw`a.replace(/['"(]bar(x)/g, "").split(/[/]foo(/)`,
+    String.raw`!/\/foo(a)/i.matches(a) && b`,
+  ])("ignores what is inside the pattern of `%s`", (expression) => {
+    expect(unknownFunctions(expression)).toEqual([]);
+  });
+
+  it.each([
+    "a / foo(1) / 2",
+    "(a + b) / foo(1) / 2",
+    "x[0] / foo(1) / 2",
+    '"a" / foo(1) / 2',
+    "/a(/.matches(foo(1))",
+  ])("finds the function in `%s` at its place", (expression) => {
+    const from = expression.indexOf("foo");
+    expect(unknownFunctions(expression)).toEqual([{ from, to: from + 3, name: "foo" }]);
   });
 });
 

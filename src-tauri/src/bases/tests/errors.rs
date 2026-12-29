@@ -58,3 +58,29 @@ fn the_error_of_the_views_of_an_invalid_base_is_a_base_error() {
     assert_eq!(error.code, ErrorCode::Base);
     assert!(!error.detail.is_empty());
 }
+
+#[test]
+fn the_message_of_an_unknown_formula_is_cut() {
+    let (_dir, conn) = library();
+    let source = format!(
+        "views:\n  - type: table\n    order: ['formula.{}']\n",
+        "x".repeat(10_000)
+    );
+    let result = query_now(&conn, &source, None).unwrap();
+    let message = format!("unknown formula `{}…`", "x".repeat(40));
+    assert_eq!(result.rows[0].cells[0], cell("error", json!(message)));
+}
+
+#[test]
+fn a_base_without_a_table_view_and_invalid_yaml_are_errors() {
+    let (_dir, conn) = indexed();
+    let map = query_now(&conn, "views:\n  - type: map\n", None).unwrap_err();
+    assert!(map.contains("\"map\""), "{map}");
+    assert_eq!(
+        query_now(&conn, "", None).unwrap_err(),
+        "The base defines no view."
+    );
+    assert!(query_now(&conn, "views: [", None)
+        .unwrap_err()
+        .starts_with("Invalid YAML"));
+}

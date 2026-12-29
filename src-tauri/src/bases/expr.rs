@@ -12,6 +12,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::date::Part;
 use super::functions::{Global, Method};
+use super::regex::{Pattern, Patterns};
 use parser::{Locals, Parser};
 use tokens::{describe, tokens};
 
@@ -119,6 +120,26 @@ pub struct Each {
     pub body: Expr,
 }
 
+/// What is done with the matches of a pattern.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SearchFunction {
+    /// `pattern.matches(text)`.
+    Matches,
+    /// `text.replace(pattern, …)`, with the replacement.
+    Replace(Expr),
+    /// `text.split(pattern, …)`, with the limit; `Null` without one.
+    Split(Expr),
+}
+
+/// A function that takes a regular expression. A pattern is no value: this is its only place.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Search {
+    pub pattern: Pattern,
+    /// The text that is searched.
+    pub text: Expr,
+    pub function: SearchFunction,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Null,
@@ -145,6 +166,7 @@ pub enum Expr {
     Random(u64),
     Method(Box<Expr>, Method, Vec<Expr>),
     Each(Box<Each>),
+    Search(Box<Search>),
     Local(Local),
     /// `.length` of a value.
     Length(Box<Expr>),
@@ -188,6 +210,15 @@ impl Expr {
                     start.formulas(names);
                 }
             }
+            Expr::Search(search) => {
+                search.text.formulas(names);
+                match &search.function {
+                    SearchFunction::Matches => {}
+                    SearchFunction::Replace(arg) | SearchFunction::Split(arg) => {
+                        arg.formulas(names)
+                    }
+                }
+            }
             Expr::Length(inner) | Expr::Part(inner, _) | Expr::Not(inner) | Expr::Negate(inner) => {
                 inner.formulas(names)
             }
@@ -199,10 +230,10 @@ impl Expr {
     }
 }
 
-/// Parses one expression; the error says what is wrong, without naming the expression. `origin`
-/// names the formula or filter the expression is of, so that its calls of `random()` differ from
-/// those of every other one.
-pub fn parse(source: &str, origin: impl Hash) -> Result<Expr, String> {
+/// Parses one expression, whose regular expressions are taken from `patterns`; the error says what is
+/// wrong, without naming the expression. `origin` names the formula or filter the expression is of,
+/// so that its calls of `random()` differ from those of every other one.
+pub fn parse(source: &str, origin: impl Hash, patterns: &Patterns) -> Result<Expr, String> {
     let mut hasher = DefaultHasher::new();
     origin.hash(&mut hasher);
     let mut parser = Parser {
@@ -212,6 +243,7 @@ pub fn parse(source: &str, origin: impl Hash) -> Result<Expr, String> {
         locals: Locals::None,
         origin: hasher.finish(),
         randoms: 0,
+        patterns,
     };
     let expr = parser.binary(0)?;
     match parser.peek() {
@@ -225,7 +257,7 @@ mod tests {
     use super::*;
 
     fn parse(source: &str) -> Result<Expr, String> {
-        super::parse(source, ())
+        super::parse(source, (), &Patterns::default())
     }
 
     #[test]
@@ -295,10 +327,13 @@ mod tests {
 
     #[test]
     fn every_call_of_random_and_every_origin_has_its_own_seed() {
-        let seeds = |origin: &str| match super::parse("[random(), random()]", origin).unwrap() {
-            Expr::List(items) => items,
-            other => panic!("{other:?}"),
-        };
+        let seeds =
+            |origin: &str| match super::parse("[random(), random()]", origin, &Patterns::default())
+                .unwrap()
+            {
+                Expr::List(items) => items,
+                other => panic!("{other:?}"),
+            };
         let (a, b) = (seeds("a"), seeds("b"));
         assert_ne!(a[0], a[1]);
         assert_ne!(a[0], b[0]);

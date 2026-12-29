@@ -3,7 +3,7 @@
   "e2e/pdf.e2e.ts": 542,
   "scripts/screenshots/views.mjs": 669,
   "src-tauri/src/bases/date.rs": 655,
-  "src-tauri/src/bases/tests.rs": 2020,
+  "src-tauri/src/bases/tests.rs": 1996,
   "src-tauri/src/cli.rs": 899,
   "src-tauri/src/cli_export.rs": 619,
   "src-tauri/src/commands/vault_ops.rs": 750,

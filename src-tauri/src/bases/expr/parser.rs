@@ -4,8 +4,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::super::date::Part;
 use super::super::functions::{Global, Method};
+use super::super::regex::Patterns;
 use super::tokens::{describe, Token};
-use super::{Each, Expr, Field, Function, ListFunction, Local, Op};
+use super::{Each, Expr, Field, Function, ListFunction, Local, Op, Search, SearchFunction};
 
 /// Most nested parentheses, lists, calls and unary operators.
 const MAX_DEPTH: usize = 50;
@@ -19,6 +20,10 @@ const LEVELS: &[&[(&str, Op)]] = &[
     &[("+", Op::Add), ("-", Op::Sub)],
     &[("*", Op::Mul), ("/", Op::Div), ("%", Op::Rem)],
 ];
+
+/// Where a pattern can be written.
+const PATTERN_USE: &str =
+    "can only be used as `/a/.matches(text)`, `text.replace(/a/, …)` or `text.split(/a/)`";
 
 /// Which names stand for the item of a list function, where the parser is.
 #[derive(Clone, Copy)]
@@ -41,7 +46,7 @@ impl Locals {
     }
 }
 
-pub(super) struct Parser {
+pub(super) struct Parser<'p> {
     pub(super) tokens: Vec<Token>,
     pub(super) next: usize,
     pub(super) depth: usize,
@@ -50,9 +55,10 @@ pub(super) struct Parser {
     pub(super) origin: u64,
     /// The calls of `random()` so far.
     pub(super) randoms: usize,
+    pub(super) patterns: &'p Patterns,
 }
 
-impl Parser {
+impl Parser<'_> {
     pub(super) fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.next)
     }
@@ -123,7 +129,14 @@ impl Parser {
             expr = if self.eat("(") {
                 if matches!(name.as_str(), "filter" | "map" | "reduce") {
                     self.each(expr, &name)?
+                } else if self.at_pattern_argument(&name) {
+                    self.search(expr, &name)?
                 } else {
+                    if name == "matches" {
+                        return Err(
+                            "`matches` is a function of a pattern: `/a/.matches(text)`".into()
+                        );
+                    }
                     let (method, min, max) = Method::from_name(&name)
                         .ok_or_else(|| format!("unknown function `{name}`"))?;
                     let args = self.arguments(&name, min, max)?;
@@ -179,6 +192,62 @@ impl Parser {
         })))
     }
 
+    /// Whether `replace` or `split` is called with a pattern, which is no value of its own there.
+    fn at_pattern_argument(&self, name: &str) -> bool {
+        let after = self.tokens.get(self.next + 1);
+        matches!(name, "replace" | "split")
+            && matches!(self.peek(), Some(Token::Pattern(..)))
+            && matches!(after, Some(Token::Symbol("," | ")")))
+    }
+
+    /// `text.replace(pattern, …)` or `text.split(pattern, …)`, after the `(`.
+    fn search(&mut self, text: Expr, name: &str) -> Result<Expr, String> {
+        let Some(Token::Pattern(source, flags)) = self.take() else {
+            return Err(format!("`{name}` needs a pattern"));
+        };
+        let mut args = Vec::new();
+        if self.eat(",") {
+            args = self.items(")")?;
+        } else {
+            self.expect(")")?;
+        }
+        // The pattern is the first argument.
+        let wrong = match (name, args.len()) {
+            ("replace", 1) | ("split", 0 | 1) => None,
+            ("replace", _) => Some("exactly 2 arguments"),
+            _ => Some("1 to 2 arguments"),
+        };
+        if let Some(wanted) = wrong {
+            return Err(format!("`{name}` needs {wanted}"));
+        }
+        let arg = args.pop().unwrap_or(Expr::Null);
+        Ok(Expr::Search(Box::new(Search {
+            pattern: self.patterns.compile(&source, &flags)?,
+            text,
+            function: if name == "replace" {
+                SearchFunction::Replace(arg)
+            } else {
+                SearchFunction::Split(arg)
+            },
+        })))
+    }
+
+    /// `.matches(text)` after the pattern `/source/flags`; it can stand nowhere else.
+    fn matches(&mut self, source: &str, flags: &str) -> Result<Expr, String> {
+        let called = self.eat(".")
+            && matches!(self.take(), Some(Token::Name(name)) if name == "matches")
+            && self.eat("(");
+        if !called {
+            return Err(format!("the pattern `/{source}/{flags}` {PATTERN_USE}"));
+        }
+        let text = self.arguments("matches", 1, 1)?.pop();
+        Ok(Expr::Search(Box::new(Search {
+            pattern: self.patterns.compile(source, flags)?,
+            text: text.unwrap_or(Expr::Null),
+            function: SearchFunction::Matches,
+        })))
+    }
+
     /// The arguments of the function `name` after its `(`, from `min` to `max` of them.
     fn arguments(&mut self, name: &str, min: usize, max: usize) -> Result<Vec<Expr>, String> {
         counted(self.items(")")?, name, min, max)
@@ -189,6 +258,7 @@ impl Parser {
             Some(Token::Text(s)) => Ok(Expr::Text(s)),
             Some(Token::Number(n)) => Ok(Expr::Number(n)),
             Some(Token::Name(name)) => self.name(name),
+            Some(Token::Pattern(source, flags)) => self.matches(&source, &flags),
             Some(Token::Symbol("(")) => {
                 let inner = self.binary(0)?;
                 self.expect(")")?;
