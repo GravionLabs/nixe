@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { TagTreeRow } from "../file/backend";
-import { filterTags, sortTags, tagNeedle, tagTree, visibleTags } from "./tag-tree";
+import {
+  filterTags,
+  findTag,
+  sortTags,
+  tagNeedle,
+  tagTree,
+  unfoldedAfterRename,
+  visibleTags,
+} from "./tag-tree";
 import type { TagNode } from "./tag-tree";
 
 const row = (tag: string, count = 1, total = count): TagTreeRow => ({ tag, count, total });
@@ -98,5 +106,35 @@ describe("filterTags", () => {
     expect(found("")).toEqual(tagNames(tree));
     expect(found("#")).toEqual(tagNames(tree));
     expect(tagNeedle("#Ab")).toBe("ab");
+  });
+});
+
+describe("findTag", () => {
+  const tree = tagTree([row("Work"), row("work/Next"), row("home")]);
+
+  it.each([
+    ["WORK", "Work"],
+    ["work/next", "work/Next"],
+    ["next", undefined],
+    ["", undefined],
+  ])("finds %j as %j", (tag, found) => {
+    expect(findTag(tree, tag)?.tag).toBe(found);
+  });
+});
+
+describe("unfoldedAfterRename", () => {
+  const added = (open: string[], from: string, to: string) =>
+    [...unfoldedAfterRename(new Set(open), from, to)].filter((key) => !open.includes(key));
+
+  it("unfolds the branch under its new name, not a tag that only starts alike", () => {
+    expect(added(["work", "work/next", "workshop"], "Work", "Job")).toEqual(["job", "job/next"]);
+  });
+
+  it("keeps a folded branch folded and unfolds the parents of the new name", () => {
+    expect(added(["home"], "work", "a/b/c")).toEqual(["a", "a/b"]);
+  });
+
+  it("keeps the old names, for an undo", () => {
+    expect([...unfoldedAfterRename(new Set(["work"]), "work", "job")]).toContain("work");
   });
 });

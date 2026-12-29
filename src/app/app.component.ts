@@ -21,6 +21,7 @@ import { TerminalService } from "./core/terminal/terminal.service";
 import { SettingsService } from "./core/settings/settings.service";
 import { SwitcherService } from "./core/switcher/switcher.service";
 import { WorkspacesService, skippedMessage } from "./core/workspace/workspaces.service";
+import { undoToast } from "./core/workspace/undo-toast";
 import { VaultUndoService } from "./core/workspace/vault-undo.service";
 import { RecentPickerService } from "./core/workspace/recent-picker.service";
 import { WorkspaceService } from "./core/workspace/workspace.service";
@@ -268,18 +269,10 @@ export class AppComponent {
       const notice = this.vaultUndo.notice();
       if (notice === null) return;
       untracked(() => {
-        if (notice.error) this.showError(notice.text);
-        else if (notice.undo) {
-          this.messages.add({
-            severity: "info",
-            summary: notice.text,
-            life: 8000,
-            action: {
-              label: $localize`:@@app.undo:Undo`,
-              run: notice.run ?? (() => void this.vaultUndo.undo()),
-            },
-          });
-        } else this.showToast(notice.text);
+        const toast = undoToast(notice, () => this.vaultUndo.undo());
+        if (toast) this.messages.add(toast);
+        else if (notice.error) this.showError(notice.text);
+        else this.showToast(notice.text);
         this.vaultUndo.notice.set(null);
       });
     });

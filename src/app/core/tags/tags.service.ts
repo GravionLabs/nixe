@@ -7,7 +7,16 @@ import { parseSearchQuery, tagOperator } from "../index/search-query";
 import { SearchService, withOperator } from "../index/search.service";
 import { ShellService } from "../shell/shell.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import { TAG_SORTS, filterTags, sortTags, tagNeedle, tagTree, visibleTags } from "./tag-tree";
+import {
+  TAG_SORTS,
+  filterTags,
+  findTag,
+  sortTags,
+  tagNeedle,
+  tagTree,
+  unfoldedAfterRename,
+  visibleTags,
+} from "./tag-tree";
 import type { TagNode, TagSort } from "./tag-tree";
 
 export type TagsState = "loading" | "error" | "ready";
@@ -61,6 +70,12 @@ export class TagsService {
   readonly rows = computed(() => visibleTags(this.shown(), this.open()));
   /** The vault has no tag at all, whatever the filter says. */
   readonly empty = computed(() => this.tree().length === 0);
+
+  /** A renamed tag that takes the focus once it shows; the view clears it. Keys of the tree. */
+  readonly renamed = linkedSignal<string | null, { from: string; to: string } | null>({
+    source: () => this.workspace.vaultRoot(),
+    computation: () => null,
+  });
 
   /** The vault the tree was read from; null before the first answer. */
   private readonly readFrom = signal<string | null>(null);
@@ -140,6 +155,21 @@ export class TagsService {
       if (!next.delete(key)) next.add(key);
       return next;
     });
+  }
+
+  /** The tag named `tag`, without regard to case, whether it shows or not. */
+  find(tag: string): TagNode | undefined {
+    return findTag(this.tree(), tag);
+  }
+
+  /**
+   * After the rename of `from` to `to`: its branch stays unfolded, and the view gives it the focus
+   * once the index lists it. A filter that would hide it is emptied.
+   */
+  follow(from: string, to: string): void {
+    this.unfolded.update((keys) => unfoldedAfterRename(keys, from, to));
+    if (!to.toLowerCase().includes(tagNeedle(this.text()))) this.text.set("");
+    this.renamed.set({ from: from.toLowerCase(), to: to.toLowerCase() });
   }
 
   /**

@@ -60,10 +60,28 @@ test("the phone drawer shows all sections at 360 px and searches a tapped tag", 
   // The fold button does not cover the name.
   const nameBox = (await row.locator(".hx-list-row-label").boundingBox())!;
   expect(nameBox.x).toBeGreaterThanOrEqual(foldBox.x + foldBox.width);
+  // The menu button has touch size too and covers neither the number nor the name.
+  const moreBox = (await parent.getByRole("button", { name: /^Actions for tag / }).boundingBox())!;
+  const totalBox = (await row.locator(".total").boundingBox())!;
+  expect(moreBox.width).toBeGreaterThanOrEqual(touch);
+  expect(moreBox.height).toBeGreaterThanOrEqual(touch);
+  expect(totalBox.x + totalBox.width).toBeLessThanOrEqual(moreBox.x);
   const filter = drawer.getByRole("searchbox", { name: "Filter tags by name" });
   expect(
     await filter.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
   ).toBeGreaterThanOrEqual(16);
+
+  // A finger that rests on the row opens the menu; the lift does not search.
+  const at = { clientX: rowBox.x + rowBox.width / 2, clientY: rowBox.y + rowBox.height / 2 };
+  const finger = { ...at, pointerType: "touch", isPrimary: true, bubbles: true };
+  await row.dispatchEvent("pointerdown", finger);
+  await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeVisible();
+  await row.dispatchEvent("pointerup", finger);
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename tag" });
+  await expect(dialog.getByRole("textbox", { name: "New name" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
 
   await row.click();
   await expect(drawer.getByRole("searchbox", { name: "Search the vault" })).toHaveValue(

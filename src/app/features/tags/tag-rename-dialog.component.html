@@ -1,0 +1,72 @@
+<hx-dialog
+  [visible]="true"
+  (shown)="field.select()"
+  (hidden)="closed.emit()"
+  [canClose]="canClose"
+  header="Rename tag"
+  i18n-header="@@tags.rename.header"
+  position="top"
+  size="md"
+>
+  <!-- novalidate: the dialog says itself what is wrong. -->
+  <form id="tag-rename-form" novalidate (submit)="submit($event)">
+    <p class="scope">{{ scope() }}</p>
+    <hx-field
+      label="New name"
+      i18n-label="@@tags.rename.name.label"
+      [error]="error() || null"
+      required
+    >
+      <input
+        #field
+        hx-input
+        type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        name="tag"
+        [readonly]="renames.busy()"
+        [value]="typed()"
+        (input)="set($any($event.target).value)"
+      />
+    </hx-field>
+    @if (merges(); as other) {
+      <hx-message severity="warn" class="merge">
+        <ng-container i18n="Hint that a rename merges two tags@@tags.rename.merge"
+          >The tag “{{ other.tag }}” exists: both become one. A rename cannot take them apart
+          again.</ng-container
+        >
+      </hx-message>
+    }
+    @if (git.status() === null) {
+      <hx-message severity="warn" class="no-undo">
+        <ng-container i18n="@@tags.rename.noUndo"
+          >This vault is not under Git, so the rename cannot be undone.</ng-container
+        >
+      </hx-message>
+    }
+  </form>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="cancel"
+    variant="text"
+    severity="secondary"
+    [disabled]="renames.busy()"
+    (click)="closed.emit()"
+  >
+    <ng-container i18n="@@tags.rename.cancel">Cancel</ng-container>
+  </button>
+  <button
+    hxDialogFooter
+    hx-button
+    type="submit"
+    form="tag-rename-form"
+    class="rename"
+    [loading]="renames.busy()"
+  >
+    <ng-container i18n="@@tags.rename.ok">Rename</ng-container>
+  </button>
+</hx-dialog>

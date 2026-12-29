@@ -94,6 +94,17 @@ export const FAKE_VAULT: Record<string, unknown> = {
   script_trigger_offered: [],
   notes: [],
   tags: [],
+  tag_tree: [
+    { tag: "home", count: 1, total: 1 },
+    { tag: "work", count: 1, total: 2 },
+    { tag: "work/next", count: 1, total: 1 },
+  ],
+  // The rename of `work` to `job` (#2109), as one commit.
+  rename_tag: {
+    value: { notes: 2, paths: ["Home.md", "Plan.md"], skipped: [] },
+    operation: { id: "c1", kind: "tags", message: "tags: work -> job, 2 notes" },
+  },
+  undo_vault_operation: { id: "c2", kind: "tags", message: "tags: work -> job, 2 notes" },
   tasks: [
     {
       path: "Home.md",

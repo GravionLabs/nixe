@@ -97,3 +97,30 @@ export function visibleTags(tree: readonly TagNode[], unfolded: ReadonlySet<stri
     ...(unfolded.has(node.key) ? visibleTags(node.children, unfolded) : []),
   ]);
 }
+
+/** The tag named `tag`, without regard to case; undefined when the tree has none. */
+export function findTag(tree: readonly TagNode[], tag: string): TagNode | undefined {
+  const key = tag.toLowerCase();
+  for (const node of tree) {
+    const found = node.key === key ? node : findTag(node.children, key);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * The unfolded keys after the rename of `from` to `to`: the branch under its new name and the
+ * parents of it, so that it shows. The old keys stay, for an undo and for notes that were skipped.
+ */
+export function unfoldedAfterRename(
+  unfolded: ReadonlySet<string>,
+  from: string,
+  to: string,
+): Set<string> {
+  const [old, key] = [from.toLowerCase(), to.toLowerCase()];
+  const next = new Set(unfolded);
+  for (const open of unfolded)
+    if (open === old || open.startsWith(`${old}/`)) next.add(key + open.slice(old.length));
+  for (let at = key.indexOf("/"); at > 0; at = key.indexOf("/", at + 1)) next.add(key.slice(0, at));
+  return next;
+}

@@ -25,6 +25,7 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   merge_note: REWRITE,
   replace_preview: "the find-and-replace over the vault runs in the Rust core",
   replace_apply: "the find-and-replace over the vault runs in the Rust core",
+  rename_tag: "rewrites the tags of every note in the Rust core; the demo has no undo for it",
   link_mention: REWRITE,
   undo_vault_operation: "the demo has no Git history of vault operations, so there is none to undo",
   git_restore_note: "restores a note from a Git object store the demo does not have",

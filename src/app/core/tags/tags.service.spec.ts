@@ -224,4 +224,27 @@ describe("TagsService", () => {
     expect(setQuery).toHaveBeenCalledWith(after);
     expect(show).toHaveBeenCalledWith("search");
   });
+
+  it("follows a rename: the branch stays unfolded and is to take the focus", async () => {
+    const service = TestBed.inject(TagsService);
+    await service.refresh();
+    service.toggle("a");
+    service.follow("a", "X");
+    fakeBackend({ tagTree: async () => rows("X", "X/b") });
+    await service.refresh();
+    expect(tags(service)).toEqual(["X", "X/b"]);
+    expect(service.renamed()).toEqual({ from: "a", to: "x" });
+    vaultRoot.set("/w");
+    expect(service.renamed()).toBeNull();
+  });
+
+  it.each([
+    ["old", "job", ""],
+    ["#JO", "job", "#JO"],
+  ])("with the filter %j a rename to %s leaves the filter %j", (text, to, left) => {
+    const service = TestBed.inject(TagsService);
+    service.text.set(text);
+    service.follow("old", to);
+    expect(service.text()).toBe(left);
+  });
 });

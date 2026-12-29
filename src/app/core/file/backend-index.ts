@@ -2,6 +2,7 @@
 
 import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { HighlightKind } from "./backend-app";
+import type { Done, GitAuthor } from "./backend-git";
 import type { NoteRecord, NoteSummary, RootArg, WorkspaceNote } from "./backend-vault";
 
 export interface IndexStatus {
@@ -342,11 +343,26 @@ export interface TagTreeRow {
   total: number;
 }
 
+/** What the rename of a tag did (vault/retag.rs `Renamed`); all paths are vault-relative. */
+export interface TagRenamed {
+  /** The number of changed notes. */
+  notes: number;
+  paths: string[];
+  /** Notes that were left as they are. */
+  skipped: { path: string; reason: string }[];
+}
+
 export const indexBackend = {
   /** Every tag of the vault with the number of notes using it, most used first. */
   tags: () => invoke<TagCount[]>("tags"),
   /** Every tag and every parent of a nested tag, a parent before its children. */
   tagTree: () => invoke<TagTreeRow[]>("tag_tree"),
+  /**
+   * Renames a tag and the ones nested below it in every note, as one operation; rejects, with
+   * nothing written, when `to` is no tag. Only `TagRenameService` calls it.
+   */
+  renameTag: (from: string, to: string, author?: GitAuthor) =>
+    invoke<Done<TagRenamed>>("rename_tag", { from, to, ...author }),
   /**
    * The property names of the notes with the number of notes that have each and the type of its
    * values, most used first; `folder` limits it to the notes in it and below.
