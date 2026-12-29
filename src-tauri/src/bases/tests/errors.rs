@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::command_error::{CommandError, ErrorCode};
+use rusqlite::Connection;
 
 /// The command error of a failed query.
 pub(super) fn command_error(conn: &Connection, source: &str) -> CommandError {

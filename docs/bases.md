@@ -952,6 +952,17 @@ and answers the view from the [vault index](architecture.md) (every file is in i
 no other file is read), sorted, grouped and limited, with the
 cover of each card resolved; the frontend only renders the result. Only the answer of the newest query is shown.
 
+| In `src-tauri/src/bases/` | What it holds |
+| --- | --- |
+| `mod.rs` | the entry of the module: the columns of a view, `views` |
+| `query.rs`, `key.rs`, `arrange.rs` | the query of a view, its sort and group keys, sorting and grouping |
+| `result.rs`, `cell.rs` | the answer types, the cells |
+| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs` | the file, its filters, its formulas, the settings of a cards view |
+| `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
+| `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links |
+| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones and those of a text, a list, a number and a date |
+| `date.rs`, `error.rs` | dates and durations, the errors |
+
 An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
 frontmatter with `editFrontmatter` in the open editor, or writes the file with
 `replace_text_file`.

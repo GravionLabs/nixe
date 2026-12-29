@@ -1,11 +1,11 @@
 use std::fs;
 
 use chrono::TimeZone;
+use rusqlite::Connection;
 use serde_json::json;
 
 use super::*;
-use crate::index;
-use crate::test_dir::TestDir;
+use crate::{index, test_dir::TestDir};
 mod collation;
 mod errors;
 mod this;
