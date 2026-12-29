@@ -11,7 +11,8 @@ use super::formula::Formulas;
 use super::key::{Key, MAX_FORMULA_KEYS};
 use super::result::{BaseColumn, BaseGroup, BaseGrouping, BaseResult, BaseRow};
 use super::{
-    cards, filter, label, list, parse, pick, source_of, Error, Source, CARDS, FILE_NAME, LIST,
+    cards, filter, kanban, label, list, parse, pick, source_of, Error, Source, CARDS, FILE_NAME,
+    KANBAN, LIST,
 };
 use crate::index::read::{self, NoteFile};
 use crate::vault::resolve::Resolver;
@@ -101,6 +102,13 @@ pub fn query(
     let cards = (view.kind == CARDS)
         .then(|| cards::compile(view, &mut unsupported))
         .transpose()?;
+    let kanban = (view.kind == KANBAN)
+        .then(|| kanban::compile(view, &mut unsupported))
+        .transpose()?;
+    let covers = cards
+        .as_ref()
+        .map(|cards| &cards.covers)
+        .or_else(|| kanban.as_ref().map(|kanban| &kanban.covers));
     let list = (view.kind == LIST)
         .then(|| list::compile(view))
         .transpose()?;
@@ -231,9 +239,7 @@ pub fn query(
                 .iter()
                 .map(|s| cell(&context, s, &mut room))
                 .collect();
-            let cover = cards
-                .as_ref()
-                .and_then(|cards| cards.cover(&context, &resolver, &index.files));
+            let cover = covers.and_then(|covers| covers.cover(&context, &resolver, &index.files));
             BaseRow {
                 path: m.note.path.clone(),
                 note: m.note.note,
@@ -249,6 +255,7 @@ pub fn query(
         grouping,
         cards: cards.map(|cards| cards.settings),
         list,
+        kanban: kanban.map(|kanban| kanban.settings),
         unsupported,
     })
 }

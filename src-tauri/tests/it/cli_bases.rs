@@ -109,6 +109,31 @@ fn base_prints_a_list_view_like_a_table_with_the_same_keys() {
 }
 
 #[test]
+fn base_answers_a_kanban_view_in_the_shape_of_a_grouped_table() {
+    let view = "name: V\n    order: [file.name]\n    groupBy: { property: status }\n    \
+                groupOrder: [open, done]\n";
+    let source = format!("views:\n  - type: kanban\n    columnWidth: 300\n    {view}");
+    let table = format!("views:\n  - type: table\n    {view}");
+    let base = vault_of(
+        "base-kanban",
+        &[
+            ("A.md", "---\nstatus: done\n---\n"),
+            ("Board.base", &source),
+            ("Table.base", &table),
+        ],
+    );
+    let board = in_vault(&base, &["base", "Board"]).unwrap();
+    assert_eq!(board, in_vault(&base, &["base", "Table"]).unwrap());
+    assert!(board.contains("status: open (0)"), "{board}");
+    let json = |name: &str| -> Value {
+        serde_json::from_str(&in_vault(&base, &["base", name, "--json"]).unwrap()).unwrap()
+    };
+    let (mut board, table) = (json("Board"), json("Table"));
+    board["base"] = table["base"].clone();
+    assert_eq!(board, table);
+}
+
+#[test]
 fn base_answers_this_cells_and_the_default_view() {
     let base = vault_of(
         "base-cells",

@@ -106,8 +106,8 @@ files and files that `.gitignore` excludes are not listed.
 - `<file>`: a vault-relative path or a unique name, with or without `.base`, ignoring case.
 - `--view <name>`: the view of that name, first exactly, then ignoring case; a view without a name
   is `View <n>`. Without it, the view the tab starts with: the first `table` view, else the first.
-  Only `table`, `cards` and `list` views can be answered; a `list` view prints and answers like
-  a table view with the same keys.
+  Only `table`, `cards`, `list` and `kanban` views can be answered; a `list` view prints and answers
+  like a table view with the same keys, a `kanban` view like a grouped table.
 
 The text is a header line with the column labels and one line per row, the cells separated by a tab
 (not aligned; `column -t -s $'\t'` aligns them). Lists are joined with `, `, a link shows its

@@ -1,5 +1,5 @@
-//! Bases: a `.base` file shows the files of the vault as a table, as cards (`cards`) or as a list
-//! (`list`). The file is parsed (`parse`) and its view answered from the vault index; the frontend only renders it.
+//! Bases: a `.base` file shows the files of the vault as a table, as cards (`cards`), as a list
+//! (`list`) or as a board (`kanban`). The file is parsed (`parse`) and its view answered from the vault index; the frontend only renders it.
 //! The rows are the files (notes and others; hidden files are none) that match the filters
 //! (`filter`, `expr`, `eval`, `functions`) of base and view. The `formulas` (`formula`) are columns
 //! and values; dates and durations are in `date`, regular expressions in `regex`, the clock comes with
@@ -16,6 +16,7 @@ mod expr;
 mod filter;
 mod formula;
 mod functions;
+mod kanban;
 mod key;
 mod list;
 mod parse;
@@ -28,6 +29,7 @@ pub use cards::{BaseCards, BaseCover};
 use cell::shown_name;
 pub use error::Error;
 use expr::Field;
+pub use kanban::BaseKanban;
 pub use list::BaseList;
 use parse::{Base, View};
 pub use query::query;
@@ -37,6 +39,7 @@ pub use result::*;
 const TABLE: &str = "table";
 const CARDS: &str = "cards";
 const LIST: &str = "list";
+const KANBAN: &str = "kanban";
 /// The property id of the column with the name of the note.
 const FILE_NAME: &str = "file.name";
 
@@ -106,9 +109,9 @@ fn pick(base: &Base, index: Option<usize>) -> Result<&View, String> {
             .or_else(|| base.views.first())
             .ok_or("The base defines no view.")?,
     };
-    if ![TABLE, CARDS, LIST].contains(&view.kind.as_str()) {
+    if ![TABLE, CARDS, LIST, KANBAN].contains(&view.kind.as_str()) {
         return Err(format!(
-            "Views of type \"{}\" are not supported yet; only \"table\", \"cards\" and \"list\" are.",
+            "Views of type \"{}\" are not supported yet; only \"table\", \"cards\", \"list\" and \"kanban\" are.",
             view.kind
         ));
     }

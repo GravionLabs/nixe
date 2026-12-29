@@ -39,11 +39,13 @@ pub struct View {
     pub group_order: Option<Value>,
     pub limit: Option<Value>,
     /// `image`, `imageFit`, `imageAspectRatio` and `cardSize` as written; read (`cards`) for a
-    /// shown `cards` view only.
+    /// shown `cards` view only, the first three (`kanban`) also for a shown `kanban` view.
     pub image: Option<Value>,
     pub image_fit: Option<Value>,
     pub image_aspect_ratio: Option<Value>,
     pub card_size: Option<Value>,
+    /// `columnWidth` as written; read (`kanban`) for a shown `kanban` view only.
+    pub column_width: Option<Value>,
     /// `markers`, `indentProperties` and `separator` as written; read (`list`) for a shown `list`
     /// view only.
     pub markers: Option<Value>,
@@ -106,6 +108,7 @@ fn view(value: &Value) -> Result<View, String> {
         image_fit: map.get("imageFit").cloned(),
         image_aspect_ratio: map.get("imageAspectRatio").cloned(),
         card_size: map.get("cardSize").cloned(),
+        column_width: map.get("columnWidth").cloned(),
         markers: map.get("markers").cloned(),
         indent_properties: map.get("indentProperties").cloned(),
         separator: map.get("separator").cloned(),

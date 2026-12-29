@@ -1,6 +1,6 @@
 # Bases
 
-A `.base` file shows the files of the vault, notes and attachments, as a table, as [cards](#cards) or as a [list](#list). The format is the one of
+A `.base` file shows the files of the vault, notes and attachments, as a table, as [cards](#cards), as a [list](#list) or as a [board](#kanban). The format is the one of
 [Obsidian Bases](https://obsidian.md/help/bases/syntax); Nixe supports a first part of it. The tab of
 a base [edits its YAML](#editing-the-yaml), where a base is [extended](#extending-a-base), and the table [edits](#editing-cells) the properties of
 the notes. A note can [show a base](#bases-in-notes) of its own or [embed](#embedding-a-base-file) a
@@ -311,7 +311,7 @@ In the tab of a `.base` file the switcher is also the editor of the list (not in
   first, so the new one is the second.
 - The menu of a view (right click on it, the menu key or Shift+F10 on the switcher, or **…** after
   it, which belongs to the shown view) has **Rename**, **Duplicate** (a copy after the view, named
-  `<name> 2`, in rename), **Show as table**, **Show as cards** and **Show as list** (every type but the current one;
+  `<name> 2`, in rename), **Show as table**, **Show as cards**, **Show as list** and **Show as kanban** (every type but the current one;
   only the value of `type` changes) and
   **Delete**. The last view cannot be deleted.
 - Rename takes Enter or leaving the field, Escape cancels; an empty name and the name of another
@@ -393,7 +393,7 @@ embed of a `.base` file, as a widget with the base:
   in the widget. A cell of the note you are editing changes the text of the editor (the frontmatter),
   together with your unsaved changes, and saves it.
 - With the cursor or a selection in the block, its source shows. Move there with the keyboard, or
-  click the widget outside its table, cards, list and view switcher (its header line, or the message of an
+  click the widget outside its table, cards, list, board and view switcher (its header line, or the message of an
   error). The definition is changed in the source only.
 - The chosen view and a clicked sort stay while the note is shown, also while the source shows or
   the widget is scrolled out of sight; editing the block or opening another note drops them. A widget
@@ -405,7 +405,7 @@ embed of a `.base` file, as a widget with the base:
 ## What is shown
 
 The tab shows one view at a time, at first the first view of type `table`, without one the first
-view. A view has one row (or [card](#cards), or [list item](#list)) per
+view. A view has one row (or [card](#cards), [list item](#list) or card of a [board](#kanban)) per
 file of the vault that matches the [filters](#filters), sorted by path unless the view
 [sorts](#sorting) them. As in Obsidian, these are all files, not only the notes: attachments (images,
 PDFs, …) and `.base` files are rows too, so a base without filters shows every file and
@@ -441,7 +441,7 @@ The table follows changes in the vault, those of the `.base` file included.
 ## Views
 
 The switcher in the header lists all views of the base by `name`, in the order of the file (a view
-without a name as `View 2`, by its place). `table`, [`cards`](#cards) and [`list`](#list) views can be shown; another
+without a name as `View 2`, by its place). `table`, [`cards`](#cards), [`list`](#list) and [`kanban`](#kanban) views can be shown; another
 type shows a message and the switcher stays. The chosen view belongs to the tab and follows the view by its name
 when the file changes; when it is gone, the first table view shows again, without the sort of a
 clicked header.
@@ -524,7 +524,7 @@ a choice of the moment: it is not written, and switching the view drops it.
 ## Editing cells
 
 In a table (in the tab of a `.base` file and in the [live preview](#in-the-live-preview)), a cell
-of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards), [lists](#list) and every cell of a file that is no note.
+of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards), [lists](#list), [boards](#kanban) and every cell of a file that is no note.
 
 A click on a cell shows its input; a checkbox is switched at once. Enter or leaving the cell takes
 the value, Escape drops it.
@@ -1082,13 +1082,59 @@ that names the key; other view types ignore them. The
 these follow bases saved by Obsidian, for example
 [this one](https://github.com/aarnphm/aarnphm.github.io/blob/main/content/ideas.base).
 
+## Kanban
+
+A view of `type: kanban` shows the files as cards in columns, one column per value of the property of
+`groupBy`. The heading of a column has its value and the number of its cards. The columns are in the
+order of `groupBy`, the column **No value** of the files without a value last. With `groupOrder` they
+are those of its entries, in that order: an entry without a file is an empty column, a value that is
+not listed is hidden, and `null` stands for **No value**. [Filters](#filters), `sort` and `limit` apply
+as in a table, and the cards of a column keep the order of the sort.
+
+The first entry of `order` is the title of a card and opens the file; without a value for a file, the
+title is the name of the file. The other entries stand below it with header and value, and their links
+work, as in the [cards view](#cards). The values are read-only.
+
+```yaml
+views:
+  - type: kanban
+    name: Projects
+    groupBy:
+      property: note.status
+      direction: ASC
+    groupOrder: [Planned, In progress, Done, null]
+    columnWidth: 300
+    image: note.cover
+    order: [file.name, owner]
+```
+
+| Key of the view | Meaning |
+| --- | --- |
+| `columnWidth` | The width of a column in pixels. Default 260, kept between 150 and 800; in a pane narrower than that, a column is as wide as the pane |
+| `image`, `imageFit`, `imageAspectRatio` | The cover of a card, by the rules of the [cards view](#cover-images) |
+
+Another value of one of these keys is an error that names the key. The board scrolls sideways; in a
+tab each column scrolls on its own, and in a note the board is at most 70 % of the window high. A view
+without `groupBy` shows all cards in one column without a heading and says that the board needs a
+property to group by; the tab offers **Edit base** there. The board is a region with the name of the
+base, each column a region with its value as label and a list of cards.
+
+Differences from Obsidian ([help page](https://obsidian.md/help/bases/views/kanban)): cards and columns
+cannot be dragged, the property to group by is chosen in the YAML, there is no **+** that creates a note
+in a column, no menu for the groups, and the column of the files without a value is called
+**No value**, not **None**. The keys follow bases saved by Obsidian, for example
+[this one](https://github.com/RAGTUX-COM/Scoria/blob/main/docs/scoria-demo/Volcanoes.base)
+(`columnWidth`) and [this one](https://github.com/Vaultorial/obsidian-templates/blob/main/bases-vault/Bases/Projects.base)
+(`groupBy`, `groupOrder`). The default width and the range are Nixe's own.
+
 ## Errors
 
 The tab shows a message instead of the table for invalid YAML, a file whose keys have the wrong
 shape (also a wrong `sort`, `groupBy`, `groupOrder` or `limit` of the shown view, and a wrong
-`image`, `imageFit`, `imageAspectRatio` or `cardSize` of a cards view, or a wrong `markers`,
-`indentProperties` or `separator` of a list view), a file without a view, a view
-that is no `table`, `cards` or `list`, a base outside the open vault (in a
+`image`, `imageFit`, `imageAspectRatio` or `cardSize` of a cards view, a wrong `markers`,
+`indentProperties` or `separator` of a list view, or a wrong `image`, `imageFit`, `imageAspectRatio`
+or `columnWidth` of a kanban view), a file without a view, a view
+that is no `table`, `cards`, `list` or `kanban`, a base outside the open vault (in a
 further folder of the workspace) and when the vault index is not available. A failed read or query is
 written to the log.
 
@@ -1116,6 +1162,8 @@ state and chooses the component of the view. What it needs for that lives beside
 | `base-table.component.ts` | the table: the headers with their menu and **+**, the cells, the name of a new note |
 | `base-cards.component.ts`, `base-value.component.ts`, `base-covers.ts` | the cards, a value of a cell, card or list item, the covers |
 | `base-list.component.ts`, `base-list.ts` | the list, and the items it makes of the rows |
+| `base-kanban.component.ts`, `base-kanban.ts` | the board, and the columns it makes of the rows |
+| `base-card.component.ts` | one card of the cards view and of the board |
 | `base-views.ts` | the view switcher: add, rename, duplicate, type and delete |
 | `base-sorting.ts`, `base-column-arrange.ts`, `base-column-picker.ts` | the column headers: sort, hide and move, add |
 | `base-filtering.ts` | what the filter bar shows and writes |
@@ -1140,7 +1188,7 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `mod.rs` | the entry of the module: the columns of a view, `views` |
 | `query.rs`, `key.rs`, `arrange.rs` | the query of a view, its sort and group keys, sorting and grouping |
 | `result.rs`, `cell.rs` | the answer types, the cells |
-| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs` | the file, its filters, its formulas, the settings of a cards and a list view |
+| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs`, `kanban.rs` | the file, its filters, its formulas, the settings of a cards, a list and a kanban view |
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
 | `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on the work of a query (`scope.rs`), the functions with a pattern (`search.rs`) |
 | `regex.rs`, `regex/` | regular expressions: the limits, the search, the translation of the JavaScript syntax (`translate.rs`); the only place that uses the crate `regex` |
