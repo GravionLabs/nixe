@@ -51,6 +51,53 @@ describe("SearchService", () => {
     search = TestBed.inject(SearchService);
   });
 
+  const tooLong = { code: "search-too-long", params: {}, detail: "the search took longer" };
+  const hit = { path: "a.md", title: "a", modified: 0, matches: 0, snippets: [] };
+
+  it("names a search that took too long, and no other failure (#2138)", async () => {
+    const searchNotes = vi.spyOn(backend, "searchNotes").mockRejectedValueOnce(tooLong);
+    await search.setQuery("tea");
+    expect(search.state()).toBe("error");
+    expect(search.problem()).toContain("Add a word or a filter");
+    expect(search.hits()).toEqual([]);
+
+    searchNotes.mockRejectedValueOnce({ code: "unknown", params: {}, detail: "disk" });
+    await search.refresh();
+    expect(search.state()).toBe("error");
+    expect(search.problem()).toBeNull();
+
+    searchNotes.mockRejectedValueOnce(tooLong).mockResolvedValueOnce([hit]);
+    await search.refresh();
+    await search.refresh();
+    expect(search.state()).toBe("ready");
+    expect(search.problem()).toBeNull();
+  });
+
+  it("shows the missing index, not an earlier time limit (#2138)", async () => {
+    vi.spyOn(backend, "searchNotes").mockRejectedValue(tooLong);
+    await search.setQuery("tea");
+    status.set({ state: "error" });
+    expect(search.state()).toBe("error");
+    expect(search.problem()).toBeNull();
+  });
+
+  it("lets no late answer of an older query change the newer one (#2138)", async () => {
+    for (const late of [{ code: "cancelled", params: {}, detail: "cancelled" }, tooLong]) {
+      let fail: (error: unknown) => void = () => {};
+      vi.spyOn(backend, "searchNotes")
+        .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+        .mockResolvedValueOnce([hit]);
+      const older = search.setQuery("te");
+      await search.setQuery("tea");
+      fail(late);
+      await older;
+      expect(search.hits()).toEqual([hit]);
+      expect(search.state()).toBe("ready");
+      expect(search.problem()).toBeNull();
+      vi.restoreAllMocks();
+    }
+  });
+
   it("remembers the last 10 queries, newest first and each once (#1224)", () => {
     search.remember("  one ");
     search.remember("two");
