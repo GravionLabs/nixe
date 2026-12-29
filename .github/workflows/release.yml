@@ -41,7 +41,7 @@ jobs:
   determine-version:
     # The release pull request, from release/next or from the branch partition cuts for it.
     if: ${{ !(github.head_ref == 'release/next' || startsWith(github.head_ref, 'partition/release-')) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -76,7 +76,7 @@ jobs:
   # ones (`frontend`, `rust`) for every pull request and every push to release/next.
   test:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -118,7 +118,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -157,7 +157,7 @@ jobs:
   draft:
     needs: [determine-version, test, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
       release-id: ${{ steps.draft.outputs.release-id }}
@@ -346,7 +346,7 @@ jobs:
   extension:
     needs: [determine-version, test, draft]
     if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.extension == 'true' && needs.draft.result == (github.event_name == 'push' && 'success' || 'skipped') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: write
@@ -393,7 +393,7 @@ jobs:
   android:
     needs: [determine-version, test, draft]
     if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.determine-version.outputs.android == 'true' && needs.draft.result == (github.event_name == 'push' && 'success' || 'skipped') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     # As in `build`.
     environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'signing' || '' }}
@@ -557,7 +557,7 @@ jobs:
   checksums:
     needs: [determine-version, draft, build, extension, android]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
@@ -616,7 +616,7 @@ jobs:
   publish-release:
     needs: [determine-version, draft, build, extension, android, checksums]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     permissions:
       contents: write # read the draft; the changelog commit, the tag and the release
@@ -670,7 +670,7 @@ jobs:
   close-issues:
     needs: [determine-version, publish-release]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # Above the limit of the step: a job that reaches its limit is cancelled, a step only fails.
     timeout-minutes: 25
     permissions: {}
@@ -691,7 +691,7 @@ jobs:
   close-milestones:
     needs: [determine-version, publish-release]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions: {}
     steps:

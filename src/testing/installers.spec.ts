@@ -195,6 +195,16 @@ describe("release.yml", () => {
     expect(jobs["test"].if).toBe(ON_MAIN);
   });
 
+  // The image sets the oldest Linux the installers run on (#1979): changing it is a decision, not an update.
+  it("builds the Linux installers on ubuntu-24.04", () => {
+    expect(ALL.platforms.filter(({ platform }) => platform.startsWith("ubuntu"))).toEqual([
+      { platform: "ubuntu-24.04", args: "" },
+    ]);
+    expect(jobs["build"].steps.map((step) => step.if)).toContain(
+      "matrix.platform == 'ubuntu-24.04'",
+    );
+  });
+
   it("gives the build the token of the run only to publish", () => {
     const step = jobs["build"].steps.find(({ uses }) => uses?.startsWith("tauri-apps/"));
     expect(step?.env?.["GITHUB_TOKEN"]).toBe(

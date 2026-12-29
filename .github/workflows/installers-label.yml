@@ -18,7 +18,7 @@ jobs:
   request:
     name: start the build of the installers
     if: github.event.label.name == 'build:installers'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       actions: write # starts release.yml; runs no code of the pull request
