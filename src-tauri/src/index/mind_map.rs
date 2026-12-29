@@ -6,8 +6,9 @@ use std::collections::HashSet;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use super::search::{self, SearchRoot};
+use super::search::{self, SearchRoot, Stop};
 use super::NOT_HIGHLIGHT;
+use crate::command_error::CommandError;
 
 /// The largest `depth`; the smallest is 1.
 pub const MAX_DEPTH: u32 = 4;
@@ -231,9 +232,20 @@ fn neighbors(conn: &Connection, path: &str) -> rusqlite::Result<Vec<(String, Str
 
 /// The tree around `start`, `depth` levels of notes deep (1 to 4). A note stays in its root; a
 /// query covers all `roots`. Every note appears once, at its smallest depth.
+#[cfg(test)]
 pub fn build(roots: &[SearchRoot], start: &Start, depth: u32) -> Result<MindMap, String> {
+    Ok(build_until(roots, start, depth, &Stop::never())?)
+}
+
+/// `build` whose search `stop` may end.
+pub fn build_until(
+    roots: &[SearchRoot],
+    start: &Start,
+    depth: u32,
+    stop: &Stop,
+) -> Result<MindMap, CommandError> {
     if !(1..=MAX_DEPTH).contains(&depth) {
-        return Err(format!("the depth is 1 to {MAX_DEPTH}, not {depth}"));
+        return Err(format!("the depth is 1 to {MAX_DEPTH}, not {depth}").into());
     }
     let db = |e: rusqlite::Error| e.to_string();
     let mut tree = Tree {
@@ -271,7 +283,7 @@ pub fn build(roots: &[SearchRoot], start: &Start, depth: u32) -> Result<MindMap,
                 children: Vec::new(),
             };
             let top = tree.add(None, topic, None);
-            let hits = search::search_roots(roots, query).map_err(db)?;
+            let hits = search::search_roots_until(roots, query, stop)?;
             // The search stops at its limit without saying whether there is more.
             tree.truncated |= hits.len() >= search::MAX_HITS;
             let mut level = Vec::new();

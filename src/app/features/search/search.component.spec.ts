@@ -112,7 +112,7 @@ function render(
           state: signal(state),
           hits: signal(hits),
           query,
-          visible: signal(true),
+          problem: signal(null),
           key: signal("k"),
           refresh: vi.fn(),
           setQuery,
