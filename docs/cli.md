@@ -144,7 +144,7 @@ also for a group of `groupOrder` without rows; the group without a value is `No 
 
 `this` is the base file, as in its tab, and `format()` follows the language of the vault. Parts
 that are [not applied](bases.md#not-supported-yet) are named on stderr
-(`nixe: warning: Not supported yet, so not applied: summaries`) and the rows still print. The text
+(`nixe: warning: Not supported yet, so not applied: column file.nope`) and the rows still print. The text
 output does not show the [summaries](bases.md#summaries) of a view; `--json` has them.
 
 It exits with `1` for an unknown base (`Base not found: <file>`, also a name that several bases

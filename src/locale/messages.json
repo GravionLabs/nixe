@@ -1018,7 +1018,6 @@
     "base.completion.property": "property",
     "base.completion.fileField": "file field",
     "base.completion.listName": "list function",
-    "base.diagnostic.unsupportedKey": "`{$key}` is read but not applied yet",
     "base.diagnostic.unknownFunction": "Unknown function `{$name}` in `{$expression}`",
     "base.diagnostic.unknownField": "Column of the unknown field `{$field}` is read but not applied",
     "base.filter.base": "All views of this base:",

@@ -1,4 +1,6 @@
-# Every built-in summary. A column has one summary, so the names are spread over several views.
+# Every built-in summary and one of the base. A column has one summary, so the names are spread over several views.
+summaries:
+  customAverage: 'values.mean().round(3)'
 formulas:
   per_page: price / pages
 views:
@@ -46,5 +48,7 @@ views:
     name: Open
     order:
       - owned
+      - price
     summaries:
       owned: Unchecked
+      price: customAverage

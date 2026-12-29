@@ -42,7 +42,7 @@ pub struct Formula {
 pub struct Formulas {
     indexes: HashMap<String, usize>,
     list: Vec<Result<Formula, Rc<str>>>,
-    /// The regular expressions the formulas have left for the filters.
+    /// The regular expressions the formulas have left for the filters and summaries.
     pub patterns: Patterns,
 }
 
