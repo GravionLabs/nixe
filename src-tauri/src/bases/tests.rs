@@ -8,6 +8,7 @@ use super::*;
 use crate::{index, test_dir::TestDir};
 mod collation;
 mod errors;
+mod list_functions;
 mod this;
 
 /// The query with the real clock, for what does not depend on the time.
@@ -1339,94 +1340,6 @@ fn dates_compare_in_filters() {
     ];
     for (filter, wanted) in cases {
         assert_eq!(matching(filter), wanted, "{filter}");
-    }
-}
-
-#[test]
-fn list_functions() {
-    let (_dir, conn) = calendar();
-    assert_cells(
-        &conn,
-        "checkbox",
-        &[
-            ("[1,2,3].contains(2)", json!(true)),
-            ("marks.contains(9)", json!(false)),
-            ("marks.contains(\"3\")", json!(false)),
-            ("[1,2,3].containsAll(2,3)", json!(true)),
-            ("[1,2,3].containsAll(2,4)", json!(false)),
-            ("[1,2,3].containsAny(3,4)", json!(true)),
-            ("[1,2,3].containsAny(4,5)", json!(false)),
-            ("days.contains(date(\"2026-06-10\"))", json!(true)),
-            ("[1,2,3].isEmpty()", json!(false)),
-            ("empty.isEmpty()", json!(true)),
-        ],
-    );
-    assert_cells(
-        &conn,
-        "list",
-        &[
-            ("[1,[2,3]].flat()", json!([1, 2, 3])),
-            // One level.
-            ("nested.flat()", json!([1, 2, [3]])),
-            ("[1,2,2,3].unique()", json!([1, 2, 3])),
-            ("words.unique()", json!(["c", "a", "b"])),
-            ("[1, \"1\", 1].unique()", json!([1, "1"])),
-            (
-                "[link(\"Open\"), link(\"Open.md\")].unique()",
-                json!(["Open"]),
-            ),
-            ("marks.sort()", json!([1, 1, 2, 3, 3])),
-            ("[\"c\", \"a\", \"b\"].sort()", json!(["a", "b", "c"])),
-            ("[10, 9, -1].sort()", json!([-1, 9, 10])),
-            ("[today(), due].sort()", json!(["2026-06-10", "2026-06-15"])),
-            (
-                "[missing, \"a\", 2, true].sort()",
-                json!([true, 2, "a", null]),
-            ),
-            ("[1,2,3].reverse()", json!([3, 2, 1])),
-            ("[1,2,3,4].slice(1,3)", json!([2, 3])),
-            ("[1,2,3,4].slice(2)", json!([3, 4])),
-            ("[1,2,3,4].slice(-2)", json!([3, 4])),
-            ("[1,2,3,4].slice(3,1)", json!([])),
-            ("[1,2,3,4].slice(-9,9)", json!([1, 2, 3, 4])),
-            ("empty.sort().reverse().unique().flat()", json!([])),
-        ],
-    );
-    assert_cells(
-        &conn,
-        "text",
-        &[
-            ("[1,2,3].join(\",\")", json!("1,2,3")),
-            ("words.join(\" / \")", json!("c / a / b / a")),
-            ("empty.join(\",\")", json!("")),
-        ],
-    );
-    assert_cells(
-        &conn,
-        "number",
-        &[("marks.length", json!(5)), ("empty.length", json!(0))],
-    );
-    // The property itself is not changed.
-    assert_cells(
-        &conn,
-        "text",
-        &[(
-            "marks.sort().join(\"\") + \" \" + marks.join(\"\")",
-            json!("11233 31231"),
-        )],
-    );
-    for expression in [
-        "missing.join(\",\")",
-        "missing.sort()",
-        "marks.contains(missing)",
-        "marks.join(missing)",
-        "marks.slice(missing)",
-    ] {
-        assert_eq!(
-            at_clock(&conn, expression),
-            BaseCell::default(),
-            "{expression}"
-        );
     }
 }
 

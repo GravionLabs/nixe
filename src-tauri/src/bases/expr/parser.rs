@@ -3,7 +3,7 @@
 use super::super::date::Part;
 use super::super::functions::{Global, Method};
 use super::tokens::{describe, Token};
-use super::{Expr, Field, Function, Op};
+use super::{Each, Expr, Field, Function, ListFunction, Local, Op};
 
 /// Most nested parentheses, lists, calls and unary operators.
 const MAX_DEPTH: usize = 50;
@@ -18,10 +18,32 @@ const LEVELS: &[&[(&str, Op)]] = &[
     &[("*", Op::Mul), ("/", Op::Div), ("%", Op::Rem)],
 ];
 
+/// Which names stand for the item of a list function, where the parser is.
+#[derive(Clone, Copy)]
+pub(super) enum Locals {
+    None,
+    /// `value` and `index`, in `filter` and `map`.
+    Item,
+    /// Also `acc`, in `reduce`.
+    Fold,
+}
+
+impl Locals {
+    fn get(self, name: &str) -> Option<Local> {
+        match (self, name) {
+            (Locals::Item | Locals::Fold, "value") => Some(Local::Value),
+            (Locals::Item | Locals::Fold, "index") => Some(Local::Index),
+            (Locals::Fold, "acc") => Some(Local::Acc),
+            _ => None,
+        }
+    }
+}
+
 pub(super) struct Parser {
     pub(super) tokens: Vec<Token>,
     pub(super) next: usize,
     pub(super) depth: usize,
+    pub(super) locals: Locals,
 }
 
 impl Parser {
@@ -93,10 +115,14 @@ impl Parser {
                 return Err("syntax error: expected a name after `.`".into());
             };
             expr = if self.eat("(") {
-                let (method, min, max) =
-                    Method::from_name(&name).ok_or_else(|| format!("unknown function `{name}`"))?;
-                let args = self.arguments(&name, min, max)?;
-                Expr::Method(Box::new(expr), method, args)
+                if matches!(name.as_str(), "filter" | "map" | "reduce") {
+                    self.each(expr, &name)?
+                } else {
+                    let (method, min, max) = Method::from_name(&name)
+                        .ok_or_else(|| format!("unknown function `{name}`"))?;
+                    let args = self.arguments(&name, min, max)?;
+                    Expr::Method(Box::new(expr), method, args)
+                }
             } else if name == "length" {
                 Expr::Length(Box::new(expr))
             } else if let Some(part) = Part::from_name(&name) {
@@ -113,20 +139,43 @@ impl Parser {
         Ok(expr)
     }
 
+    /// The list function `name` of `list`, after its `(`. Only its first argument is evaluated
+    /// for each item; its names hide those of a list function around it.
+    fn each(&mut self, list: Expr, name: &str) -> Result<Expr, String> {
+        let outer = self.locals;
+        let (locals, count) = match name {
+            "reduce" => (Locals::Fold, 2),
+            _ => (Locals::Item, 1),
+        };
+        let mut args = Vec::new();
+        if !matches!(self.peek(), Some(Token::Symbol(")"))) {
+            self.locals = locals;
+            args.push(self.binary(0)?);
+            self.locals = outer;
+            if !self.eat(",") && !matches!(self.peek(), Some(Token::Symbol(")"))) {
+                self.expect(")")?;
+            }
+        }
+        args.extend(self.items(")")?);
+        let mut args = counted(args, name, count, count)?.into_iter();
+        let (Some(body), start) = (args.next(), args.next()) else {
+            return Err(format!("`{name}` needs an expression"));
+        };
+        let function = match (name, start) {
+            (_, Some(start)) => ListFunction::Reduce(start),
+            ("filter", None) => ListFunction::Filter,
+            (_, None) => ListFunction::Map,
+        };
+        Ok(Expr::Each(Box::new(Each {
+            list,
+            function,
+            body,
+        })))
+    }
+
     /// The arguments of the function `name` after its `(`, from `min` to `max` of them.
     fn arguments(&mut self, name: &str, min: usize, max: usize) -> Result<Vec<Expr>, String> {
-        let args = self.items(")")?;
-        if (min..=max).contains(&args.len()) {
-            return Ok(args);
-        }
-        let plural = |n: usize| if n == 1 { "argument" } else { "arguments" };
-        let wanted = match (min, max) {
-            (0, 0) => "no arguments".to_string(),
-            (min, usize::MAX) => format!("at least {min} {}", plural(min)),
-            (min, max) if min == max => format!("exactly {min} {}", plural(min)),
-            (min, max) => format!("{min} to {max} arguments"),
-        };
-        Err(format!("`{name}` needs {wanted}"))
+        counted(self.items(")")?, name, min, max)
     }
 
     fn primary(&mut self) -> Result<Expr, String> {
@@ -165,7 +214,11 @@ impl Parser {
             let args = self.arguments(&name, min, max)?;
             return Ok(Expr::Global(function, args));
         }
+        if let Some(local) = self.locals.get(&name) {
+            return Ok(Expr::Local(local));
+        }
         match name.as_str() {
+            "null" => Ok(Expr::Null),
             "true" => Ok(Expr::Bool(true)),
             "false" => Ok(Expr::Bool(false)),
             "file" => self.file(),
@@ -251,4 +304,19 @@ impl Parser {
         }
         Ok(Expr::Call(function, args))
     }
+}
+
+/// `args` of the function `name`, when they are from `min` to `max`.
+fn counted(args: Vec<Expr>, name: &str, min: usize, max: usize) -> Result<Vec<Expr>, String> {
+    if (min..=max).contains(&args.len()) {
+        return Ok(args);
+    }
+    let plural = |n: usize| if n == 1 { "argument" } else { "arguments" };
+    let wanted = match (min, max) {
+        (0, 0) => "no arguments".to_string(),
+        (min, usize::MAX) => format!("at least {min} {}", plural(min)),
+        (min, max) if min == max => format!("exactly {min} {}", plural(min)),
+        (min, max) => format!("{min} to {max} arguments"),
+    };
+    Err(format!("`{name}` needs {wanted}"))
 }

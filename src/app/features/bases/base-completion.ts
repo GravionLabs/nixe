@@ -3,6 +3,8 @@ import type { Diagnostic } from "@codemirror/lint";
 import type { Pair, Scalar } from "yaml";
 import { isPair, isScalar, parseDocument, visit } from "yaml";
 
+import { listNames } from "./base-list-names";
+
 /**
  * Completion and diagnostics for the YAML of a base (#1021). Both are pure functions over the text,
  * so they are tested without an editor; `baseCompletion` and `baseDiagnostics` put them into
@@ -104,6 +106,9 @@ const METHODS: Record<string, string> = {
   flat: "()",
   unique: "()",
   sort: "()",
+  filter: "(expression)",
+  map: "(expression)",
+  reduce: "(expression, start)",
   format: "(format)",
   date: "()",
   time: "()",
@@ -165,8 +170,12 @@ function whereIs(lines: string[], lineIndex: number, before: string): Where {
   return { chain, key: own ? unquote(own[3] ?? "") : null, item: !!dash && !own };
 }
 
-function propertyOption(name: string, inExpression: boolean): Completion {
-  const plain = /^[A-Za-z_][\w]*$/.test(name);
+function propertyOption(
+  name: string,
+  inExpression: boolean,
+  hidden: readonly string[] = [],
+): Completion {
+  const plain = /^[A-Za-z_][\w]*$/.test(name) && !hidden.includes(name);
   return {
     label: name,
     type: "property",
@@ -262,7 +271,7 @@ export function baseCompletions(
       where.item &&
       (parent === "filters" || parent === "and" || parent === "or" || parent === "not")
     ) {
-      return { from, options: expressionOptions(word, properties) };
+      return { from, options: expressionOptions(word, properties, listNames(valueText)) };
     }
     if (parent === "sort") return { from, options: keyOptions(SORT_KEYS) };
     if (parent === "formulas") return null;
@@ -276,20 +285,32 @@ export function baseCompletions(
   }
 
   if (where.key !== null && EXPRESSION_KEYS.has(where.key)) {
-    return { from, options: expressionOptions(word, properties) };
+    return { from, options: expressionOptions(word, properties, listNames(valueText)) };
   }
   if (parent === "formulas" || parent === "filters" || GROUP_KEYS.includes(parent ?? "")) {
-    return { from, options: expressionOptions(word, properties) };
+    return { from, options: expressionOptions(word, properties, listNames(valueText)) };
   }
   return null;
 }
 
-/** The names of an expression: after `x.` the functions of a value, else properties and globals. */
-function expressionOptions(word: string, properties: readonly string[]): Completion[] {
+/**
+ * The names of an expression: after `x.` the functions of a value, else properties and globals.
+ * `names` are those of the item of a list function; they hide the properties called the same.
+ */
+function expressionOptions(
+  word: string,
+  properties: readonly string[],
+  names: readonly string[],
+): Completion[] {
   if (word.startsWith("file.")) return [...fileOptions(), ...fileFunctionOptions()];
   if (word.includes(".")) return methodOptions();
   return [
-    ...properties.map((p) => propertyOption(p, true)),
+    ...names.map((name) => ({
+      label: name,
+      type: "variable",
+      detail: $localize`:@@base.completion.listName:list function`,
+    })),
+    ...properties.map((p) => propertyOption(p, true, names)),
     ...fileOptions(),
     ...fileFunctionOptions(),
     ...globalOptions(),
