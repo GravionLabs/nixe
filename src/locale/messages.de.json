@@ -1419,6 +1419,7 @@
     "search.operator.phrase": "eine genaue Wortfolge",
     "search.operator.file": "Notizen, deren Dateiname den Text enthält, zum Beispiel file:meeting",
     "search.operator.or": "einer von zwei Begriffen, zum Beispiel Tee OR Kaffee",
+    "search.operator.group": "Begriffe in Klammern gruppieren, zum Beispiel (Tee OR Kaffee) Kuchen",
     "search.operator.exclude": "ohne das Folgende, zum Beispiel -Entwurf oder -tag:#alt",
     "search.excludedOnly": "Ergänze einen Suchbegriff. Eine Suche kann nicht nur ausschließen.",
     "search.operator.root": "Notizen eines Ordners des Arbeitsbereichs, zum Beispiel root:Wiki",

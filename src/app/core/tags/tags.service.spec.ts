@@ -213,6 +213,12 @@ describe("TagsService", () => {
     ["tag:#a/b", "a", "tag:#a/b tag:#a"],
     ['tag:"two words"', "two words", 'tag:"two words"'],
     ['"open phrase', "a", '"open phrase" tag:#a'],
+    ["(a OR b", "a", "(a OR b) tag:#a"],
+    ["-(a", "a", "-(a) tag:#a"],
+    ['(a "b c', "a", '(a "b c") tag:#a'],
+    ["(f(x", "a", "(f(x)) tag:#a"],
+    ["bread OR", "a", "(bread OR) tag:#a"],
+    ["tag:#a OR b", "a", "tag:#a OR b tag:#a"],
   ])("adds to the query %j the tag %j", (before, tag, after) => {
     query.set(before);
     TestBed.inject(TagsService).openSearch(tag, true);
