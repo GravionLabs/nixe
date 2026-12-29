@@ -2,7 +2,7 @@ use super::*;
 use crate::git;
 use crate::test_dir::TestDir;
 
-fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
+pub(super) fn renamed(text: &str, from: &str, to: &str) -> Option<String> {
     retag(text, &Renaming::new(from, to).unwrap()).unwrap()
 }
 
@@ -497,18 +497,4 @@ fn a_note_saved_between_reading_and_writing_keeps_that_change() {
     let skipped: Vec<&str> = done.skipped.iter().map(|s| s.path.as_str()).collect();
     assert_eq!(skipped, ["d.md", "e.md"]);
     assert!(!root.join("e.md").exists());
-}
-
-#[test]
-fn indented_code_behind_an_underlined_comment_line_stays_as_it_is() {
-    for underline in ["===", "--"] {
-        for note in [
-            format!("%%c%%\n{underline}\n    #work\n"),
-            format!("> %%c%%\n> {underline}\n>     #work\n"),
-            format!("- %%c%%\n  {underline}\n      #work\n"),
-            format!("[a]: b\n%%c%%\n{underline}\n    #work\n"),
-        ] {
-            assert_eq!(renamed(&note, "work", "job"), None, "{note}");
-        }
-    }
 }
