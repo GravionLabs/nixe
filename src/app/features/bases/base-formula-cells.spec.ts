@@ -69,4 +69,32 @@ describe("BaseComponent formula cells", () => {
     await view.settle();
     expect(view.tabs.notice()).toBe("not allowed");
   });
+
+  it.each([
+    ["table", "tbody td", {}],
+    [
+      "cards",
+      ".card dd",
+      { cards: { image: false, imageFit: "cover", imageAspectRatio: 1, cardSize: 200 } },
+    ],
+    ["list", ".items li", { list: { markers: "bullet", indentProperties: false, separator: "," } }],
+  ] as const)("shows the HTML of a formula in a %s and opens its links", async (_, place, kind) => {
+    const source = '<b>bold</b> <a href="https://example.org">web</a> <a href="Emma">note</a>';
+    fakeBackend(async () => ({
+      ...formulas,
+      columns: [{ id: "formula.x", label: "x" }],
+      rows: [{ ...formulas.rows[0]!, cells: [{ type: "html", value: source }] }],
+      ...kind,
+    }));
+    const view = render();
+    await view.settle();
+    const cell = view.el.querySelector(place)!;
+    expect(cell.querySelector("b")!.textContent).toBe("bold");
+    const [web, note] = cell.querySelectorAll("a");
+    web!.click();
+    note!.click();
+    await view.settle();
+    expect(view.opener.urls).toEqual(["https://example.org"]);
+    expect(view.tabs.openPreview).toHaveBeenCalledWith("/vault/books/Emma.md");
+  });
 });

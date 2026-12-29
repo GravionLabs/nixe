@@ -111,6 +111,13 @@ describe("baseCompletions", () => {
     expect(names).toEqual(wanted);
   });
 
+  it("offers and knows the functions for HTML", () => {
+    const options = at("formulas:\n  x: |")?.options ?? [];
+    const signature = (name: string) => options.find((o) => o.label === name)?.detail;
+    expect([signature("html"), signature("escapeHTML")]).toEqual(["(text)", "(text)"]);
+    expect(unknownFunctions('html("<b>" + escapeHTML(title) + "</b>")')).toEqual([]);
+  });
+
   it("offers matches after a pattern", () => {
     const options = at("formulas:\n  x: /a/.|")?.options ?? [];
     expect(options.find((o) => o.label === "matches")?.detail).toBe("(text)");

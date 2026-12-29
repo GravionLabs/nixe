@@ -1,0 +1,38 @@
+:host {
+  display: contents;
+}
+
+/* Paint containment cuts what reaches past the box, and makes it the frame of what a class of the app
+   positions as `fixed` or `absolute`. Larger content scrolls inside. */
+.html {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 40rem;
+  max-height: 20rem;
+  contain: layout paint;
+  overflow: auto;
+  vertical-align: top;
+}
+
+/* A card has a width of its own; the cell of a table and of a list is as wide as its content. */
+:host-context(app-base-cards) .html {
+  max-width: 100%;
+}
+
+.html ::ng-deep img {
+  max-width: 100%;
+}
+
+.html ::ng-deep a {
+  color: var(--nixe-link-color);
+}
+
+/* In a card a click beside a link reaches the overlay that opens the note. */
+:host-context(app-base-cards) .html {
+  pointer-events: none;
+}
+
+:host-context(app-base-cards) .html ::ng-deep a,
+:host-context(app-base-cards) .html ::ng-deep summary {
+  pointer-events: auto;
+}

@@ -4,7 +4,7 @@
 use super::super::eval::Value;
 use super::super::regex::{Charge, Pattern};
 use super::text::split_limit;
-use super::{list_of, type_name, unavailable};
+use super::{list_of, takes_a_text, unavailable};
 
 /// `pattern.matches(value)`.
 pub fn matches(pattern: &Pattern, value: &Value, charge: Charge) -> Result<Value, String> {
@@ -45,8 +45,4 @@ pub fn split(
     let parts = pattern.split(text, split_limit(limit)?, charge)?;
     let part = |part: Option<&str>| part.map_or(Value::Null, |s| Value::Text(s.to_string()));
     list_of(parts.into_iter().map(|p| Ok(part(p))))
-}
-
-fn takes_a_text(name: &str, found: &Value) -> String {
-    format!("`{name}` takes a text, found a {}", type_name(found))
 }

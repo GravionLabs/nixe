@@ -5,6 +5,7 @@
 mod access;
 mod date;
 mod global;
+mod html;
 mod list;
 mod number;
 pub mod pattern;
@@ -44,7 +45,7 @@ fn nested_size(value: &Value, depth: usize) -> Result<usize, String> {
         return Err(too_large());
     }
     Ok(match value {
-        Value::Text(s) => s.len(),
+        Value::Text(s) | Value::Html(s) => s.len(),
         Value::List(items) => items.iter().try_fold(0, |sum, item| {
             Ok::<_, String>(sum + 1 + nested_size(item, depth + 1)?)
         })?,
@@ -94,11 +95,16 @@ fn type_name(value: &Value) -> &'static str {
         Value::List(_) => "list",
         Value::Object(_) => "object",
         Value::Link(_) => "link",
+        Value::Html(_) => "html",
     }
 }
 
 pub fn unavailable(name: &str, value: &Value) -> String {
     format!("`{name}` is not available on a {}", type_name(value))
+}
+
+fn takes_a_text(name: &str, found: &Value) -> String {
+    format!("`{name}` takes a text, found a {}", type_name(found))
 }
 
 /// The text of a value; empty for no value.
@@ -108,7 +114,8 @@ pub fn text_of(value: &Value) -> String {
         Value::Bool(b) => b.to_string(),
         // Without the sign of a negative zero.
         Value::Number(n) => (n + 0.0).to_string(),
-        Value::Text(s) => s.clone(),
+        // HTML is its source.
+        Value::Text(s) | Value::Html(s) => s.clone(),
         Value::Date(date) => date.text().unwrap_or_default(),
         Value::Duration(duration) => duration.text(),
         Value::List(items) => items.iter().map(text_of).collect::<Vec<_>>().join(", "),

@@ -210,7 +210,8 @@ export interface BaseLink {
  * the message, that of a `link` cell a `BaseLink`.
  */
 export interface BaseCell {
-  type: "text" | "number" | "checkbox" | "date" | "list" | "link" | "error" | null;
+  /** `html`: the value is the source as the base wrote it, not cleaned. */
+  type: "text" | "number" | "checkbox" | "date" | "list" | "link" | "html" | "error" | null;
   value: unknown;
 }
 

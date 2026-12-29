@@ -98,7 +98,7 @@ files and files that `.gitignore` excludes are not listed.
 
 The text is a header line with the column labels and one line per row, the cells separated by a tab
 (not aligned; `column -t -s $'\t'` aligns them). Lists are joined with `, `, a link shows its
-text, a checkbox is `true` or `false`, a missing value is empty and a formula that fails is
+text, [HTML](bases.md#html) its source, a checkbox is `true` or `false`, a missing value is empty and a formula that fails is
 `Error: <message>`. A control character in a cell or a label, such as a tab or a line break, becomes
 a space. In a grouped view a line `<label>: <value> (<rows>)` stands before the rows of each group,
 also for a group of `groupOrder` without rows; the group without a value is `No value`.

@@ -419,7 +419,7 @@ tags or links, and its cells are read-only. The columns are the entries of the v
 | `file.name` | The name of the note without its extension, of any other file with it (`photo.png`); a click opens the file as the file tree does: a note as a preview, a book in the reader, a base in its tab, any other file in the app of the system |
 | every other [`file.` field](#file-fields) | The value of the field; dates in local time as `YYYY-MM-DD hh:mm:ss`, lists separated by commas, `file.properties` as `key: value` items |
 | `status`, `note.status`, `note["status"]` | The note property `status` (the name ignores case) |
-| `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, an error shows in the cell |
+| `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, [HTML](#html) shows as such, an error shows in the cell |
 
 Without `order` the only column is `file.name`; the same column is shown when no entry of `order` is
 supported. `properties.<id>.displayName` sets the header of a column. A checkbox property shows as a
@@ -783,12 +783,14 @@ negative (`(-5).abs()`).
 | `now()`, `today()` | The current date and time; the current day without a time. All rows of a table see the same moment |
 | `min(a, b, …)`, `max(a, b, …)` | The smallest or largest of the numbers |
 | `link(path, [text])` | A [link](#links) |
+| `html(text)` | The text shown as [HTML](#html) |
+| `escapeHTML(text)` | The text with `&`, `<`, `>`, `"` and `'` as entities, to be put into [HTML](#html) |
 
 | Any value | Value |
 | --- | --- |
 | `x.isTruthy()` | Whether `x` counts as true ([values](#values)) |
-| `x.isType(type)` | Whether `x` has the type `"null"`, `"boolean"`, `"number"`, `"string"`, `"date"`, `"duration"`, `"list"`, `"object"` or `"link"` |
-| `x.toString()` | `x` as text: lists joined by commas, dates in local time, durations in words, a link as `[[target]]`, empty for no value |
+| `x.isType(type)` | Whether `x` has the type `"null"`, `"boolean"`, `"number"`, `"string"`, `"date"`, `"duration"`, `"list"`, `"object"`, `"link"` or `"html"` |
+| `x.toString()` | `x` as text: lists joined by commas, dates in local time, durations in words, a link as `[[target]]`, [HTML](#html) as its source, empty for no value |
 
 | Text | Value |
 | --- | --- |
@@ -836,7 +838,7 @@ negative (`(-5).abs()`).
 | `l.join(separator)` | The items as one text with the separator between them |
 | `l.flat()` | The items of lists inside the list in their place, one level deep |
 | `l.unique()` | Without repeated items; the first one stays |
-| `l.sort()` | Smallest first. Items of different types are grouped: booleans, numbers, dates, durations, texts, links, lists and mappings, missing values |
+| `l.sort()` | Smallest first. Items of different types are grouped: booleans, numbers, dates, durations, texts (also [HTML](#html), by its source), links, lists and mappings, missing values |
 | `l.reverse()` | Backwards |
 | `l.slice(start, [end])` | The items from `start` (counted from 0) up to before `end`; a negative position counts from the end |
 | `l.isEmpty()` | Whether it has no item |
@@ -999,6 +1001,35 @@ related.contains(link("A"))             # related: ["[[A]]"]
 A link of `file.links`, `file.embeds` or `file.backlinks` also equals the text of its path (of its
 target where there is no file), and `toString` and `join` give that text.
 
+#### HTML
+
+`html(text)` shows its text as HTML in a cell, a card or a list item, for a badge or a styled text:
+
+```yaml
+formulas:
+  badge: 'html("<span style=\"color: green\">" + escapeHTML(status) + "</span>")'
+```
+
+**A property in it needs `escapeHTML`.** Without it a `<` or `&` in the property is read as HTML, so
+the cell shows something else than the note says.
+
+- **What it may hold** is what the [HTML of a note](frontend/markdown-pipeline.md#what-a-notes-html-may-hold)
+  may hold, cleaned by the same sanitizer: no script, event handler, `<style>`, form, button or input
+  but a checkbox, no `javascript:` address, no `data-` attribute, and an inline `style` with no
+  `position` but `static` and `relative`. Markdown in it is not read.
+- **Size**: nothing shows outside the cell, card or item. What is wider than 40rem (in a card: than
+  the card) or higher than 20rem scrolls inside.
+- **Images** load as in the note of the row: a path from its folder, a leading `/` from the vault
+  root, else resolved like a link; a web image over `https:`; nothing from a server path
+  (`\\server\share`).
+- **Links**: a web, mail or phone address opens outside the app. A path or a name opens the file of the
+  vault it means in the note of the row; a `#heading` behind it is not scrolled to. Any other link
+  does nothing.
+- **Type**: `isType("html")` is true. It equals only HTML with the same source, not a text, and the
+  functions of a text and `+` do not take it: build the text first. `toString()`, `join`, sorting,
+  grouping and the headings of groups use the source, as do an entry of a list,
+  [`nixe base`](cli.md#bases) and [`base_rows`](mcp.md#rows-of-a-base).
+
 ### Values
 
 - A missing property has no value. It equals only another missing one, is in no order (`<`, `>`, …
@@ -1022,7 +1053,7 @@ silently sorted or cut wrongly:
 - `summaries` of the base and of the view
 - columns of unknown `file.` fields, and a `sort`, `groupBy` or `image` by one
 
-In filters and formulas, other functions (`html`, `image`, `icon`, `random`), look-around in [regular expressions](#regular-expressions) and other fields of values
+In filters and formulas, other functions (`image`, `icon`, `random`), look-around in [regular expressions](#regular-expressions) and other fields of values
 are not supported: they are [errors](#errors).
 
 Other keys are ignored. Other view types, a form that changes the definition (only its
@@ -1094,6 +1125,7 @@ state and chooses the component of the view. What it needs for that lives beside
 | `base-rows.ts`, `base-view-choice.ts` | the rows of the result, and which view is shown |
 | `base-table.component.ts` | the table: the headers with their menu and **+**, the cells, the name of a new note |
 | `base-cards.component.ts`, `base-value.component.ts`, `base-covers.ts` | the cards, a value of a cell, card or list item, the covers |
+| `base-html.component.ts` | the HTML of a formula: the only place that puts HTML into the page, always through `MarkdownService.sanitizeHtml` |
 | `base-list.component.ts`, `base-list.ts` | the list, and the items it makes of the rows |
 | `base-views.ts` | the view switcher: add, rename, duplicate, type and delete |
 | `base-sorting.ts`, `base-column-arrange.ts`, `base-column-picker.ts` | the column headers: sort, hide and move, add |
@@ -1123,7 +1155,7 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
 | `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on the work of a query (`scope.rs`), the functions with a pattern (`search.rs`) |
 | `regex.rs`, `regex/` | regular expressions: the limits, the search, the translation of the JavaScript syntax (`translate.rs`); the only place that uses the crate `regex` |
-| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones and those of a text, a list, a number, a date and a pattern |
+| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones, `html` and `escapeHTML` (`html.rs`, which only marks a text as HTML) and those of a text, a list, a number, a date and a pattern |
 | `date.rs`, `error.rs` | dates and durations, the errors |
 
 An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the

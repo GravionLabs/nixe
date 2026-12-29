@@ -9,6 +9,7 @@ use crate::{index, test_dir::TestDir};
 mod access;
 mod collation;
 mod errors;
+mod html;
 mod list;
 mod list_functions;
 mod regex;
@@ -613,11 +614,8 @@ fn a_broken_filter_names_the_expression_and_shows_no_rows() {
             "filters: { and: ['true', { not: [file.hasTags(\"a\")] }] }",
             "Invalid filters: unknown function `file.hasTags` in `file.hasTags(\"a\")`.",
         ),
-        (
-            // No short circuit hides an error.
-            "filters: false && html(\"x\") > 1",
-            "Invalid filters: unknown function `html` in `false && html(\"x\") > 1`.",
-        ),
+        // No short circuit hides an error.
+        ("filters: false && icon(1)", "`icon` in `false && icon(1)`"),
         (
             "filters: { xor: [true] }",
             "Invalid filters: unknown key `xor`; use `and`, `or` or `not`.",

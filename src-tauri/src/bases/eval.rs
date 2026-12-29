@@ -42,6 +42,8 @@ pub enum Value {
     /// `file.properties` and mappings in the frontmatter.
     Object(Vec<(String, Value)>),
     Link(Link),
+    /// The source `html()` was given, not cleaned: only the frontend may show it as HTML.
+    Html(String),
 }
 
 impl Value {
@@ -51,7 +53,7 @@ impl Value {
             Value::Null => false,
             Value::Bool(b) => *b,
             Value::Number(n) => *n != 0.0 && !n.is_nan(),
-            Value::Text(s) => !s.is_empty(),
+            Value::Text(s) | Value::Html(s) => !s.is_empty(),
             Value::Date(_) | Value::Duration(_) | Value::Link(_) => true,
             Value::List(items) => !items.is_empty(),
             Value::Object(entries) => !entries.is_empty(),
