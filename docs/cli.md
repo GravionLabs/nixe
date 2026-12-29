@@ -35,6 +35,9 @@ The app's Search view, the graph filter, `nixe search` and the MCP `search` shar
 | `-word`, `-"a phrase"` | Leaves out the notes with it |
 | `line:(a b)`, `line:word`, `line:"a phrase"` | Notes with one line that satisfies the group, word or phrase |
 | `section:(a b)` | Notes with one section that satisfies it: a heading with the text up to the next heading of any level, or the text before the first heading |
+| `task:(a b)`, `task:word`, `task:"a phrase"` | Notes with one task whose text satisfies the group, word or phrase |
+| `task-todo:…`, `task-done:…` | The same among open (`[ ]`) or done (`[x]`, `[X]`) tasks only |
+| `task:""`, `task-todo:""`, `task-done:""` | Notes with any such task |
 | `tag:#name`, `-tag:#name` | Notes with (without) the tag or a tag nested below it |
 | `path:dir/`, `-path:dir/` | Notes (not) below the vault-relative prefix |
 | `file:name`, `-file:name` | Notes whose file name, without its folder, (does not) contain `name`, any case |
@@ -54,6 +57,12 @@ comment is no heading. A hit shows the lines that satisfy `line:`, and the lines
 sections that satisfy `section:`. These searches read the text of the notes that hold the words.
 `-line:(a b)` leaves out the notes where one line holds both.
 
+`task:`, `task-todo:` and `task-done:` are written like `line:`, with the same rules inside their
+parentheses, and also take `""`: any task. What a task is follows [Tasks](#tasks), but the notes of
+the template folder count, as they do in every search. Only the text behind the checkbox is compared.
+A hit shows the lines of the matching tasks with the terms marked, without a mark for `""`.
+`-task-todo:""` leaves out the notes with an open task; like every exclusion it needs a term beside it.
+
 `(` opens a group only at the start of a term: at the start of the query, after a blank, a minus or
 another `(`. So `f(x)`, `NEAR(c d)` and a parenthesis inside quotes are text. A group that is not
 closed ends with the query, an empty one says nothing, and groups below 64 levels are not opened.
@@ -69,6 +78,9 @@ have no properties, and a query of properties alone lists the notes by path, wit
 the end of the query or of a group and next to a term or group with a leading minus. Everything else
 is text too: a lower-case `or`, an `OR` inside a phrase, `AND`, `NOT`, `col:x` and `*` never reach
 FTS5 as syntax. There are no regular expressions.
+
+Changed with the task operators: `task:call` looked for the words *task call* before, and
+`task-todo:call` and `task-done:call` for theirs; in quotes (`"task call"`) they still do.
 
 Changed with the scopes: `line:word` and `section:word` looked for the words *line word* and
 *section word* before; in quotes (`"line word"`) they still do. Obsidian has `block:` too.

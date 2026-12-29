@@ -19,6 +19,8 @@ pub(super) struct Wanted<'a> {
     terms: Vec<String>,
     /// The `line:` and `section:` parts that are not below a "not".
     scopes: Vec<(Scope, &'a Expr)>,
+    /// The task operators that are not below a "not": the state they ask for and their expression.
+    pub(super) tasks: Vec<(Option<bool>, &'a Expr)>,
 }
 
 impl<'a> Wanted<'a> {
@@ -26,11 +28,13 @@ impl<'a> Wanted<'a> {
         let mut wanted = Self {
             terms: Vec::new(),
             scopes: Vec::new(),
+            tasks: Vec::new(),
         };
         for leaf in q.leaves() {
             match leaf {
                 Leaf::Text(term) => wanted.terms.push(term.highlight.clone()),
                 Leaf::Scoped { scope, inner } => wanted.scopes.push((*scope, inner)),
+                Leaf::Task { done, inner } => wanted.tasks.push((*done, inner)),
                 _ => {}
             }
         }
@@ -38,7 +42,7 @@ impl<'a> Wanted<'a> {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.terms.is_empty() && self.scopes.is_empty()
+        self.terms.is_empty() && self.scopes.is_empty() && self.tasks.is_empty()
     }
 
     /// The char ranges of the scoped terms by 0-based line: in the lines that satisfy a `line:`,
@@ -67,9 +71,22 @@ impl<'a> Wanted<'a> {
     }
 }
 
-/// The first lines of `body` with something to mark, each shortened around its first match, and
-/// the number of such lines.
-pub(super) fn snippets(body: &str, wanted: &Wanted) -> (Vec<SearchSnippet>, usize) {
+/// The char ranges of the terms of `expr` in a task line, behind its checkbox.
+fn task_ranges(expr: &Expr, line: &str) -> Vec<(usize, usize)> {
+    // Quote and list markers hold no `]`, so the first one closes the checkbox.
+    let checkbox = line.chars().position(|c| c == ']').unwrap_or(0);
+    let mut found = text_match::ranges(&expr.terms(), line);
+    found.retain(|&(start, _)| start > checkbox);
+    found
+}
+
+/// The first lines of `body` with something to mark or a task asked for, each shortened around its
+/// first match, and the number of such lines. `tasks` are the 1-based lines of the matching tasks.
+pub(super) fn snippets(
+    body: &str,
+    wanted: &Wanted,
+    tasks: &[(usize, &Expr)],
+) -> (Vec<SearchSnippet>, usize) {
     let scoped = wanted.scoped_ranges(body);
     let mut out = Vec::new();
     let mut matches = 0;
@@ -88,16 +105,22 @@ pub(super) fn snippets(body: &str, wanted: &Wanted) -> (Vec<SearchSnippet>, usiz
             .map(|(s, e)| (position(s), position(e)))
             .collect();
         ranges.extend(scoped.get(&i).into_iter().flatten().copied());
+        let mut task = false;
+        for (_, expr) in tasks.iter().filter(|(at, _)| *at == i + 1) {
+            task = true;
+            ranges.extend(task_ranges(expr, line));
+        }
         let ranges = merged(ranges);
-        if ranges.is_empty() {
+        if ranges.is_empty() && !task {
             continue;
         }
         matches += 1;
         if out.len() == MAX_SNIPPETS {
             continue;
         }
-        let start = ranges[0].0.saturating_sub(CONTEXT_CHARS);
-        let end = (ranges[0].1 + CONTEXT_CHARS * 2).min(chars.len());
+        let first = ranges.first().copied().unwrap_or_default();
+        let start = first.0.saturating_sub(CONTEXT_CHARS);
+        let end = (first.1 + CONTEXT_CHARS * 2).min(chars.len());
         let mut text = String::new();
         if start > 0 {
             text.push('…');

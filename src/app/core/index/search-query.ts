@@ -22,7 +22,12 @@ export type SearchExpr =
   /** A `[name]` or `[name:value]` filter on the frontmatter, both lower-cased. */
   | { kind: "property"; name: string; value: string | null }
   /** `line:` or `section:`: one piece of the note satisfies `inner`, which holds text only. */
-  | { kind: "line" | "section"; inner: SearchExpr };
+  | { kind: "line" | "section"; inner: SearchExpr }
+  /**
+   * `task:`, `task-todo:` or `task-done:`: the text of one task satisfies `inner`, which holds text
+   * only; an empty "all" asks for any task. `done` is null for both states.
+   */
+  | { kind: "task"; done: boolean | null; inner: SearchExpr };
 
 export interface SearchQuery {
   expr: SearchExpr;
@@ -40,18 +45,19 @@ interface Word {
   /** Written in quotes: a phrase, never an operator. */
   quoted: boolean;
   negated: boolean;
-  /** The word stands behind `line:` or `section:`, without parentheses. */
-  scope?: Scope;
+  /** The operator the word stands behind, without parentheses. */
+  lead?: Lead;
   /** The word stands behind or inside them: an operand is text. */
   literal?: boolean;
 }
 
-type Scope = "line" | "section";
+/** An operator that leads a word, a phrase or a group. */
+type Lead = "line" | "section" | "task" | "task-todo" | "task-done";
 
 type Property = Extract<SearchExpr, { kind: "property" }>;
 
 type Token =
-  | { open: { negated: boolean; scope?: Scope } }
+  | { open: { negated: boolean; lead?: Lead } }
   | { close: true }
   | { filter: Property; negated: boolean }
   | { word: Word };
@@ -108,30 +114,31 @@ function property(chars: string[], at: number): { filter: Property; at: number }
   };
 }
 
-const SCOPE = /^(line|section):/u;
+const LEAD = /^(line|section|task|task-todo|task-done):/u;
 
 /**
- * The `line:` or `section:` at `at`; null before a blank, the end or, inside a group, its `)`:
- * there it is a word.
+ * The operator of `Lead` at `at`; null before a blank, the end or, inside a group, its `)`: there
+ * it is a word.
  */
-function scopeOperator(chars: string[], at: number, inGroup: boolean): Scope | null {
-  const found = SCOPE.exec(chars.slice(at, at + 8).join(""));
+function leadOperator(chars: string[], at: number, inGroup: boolean): Lead | null {
+  // `task-todo:` and `task-done:` are the longest.
+  const found = LEAD.exec(chars.slice(at, at + 10).join(""));
   if (!found) return null;
   const next = chars[at + found[0].length];
   if (next === undefined || SPACE.test(next) || (next === ")" && inGroup)) return null;
-  return found[1] as Scope;
+  return found[1] as Lead;
 }
 
 /**
  * Splits on whitespace; a `"…"` text (also after an operator or a minus) is one word. A `(` groups
  * and a `[` opens a property filter at the start of a term only, and a `)` ends a group unless it
- * answers a `(` inside a word. `line:` and `section:` at the start of a term lead what follows;
- * inside them there is no filter and no further scope.
+ * answers a `(` inside a word. The operators of `Lead` at the start of a term lead what follows;
+ * inside them there is no filter and no further such operator.
  */
 function tokenize(input: string): { tokens: Token[]; closer: string } {
   const chars = [...input];
   const tokens: Token[] = [];
-  /** The `(` not answered yet: of a group or a scope, below the depth limit, or inside a word. */
+  /** The `(` not answered yet: of a group or an operator, below the depth limit, or in a word. */
   const parens: ("group" | "scope" | "dropped" | "text")[] = [];
   let depth = 0;
   let atStart = true;
@@ -174,14 +181,14 @@ function tokenize(input: string): { tokens: Token[]; closer: string } {
       if (chars[at] === ")" && endsGroup()) continue;
     }
     const inScope = parens.includes("scope");
-    const scope = (atStart || negated) && !inScope ? scopeOperator(chars, at, endsGroup()) : null;
-    if (scope) at += scope.length + 1;
-    if ((atStart || negated || scope) && chars[at] === "(") {
+    const lead = (atStart || negated) && !inScope ? leadOperator(chars, at, endsGroup()) : null;
+    if (lead) at += lead.length + 1;
+    if ((atStart || negated || lead) && chars[at] === "(") {
       at++;
       if (depth < MAX_DEPTH) {
         depth++;
-        parens.push(scope ? "scope" : "group");
-        tokens.push({ open: scope ? { negated, scope } : { negated } });
+        parens.push(lead ? "scope" : "group");
+        tokens.push({ open: lead ? { negated, lead } : { negated } });
       } else {
         parens.push("dropped");
       }
@@ -190,7 +197,7 @@ function tokenize(input: string): { tokens: Token[]; closer: string } {
     }
     const startsTerm = atStart || negated;
     atStart = false;
-    const literal = inScope || !!scope;
+    const literal = inScope || !!lead;
     const found = startsTerm && !literal && chars[at] === "[" ? property(chars, at + 1) : null;
     if (found) {
       at = found.at;
@@ -218,7 +225,7 @@ function tokenize(input: string): { tokens: Token[]; closer: string } {
       }
     }
     const word: Word = { text, quoted, negated };
-    if (scope) word.scope = scope;
+    if (lead) word.lead = lead;
     if (literal) word.literal = true;
     tokens.push({ word });
   }
@@ -269,9 +276,14 @@ function isNegated(token: Token): boolean {
   return "word" in token && token.word.negated;
 }
 
-/** `expr` asked of one line or section, when a `scope` leads it. */
-const scoped = (scope: Scope | undefined, expr: SearchExpr): SearchExpr =>
-  scope ? { kind: scope, inner: expr } : expr;
+const DONE = { task: null, "task-todo": false, "task-done": true } as const;
+
+/** `expr` asked of one line, section or task, when an operator leads it. */
+function led(lead: Lead | undefined, expr: SearchExpr): SearchExpr {
+  if (!lead) return expr;
+  if (lead === "line" || lead === "section") return { kind: lead, inner: expr };
+  return { kind: "task", done: DONE[lead], inner: expr };
+}
 
 /** Reads the expression of the tokens of a query. */
 function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
@@ -286,15 +298,19 @@ function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
       const parts = sequence();
       const group: SearchExpr | null =
         parts.length > 1 ? { kind: "all", parts } : (parts[0] ?? null);
-      expr = group && scoped(token.open.scope, group);
+      expr = group && led(token.open.lead, group);
       negated = token.open.negated;
     } else if ("filter" in token) {
       expr = token.filter;
       negated = token.negated;
     } else if ("word" in token) {
+      const { lead, quoted, text, literal } = token.word;
       const term = textTerm(token.word);
-      if (term) expr = scoped(token.word.scope, { kind: "text", term });
-      else if (!token.word.quoted && !token.word.literal) expr = operand(token.word.text);
+      // `task:""` asks for any task.
+      if (lead?.startsWith("task") && quoted && !text.trim())
+        expr = led(lead, { kind: "all", parts: [] });
+      else if (term) expr = led(lead, { kind: "text", term });
+      else if (!quoted && !literal) expr = operand(text);
       negated = token.word.negated;
     }
     return expr && negated ? { kind: "not", part: expr } : expr;
@@ -310,7 +326,7 @@ function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
       const token = tokens[at++]!;
       if ("close" in token) break;
       const word = "word" in token ? token.word : null;
-      const plain = word && !word.quoted && !word.negated && !word.scope;
+      const plain = word && !word.quoted && !word.negated && !word.lead;
       if (joinable && plain && word.text === "OR") {
         const next = tokens[at];
         const usable = next && !("close" in next) && !isNegated(next);
@@ -351,13 +367,21 @@ function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
   return { expr: { kind: "all", parts: sequence() }, hasOr };
 }
 
+type Led = Extract<SearchExpr, { inner: SearchExpr }>;
+
+/** Whether `expr` is asked of a line, section or task. */
+const isLed = (expr: SearchExpr): expr is Led => "inner" in expr;
+
+/** Whether `inner` of a task operator asks for any task. */
+export const anyTask = (inner: SearchExpr): boolean => inner.kind === "all" && !inner.parts.length;
+
 /**
- * The words and phrases the query looks for, also inside `line:` and `section:`: those that are
- * not below a "not".
+ * The words and phrases the query looks for, also inside `line:`, `section:` and `task:`: those
+ * that are not below a "not".
  */
 export function searchTerms(expr: SearchExpr): SearchTerm[] {
   if (expr.kind === "all" || expr.kind === "any") return expr.parts.flatMap(searchTerms);
-  if (expr.kind === "line" || expr.kind === "section") return searchTerms(expr.inner);
+  if (isLed(expr)) return searchTerms(expr.inner);
   return expr.kind === "text" ? [expr.term] : [];
 }
 
@@ -379,7 +403,11 @@ export function satisfies(expr: SearchExpr, leaf: (leaf: SearchExpr) => boolean)
 function holdsWithoutTerms(expr: SearchExpr): boolean {
   return satisfies(
     expr,
-    (leaf) => (leaf.kind === "line" || leaf.kind === "section") && holdsWithoutTerms(leaf.inner),
+    // `task:""` asks for a task, which a note can lack.
+    (leaf) =>
+      isLed(leaf) &&
+      !(leaf.kind === "task" && anyTask(leaf.inner)) &&
+      holdsWithoutTerms(leaf.inner),
   );
 }
 
@@ -428,7 +456,7 @@ export function searchedExpr(query: SearchQuery, workspace: boolean): SearchExpr
 
 const excludes = (expr: SearchExpr): boolean =>
   expr.kind === "not" ||
-  ((expr.kind === "line" || expr.kind === "section") && excludes(expr.inner)) ||
+  (isLed(expr) && excludes(expr.inner)) ||
   ((expr.kind === "all" || expr.kind === "any") && expr.parts.some(excludes));
 
 /** Whether a query excludes and finds nothing for that: it has to get a term to look for. */

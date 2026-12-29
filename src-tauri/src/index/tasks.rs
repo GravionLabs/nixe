@@ -1,10 +1,16 @@
-//! The tasks of the vault (`- [ ]` lines), filtered by folder, tag and text.
+//! The tasks of the vault (`- [ ]` lines), filtered by folder, tag and text for the Tasks view, and
+//! as `task:`, `task-todo:` and `task-done:` of the search ask for them.
+
+use std::collections::HashSet;
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::health::in_folder;
+use super::query::Expr;
 use super::read::path_pattern;
+use super::search_run::{SearchError, Stop};
+use super::text_match;
 
 /// Which tasks to list; the default is every open task.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -96,4 +102,48 @@ fn tag_matches(tag: &str, wanted: &str) -> bool {
     tag.to_lowercase()
         .strip_prefix(wanted)
         .is_some_and(|rest| !wanted.is_empty() && (rest.is_empty() || rest.starts_with('/')))
+}
+
+/// The notes with a task of the state `done` (`None`: any) whose text satisfies `inner`; `stop` may
+/// end it between two tasks. Templates count, as the search finds them.
+pub(super) fn notes_with(
+    conn: &Connection,
+    done: Option<bool>,
+    inner: &Expr,
+    stop: &Stop,
+) -> Result<HashSet<i64>, SearchError> {
+    let mut statement =
+        conn.prepare_cached("SELECT note_id, text FROM tasks WHERE ?1 IS NULL OR done = ?1")?;
+    let mut rows = statement.query([done])?;
+    let mut found = HashSet::new();
+    while let Some(row) = rows.next()? {
+        stop.check()?;
+        let id = row.get(0)?;
+        if !found.contains(&id) && text_match::task_matches(inner, &row.get::<_, String>(1)?) {
+            found.insert(id);
+        }
+    }
+    Ok(found)
+}
+
+/// The 1-based line of each task of the note `id` that satisfies one of `wanted`, with what it
+/// satisfies.
+pub(super) fn matching_lines<'a>(
+    conn: &Connection,
+    id: i64,
+    wanted: &[(Option<bool>, &'a Expr)],
+) -> rusqlite::Result<Vec<(usize, &'a Expr)>> {
+    let mut found = Vec::new();
+    for &(done, inner) in wanted {
+        let mut statement = conn.prepare_cached(
+            "SELECT line, text FROM tasks WHERE note_id = ?1 AND (?2 IS NULL OR done = ?2)",
+        )?;
+        let mut rows = statement.query(rusqlite::params![id, done])?;
+        while let Some(row) = rows.next()? {
+            if text_match::task_matches(inner, &row.get::<_, String>(1)?) {
+                found.push((row.get::<_, i64>(0)? as usize, inner));
+            }
+        }
+    }
+    Ok(found)
 }

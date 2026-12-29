@@ -27,6 +27,10 @@ fn holds_without_terms(expr: &Expr) -> bool {
         Expr::Not(part) => !holds_without_terms(part),
         // `line:(-a)` only excludes, as `(-a)` does.
         Expr::Leaf(Leaf::Scoped { inner, .. }) => holds_without_terms(inner),
+        // `task:""` asks for a task, which a note can lack.
+        Expr::Leaf(Leaf::Task { inner, .. }) => {
+            **inner != Expr::All(Vec::new()) && holds_without_terms(inner)
+        }
         Expr::Leaf(_) => false,
     }
 }
