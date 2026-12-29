@@ -398,3 +398,101 @@ fn a_query_satisfied_without_its_terms_finds_nothing() {
     }
     assert_eq!(terms("pie -(apple cherry)"), ["pie"]);
 }
+
+fn property(name: &str, value: Option<&str>) -> Expr {
+    Expr::Leaf(Leaf::Property {
+        name: name.to_string(),
+        value: value.map(str::to_string),
+    })
+}
+
+#[test]
+fn a_bracket_at_the_start_of_a_term_filters_by_a_property() {
+    for (query, expected) in [
+        ("[Status]", property("status", None)),
+        ("[status:]", property("status", None)),
+        (r#"[status:""]"#, property("status", None)),
+        ("[status:Done]", property("status", Some("done"))),
+        ("[Übersicht:JA]", property("übersicht", Some("ja"))),
+        (
+            "[due date: next week ]",
+            property("due date", Some("next week")),
+        ),
+        ("[time:12:30]", property("time", Some("12:30"))),
+        (
+            r#"[person:"[[Anna]]"]"#,
+            property("person", Some("[[anna]]")),
+        ),
+        (r#"[a: "x]:y" ]"#, property("a", Some("x]:y"))),
+    ] {
+        assert_eq!(parse_query(query), Expr::All(vec![expected]), "{query}");
+    }
+    assert_eq!(
+        parse_query("-[a] ([b] OR [c])"),
+        Expr::All(vec![
+            Expr::Not(Box::new(property("a", None))),
+            Expr::Any(vec![property("b", None), property("c", None)]),
+        ])
+    );
+}
+
+#[test]
+fn other_brackets_stay_text() {
+    for query in [
+        "[[Note]]",
+        "[ ]",
+        "[]",
+        "[:x]",
+        "[text](url)",
+        "a[1]",
+        "[open",
+        "[a:\"x]",
+        "[a:\"x\" y]",
+        "[a]b",
+        "[a[b]",
+        "\"see [a] here\"",
+        "--[a]",
+    ] {
+        let q = format!("{:?}", parse_query(query));
+        assert!(!q.contains("Property"), "{query}: {q}");
+    }
+    assert_eq!(terms("[[Note]] a[1]"), ["[[note]]", "a[1]"]);
+}
+
+#[test]
+fn a_property_filter_finds_notes_by_their_frontmatter() {
+    let (root, mut conn) = setup("q-properties");
+    write(
+        &root,
+        "a.md",
+        "---\nstatus: Done\npages: 12\nread: true\ndue date: 2026-12-24\n---\nalpha",
+    );
+    write(
+        &root,
+        "b.md",
+        "---\nstatus:\ntags: [x]\nperson:\n  - \"[[Anna]]\"\n  - Bo\nübersicht: ja\n---\nbeta",
+    );
+    write(&root, "c.md", "status done");
+    write(&root, ".nixe/highlights/h.md", "---\nstatus: done\n---\n");
+    run(&mut conn, &root);
+    for (query, expected) in [
+        ("[status]", &["a.md", "b.md"][..]),
+        ("[status:]", &["a.md", "b.md"]),
+        ("[STATUS:done]", &["a.md"]),
+        ("[status:do]", &[]),
+        ("[pages:12]", &["a.md"]),
+        ("[read:TRUE]", &["a.md"]),
+        ("[due date:2026-12-24]", &["a.md"]),
+        ("[person:bo]", &["b.md"]),
+        (r#"[person:"[[Anna]]"]"#, &["b.md"]),
+        ("[Übersicht:JA]", &["b.md"]),
+        ("[status] -[status:done]", &["b.md"]),
+        ("[status:done] OR [person]", &["a.md", "b.md"]),
+        ("([pages] OR tag:#x) beta", &["b.md"]),
+        ("-[status]", &[]),
+    ] {
+        assert_eq!(paths(&conn, query), expected, "{query}");
+    }
+    let hits = search(&conn, "[status]").unwrap();
+    assert!(hits.iter().all(|h| h.snippets.is_empty() && h.matches == 0));
+}

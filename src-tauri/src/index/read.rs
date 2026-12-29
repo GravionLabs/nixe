@@ -581,7 +581,7 @@ pub struct PropertyMatch {
 
 /// True when `value` equals `wanted` (case-insensitive, compared as text) or, for a list,
 /// contains it.
-fn value_matches(value: &Value, wanted: &str) -> bool {
+pub(super) fn value_matches(value: &Value, wanted: &str) -> bool {
     let wanted = wanted.to_lowercase();
     match value {
         Value::Array(items) => items.iter().any(|v| value_matches(v, &wanted)),

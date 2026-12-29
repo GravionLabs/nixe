@@ -22,6 +22,8 @@ Above the results you see how many there are. Sort them by **Relevance**, **Name
 | `tag:#recipe` | Notes with the tag, also `#recipe/bread` |
 | `path:Projects/` | Notes in the folder and below |
 | `file:meeting` | Notes whose file name contains *meeting*, upper or lower case |
+| `[status]` | Notes with the property in the frontmatter, also with an empty value |
+| `[status:done]` | Notes where the property is *done*, or a list property has it as an item |
 | `tea OR coffee` | Notes with either one. `OR` is written in capitals |
 | `(tea OR coffee) cake` | Parentheses group: notes with *cake* and with *tea* or *coffee* |
 | `-(rye bread)` | Without the notes that have both words; `-(rye OR bread)` leaves out those with either |
@@ -35,11 +37,19 @@ tag:#recipe path:Kitchen/ "no knead"
 bread OR focaccia tag:#recipe -path:Archive/
 ```
 
-`OR` joins the two terms next to it, which can be words, phrases, `tag:`, `path:`, `file:`, `root:` or groups: `flour water OR milk` finds notes with *flour* and with *water* or *milk*, and `tag:#tea OR tag:#coffee` finds either tag. At the start or the end, or next to a term with a minus, it is a normal word, and so are a lower-case `or`, `AND` and `NOT`.
+`OR` joins the two terms next to it, which can be words, phrases, `tag:`, `path:`, `file:`, `root:`, property filters or groups: `flour water OR milk` finds notes with *flour* and with *water* or *milk*, and `tag:#tea OR tag:#coffee` finds either tag. At the start or the end, or next to a term with a minus, it is a normal word, and so are a lower-case `or`, `AND` and `NOT`.
 
 Parentheses group terms, and groups can hold groups: `(flour water) OR milk` finds notes with both *flour* and *water*, or with *milk*. A `(` starts a group only at the start of a term, so `f(x)` stays text. A group you have not closed yet ends with the query.
 
 Earlier versions read parentheses as text: now `-(a b)` excludes both words together, `(a b) OR c` joins the group, and `OR` next to `tag:`, `path:`, `file:` or `root:` is no word any more. Obsidian differs: there `a b OR c` means (*a* and *b*) or *c*; here it means *a* and (*b* or *c*).
+
+### Properties
+
+`[property]` and `[property:value]` filter by the properties in the frontmatter of a note. The value has to be the whole value: text, a number, `true` or `false` for a checkbox, or a date such as `2026-12-24`. Upper or lower case does not matter, and name and value may hold blanks: `[due date:next week]`. Put a value with `]` or `:` in quotes: `[person:"[[Anna]]"]`. Combine them as the rest: `-[status:done]`, `[status:done] OR [status:sent]`. A search of properties alone lists the notes by path, without matching lines.
+
+A bracket is a filter only at the start of a term and when a blank, `)` or the end follows it. So `[[Note]]`, `[ ]`, `[text](url)` and `a[1]` stay text.
+
+Earlier versions read `[done]` as the word *done*; to find the word, type it without brackets or in quotes. Obsidian has more here: `null`, `<` and `>`, and `OR` inside the brackets.
 
 A search needs something to look for: one that a note without any of its terms would match, such as `-draft` or `-(rye bread)`, finds nothing.
 
