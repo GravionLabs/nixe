@@ -1,5 +1,5 @@
 import type { Document, Node as YamlNode, Pair, Scalar, YAMLMap } from "yaml";
-import { isMap, isScalar, parseDocument } from "yaml";
+import { CST, isMap, isScalar, Lexer, parseDocument } from "yaml";
 
 import { afterLine, columnOf, insertLine, pairOf, scalarText } from "./base-edit-text";
 import type { BaseEditResult, Insertion, SetGroupBy } from "./base-edit-types";
@@ -9,6 +9,7 @@ import { replaceKey, setKey, viewNode } from "./base-edit-view";
 /**
  * **Group by** of a board (#2147): writes `property` and `direction` of `groupBy` into the view,
  * then removes `groupOrder` when the property is another one, as its values belong to the old one.
+ * Refused when a comment would be lost.
  */
 export function grouped(
   doc: Document,
@@ -28,7 +29,16 @@ export function grouped(
     if (next === null) return refused;
   }
   if (next === text) return { text };
+  // `verified` compares parsed values only: a lost comment shows here.
+  if (commentsOf(next).join("\n") !== commentsOf(text).join("\n")) return refused;
   return verified(doc, next, edit) ? { text: next } : refused;
+}
+
+/** The comments of `text` as the lexer reads them: a `#` inside a scalar is none. */
+function commentsOf(text: string): string[] {
+  const tokens = [...new Lexer().lex(text)];
+  // The token after the scalar mark is the text of a scalar, which may start with `#`.
+  return tokens.filter((token, i) => token.startsWith("#") && tokens[i - 1] !== CST.SCALAR);
 }
 
 const spliced = (text: string, { at, end, text: inserted }: Insertion): string =>
@@ -39,13 +49,19 @@ function withGroupBy(doc: Document, text: string, eol: string, edit: SetGroupBy)
   const view = viewNode(doc, edit.view)!;
   const pair = pairOf(view, "groupBy");
   const value = pair?.value as YamlNode | null | undefined;
+  const entries = (indent: string): string[] => [
+    `${indent}property: ${scalarText(edit.property)}`,
+    `${indent}direction: ASC`,
+  ];
+  // `groupBy:` without a value: the entries go below its line, which keeps its comment.
+  if (pair && isScalar(value) && value.source === "" && !value.anchor) {
+    const [start, end] = (pair.key as Scalar).range!;
+    const lines = entries(" ".repeat(columnOf(text, start) + 2)).join(eol);
+    return spliced(text, insertLine(text, afterLine(text, end), lines, eol));
+  }
   if (!pair || (isScalar(value) && value.value === null)) {
     const insertion = setKey(doc, text, eol, edit.view, "groupBy", (indent) =>
-      [
-        `${indent}groupBy:`,
-        `${indent}  property: ${scalarText(edit.property)}`,
-        `${indent}  direction: ASC`,
-      ].join(eol),
+      [`${indent}groupBy:`, ...entries(`${indent}  `)].join(eol),
     );
     return insertion && spliced(text, insertion);
   }
@@ -116,14 +132,11 @@ function withEntry(
   return spliced(text, insertLine(text, afterLine(text, lastValue.range[1]), indent + entry, eol));
 }
 
-/** `text` without the `groupOrder` of the view; null when a comment would go with it. */
+/** `text` without the `groupOrder` of the view; null when its lines cannot be removed. */
 function withoutGroupOrder(text: string, eol: string, index: number): string | null {
   const view = viewNode(parseDocument(text), index);
   if (!view) return null;
   if (!pairOf(view, "groupOrder")) return text;
   const insertion = replaceKey(text, view, "groupOrder", "", eol);
-  if (!insertion) return null;
-  const removed = text.slice(insertion.at, insertion.end);
-  if (/(^|\s)#/m.test(removed.replace(/"(\\.|[^"\\])*"|'[^']*'/g, '""'))) return null;
-  return spliced(text, insertion);
+  return insertion && spliced(text, insertion);
 }

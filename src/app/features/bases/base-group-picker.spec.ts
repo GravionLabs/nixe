@@ -31,6 +31,11 @@ describe("editBase: group by", () => {
       board("groupBy:", "  property: status", "  direction: ASC", "columnWidth: 200"),
     ],
     [
+      "keeps the comment of a groupBy without a value",
+      board("groupBy: # pick one", "columnWidth: 200"),
+      board("groupBy: # pick one", "  property: status", "  direction: ASC", "columnWidth: 200"),
+    ],
+    [
       "replaces the property, keeps the direction and the comments, removes groupOrder",
       board(
         "# the groups",
@@ -119,6 +124,22 @@ describe("editBase: group by", () => {
     expect(group(text)).toEqual({ text });
   });
 
+  it("removes a groupOrder whose values only look like comments", () => {
+    const before = board(
+      "groupBy: { property: a, direction: ASC }",
+      "groupOrder:",
+      "  - O'Brien",
+      '  - "a # b"',
+      "  - C#",
+      "  - |-",
+      "    # text",
+    );
+
+    expect(group(before)).toEqual({
+      text: board("groupBy: { property: status, direction: ASC }"),
+    });
+  });
+
   it("changes only the shown view and quotes a name that needs it", () => {
     const two = "views:\n  - type: table\n  - type: kanban\n";
 
@@ -133,6 +154,15 @@ describe("editBase: group by", () => {
     ["a property without a value", board("groupBy:", "  property:")],
     ["a direction without a value", board("groupBy:", "  property: a", "  direction:")],
     ["a comment inside groupOrder", board("groupBy: { property: a }", "groupOrder:", "  - x # y")],
+    [
+      "comments between apostrophes in groupOrder",
+      board("groupBy: { property: a }", "groupOrder:", "  - O'Brien # first", "  - O'Neil"),
+    ],
+    [
+      "a comment with an apostrophe in groupOrder",
+      board("groupBy: { property: a }", "groupOrder:", "  - O'Brien # it's first"),
+    ],
+    ["a comment behind a null groupBy", board("groupBy: ~ # pick one")],
     ["a flow view", "views: [{ type: kanban }]\n"],
     ["a view that is not there", "filters: a\n"],
   ])("refuses %s", (_, text) => {
