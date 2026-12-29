@@ -9,10 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (path: string) => `asset://${path}` }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(async () => true), open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { fakeBackend } from "../../../testing/fake-backend";
 import type { FakeBackend } from "../../../testing/fake-backend";
 import { backend } from "../../core/file/backend";
@@ -38,6 +35,9 @@ import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "../../core/links/links-view.service";
 import { CollectionMoveDialogComponent } from "./collection-move-dialog.component";
 import { LinksComponent } from "./links.component";
+import { DialogService } from "../../core/dialog/dialog.service";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { DialogFake, OpenerFake } from "../../../testing/dialog-fake";
 
 const note = (title: string, status: string, url = `https://example.com/${title}`, tags = "") =>
   `---\ntype: link\nurl: ${url}\ntitle: ${title}\n${tags && `tags: ${tags}\n`}status: ${status}\n---\n\n## Notes\n`;
@@ -120,6 +120,7 @@ describe("LinksComponent", () => {
 
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
+  let opener: OpenerFake;
   beforeEach(() => {
     vi.clearAllMocks();
     tabs.notice.set(null);
@@ -150,6 +151,8 @@ describe("LinksComponent", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: Object.assign(new DialogFake(), { yes: true }) },
+        { provide: OpenerService, useValue: (opener = new OpenerFake()) },
         { provide: IndexService, useValue: { status: state, revision } },
         {
           provide: SettingsService,
@@ -742,16 +745,13 @@ describe("LinksComponent", () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     await settle();
     expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md", {});
-    expect(openUrl).not.toHaveBeenCalled();
+    expect(opener.urls).toEqual([]);
 
     for (const key of ["ctrlKey", "metaKey"]) {
       title.dispatchEvent(new MouseEvent("click", { bubbles: true, [key]: true }));
       await settle();
     }
-    expect(vi.mocked(openUrl).mock.calls).toEqual([
-      ["https://example.com/One"],
-      ["https://example.com/One"],
-    ]);
+    expect(opener.urls).toEqual(["https://example.com/One", "https://example.com/One"]);
     expect(tabs.openInNewTab).toHaveBeenCalledTimes(1);
   });
 
@@ -760,7 +760,7 @@ describe("LinksComponent", () => {
     const { el, settle } = await shown();
     el.querySelector(".card-title")!.dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
     await settle();
-    expect(openUrl).not.toHaveBeenCalled();
+    expect(opener.urls).toEqual([]);
     expect(tabs.notice()).toBe("Bad has no web address.");
   });
 
@@ -1512,7 +1512,7 @@ describe("LinksComponent", () => {
       press("ArrowRight");
       await settle();
       press("Enter", document.body, { ctrlKey: true });
-      expect(openUrl).toHaveBeenCalledWith(expect.stringContaining("https://example.com/"));
+      expect(opener.urls).toEqual([expect.stringContaining("https://example.com/")]);
     });
 
     it.each(["cards", "table"] as const)(
@@ -1732,7 +1732,7 @@ describe("LinksComponent", () => {
           .querySelector<HTMLElement>(".card-title")!
           .dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
         await settle();
-        expect(openUrl).toHaveBeenCalled();
+        expect(opener.urls).not.toEqual([]);
         expect(marked(el, "cards")).toEqual([0]);
       });
 

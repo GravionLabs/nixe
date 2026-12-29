@@ -1,4 +1,3 @@
-import { OpenerService } from "../app/core/dialog/opener.service";
 import { DocumentService } from "../app/core/file/document.service";
 import { EpubTabsService } from "../app/core/epub/epub-tabs.service";
 import { LinkClickService } from "../app/core/links/link-click.service";
@@ -11,7 +10,7 @@ import { VaultOpsService } from "../app/core/workspace/vault-ops.service";
 import { WorkspaceService } from "../app/core/workspace/workspace.service";
 import { WorkspacesService } from "../app/core/workspace/workspaces.service";
 
-/** The link handler for a stand-in component: its services are the members of `self`. */
+/** The link handler for a stand-in component: its services are the members of `self`, `opener` too. */
 export function linkClicksOf(self: Record<string, unknown>): LinkClickService {
   const members = new Map<unknown, string>([
     [DocumentService, "doc"],
@@ -25,7 +24,7 @@ export function linkClicksOf(self: Record<string, unknown>): LinkClickService {
   ]);
   const links = Object.create(LinkClickService.prototype);
   links.injector = { get: (token: unknown) => self[members.get(token)!] };
-  links.opener = new OpenerService();
+  links.opener = self["opener"];
   return links as LinkClickService;
 }
 

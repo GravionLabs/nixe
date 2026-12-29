@@ -1,6 +1,6 @@
 import type { WritableSignal } from "@angular/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
+import type { OpenerService } from "../../core/dialog/opener.service";
 import { backend } from "../../core/file/backend";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import type { ReaderTabsService } from "../../core/links/reader-tabs.service";
@@ -15,13 +15,14 @@ export class BaseLinks {
     private readonly tabs: TabsService,
     private readonly readers: ReaderTabsService,
     private readonly settings: SettingsService,
+    private readonly opener: OpenerService,
     private readonly notice: WritableSignal<string | null>,
   ) {}
 
   /** Opens a web, mail or phone address of a link outside the app. */
   async openExternal(url: string): Promise<void> {
     try {
-      await openUrl(url);
+      await this.opener.openUrl(url);
     } catch (err) {
       this.notice.set(commandErrorMessage(err));
     }

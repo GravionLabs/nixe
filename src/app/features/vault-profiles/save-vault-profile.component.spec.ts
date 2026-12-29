@@ -6,7 +6,6 @@ import { HxConfirmationService } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 import { VaultProfilesService } from "../../core/workspace/vault-profiles.service";
 import { SaveVaultProfileComponent } from "./save-vault-profile.component";

@@ -11,13 +11,6 @@ vi.mock("@tauri-apps/api/core", () => ({
   }),
 }));
 const openPath = vi.fn();
-const openUrl = vi.fn();
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openPath: (p: string) => openPath(p),
-  openUrl: (u: string) => openUrl(u),
-  revealItemInDir: vi.fn(),
-}));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
 
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { isPdfPath, isReaderPath } from "../../core/markdown/paths";
@@ -25,11 +18,13 @@ import { BaseComponent } from "../bases/base.component";
 import { EditorComponent } from "../editor/editor.component";
 import { ViewerComponent } from "../viewer/viewer.component";
 import { linkClicksOf, readerTabsOf, wikilinkClick } from "../../../testing/link-click-stand";
+import { OpenerFake } from "../../../testing/dialog-fake";
 
 /** A stand-in `this`: the members the code reads, and the methods of the component's prototype. */
 function stand(component: any, over: Record<string, unknown> = {}) {
   const self: any = Object.create(component.prototype);
   Object.assign(self, {
+    opener: new OpenerFake(),
     notify: { emit: vi.fn() },
     failed: { emit: vi.fn() },
     tabs: {
@@ -61,7 +56,6 @@ function stand(component: any, over: Record<string, unknown> = {}) {
 beforeEach(() => {
   files.clear();
   openPath.mockClear();
-  openUrl.mockClear();
 });
 
 describe("isPdfPath", () => {
@@ -185,7 +179,7 @@ describe.each(surfaces)("a link to a PDF in the $name", (surface) => {
   it("leaves a web link to a PDF to the system browser", async () => {
     const self = make();
     await surface.markdown(self, "https://example.org/a.pdf");
-    expect(openUrl).toHaveBeenCalledWith("https://example.org/a.pdf");
+    expect(self.opener.urls).toEqual(["https://example.org/a.pdf"]);
     expect(self.pdfs.open).not.toHaveBeenCalled();
   });
 

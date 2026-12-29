@@ -7,7 +7,6 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
 
 import type { TargetOption } from "../../core/composer/composer.service";
 import { ComposerService } from "../../core/composer/composer.service";

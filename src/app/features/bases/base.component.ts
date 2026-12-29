@@ -21,6 +21,7 @@ import {
   HxTooltip,
 } from "@gravionlabs/helix-ui";
 
+import { OpenerService } from "../../core/dialog/opener.service";
 import { BASE_BLOCK } from "./base-block";
 import { BaseCardsComponent } from "./base-cards.component";
 import { BaseCellEdits } from "./base-cell-edits";
@@ -60,8 +61,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 
 /**
  * A base: the tab of a `.base` file, a ```base block of a note or an embed of a `.base` file in one,
- * in the reading view or the live preview.
- * The core answers its view from the index.
+ * in the reading view or the live preview. The core answers its view from the index.
  */
 @Component({
   selector: "app-base",
@@ -97,6 +97,7 @@ export class BaseComponent {
   protected readonly source = this.block ? null : inject(BaseSourceService);
   /** The tab shows the YAML instead of the view. */
   protected readonly editingSource = computed(() => this.source?.editing() ?? false);
+  private readonly opener = inject(OpenerService);
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
   private readonly settings = inject(SettingsService);
@@ -195,6 +196,7 @@ export class BaseComponent {
     this.tabs,
     this.readers,
     this.settings,
+    this.opener,
     this.tabs.notice,
   );
   protected readonly cellEdits = new BaseCellEdits(

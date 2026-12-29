@@ -25,6 +25,9 @@ import { BaseSourceComponent } from "./base-source.component";
 import { BaseTableComponent } from "./base-table.component";
 import { BaseValueComponent } from "./base-value.component";
 import { BaseComponent } from "./base.component";
+import { DialogService } from "../../core/dialog/dialog.service";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { DialogFake, OpenerFake } from "../../../testing/dialog-fake";
 
 /**
  * JIT resolves no `styleUrl`: takes the styles from the components of a base (Vitest inlines their
@@ -192,10 +195,14 @@ export function render(previewTabs = true) {
     tabsOf: vi.fn().mockReturnValue([]),
   };
   const openReader = vi.fn().mockResolvedValue(undefined);
+  const dialogs = new DialogFake();
+  const opener = new OpenerFake();
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       { provide: CURRENT_TAB, useValue: { base, baseChoice, baseNaming } },
+      { provide: DialogService, useValue: dialogs },
+      { provide: OpenerService, useValue: opener },
       BaseSourceService,
       EditorService,
       { provide: IndexService, useValue: index },
@@ -224,6 +231,8 @@ export function render(previewTabs = true) {
     index,
     tabs,
     openReader,
+    dialogs,
+    opener,
     el,
     fixture,
     settle: () => settle(fixture),

@@ -8,9 +8,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-const openUrl = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+const opener = new OpenerFake();
 
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { EditorService } from "../../core/editor/editor.service";
@@ -19,6 +17,8 @@ import { OutlineService } from "../../core/outline/outline.service";
 import type { PdfFile } from "../../core/pdf/pdf-file";
 import { OutlineComponent } from "./outline.component";
 import { pressArrow } from "../../../testing/list-keys";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { OpenerFake } from "../../../testing/dialog-fake";
 
 function render(text: string, editing = false) {
   const content = signal(text);
@@ -31,6 +31,7 @@ function render(text: string, editing = false) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: OpenerService, useValue: opener },
       {
         provide: DocumentService,
         useValue: {
@@ -226,6 +227,7 @@ describe("OutlineComponent for a PDF", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: OpenerService, useValue: opener },
         { provide: DocumentService, useValue: { content: signal(""), path: signal(null) } },
         { provide: BookmarksService, useValue: { relative: vi.fn(), bookmarkHeading: vi.fn() } },
         { provide: EditorService, useValue: { editing: signal(false) } },
@@ -274,13 +276,13 @@ describe("OutlineComponent for a PDF", () => {
   });
 
   it("opens an http entry with the system opener and no other scheme", async () => {
-    openUrl.mockClear();
+    opener.urls.length = 0;
     const { el, goToDestination } = await renderPdf();
     rows(el)[2]!.click();
-    expect(openUrl).toHaveBeenCalledWith("https://example.com/");
+    expect(opener.urls).toContain("https://example.com/");
     rows(el)[3]!.click();
     rows(el)[4]!.click();
-    expect(openUrl).toHaveBeenCalledTimes(1);
+    expect(opener.urls).toHaveLength(1);
     expect(goToDestination).not.toHaveBeenCalled();
   });
 

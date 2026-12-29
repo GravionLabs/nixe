@@ -1,4 +1,5 @@
 import type { OnDestroy } from "@angular/core";
+import { OpenerService } from "../../core/dialog/opener.service";
 import { menuText } from "../../core/highlights/highlight-menu-text";
 import { PDF_HIGHLIGHT_MESSAGES } from "./pdf-highlight-messages";
 export { PDF_HIGHLIGHT_MESSAGES } from "./pdf-highlight-messages";
@@ -18,7 +19,6 @@ import {
   ViewChild,
 } from "@angular/core";
 import type { Signal } from "@angular/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import type { Highlight } from "../../core/file/backend";
@@ -128,6 +128,7 @@ export class PdfComponent implements OnDestroy {
   private readonly tab = inject(CURRENT_TAB);
   private readonly tabs = inject(TabsService);
   protected readonly shortcuts = inject(ShortcutService);
+  private readonly opener = inject(OpenerService);
   private readonly pdfs = inject(PdfService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly store = inject(HighlightsService);
@@ -721,7 +722,7 @@ export class PdfComponent implements OnDestroy {
     const { signal: aborted } = abort;
     const eventBus = new pdfjs.EventBus();
     const linkService = createPdfLinkService(pdfjs, eventBus, (url) => {
-      openUrl(url).catch(() => undefined);
+      this.opener.openUrl(url).catch(() => undefined);
     });
     const options: PdfViewerOptions = {
       container,
@@ -853,10 +854,7 @@ export class PdfComponent implements OnDestroy {
     mounted.viewer.linkService.setDocument(null);
   }
 
-  /**
-   * Ctrl/Cmd + wheel (also a pinch on a trackpad) zooms the PDF around the pointer, and neither the
-   * notes nor the page of the WebView.
-   */
+  /** Ctrl/Cmd + wheel or a pinch zooms the PDF at the pointer, not the page. */
   protected onWheel(event: WheelEvent): void {
     if (!(event.ctrlKey || event.metaKey)) return;
     event.preventDefault();

@@ -8,14 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), convertFileSrc: (p: string) => p }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openPath: vi.fn(),
-  openUrl: vi.fn(),
-  revealItemInDir: vi.fn(),
-}));
 
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { DocumentService } from "../../core/file/document.service";
 import { FoldStateService } from "../../core/fold/fold-state.service";
 import { SearchService } from "../../core/index/search.service";
@@ -28,6 +21,8 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { ViewerComponent } from "./viewer.component";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { OpenerFake } from "../../../testing/dialog-fake";
 
 // The specs compile with JIT, which does not register signal inputs and queries.
 Input({ isSignal: true } as Input)(ViewerComponent.prototype, "html");
@@ -37,11 +32,15 @@ ViewChild("dialogContent", { isSignal: true } as ViewChild)(
   "dialogContent",
 );
 
+let opener: OpenerFake;
+
 function mount() {
   const preview = { close: vi.fn(), hover: vi.fn(), leave: vi.fn() };
   TestBed.resetTestingModule();
+  opener = new OpenerFake();
   TestBed.configureTestingModule({
     providers: [
+      { provide: OpenerService, useValue: opener },
       {
         provide: DocumentService,
         useValue: {
@@ -113,8 +112,8 @@ describe("ViewerComponent cleanup", () => {
   });
 
   it("shows why a web link could not be opened", async () => {
-    vi.mocked(openUrl).mockRejectedValueOnce("no browser");
     const { fixture, el } = mount();
+    vi.spyOn(opener, "openUrl").mockRejectedValueOnce("no browser");
     const notices: string[] = [];
     fixture.componentInstance.notify.subscribe((m) => notices.push(m));
     const link = el.querySelector("a")!;

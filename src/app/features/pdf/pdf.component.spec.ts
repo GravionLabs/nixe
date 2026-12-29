@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 type Listener = (event: Record<string, unknown>) => void;
 
 /** The viewer components of PDF.js as the component uses them; the real ones run in `e2e/pdf.e2e.ts`. */
+const opener = new OpenerFake();
 const pdfjs = vi.hoisted(() => {
   class EventBus {
     readonly listeners = new Map<string, Listener[]>();
@@ -77,10 +78,7 @@ const pdfjs = vi.hoisted(() => {
       });
     }
     private readonly divs = new Map<number, HTMLDivElement>();
-    /**
-     * Pages of 1000 px with a gap of 10 px, as PDF.js lays out the column: a `.page` div each in
-     * the page column, as PDF.js has them, which a spec fills with a text layer.
-     */
+    /** Pages of 1000 px, 10 px apart: a `.page` div each, as in PDF.js, for a spec to fill. */
     getPageView(index: number): { div: HTMLDivElement } | undefined {
       if (index < 0 || index >= this.pagesCount) return undefined;
       let div = this.divs.get(index);
@@ -117,7 +115,6 @@ const pdfjs = vi.hoisted(() => {
     PDFLinkService,
     PDFViewer,
     load: vi.fn(),
-    openUrl: vi.fn(),
   };
 });
 
@@ -125,7 +122,6 @@ vi.mock("../../core/pdf/pdfjs", async (actual) => ({
   ...(await actual<typeof PdfjsModule>()),
   loadPdfViewer: pdfjs.load,
 }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: pdfjs.openUrl }));
 
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import type { Highlight, NewHighlight } from "../../core/file/backend";
@@ -140,6 +136,8 @@ import type * as PdfjsModule from "../../core/pdf/pdfjs";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import type { Tab } from "../../core/tabs/tabs.service";
 import { PDF_HIGHLIGHT_MESSAGES, PdfComponent } from "./pdf.component";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { OpenerFake } from "../../../testing/dialog-fake";
 
 const viewer = () => pdfjs.PDFViewer.last!;
 
@@ -177,7 +175,7 @@ describe("PdfComponent", () => {
     pdfjs.PDFViewer.last = null;
     pdfjs.PDFFindController.last = null;
     pdfjs.load.mockReset().mockResolvedValue(pdfjs);
-    pdfjs.openUrl.mockReset().mockResolvedValue(undefined);
+    opener.urls.length = 0;
     observed.mockClear();
     disconnected.mockClear();
     vi.stubGlobal(
@@ -235,6 +233,7 @@ describe("PdfComponent", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: OpenerService, useValue: opener },
         { provide: CURRENT_TAB, useValue: tab },
         { provide: TabsService, useValue: { activeTab } },
         {
@@ -837,7 +836,7 @@ describe("PdfComponent", () => {
       viewer().linkService.addLinkAttributes(link, "https://example.com/");
       link.click();
 
-      expect(pdfjs.openUrl).toHaveBeenCalledWith("https://example.com/");
+      expect(opener.urls).toEqual(["https://example.com/"]);
     });
 
     it("never follows a link of the pages, neither by a click nor by the middle button", async () => {
@@ -1080,9 +1079,8 @@ describe("PdfComponent", () => {
     }
 
     /**
-     * jsdom lays nothing out: a text layer is 400 × 800 px, the pages 600 px high in view, a
-     * range of a text node one line 10 px high and 5 px per character, a drawn highlight 900 px
-     * below the top of the view.
+     * jsdom lays nothing out: a text layer is 400 × 800 px, 600 px of pages are in view, a range is
+     * one line 10 px high at 5 px per character, a drawn highlight is 900 px down.
      */
     function layout(): void {
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (

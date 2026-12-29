@@ -5,8 +5,7 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const openUrl = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+const opener = new OpenerFake();
 
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { ScriptsService, type ScriptOutcome } from "../../core/scripts/scripts.service";
@@ -15,6 +14,8 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { ScriptResultComponent } from "./script-result.component";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { OpenerFake } from "../../../testing/dialog-fake";
 
 const outcome = (over: Partial<ScriptOutcome> = {}): ScriptOutcome => ({
   name: "summarize",
@@ -45,6 +46,7 @@ describe("ScriptResultComponent", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: OpenerService, useValue: opener },
         { provide: ScriptsService, useValue: { outcome: current, start, dismiss } },
         {
           provide: MarkdownService,
@@ -117,7 +119,7 @@ describe("ScriptResultComponent", () => {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true });
     web!.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-    expect(openUrl).toHaveBeenCalledWith("https://example.com", undefined);
+    expect(opener.urls).toEqual(["https://example.com"]);
     note!.click();
     await fixture.whenStable();
     expect(openPreview).toHaveBeenCalledWith("/v/Home.md", { anchor: null });
