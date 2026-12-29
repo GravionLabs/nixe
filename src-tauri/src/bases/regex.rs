@@ -13,14 +13,13 @@ use super::functions::{too_large, MAX_SIZE};
 
 /// Most bytes of a pattern as it is written.
 const MAX_PATTERN: usize = 1000;
-/// The limits of the compiled size that are tried, and how much a byte of text counts with a
-/// pattern of that size. A pattern beyond the last one is refused.
-const SIZES: [(usize, usize); 3] = [(1 << 15, 1), (1 << 17, 4), (1 << 19, 16)];
-/// Most patterns of a base; a large one counts as several, as in `SIZES`.
+/// The compiled size up to which a byte of text counts 1. The crate may go through the whole
+/// pattern for every byte, so a pattern of twice the size counts twice.
+const SMALL: usize = 1 << 12;
+/// What a byte of text counts with a pattern of the largest size; a larger one is refused.
+const MAX_WEIGHT: usize = 128;
+/// Most patterns of a base; one above 32 KiB counts as several, see `cost`.
 const MAX_PATTERNS: usize = 1000;
-/// Every search after the first one in a text may read the rest of it again. Most do not, so the
-/// rest counts only by this part.
-const REST: usize = 32;
 
 /// Counts work; an error when the query has none left.
 pub type Charge<'a> = &'a dyn Fn(usize) -> Result<(), String>;
@@ -65,10 +64,15 @@ impl Patterns {
         }
         let pattern = compile(source, flags);
         // A pattern that is refused may have taken as long as the largest one.
-        let cost = pattern.as_ref().map_or(SIZES[2].1, |p| p.weight);
+        let cost = cost(pattern.as_ref().map_or(MAX_WEIGHT, |p| p.weight));
         self.left.set(self.left.get().saturating_sub(cost));
         pattern
     }
+}
+
+/// How many patterns one with this weight counts as.
+fn cost(weight: usize) -> usize {
+    (weight / 8).max(1)
 }
 
 /// Compiles `/source/flags`; the error says what is wrong, without naming the expression.
@@ -91,13 +95,14 @@ pub fn compile(source: &str, flags: &str) -> Result<Pattern, String> {
     }
     let has = |flag: char| flags.contains(flag);
     let translated = translate::translate(source, has('s'), has('u'))?;
-    for (size, weight) in SIZES {
+    let weights = std::iter::successors(Some(1), |weight| Some(weight * 2));
+    for weight in weights.take_while(|weight| *weight <= MAX_WEIGHT) {
         let built = RegexBuilder::new(&translated)
             .case_insensitive(has('i'))
             .multi_line(has('m'))
             // Also a carriage return ends a line.
             .crlf(has('m'))
-            .size_limit(size)
+            .size_limit(SMALL * weight)
             .build();
         match built {
             Ok(regex) => {
@@ -133,7 +138,8 @@ impl Pattern {
         charge(1 + text.len() * self.weight)
     }
 
-    /// The first match at `at` or later.
+    /// The first match at `at` or later. A search after the first one counts the whole rest of the
+    /// text: it may read all of it again, also when its match is short (`/a(?:.*b)?/`).
     fn find<'t>(
         &self,
         text: &'t str,
@@ -144,7 +150,7 @@ impl Pattern {
             return Ok(None);
         }
         if at > 0 {
-            charge(self.regex.captures_len() + (text.len() - at) * self.weight / REST)?;
+            charge(self.regex.captures_len() + (text.len() - at) * self.weight)?;
         }
         Ok(self.regex.captures_at(text, at))
     }

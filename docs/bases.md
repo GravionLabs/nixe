@@ -897,10 +897,14 @@ after a value (`a / b`, `(a + b) / 2`) it divides. Inside the pattern `/` is wri
 - A pattern has at most 1000 bytes and compiles to at most 512 KiB (`a{100000}` is too large), the text
   at most 100 000 bytes. A base has at most 1000 patterns; large ones count up to 16 times.
 - The searched text counts for the 50 000 000 units of work of a query, the same ones as for the
-  [list functions](#expressions-for-each-item): each byte 1, with a large pattern 4 or 16. Every further
-  search in the same text (`g`, `split`) counts a 32nd of the rest of the text, because it may have to
-  read it again. Beyond the limit the error is `the regular expressions take too long`; all further
-  patterns and list functions of the query then fail as well.
+  [list functions](#expressions-for-each-item): each byte 1 with a pattern that compiles to at most
+  4 KiB, and twice as much with every doubling of that size, up to 128. `\p{L}` alone compiles to
+  more than 32 KiB, so each byte counts 16.
+- Every further search in the same text (`g`, `split`) counts the whole rest of the text again,
+  because it may have to read it again. Replacing each of 9000 characters is possible,
+  each of 100 000 is not.
+- Beyond the limit the error is `the regular expressions take too long`; all further patterns and list
+  functions of the query then fail as well.
 
 #### Dates and durations
 

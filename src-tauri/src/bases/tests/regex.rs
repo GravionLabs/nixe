@@ -372,11 +372,37 @@ fn many_matches_and_large_patterns_count_more() {
     };
     // Each search may read the rest of the text again.
     assert!(used("a", &"b".repeat(10_000)) < 11_000);
-    assert!(used("a", &"a".repeat(10_000)) > 1_000_000);
-    assert!(used("(a|b){2000}", "b") > used("a", "b"));
+    assert!(used("a", &"a".repeat(1000)) > 499_000);
+    // The larger the pattern, the more a byte counts.
+    let text = "b".repeat(1000);
+    let sizes = ["c", "[ab]{100}c", "[ab]{400}c", "[ab]{4000}c"].map(|p| used(p, &text));
+    assert!(sizes.is_sorted_by(|a, b| a < b), "{sizes:?}");
+    assert!(sizes[3] > 100_000, "{sizes:?}");
     let (_dir, conn) = calendar();
     let all = format!("{}.replace(/a/g, \"\")", repeated("a", 100_000));
     assert_eq!(at_clock(&conn, &all), cell("error", json!(TOO_LONG)));
+}
+
+#[test]
+fn a_short_match_with_an_optional_long_tail_counts_the_rest_of_the_text() {
+    let (_dir, conn) = calendar();
+    // Every search reads to the end for the `z`, and then matches one character.
+    let pattern = "/[ab](?:[ab]*a[ab]{400}z)?/g";
+    for call in [
+        format!("replace({pattern}, \"\")"),
+        format!("split({pattern})"),
+    ] {
+        let expression = format!("{}.{call}", repeated("b", 8000));
+        assert_eq!(
+            at_clock(&conn, &expression),
+            cell("error", json!(TOO_LONG)),
+            "{call}"
+        );
+        // The values of a usual note are far from the limit.
+        let expression = format!("{}.{call}", repeated("b", 100));
+        let kind = at_clock(&conn, &expression).kind;
+        assert_ne!(kind.as_deref(), Some("error"), "{call}");
+    }
 }
 
 #[test]
