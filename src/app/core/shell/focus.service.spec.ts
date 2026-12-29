@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "../commands/command-registry";
 import { DocumentService } from "../file/document.service";
@@ -21,8 +20,6 @@ describe("FocusService", () => {
   const showPanelTab = vi.fn(() => panelOpen.set(true));
   let focus: FocusService;
   let commands: CommandRegistry;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     root.set("/v");

@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -57,10 +56,6 @@ const skillAgent = signal("claude");
 const lockAvailable = signal(false);
 const terminal = { supported: true, openSkill: vi.fn() };
 let answer: () => Promise<SkillInfo[]>;
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 beforeEach(() => {
   openPinned.mockClear();

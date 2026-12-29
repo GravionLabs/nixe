@@ -3,8 +3,7 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const open = vi.hoisted(() => vi.fn());
 
@@ -42,10 +41,6 @@ import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { EpubComponent } from "./epub.component";
 
 describe("EpubComponent remount", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("leaves one transform listener on a book that is mounted again", async () => {
     vi.stubGlobal(
       "ResizeObserver",

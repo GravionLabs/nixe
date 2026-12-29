@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -110,8 +109,6 @@ describe("SavedSearchesService", () => {
   const names = () => service.searches().map((s) => s.name);
   const file = (...searches: string[]) =>
     JSON.stringify({ searches: searches.map((name) => ({ name, query: `q-${name}` })) });
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);

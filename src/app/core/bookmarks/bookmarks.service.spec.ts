@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listen } from "@tauri-apps/api/event";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -46,8 +45,6 @@ describe("BookmarksService", () => {
   };
   const writeApp = vi.spyOn(backend, "writeAppBookmarks");
   const writeVault = vi.spyOn(backend, "writeVaultBookmarks");
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   async function start(): Promise<void> {
     TestBed.resetTestingModule();

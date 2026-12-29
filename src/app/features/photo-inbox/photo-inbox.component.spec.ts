@@ -2,10 +2,9 @@
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxGroupedGroup, HxGroupedIcon, HxGroupedList, HxGroupedRow } from "@gravionlabs/helix-app";
 import { HxDrawer, HxFileUpload, HxListRow } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const saveToInbox = vi.hoisted(() => vi.fn());
 vi.mock("../../core/file/backend", () => ({ backend: { saveToInbox } }));
@@ -72,10 +71,6 @@ function render() {
 
 describe("PhotoInboxComponent", () => {
   afterEach(() => vi.restoreAllMocks());
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   it("opens the system picker for several photos, until it is destroyed", () => {
     const r = render();

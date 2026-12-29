@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "../commands/command-registry";
 import { SavedSearchCommandsService } from "./saved-search-commands.service";
@@ -13,8 +12,6 @@ describe("the commands of the saved searches", () => {
   const searches = signal<readonly SavedSearch[]>([]);
   const run = vi.fn();
   let registry: CommandRegistry;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     searches.set([]);

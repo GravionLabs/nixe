@@ -3,8 +3,7 @@
 // (#1594): the toggle writes over the new text, so the external change stays.
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { fakeBackend } from "../../../testing/fake-backend";
 import type { FakeBackend } from "../../../testing/fake-backend";
@@ -15,10 +14,6 @@ import { ViewerComponent } from "./viewer.component";
 let files: Map<string, string>;
 let fake: FakeBackend;
 const disk = () => files.get("/v/a.md");
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 afterEach(() => fake.verify());
 

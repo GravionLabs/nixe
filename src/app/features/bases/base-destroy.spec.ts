@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => undefined) }));
 
@@ -18,10 +17,6 @@ import { fakeBackend, overrideBaseComponents } from "./base.testing";
 import { BaseComponent } from "./base.component";
 
 describe("BaseComponent destroy", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   afterEach(() => {
     delete (document as { elementFromPoint?: unknown }).elementFromPoint;
   });

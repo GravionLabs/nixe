@@ -2,9 +2,8 @@
 import "@angular/compiler";
 import { getDebugNode, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxSelect } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SkillAgentInfo, SkillInfo } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -39,7 +38,6 @@ const agents = signal<SkillAgentInfo[]>(AGENTS);
 const skillAgent = signal("claude");
 const run = vi.fn(async (_skill: SkillInfo, _args: string, _agent: string): Promise<string | null> => null);
 
-beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
 beforeEach(() => {
   document.body.innerHTML = "";

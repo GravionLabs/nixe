@@ -2,7 +2,6 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import type { ComponentFixture } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { vi } from "vitest";
 
 import { fakeBackend as sharedBackend } from "../../../testing/fake-backend";
@@ -21,6 +20,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseCardsComponent } from "./base-cards.component";
 import { BaseCellComponent } from "./base-cell.component";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
+import { BaseListComponent } from "./base-list.component";
 import { BaseSourceComponent } from "./base-source.component";
 import { BaseTableComponent } from "./base-table.component";
 import { BaseValueComponent } from "./base-value.component";
@@ -40,6 +40,7 @@ export function overrideBaseComponents(): void {
     BaseCardsComponent,
     BaseCellComponent,
     BaseFilterBarComponent,
+    BaseListComponent,
     BaseSourceComponent,
     BaseTableComponent,
     BaseValueComponent,
@@ -50,7 +51,6 @@ export function overrideBaseComponents(): void {
 
 /** The setup of a spec of the base component; call it in `beforeAll`. */
 export function initBaseTests(): void {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   // jsdom has no layout: the active option of a list scrolls into view.
   if (!("scrollIntoView" in Element.prototype))
     Object.assign(Element.prototype, { scrollIntoView: () => undefined });

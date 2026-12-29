@@ -3,8 +3,7 @@ import "@angular/compiler";
 import { Component, Input, TemplateRef } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { NavIconDirective } from "./nav-icon.directive";
 
@@ -22,10 +21,6 @@ Input({ isSignal: true, alias: "appNavIcon" } as Input)(NavIconDirective.prototy
 class HostComponent {}
 
 describe("NavIconDirective", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("exposes the icon name and the template of each marked ng-template", () => {
     const fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();

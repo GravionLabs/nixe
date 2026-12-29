@@ -3,9 +3,8 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxTooltip } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -19,10 +18,6 @@ const TEMPLATE = readFileSync("src/app/features/toolbar/toolbar.component.html",
 const render = (opts: ToolbarRenderOptions) => renderToolbar(TEMPLATE, opts);
 
 describe("ToolbarComponent view mode", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("offers the three modes and shows the mode of the active tab", () => {
     const { el, modeButton, mode, fixture } = render({ path: "/n.md", editing: true });
     expect(

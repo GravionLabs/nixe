@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxMessageService } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const finishExport = vi.hoisted(() => vi.fn());
 const takePendingExport = vi.hoisted(() => vi.fn());
@@ -29,10 +28,6 @@ const permissionDenied = {
 
 describe("AppActionsService.runPendingExport", () => {
   const runRequest = vi.fn();
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     finishExport.mockReset().mockResolvedValue(undefined);

@@ -3,8 +3,7 @@
 import "@angular/compiler";
 import { Input, ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), convertFileSrc: (p: string) => p }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -85,9 +84,6 @@ function mount() {
 }
 
 describe("ViewerComponent cleanup", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
   afterEach(() => vi.restoreAllMocks());
 
   it("takes the keydown listener of the zoom dialog off the document", async () => {

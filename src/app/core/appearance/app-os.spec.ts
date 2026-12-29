@@ -2,10 +2,9 @@
 import "@angular/compiler";
 import { ApplicationRef } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { getHxPlatform } from "@gravionlabs/helix-app";
 import { providePlatform } from "@gravionlabs/helix-tauri";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { detectAppOs } from "./app-os";
 
@@ -14,10 +13,6 @@ const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebK
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15";
 
 describe("detectAppOs", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it.each([
     ["iPhone", IPHONE, 5, "ios"],
     ["iPad", MAC, 5, "ios"],

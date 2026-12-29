@@ -3,8 +3,7 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -58,10 +57,6 @@ function render(merging: { mine: string; theirs: string } | null) {
 const texts = { mine: "one\nmine\nthree\nfour-a\n", theirs: "one\ntheirs\nthree\nfour-b\n" };
 
 describe("ConflictMergeComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("shows nothing while no merge is open", () => {
     expect(render(null).el.querySelector(".merge")).toBeNull();
   });

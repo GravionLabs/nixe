@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { PaletteService } from "../commands/palette.service";
 import type { PaletteChoice } from "../commands/palette.service";
@@ -13,10 +12,6 @@ import { MoveToService } from "./move-to.service";
 import { VaultOpsService } from "./vault-ops.service";
 import { WorkspaceService } from "./workspace.service";
 import { WorkspacesService } from "./workspaces.service";
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 describe("MoveToService (#1944)", () => {
   it("offers a folder neither itself nor a folder below it", async () => {

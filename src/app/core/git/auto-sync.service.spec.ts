@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { computed, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
@@ -49,10 +48,6 @@ describe("AutoSyncService", () => {
       dirty: () => dirty,
     },
   };
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     vi.useFakeTimers();

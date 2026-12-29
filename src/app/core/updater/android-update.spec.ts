@@ -3,10 +3,9 @@ import "@angular/compiler";
 import "@angular/localize/init";
 import { createEnvironmentInjector, EnvironmentInjector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HX_UPDATE_BACKEND, HxUpdateService } from "@gravionlabs/helix-app";
 import { HxMessageService } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OpenerFake } from "../../../testing/dialog-fake";
 import { appConfig } from "../../app.config";
@@ -53,10 +52,6 @@ const checks = () => invoke.mock.calls.filter(([command]) => command === "androi
 
 // The APK is installed by hand: the app only tells that there is a newer one (#1627).
 describe("the update check on Android", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   beforeEach(() => {
     vi.clearAllMocks();
     opener = new OpenerFake();

@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { Input, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -65,8 +64,6 @@ const button = (el: HTMLElement, text: string) =>
   [...el.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text);
 
 describe("ShortcutSettingComponent", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   it("names a shortcut after its setting and starts the recording", () => {
     const { el, fixture, shortcuts } = render();
     const chip = el.querySelector<HTMLButtonElement>("#setting-key")!;

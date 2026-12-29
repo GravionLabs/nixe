@@ -59,7 +59,7 @@ export interface ViewRow {
 }
 
 /**
- * The rows of the table or the cards of `result`, with the headings of its groups. `edited` holds
+ * The rows of the table, the cards or the list of `result`, with the headings of its groups. `edited` holds
  * the values the result does not show yet; `readOnly` cells (the reading view) get no editor.
  */
 export function viewRows(

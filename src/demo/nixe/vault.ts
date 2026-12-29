@@ -3,13 +3,8 @@
 import { parse } from "yaml";
 
 import { isImagePath } from "../../app/core/markdown/paths";
-import { cellText } from "../../app/core/bases/cell-text";
 import type {
   Backlink,
-  BaseCell,
-  BaseResult,
-  BaseSort,
-  BaseView,
   DirEntry,
   GraphNode,
   IndexedLink,
@@ -36,31 +31,6 @@ const TAG = /(?:^|\s)#([A-Za-z][\w/-]*)/g;
 const dirname = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const basename = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 const stem = (path: string): string => basename(path).replace(/\.md$/, "");
-
-interface DemoBase {
-  filters?: unknown;
-  formulas?: unknown;
-  properties?: Record<string, { displayName?: string }>;
-  views?: {
-    type?: string;
-    name?: string;
-    order?: string[];
-    image?: string;
-    imageAspectRatio?: number;
-    cardSize?: number;
-  }[];
-}
-
-/** The one filter the demo applies, that of the Links view: `type == "link"`. */
-const TYPE_FILTER = /^type == "([^"]+)"$/;
-
-function demoCell(value: unknown): BaseCell {
-  if (value === undefined || value === null) return { type: null, value: null };
-  if (Array.isArray(value)) return { type: "list", value };
-  if (typeof value === "number") return { type: "number", value };
-  if (typeof value === "boolean") return { type: "checkbox", value };
-  return { type: "text", value };
-}
 
 export class DemoVault {
   /** Absolute path → text. */
@@ -205,7 +175,7 @@ export class DemoVault {
       .sort();
   }
 
-  private notePaths(): string[] {
+  notePaths(): string[] {
     // The index knows no note of a hidden folder.
     return this.relativeFiles().filter((p) => p.endsWith(".md") && !/(^|\/)\./.test(p));
   }
@@ -505,82 +475,6 @@ export class DemoVault {
         });
     }
     return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line));
-  }
-
-  baseViews(source: string): BaseView[] {
-    const base = (parse(source) ?? {}) as DemoBase;
-    return (base.views ?? []).map((v) => ({ name: v.name ?? null, type: v.type ?? "" }));
-  }
-
-  /**
-   * The table of a table view (default: the first): `file.name` and note properties; nothing is
-   * grouped or limited, and only a clicked column sorts. A base with a `type == "…"` filter is
-   * filtered and may have a cards view (the Links view).
-   */
-  baseQuery(source: string, index: number | null, sort: BaseSort | null): BaseResult {
-    const base = (parse(source) ?? {}) as DemoBase;
-    const type = TYPE_FILTER.exec(String(base.filters))?.[1];
-    const wanted = (v: { type?: string }) =>
-      v.type === "table" || (type !== undefined && v.type === "cards");
-    const view = index === null ? base.views?.find(wanted) : base.views?.[index];
-    if (!view || !wanted(view)) throw "The base defines no table view.";
-    const ids = (view.order ?? []).filter((id) => !/^(formula\.|file\.(?!name$))/.test(id));
-    if (ids.length === 0) ids.push("file.name");
-    const key = (id: string) => id.replace(/^note\./, "");
-    const result: BaseResult = {
-      view: view.name ?? null,
-      columns: ids.map((id) => ({
-        id,
-        label: base.properties?.[id]?.displayName ?? key(id),
-        property: id.startsWith("file.") ? null : key(id),
-      })),
-      rows: this.notePaths().flatMap((path) => {
-        const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(this.read(`${this.root}/${path}`));
-        const values = ((frontmatter ? parse(frontmatter[1]!) : null) ?? {}) as Record<
-          string,
-          unknown
-        >;
-        if (type !== undefined && values["type"] !== type) return [];
-        const image = view.image ? values[key(view.image)] : undefined;
-        return [
-          {
-            path,
-            note: true,
-            cover:
-              typeof image !== "string"
-                ? null
-                : /^https?:/.test(image)
-                  ? { type: "url" as const, value: image }
-                  : image.startsWith("#")
-                    ? { type: "color" as const, value: image }
-                    : null,
-            cells: ids.map((id): BaseCell =>
-              id === "file.name" ? { type: "text", value: stem(path) } : demoCell(values[key(id)]),
-            ),
-          },
-        ];
-      }),
-      grouping: null,
-      cards:
-        view.type === "cards"
-          ? {
-              image: view.image !== undefined,
-              imageFit: "cover",
-              imageAspectRatio: view.imageAspectRatio ?? 1,
-              cardSize: view.cardSize ?? 200,
-            }
-          : null,
-      unsupported: (["filters", "formulas"] as const).filter(
-        (k) => base[k] !== undefined && !(k === "filters" && type !== undefined),
-      ),
-    };
-    const column = sort ? ids.indexOf(sort.property) : -1;
-    if (column >= 0) {
-      const text = (row: BaseResult["rows"][number]) => cellText(row.cells[column]!);
-      const direction = sort?.direction === "DESC" ? -1 : 1;
-      result.rows.sort((a, b) => direction * text(a).localeCompare(text(b)));
-    }
-    return result;
   }
 
   searchWorkspace(query: string): SearchHit[] {

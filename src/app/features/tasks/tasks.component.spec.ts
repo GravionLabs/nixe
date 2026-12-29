@@ -3,9 +3,8 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxSelect } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 // The tags are answered apart, so that `invoke` stands for the other commands.
@@ -52,10 +51,6 @@ const openPinned = vi.fn(async (_path: string, _at: unknown) => undefined);
 const indexStatus = signal(status("ready"));
 const revision = signal(0);
 const editText = vi.fn(async (_path: string, _apply: (text: string) => string) => undefined);
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 beforeEach(() => {
   openPreview.mockClear();

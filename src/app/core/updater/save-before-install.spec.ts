@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import {
   HX_UPDATE_BACKEND,
   HX_UPDATE_BEFORE_INSTALL,
@@ -10,7 +9,7 @@ import {
 } from "@gravionlabs/helix-app";
 import type { HxUpdateBackend } from "@gravionlabs/helix-app";
 import type { Mock } from "vitest";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -24,10 +23,6 @@ describe("the update install with the open note", () => {
   let dirty: boolean;
   let flush: Mock<() => Promise<void>>;
   let backend: { [K in keyof HxUpdateBackend]: ReturnType<typeof vi.fn> };
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     dirty = false;

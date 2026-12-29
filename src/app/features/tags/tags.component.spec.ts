@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IndexStatus, TagTreeRow } from "../../core/file/backend";
 import { GitService } from "../../core/git/git.service";
@@ -40,10 +39,6 @@ const vaultRoot = signal("/v");
 const rename = vi.fn();
 const setQuery = vi.fn(async (_query: string) => undefined);
 let fake: FakeBackend;
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 beforeEach(() => {
   localStorage.clear();

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { expandEmbeds } from "../markdown/embed-expander";
 import { createMarkdownRenderer } from "../markdown/markdown-renderer";
@@ -35,9 +34,6 @@ function errorIn(parent: Element | null) {
 describe("PluginMarkdown", () => {
   let markdown: PluginMarkdown;
 
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
   beforeEach(() => {
     TestBed.resetTestingModule();
     markdown = TestBed.inject(PluginMarkdown);

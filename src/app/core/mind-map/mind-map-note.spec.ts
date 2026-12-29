@@ -3,9 +3,8 @@ import "@angular/compiler";
 import "@angular/localize/init";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import mermaid from "mermaid";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -125,10 +124,6 @@ describe("MindMapNoteService (#1235)", () => {
   const tabs = { openInNewTab: vi.fn(), notice: signal<string | null>(null) };
   const tree = node("Home", "Home.md");
   let service: MindMapNoteService;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     vi.restoreAllMocks();

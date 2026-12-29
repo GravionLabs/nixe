@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { searchNotes } from "./search";
@@ -39,5 +41,25 @@ describe("the search of the demo backend", () => {
   it("marks the terms looked for and no excluded one", () => {
     const [hit] = searchNotes(notes, "pie -cherry", null);
     expect(hit!.snippets).toEqual([{ line: 4, text: "apple \u0001pie\u0002" }]);
+  });
+});
+
+interface Fixture {
+  notes: { path: string; text: string }[];
+  cases: { query: string; paths: string[] }[];
+}
+
+// The core runs the same cases (src-tauri/src/index/syntax_tests.rs), so both parsers agree.
+const shared = JSON.parse(readFileSync("fixtures/search-syntax.json", "utf8")) as Fixture;
+
+describe("the shared cases of the search syntax", () => {
+  const all = shared.notes.map((note) => ({
+    ...note,
+    title: note.path.slice(note.path.lastIndexOf("/") + 1, -3),
+  }));
+
+  it.each(shared.cases)("finds the notes of $query", ({ query, paths: expected }) => {
+    const found = searchNotes(all, query, null).map((hit) => hit.path);
+    expect(found.sort()).toEqual([...expected].sort());
   });
 });

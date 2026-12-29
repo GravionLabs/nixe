@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { backend } from "../file/backend";
 import type { IndexStatus, TagTreeRow } from "../file/backend";
@@ -31,10 +30,6 @@ const query = signal("");
 const setQuery = vi.fn(async (text: string) => query.set(text));
 const remember = vi.fn();
 const show = vi.fn();
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 beforeEach(() => {
   localStorage.clear();
@@ -218,6 +213,12 @@ describe("TagsService", () => {
     ["tag:#a/b", "a", "tag:#a/b tag:#a"],
     ['tag:"two words"', "two words", 'tag:"two words"'],
     ['"open phrase', "a", '"open phrase" tag:#a'],
+    ["(a OR b", "a", "(a OR b) tag:#a"],
+    ["-(a", "a", "-(a) tag:#a"],
+    ['(a "b c', "a", '(a "b c") tag:#a'],
+    ["(f(x", "a", "(f(x)) tag:#a"],
+    ["bread OR", "a", "(bread OR) tag:#a"],
+    ["tag:#a OR b", "a", "tag:#a OR b tag:#a"],
   ])("adds to the query %j the tag %j", (before, tag, after) => {
     query.set(before);
     TestBed.inject(TagsService).openSearch(tag, true);

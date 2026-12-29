@@ -29,7 +29,15 @@ describe("baseCompletions", () => {
   });
 
   it("offers the values of type", () => {
-    expect(labels(at("views:\n  - type: |"))).toEqual(["table", "cards"]);
+    expect(labels(at("views:\n  - type: |"))).toEqual(["table", "cards", "list"]);
+    expect(labels(at("views:\n  - type: list\n    markers: |"))).toEqual([
+      "bullet",
+      "number",
+      "none",
+    ]);
+    expect(labels(at("views:\n  - type: list\n    |"))).toEqual(
+      expect.arrayContaining(["markers", "indentProperties", "separator"]),
+    );
   });
 
   it("offers functions with their signature in a filter", () => {

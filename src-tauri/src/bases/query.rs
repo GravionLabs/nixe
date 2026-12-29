@@ -10,7 +10,9 @@ use super::eval::{self, Context, Work};
 use super::formula::Formulas;
 use super::key::{Key, MAX_FORMULA_KEYS};
 use super::result::{BaseColumn, BaseGroup, BaseGrouping, BaseResult, BaseRow};
-use super::{cards, filter, label, parse, pick, source_of, Error, Source, CARDS, FILE_NAME};
+use super::{
+    cards, filter, label, list, parse, pick, source_of, Error, Source, CARDS, FILE_NAME, LIST,
+};
 use crate::index::read::{self, NoteFile};
 use crate::vault::resolve::Resolver;
 
@@ -98,6 +100,9 @@ pub fn query(
     }
     let cards = (view.kind == CARDS)
         .then(|| cards::compile(view, &mut unsupported))
+        .transpose()?;
+    let list = (view.kind == LIST)
+        .then(|| list::compile(view))
         .transpose()?;
     // Without a column no note could be seen or opened.
     if columns.is_empty() {
@@ -243,6 +248,7 @@ pub fn query(
         rows,
         grouping,
         cards: cards.map(|cards| cards.settings),
+        list,
         unsupported,
     })
 }

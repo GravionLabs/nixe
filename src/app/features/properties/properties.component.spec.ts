@@ -2,7 +2,6 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -66,7 +65,6 @@ describe("PropertiesComponent", () => {
   beforeAll(() => {
     Element.prototype.scrollIntoView ??= () => undefined;
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn() });
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
   it("uses a control per type", () => {

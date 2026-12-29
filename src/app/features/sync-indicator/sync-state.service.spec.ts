@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { GitService } from "../../core/git/git.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -21,10 +20,6 @@ function service(files: string[] | null): SyncStateService {
 }
 
 describe("SyncStateService", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("gives one pair per original, also for a file in a dot folder", () => {
     const s = service([
       ".nixe/config (conflict 2026-12-13 M01).json",
