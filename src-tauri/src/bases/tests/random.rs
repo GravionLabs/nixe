@@ -142,3 +142,24 @@ views:
 
     assert_eq!(rows(&conn, source, 1_000).len(), 8);
 }
+
+#[test]
+fn filter_entries_with_the_same_text_have_numbers_of_their_own() {
+    let (_dir, conn) = notes();
+    // With shared numbers, no note could pass an entry and its negation.
+    let source = r#"
+filters:
+  and:
+    - random() < 0.5
+    - not:
+        - random() < 0.5
+views:
+  - type: table
+"#;
+
+    let kept: usize = (1_000..1_020)
+        .map(|now| rows(&conn, source, now).len())
+        .sum();
+
+    assert!(kept > 0);
+}
