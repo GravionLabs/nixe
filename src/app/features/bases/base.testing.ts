@@ -22,6 +22,7 @@ import { BaseCardsComponent } from "./base-cards.component";
 import { BaseCellComponent } from "./base-cell.component";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { BaseSourceComponent } from "./base-source.component";
+import { BaseTableComponent } from "./base-table.component";
 import { BaseValueComponent } from "./base-value.component";
 import { BaseComponent } from "./base.component";
 
@@ -37,6 +38,7 @@ export function overrideBaseComponents(): void {
     BaseCellComponent,
     BaseFilterBarComponent,
     BaseSourceComponent,
+    BaseTableComponent,
     BaseValueComponent,
   ]) {
     TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
