@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { hxFuzzyRank } from "@gravionlabs/helix-ui";
-import { ask } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import { EditorService } from "../editor/editor.service";
 import type { ComposeChange, ExtractWhat, VaultOperation } from "../file/backend";
 import { backend } from "../file/backend";
@@ -29,6 +29,7 @@ const MAX_OPTIONS = 30;
  */
 @Injectable({ providedIn: "root" })
 export class ComposerService {
+  private readonly dialog = inject(DialogService);
   private readonly workspace = inject(WorkspaceService);
   private readonly doc = inject(DocumentService);
   private readonly editor = inject(EditorService);
@@ -155,7 +156,7 @@ export class ComposerService {
         ? $localize`:Title of the confirmation; name is the target note@@composer.confirm.title.merge:Merge into ${basename(option.path)}:name:`
         : $localize`:Title of the confirmation; name is the target note@@composer.confirm.title.extract:Extract to ${basename(option.path)}:name:`;
     if (
-      !(await ask(
+      !(await this.dialog.ask(
         $localize`:Text of the confirmation; changes is a list of notes@@composer.confirm.message:These notes change:\n\n${describeChanges(preview)}:changes:`,
         {
           title,

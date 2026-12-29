@@ -2,14 +2,14 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { ask } from "@tauri-apps/plugin-dialog";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import { EditorService } from "../editor/editor.service";
 import type { NoteReplacements } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -38,14 +38,18 @@ describe("ReplaceService", () => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
+  let dialog: DialogFake;
+
   beforeEach(() => {
+    dialog = new DialogFake();
     vi.mocked(invoke).mockReset();
-    vi.mocked(ask).mockReset().mockResolvedValue(true);
+    dialog.yes = true;
     reloadTree.mockReset().mockResolvedValue(undefined);
     reload.mockReset().mockResolvedValue(undefined);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialog },
         { provide: WorkspaceService, useValue: { reloadTree } },
         { provide: DocumentService, useValue: { path: () => "/v/a.md", reload } },
         { provide: EditorService, useValue: { handle: null } },
@@ -112,7 +116,7 @@ describe("ReplaceService", () => {
       .mockResolvedValueOnce([]);
     const done = await service.apply("foo");
     expect(done?.notes).toBe(1);
-    expect(vi.mocked(ask).mock.calls[0][0]).toContain("1 replacement in 1 note?");
+    expect(dialog.asked[0]!.message).toContain("1 replacement in 1 note?");
     expect(invoke).toHaveBeenCalledWith("replace_apply", {
       options: expect.objectContaining({ find: "foo" }),
       exclusions: { notes: ["b.md"], matches: [["a.md", 1]] },
@@ -126,7 +130,7 @@ describe("ReplaceService", () => {
   it("changes nothing when the user declines", async () => {
     vi.mocked(invoke).mockResolvedValueOnce(preview);
     await service.refresh("foo");
-    vi.mocked(ask).mockResolvedValue(false);
+    dialog.yes = false;
     expect(await service.apply("foo")).toBeNull();
     expect(invoke).toHaveBeenCalledTimes(1);
   });
@@ -137,6 +141,6 @@ describe("ReplaceService", () => {
     service.toggleNote("a.md");
     service.toggleNote("b.md");
     expect(await service.apply("foo")).toBeNull();
-    expect(ask).not.toHaveBeenCalled();
+    expect(dialog.asked).toEqual([]);
   });
 });

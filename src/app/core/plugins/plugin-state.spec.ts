@@ -8,9 +8,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-const open = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open }));
 
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import type { PluginFolder } from "../file/backend";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { PluginState } from "./plugin-state";
@@ -46,12 +46,15 @@ async function create(): Promise<PluginState> {
 describe("PluginState", () => {
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
+  let dialog: DialogFake;
+
   beforeEach(() => {
+    dialog = new DialogFake();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vaultRoot.set("/v");
     folders = [folder("broken", "{ no"), folder("demo")];
     confirmAsync.mockReset().mockResolvedValue(true);
-    open.mockReset().mockResolvedValue("/home/me/new-plugin");
+    dialog.path = "/home/me/new-plugin";
     invoke.mockReset().mockImplementation(async (command: string, args?: unknown) => {
       if (command === "plugins_list")
         return { vault: `core:${vaultRoot()}`, plugins: folders.map((f) => ({ ...f })) };
@@ -69,6 +72,7 @@ describe("PluginState", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        { provide: DialogService, useValue: dialog },
         { provide: WorkspaceService, useValue: { vaultRoot } },
         { provide: HxConfirmationService, useValue: { confirmAsync } },
       ],
@@ -193,7 +197,7 @@ describe("PluginState", () => {
   it("adds the plugin of the chosen folder, switched off (#1947)", async () => {
     const state = await create();
     await state.add();
-    expect(open).toHaveBeenCalledWith({ directory: true, multiple: false });
+    expect(dialog.opened).toEqual([{ directory: true, multiple: false }]);
     expect(invoke).toHaveBeenCalledWith("plugin_add", {
       vault: "core:/v",
       folder: "/home/me/new-plugin",
@@ -207,7 +211,7 @@ describe("PluginState", () => {
   it("does nothing when the folder dialog is cancelled (#1947)", async () => {
     const state = await create();
     state.error.set("an earlier error");
-    open.mockResolvedValue(null);
+    dialog.path = null;
     invoke.mockClear();
     await state.add();
     expect(invoke).not.toHaveBeenCalled();
@@ -230,14 +234,14 @@ describe("PluginState", () => {
 
   it("shows a dialog that fails", async () => {
     const state = await create();
-    open.mockRejectedValue(new Error("no dialog"));
+    vi.spyOn(dialog, "open").mockRejectedValue(new Error("no dialog"));
     await state.add();
     expect(state.error()).toContain("no dialog");
   });
 
   it("sends the vault the action was used for, also when another one opened meanwhile", async () => {
     const state = await create();
-    open.mockImplementation(async () => {
+    vi.spyOn(dialog, "open").mockImplementation(async () => {
       vaultRoot.set("/other");
       TestBed.tick();
       return "/home/me/new-plugin";
@@ -254,7 +258,7 @@ describe("PluginState", () => {
     vaultRoot.set(null);
     TestBed.tick();
     await state.add();
-    expect(open).not.toHaveBeenCalled();
+    expect(dialog.opened).toEqual([]);
   });
 
   /** The commands to the core and the wait for the runtime, in their order. */

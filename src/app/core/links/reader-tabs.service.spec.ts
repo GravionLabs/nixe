@@ -4,8 +4,6 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-
 import { EpubTabsService } from "../epub/epub-tabs.service";
 import { PdfTabsService } from "../pdf/pdf-tabs.service";
 import { ReaderTabsService } from "./reader-tabs.service";
