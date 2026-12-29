@@ -1,6 +1,6 @@
 //! Read-only vault queries from the command line: `nixe search`, `backlinks`, `links`, `tags`,
-//! `notes`, `tasks` and `props`. They open no window: `try_run` answers before Tauri starts.
-//! The index is the one the app uses; it is brought up to date (incremental scan) first.
+//! `notes`, `tasks`, `props`, `bases` and `base`. They open no window: `try_run` answers before
+//! Tauri starts. The index is the app's; it is brought up to date (incremental scan) first.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,8 +12,10 @@ use crate::vault::{find_vault_root, resolve::resolve_link};
 use crate::workspace::WorkspaceRoot;
 use crate::APP_IDENTIFIER;
 
+mod bases;
 mod check;
 mod eval;
+mod periodic;
 
 const SUBCOMMANDS: &[&str] = &[
     "search",
@@ -23,6 +25,8 @@ const SUBCOMMANDS: &[&str] = &[
     "notes",
     "tasks",
     "props",
+    "bases",
+    "base",
     "check",
     "eval",
     "new",
@@ -31,6 +35,8 @@ const SUBCOMMANDS: &[&str] = &[
     "import-links",
     "export-links",
     "daily",
+    "weekly",
+    "monthly",
     "mcp",
     "native-host",
     "vault",
@@ -46,6 +52,8 @@ usage: nixe <path>|-                       open the viewer
        nixe notes [--tag <tag>]... [--path <prefix>] [--vault <dir>] [--json]
        nixe tasks [text] [--path <prefix>] [--tag <tag>]... [--done] [--vault <dir>] [--json]   open tasks; --done also the done ones
        nixe props <note> [--vault <dir>] [--json]
+       nixe bases [--vault <dir>] [--json]        the .base files with their views
+       nixe base <file> [--view <name>] [--vault <dir>] [--json]   the rows of one view
        nixe check [--exclude <dir>]... [--links [--force]] [--vault <dir>] [--json]   exit 1 on broken or dead links
        nixe eval <set.json> [--vault <dir>] [--json]   hit rate of the search over an evaluation set
        nixe new <title> [--folder <dir>] [--open] [--vault <dir>]
@@ -55,6 +63,8 @@ usage: nixe <path>|-                       open the viewer
        nixe append <note> [text] [--vault <dir>]   text from stdin when omitted
        nixe append --inbox [text] [--vault <dir>]
        nixe daily [--append <text>] [--vault <dir>]   open today's daily note, or append to it
+       nixe weekly [--append <text>] [--vault <dir>]   open the note of this week, or append to it
+       nixe monthly [--append <text>] [--vault <dir>]   open the note of this month, or append to it
        nixe export <note> --format html|pdf [--out <file>] [--dark|--light] [--page-size A4] [--vault <dir>]
        nixe export <folder> --format pdf --out <dir> [--include <glob>]... [--exclude <dir>]... [--dark|--light] [--page-size A4] [--vault <dir>]   one PDF per note
        nixe export <folder> --site <out> [--exclude <dir>]... [--vault <dir>]   a folder as a static website
@@ -292,6 +302,7 @@ pub(crate) struct Parsed {
     vaults: Vec<String>,
     workspace: Option<String>,
     json: bool,
+    view: Option<String>,
     tags: Vec<String>,
     exclude: Vec<String>,
     include: Vec<String>,
@@ -338,6 +349,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Parsed, CliError> {
             "--inbox" => p.inbox = true,
             "--dark" => p.dark = Some(true),
             "--light" => p.dark = Some(false),
+            "--view" => p.view = Some(value(flag, inline, &mut it)?),
             "--format" => p.format = Some(value(flag, inline, &mut it)?),
             "--site" => p.site = Some(value(flag, inline, &mut it)?),
             "--out" => p.out = Some(value(flag, inline, &mut it)?),
@@ -668,20 +680,14 @@ pub fn execute_with(
         let root = one_root(command, &p, cwd, app_data)?;
         return export_links(&p, &root, app_data, cwd, out);
     }
-    if command == "daily" {
-        if !p.positional.is_empty() {
-            return Err(CliError::Usage("`daily` takes no arguments".into()));
-        }
-        let root = one_root(command, &p, cwd, app_data)?;
-        return crate::daily::run(
-            &root,
-            p.append.as_deref(),
-            chrono::Local::now().fixed_offset(),
-            out,
-        );
+    if matches!(command, "daily" | "weekly" | "monthly") {
+        return periodic::run(command, &p, cwd, app_data, out);
     }
     if command == "export" {
         return export_site(&p, cwd, out);
+    }
+    if matches!(command, "bases" | "base") {
+        return bases::run(command, &p, cwd, app_data, out);
     }
     if command == "check" {
         return check::run(&p, cwd, app_data, out);
@@ -890,72 +896,4 @@ fn note_record(conn: &rusqlite::Connection, name: &str) -> Result<read::NoteReco
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn args(a: &[&str]) -> Vec<String> {
-        a.iter().map(|s| s.to_string()).collect()
-    }
-
-    #[test]
-    fn only_a_leading_subcommand_name_skips_the_viewer() {
-        assert!(is_subcommand(&args(&["search", "x"])));
-        assert!(is_subcommand(&args(&["tags"])));
-        assert!(is_subcommand(&args(&["tasks"])));
-        assert!(!is_subcommand(&args(&["./tasks"])));
-        assert!(USAGE.contains("nixe tasks [text]"));
-        assert!(is_subcommand(&args(&["vault", "profiles"])));
-        assert!(!is_subcommand(&args(&["./vault"])));
-        assert!(USAGE.contains("nixe vault setup <profile>"));
-        assert!(!is_subcommand(&args(&[])));
-        assert!(!is_subcommand(&args(&["-"])));
-        assert!(!is_subcommand(&args(&["notes.md"])));
-        assert!(!is_subcommand(&args(&["./search"])));
-        assert!(!is_subcommand(&args(&["--vault", "x", "search"])));
-    }
-
-    #[test]
-    fn version_prints_the_version_plain_or_as_json() {
-        let v = env!("CARGO_PKG_VERSION");
-        assert!(is_subcommand(&args(&["version"])));
-        assert!(USAGE
-            .lines()
-            .any(|l| l.trim_start().starts_with("nixe version")));
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        assert_eq!(run_version(&[], &mut out, &mut err), 0);
-        assert_eq!(String::from_utf8(out).unwrap(), format!("{v}\n"));
-        let mut out = Vec::new();
-        assert_eq!(run_version(&args(&["--json"]), &mut out, &mut err), 0);
-        assert_eq!(
-            String::from_utf8(out).unwrap(),
-            format!("{{\"version\":\"{v}\"}}\n")
-        );
-        assert!(err.is_empty());
-    }
-
-    #[test]
-    fn version_refuses_other_arguments() {
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        assert_eq!(run_version(&args(&["--help"]), &mut out, &mut err), 2);
-        assert!(out.is_empty());
-        assert!(String::from_utf8(err).unwrap().contains("nixe version"));
-    }
-
-    #[test]
-    fn options_accept_an_equals_sign() {
-        let p = parse(&args(&[
-            "--vault=v",
-            "--tag=a",
-            "--tag",
-            "b",
-            "q",
-            "--json",
-        ]))
-        .unwrap();
-        assert_eq!(p.vaults, ["v"]);
-        assert_eq!(p.tags, ["a", "b"]);
-        assert_eq!(p.positional, ["q"]);
-        assert!(p.json);
-        assert!(parse(&args(&["--vault"])).is_err());
-    }
-}
+mod tests;

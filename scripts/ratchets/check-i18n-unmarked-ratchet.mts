@@ -60,6 +60,11 @@ export const NOT_TRANSLATABLE: readonly { why: string; pattern: RegExp }[] = [
     pattern: /^(?:(?:[\w./-]*\.(?:md|json|ya?ml|base|txt)|[\w./-]*\/)(?:,\s*|\s+|$))+$/,
   },
   {
+    // A date format is a code of tokens (YYYY, MM, gggg, [W], ww); the example names it.
+    why: "a date format is a code of tokens that the app reads, not a text to translate",
+    pattern: /^(?=.*[-/.:,\s])(?:[YMDdWwGgHhms]+|\[[^\]]*\]|[-/.:,\s])+$/,
+  },
+  {
     // In TypeScript the substitutions of a template literal are `{}` here.
     why: "YAML that the app writes into a file is read by programs",
     pattern: /^(?:\{\})*[a-z]+:(?:\{\}|\n)\s*- [a-z]+: /,

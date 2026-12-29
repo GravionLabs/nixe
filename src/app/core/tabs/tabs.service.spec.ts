@@ -1,25 +1,17 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
-import { readFileSync } from "node:fs";
 import { Component, inject } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { NgComponentOutlet } from "@angular/common";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import type { Mock } from "vitest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeBackend } from "../../../testing/fake-backend";
 import type { FakeBackend } from "../../../testing/fake-backend";
 import { backend } from "../file/backend";
-import type { Highlight } from "../file/backend";
-import { HighlightsService } from "../highlights/highlights.service";
-import { WorkspaceService } from "../workspace/workspace.service";
 import { EditorService } from "../editor/editor.service";
-import { PdfFile } from "../pdf/pdf-file";
-import { PdfService } from "../pdf/pdf.service";
 import { DocumentService } from "../file/document.service";
 import { SettingsService } from "../settings/settings.service";
-import { MAX_TABS } from "./layout";
 import { BaseSourceService } from "../editor/base-source.service";
 import { MobileDrawerService } from "../shell/mobile-drawer.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
@@ -42,14 +34,6 @@ describe("TabsService", () => {
       findWikiRoot: async () => "/v",
       isUtf8File: async () => true,
       watchFile: async () => undefined,
-      downloadEpub: async (url) => {
-        if (!url.startsWith("https://")) throw "only https URLs are downloaded";
-        return "/data/books/sample-1.epub";
-      },
-      readEpub: async (path) => {
-        if (!/sample(-1)?\.epub$/.test(path)) throw "outside the open roots and the vault";
-        return new Uint8Array(readFileSync("fixtures/books/sample.epub"));
-      },
     });
     files = fake.useFiles(START);
     TestBed.resetTestingModule();
@@ -58,9 +42,6 @@ describe("TabsService", () => {
   });
 
   const shown = () => tabs.activeTab().doc.path();
-  const answer = (highlight: unknown) =>
-    fake.answer({ getHighlight: async () => highlight as Highlight | null });
-  const notice = () => TestBed.inject(HighlightsService).notice()?.text;
 
   afterEach(() => fake.verify());
 
@@ -92,11 +73,8 @@ describe("TabsService", () => {
     expect(drawer.visible()).toBe(true);
   });
 
-  it("closes the drawer when a book or a base file is chosen", async () => {
+  it("closes the drawer when a base file is chosen", () => {
     const drawer = TestBed.inject(MobileDrawerService);
-    drawer.open();
-    await tabs.openEpub("/v/Books/sample.epub");
-    expect(drawer.visible()).toBe(false);
     drawer.open();
     tabs.openBase("/v/Library.base");
     expect(drawer.visible()).toBe(false);
@@ -1006,376 +984,14 @@ describe("TabsService", () => {
     });
   });
 
-  describe("openEpub", () => {
-    it("opens a tab with the view epub and the book; the tab title is the book title", async () => {
-      const tab = await tabs.openEpub("/v/Books/sample.epub");
+  it.each(["epub", "pdf"] as const)("does not store a tab with the view %s", (view) => {
+    tabs.newTab().view.set(view);
 
-      expect(tab.view()).toBe("epub");
-      expect(tab.epub()?.path).toBe("/v/Books/sample.epub");
-      expect(tab.epub()?.title).toBe("Nixe Sample Book");
-      expect(tabs.activeTab()).toBe(tab);
-      expect(tabs.showWorkspace()).toBe(true);
-    });
-
-    it("downloads the book of an https link and opens the local file once", async () => {
-      const url = "https://example.org/books/sample.epub";
-      const tab = await tabs.openEpub(url);
-
-      expect(backend.downloadEpub).toHaveBeenCalledWith(url);
-      expect(tab.epub()?.path).toBe("/data/books/sample-1.epub");
-      const count = tabs.panes()[0].tabs.length;
-      expect(await tabs.openEpub(url)).toBe(tab);
-      expect(tabs.panes()[0].tabs.length).toBe(count);
-    });
-
-    it("opens no tab when the download is refused", async () => {
-      fake.answer({ downloadEpub: () => Promise.reject("book too large (limit 50 MB)") });
-      await expect(tabs.openEpub("https://example.org/big.epub")).rejects.toMatch("too large");
-      expect(tabs.panes()[0].tabs.length).toBe(1);
-    });
-
-    it("focuses the tab that reads the book already", async () => {
-      const first = await tabs.openEpub("/v/Books/sample.epub");
-      await tabs.openInNewTab("/v/a.md");
-
-      const again = await tabs.openEpub("/v/Books/sample.epub");
-
-      expect(again).toBe(first);
-      expect(tabs.activeTab()).toBe(first);
-      expect(tabs.panes()[0].tabs.length).toBe(3);
-    });
-
-    describe("at a highlight (#825)", () => {
-      const id = "20261202T101500Z-0a1b2c";
-      const stored = (over: Record<string, unknown> = {}) => ({
-        id,
-        kind: "epub",
-        root: "v",
-        path: "Books/sample.epub",
-        cfi: "epubcfi(/6/4!/4/2,/1:0,/1:5)",
-        ...over,
-      });
-
-      beforeEach(() => TestBed.inject(WorkspaceService).vaultRoot.set("/v"));
-
-      it("hands the anchor of the highlight to a new tab", async () => {
-        answer(stored());
-        const tab = await tabs.openEpub("/v/Books/sample.epub", { highlight: id });
-        expect(backend.getHighlight).toHaveBeenCalledWith(id);
-        expect(tab.epubTarget).toBe("epubcfi(/6/4!/4/2,/1:0,/1:5)");
-        expect(notice()).toBeUndefined();
-      });
-
-      it("focuses the open book and jumps to the passage", async () => {
-        answer(stored());
-        const first = await tabs.openEpub("/v/Books/sample.epub");
-        await tabs.openInNewTab("/v/a.md");
-        const showTarget = vi.fn(async () => undefined);
-        first.epubReader = { showTarget } as never;
-        const again = await tabs.openEpub("/v/Books/sample.epub", { highlight: id });
-        expect(again).toBe(first);
-        expect(tabs.activeTab()).toBe(first);
-        expect(first.epubTarget).toBe("epubcfi(/6/4!/4/2,/1:0,/1:5)");
-        expect(showTarget).toHaveBeenCalled();
-      });
-
-      it("opens the book as before and says so for an unknown or removed id", async () => {
-        answer(null);
-        const tab = await tabs.openEpub("/v/Books/sample.epub", { highlight: id });
-        expect(tab.view()).toBe("epub");
-        expect(tab.epubTarget).toBeNull();
-        expect(notice()).toBe("The highlight no longer exists");
-      });
-
-      it("does not jump to a highlight of another book or another kind", async () => {
-        answer(stored({ path: "Books/other.epub" }));
-        expect(
-          (await tabs.openEpub("/v/Books/sample.epub", { highlight: id })).epubTarget,
-        ).toBeNull();
-        expect(notice()).toBe("The highlight belongs to another source");
-        TestBed.inject(HighlightsService).notice.set(null);
-        answer(stored({ kind: "pdf", cfi: null }));
-        await tabs.openEpub("/v/Books/sample.epub", { highlight: id });
-        expect(notice()).toBe("The highlight belongs to another source");
-      });
-
-      it("asks nothing without a highlight", async () => {
-        await tabs.openEpub("/v/Books/sample.epub");
-        expect(backend.getHighlight).not.toHaveBeenCalled();
-      });
-    });
-
-    it("opens no tab for a book that cannot be read", async () => {
-      await expect(tabs.openEpub("/elsewhere/b.epub")).rejects.toMatch("outside");
-
-      expect(tabs.panes()[0].tabs.length).toBe(1);
-      expect(tabs.activeTab().view()).toBeNull();
-    });
-
-    it("does not store the reader tab with the layout", async () => {
-      await tabs.openEpub("/v/Books/sample.epub");
-
-      expect(tabs.snapshot().panes[0].tabs[0].view).toBeNull();
-    });
-  });
-  describe("openPdf", () => {
-    /** A stand-in for PDF.js: a document that counts how often it is destroyed. */
-    const fakeDocument = () => {
-      const destroy = vi.fn(async () => undefined);
-      return { numPages: 3, destroy, loadingTask: { destroy } };
-    };
-    type FakeDocument = ReturnType<typeof fakeDocument>;
-    let pdfs: {
-      tabSupported: boolean;
-      load: Mock<(path: string) => Promise<PdfFile>>;
-      openWithSystem: Mock<(path: string) => Promise<void>>;
-      locate: Mock<(path: string) => { root: string; rel: string } | null>;
-    };
-    /** True when the tab let go of the document and the document was destroyed exactly once. */
-    const destroyed = (tab: { pdf(): PdfFile | null }, doc: FakeDocument) =>
-      tab.pdf() === null && doc.destroy.mock.calls.length === 1;
-
-    beforeEach(() => {
-      pdfs = {
-        tabSupported: true,
-        load: vi.fn(async (path: string): Promise<PdfFile> => {
-          if (!/\.pdf$/i.test(path)) throw new Error("This file is not a valid PDF: bad");
-          return new PdfFile(path, fakeDocument() as never);
-        }),
-        openWithSystem: vi.fn(async (_path: string) => undefined),
-        locate: vi.fn((path: string) =>
-          path.startsWith("/v/") ? { root: "v", rel: path.slice(3) } : null,
-        ),
-      };
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [...ACTIVE_TAB_PROVIDERS, { provide: PdfService, useValue: pdfs }],
-      });
-      tabs = TestBed.inject(TabsService);
-    });
-
-    const documentOf = (tab: { pdf(): PdfFile | null }) =>
-      tab.pdf()!.document as unknown as FakeDocument;
-
-    it("opens a tab with the view pdf; the title is the file name", async () => {
-      const tab = (await tabs.openPdf("C:\\v\\Papers\\doc.pdf"))!;
-
-      expect(tab.view()).toBe("pdf");
-      expect(tab.pdf()?.path).toBe("C:/v/Papers/doc.pdf");
-      expect(tab.pdf()?.title).toBe("doc.pdf");
-      expect(tabs.activeTab()).toBe(tab);
-      expect(tabs.showWorkspace()).toBe(true);
-    });
-
-    it("loads the document before the tab is created", async () => {
-      let release!: () => void;
-      pdfs.load.mockImplementationOnce(
-        (path: string) =>
-          new Promise<PdfFile>((resolve) => {
-            release = () => resolve(new PdfFile(path, fakeDocument() as never));
-          }),
-      );
-      const opening = tabs.openPdf("/v/doc.pdf");
-      await Promise.resolve();
-      expect(tabs.panes()[0].tabs.length).toBe(1);
-
-      release();
-      await opening;
-      expect(tabs.panes()[0].tabs.length).toBe(2);
-    });
-
-    it("opens no tab for a PDF that cannot be read and gives the error", async () => {
-      await expect(tabs.openPdf("/v/broken.txt")).rejects.toThrow("not a valid PDF");
-
-      expect(tabs.panes()[0].tabs.length).toBe(1);
-      expect(tabs.activeTab().view()).toBeNull();
-    });
-
-    it("focuses the tab that shows the PDF already", async () => {
-      const first = (await tabs.openPdf("/v/doc.pdf"))!;
-      await tabs.openInNewTab("/v/a.md");
-
-      const again = await tabs.openPdf("/v/doc.pdf");
-
-      expect(again).toBe(first);
-      expect(tabs.activeTab()).toBe(first);
-      expect(tabs.panes()[0].tabs.length).toBe(3);
-      expect(pdfs.load).toHaveBeenCalledTimes(1);
-    });
-
-    it("opens one tab when the same PDF is opened twice before the first load ends", async () => {
-      const [a, b] = await Promise.all([tabs.openPdf("/v/doc.pdf"), tabs.openPdf("/v/doc.pdf")]);
-
-      expect(a).toBe(b);
-      expect(pdfs.load).toHaveBeenCalledTimes(1);
-      expect(tabs.panes()[0].tabs.filter((t) => t.view() === "pdf").length).toBe(1);
-    });
-
-    it.each([
-      ["openPreview", true],
-      ["openPreview", false],
-      ["openInNewTab", true],
-      ["openPinned", true],
-      ["openPinned", false],
-    ] as const)("%s opens a PDF in the PDF tab (previews: %s)", async (method, previews) => {
-      TestBed.inject(SettingsService).previewTabs.set(previews);
-
-      await tabs[method]("C:\\v\\Doc.PDF", { line: 3 });
-      await tabs[method]("C:/v/Doc.PDF");
-
-      expect(tabs.activeTab().view()).toBe("pdf");
-      expect(tabs.activeTab().pdf()?.path).toBe("C:/v/Doc.PDF");
-      expect(tabs.activeTab().doc.path()).toBeNull();
-      expect(tabs.panes()[0].tabs.length).toBe(2);
-      expect(pdfs.load).toHaveBeenCalledTimes(1);
-    });
-
-    it("openPreview hands a PDF to the system app on a mobile system, without a tab", async () => {
-      pdfs.tabSupported = false;
-
-      await tabs.openPreview("/v/doc.pdf");
-
-      expect(pdfs.openWithSystem).toHaveBeenCalledWith("/v/doc.pdf");
-      expect(tabs.panes()[0].tabs.length).toBe(1);
-    });
-
-    it("destroys the document once when the tab closes", async () => {
-      const tab = (await tabs.openPdf("/v/doc.pdf"))!;
-      const doc = documentOf(tab);
-
-      tabs.closeTab(tabs.panes()[0].id, tab.id);
-      TestBed.tick();
-      TestBed.tick();
-
-      expect(destroyed(tab, doc)).toBe(true);
-    });
-
-    it("destroys the document when the tab goes with close others, close all or a reset", async () => {
-      const a = (await tabs.openPdf("/v/a.pdf"))!;
-      const docA = documentOf(a);
-      const b = (await tabs.openPdf("/v/b.pdf"))!;
-      const docB = documentOf(b);
-      await tabs.openInNewTab("/v/a.md");
-
-      tabs.closeOthers();
-      TestBed.tick();
-      expect(destroyed(a, docA)).toBe(true);
-      expect(destroyed(b, docB)).toBe(true);
-
-      const c = (await tabs.openPdf("/v/c.pdf"))!;
-      const docC = documentOf(c);
-      tabs.reset();
-      TestBed.tick();
-      expect(destroyed(c, docC)).toBe(true);
-    });
-
-    it("destroys the document when a note opens in the tab", async () => {
-      const tab = (await tabs.openPdf("/v/doc.pdf"))!;
-      const doc = documentOf(tab);
-
-      tab.view.set(null);
-      TestBed.tick();
-
-      expect(destroyed(tab, doc)).toBe(true);
-      expect(tabs.panes()[0].tabs).toContain(tab);
-    });
-
-    it("keeps the document while the tab is only hidden", async () => {
-      const tab = (await tabs.openPdf("/v/doc.pdf"))!;
-      await tabs.openInNewTab("/v/a.md");
-      TestBed.tick();
-
-      expect(tab.pdf()).not.toBeNull();
-      expect(documentOf(tab).destroy).not.toHaveBeenCalled();
-    });
-
-    it("destroys a loaded document that finds no room for a tab", async () => {
-      for (let i = tabs.panes()[0].tabs.length; i < MAX_TABS; i++) tabs.newTab();
-      const doc = fakeDocument();
-      pdfs.load.mockResolvedValueOnce(new PdfFile("/v/doc.pdf", doc as never));
-
-      await expect(tabs.openPdf("/v/doc.pdf")).rejects.toThrow(/At most/);
-
-      expect(doc.destroy).toHaveBeenCalledTimes(1);
-    });
-
-    it("does not store the PDF tab with the layout", async () => {
-      await tabs.openPdf("/v/doc.pdf");
-
-      // The empty first tab and the PDF tab: neither has a view or a path that is stored.
-      const stored = tabs.snapshot().panes[0].tabs;
-      expect(stored.map((t) => t.view)).toEqual([null, null]);
-      expect(stored.map((t) => t.path)).toEqual([null, null]);
-    });
-
-    it("hands the file to the system opener where there is no PDF tab", async () => {
-      pdfs.tabSupported = false;
-
-      expect(await tabs.openPdf("/v/doc.pdf")).toBeNull();
-
-      expect(pdfs.openWithSystem).toHaveBeenCalledWith("/v/doc.pdf");
-      expect(pdfs.load).not.toHaveBeenCalled();
-      expect(tabs.panes()[0].tabs.length).toBe(1);
-    });
-
-    describe("at a highlight (#829)", () => {
-      const id = "20261202T101500Z-0a1b2c";
-      const stored = (over: Record<string, unknown> = {}) => ({
-        id,
-        kind: "pdf",
-        root: "v",
-        path: "Papers/doc.pdf",
-        page: 2,
-        prefix: "",
-        suffix: "",
-        quote: "passage",
-        comment: "",
-        ...over,
-      });
-
-      it("hands the highlight to a new tab", async () => {
-        answer(stored());
-        const tab = (await tabs.openPdf("/v/Papers/doc.pdf", { highlight: id }))!;
-        expect(backend.getHighlight).toHaveBeenCalledWith(id);
-        expect(tab.pdf()?.target).toMatchObject({ id, page: 2 });
-        expect(notice()).toBeUndefined();
-      });
-
-      it("focuses the open PDF and goes to the passage", async () => {
-        answer(stored());
-        const first = (await tabs.openPdf("/v/Papers/doc.pdf"))!;
-        await tabs.openInNewTab("/v/a.md");
-        const showTarget = vi.fn();
-        first.pdf()!.viewer.set({ showTarget } as never);
-        const again = await tabs.openPdf("/v/Papers/doc.pdf", { highlight: id });
-        expect(again).toBe(first);
-        expect(tabs.activeTab()).toBe(first);
-        expect(first.pdf()!.target).toMatchObject({ id });
-        expect(showTarget).toHaveBeenCalled();
-      });
-
-      it("opens the PDF as before and says so for an unknown id, another source or kind", async () => {
-        answer(null);
-        const tab = (await tabs.openPdf("/v/Papers/doc.pdf", { highlight: id }))!;
-        expect(tab.pdf()!.target).toBeNull();
-        expect(notice()).toBe("The highlight no longer exists");
-        for (const other of [
-          stored({ path: "Papers/other.pdf" }),
-          stored({ kind: "epub", page: null }),
-          stored({ root: "Books" }),
-        ]) {
-          TestBed.inject(HighlightsService).notice.set(null);
-          answer(other);
-          await tabs.openPdf("/v/Papers/doc.pdf", { highlight: id });
-          expect(tab.pdf()!.target).toBeNull();
-          expect(notice()).toBe("The highlight belongs to another source");
-        }
-      });
-
-      it("asks nothing without a highlight", async () => {
-        await tabs.openPdf("/v/Papers/doc.pdf");
-        expect(backend.getHighlight).not.toHaveBeenCalled();
-      });
-    });
+    // The empty first tab and the reader tab: neither has a view or a path that is stored.
+    const stored = tabs.snapshot().panes[0].tabs;
+    expect(stored.map((t) => [t.view, t.path])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
   });
 });

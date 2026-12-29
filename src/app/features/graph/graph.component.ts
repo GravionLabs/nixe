@@ -66,6 +66,7 @@ import {
 } from "../../core/graph/graph-renderer";
 import { DEFAULT_CHOICE, GraphService, keptPlaces } from "../../core/graph/graph.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { ReaderTabsService } from "../../core/links/reader-tabs.service";
 import { isBasePath, isEpubPath, joinPath } from "../../core/markdown/paths";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -73,7 +74,7 @@ import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { colorOptions, depthOptions, dimensionOptions, filterOptions } from "./filter-options";
 import { GraphFiltersToggleComponent } from "./graph-filters-toggle.component";
 import { wantedNames } from "./graph-names";
-import type { Mark, NodeName, Press } from "./graph-marks";
+import { DRAG_THRESHOLD, type Mark, type NodeName, type Press } from "./graph-marks";
 import { AUTO_DELAY, GraphGroups, type GroupName } from "./graph-groups";
 
 export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout", {
@@ -81,8 +82,6 @@ export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout"
   factory: () => () => new GraphLayout(),
 });
 
-/** A pointer that moved further than this many pixels drags instead of clicking. */
-const DRAG_THRESHOLD = 4;
 const WHEEL_SPEED = 0.0015;
 /** Room for a name below its node, in pixels; the preview opens under it. */
 const NAME_HEIGHT = 20;
@@ -117,6 +116,7 @@ const motionAllowed = () =>
 export class GraphComponent {
   protected readonly service = inject(GraphService);
   private readonly tabs = inject(TabsService);
+  private readonly readers = inject(ReaderTabsService);
   private readonly preview = inject(LinkPreviewService);
   private readonly createRenderer = inject(GRAPH_RENDERER);
   private readonly layout = inject(GRAPH_LAYOUT)();
@@ -650,7 +650,7 @@ export class GraphComponent {
     const path = joinPath(note.root, note.path);
     try {
       // An attachment opens as in the file tree.
-      if (isEpubPath(path)) await this.tabs.openEpub(path);
+      if (isEpubPath(path)) await this.readers.open(path);
       else if (isBasePath(path)) this.tabs.openBase(path);
       else if (newTab) await this.tabs.openInNewTab(path);
       else await this.tabs.openPreview(path);

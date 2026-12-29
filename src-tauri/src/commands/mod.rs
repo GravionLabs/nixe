@@ -3,6 +3,7 @@
 pub(crate) mod access;
 pub(crate) mod export;
 pub(crate) mod files;
+pub(crate) mod periodic;
 pub(crate) mod reader;
 pub(crate) mod release;
 pub(crate) mod settings;
@@ -72,6 +73,7 @@ macro_rules! command_handler {
             commands::vault_ops::new_note_location,
             commands::vault_ops::template_folder,
             commands::vault_ops::daily_notes_config,
+            commands::periodic::periodic_notes_config,
             commands::vault_ops::link_format,
             commands::settings::read_app_settings,
             commands::settings::write_app_settings,
@@ -152,6 +154,7 @@ macro_rules! command_handler {
             index::commands::unlinked_mentions,
             commands::vault_ops::link_mention,
             index::commands::tags,
+            index::commands::tag_tree,
             index::commands::properties,
             index::commands::notes_by_property,
             index::base_commands::base_views,

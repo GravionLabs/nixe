@@ -899,8 +899,9 @@ In filters and formulas, other functions (the list functions `filter`, `map` and
 are not supported: they are [errors](#errors).
 
 Other keys are ignored. Other view types, a form that changes the definition (only its
-[YAML](#editing-the-yaml) is edited) and the CLI and MCP are not supported. [Editing](#editing-cells)
-of values is limited to the cells of a table.
+[YAML](#editing-the-yaml) is edited) are not supported. The command line reads bases with
+[`nixe bases` and `nixe base`](cli.md#bases), an agent with the [MCP tools](mcp.md#tools) `bases`
+and `base_rows`. [Editing](#editing-cells) of values is limited to the cells of a table.
 
 ## Errors
 

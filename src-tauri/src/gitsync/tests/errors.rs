@@ -5,13 +5,13 @@ use super::*;
 
 #[test]
 fn a_sync_without_a_repository_or_a_remote_carries_its_code() {
-    let store = credentials::MemoryStore::default();
+    let tokens = Tokens::none();
     let plain = tmp("no-repo");
-    let error = sync_vault(&plain, Some(&ident()), &store).unwrap_err();
+    let error = sync_vault(&plain, Some(&ident()), tokens).unwrap_err();
     assert_eq!(error.code, ErrorCode::NotARepository, "{error}");
     let local = tmp("no-remote");
     crate::git::init_vault(&local, None, Some(&ident())).unwrap();
-    let error = sync_vault(&local, Some(&ident()), &store).unwrap_err();
+    let error = sync_vault(&local, Some(&ident()), tokens).unwrap_err();
     assert_eq!(error.code, ErrorCode::NoRemote, "{error}");
 }
 

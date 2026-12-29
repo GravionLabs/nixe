@@ -19,6 +19,7 @@ import { GitService } from "../../core/git/git.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ChangesService } from "../../core/git/changes.service";
+import { ReaderTabsService } from "../../core/links/reader-tabs.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
@@ -63,6 +64,7 @@ describe("SidebarComponent tree", () => {
     removeFolder: vi.fn(async () => {}),
   };
   const tabs = tabsMock();
+  const openReader = vi.fn();
   const doc = { path: signal<string | null>(null), open: vi.fn() };
   const palette = { choose: vi.fn<PaletteService["choose"]>() };
   const actions = { run: vi.fn((action: () => Promise<unknown>) => action()) };
@@ -92,7 +94,7 @@ describe("SidebarComponent tree", () => {
     doc.open.mockResolvedValue(undefined);
     tabs.openPreview.mockResolvedValue(undefined);
     tabs.openPinned.mockResolvedValue(undefined);
-    tabs.openEpub.mockResolvedValue(undefined);
+    openReader.mockReset().mockResolvedValue(undefined);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -105,6 +107,7 @@ describe("SidebarComponent tree", () => {
         { provide: AppActionsService, useValue: actions },
         { provide: FolderRolesService, useValue: roles },
         { provide: TabsService, useValue: tabs },
+        { provide: ReaderTabsService, useValue: { open: openReader } },
         {
           provide: MindMapService,
           useValue: { startOfNote: () => ({ query: "" }), openNote: vi.fn() },
@@ -199,41 +202,25 @@ describe("SidebarComponent tree", () => {
     expect(tabs.openPinned).toHaveBeenCalledTimes(1);
   });
 
-  it("opens an .epub in the reader, also with Alt, and reports a book that cannot be read", async () => {
-    const book = node("Title.epub", "file");
-    await sidebar.select(book, new MouseEvent("click"));
-    await sidebar.select(book, new MouseEvent("click", { altKey: true }));
-    await sidebar.pin(book, new MouseEvent("dblclick"));
-    expect(tabs.openEpub).toHaveBeenCalledTimes(2);
-    expect(tabs.openEpub).toHaveBeenCalledWith("/v/Title.epub");
-    expect(tabs.openPreview).not.toHaveBeenCalled();
-    expect(tabs.openInNewTab).not.toHaveBeenCalled();
-    expect(tabs.openPinned).not.toHaveBeenCalled();
+  it.each(["Title.epub", "Paper.PDF"])(
+    "opens %s in its reader, also with Alt, and reports a file that cannot be read",
+    async (name) => {
+      const file = node(name, "file");
+      await sidebar.select(file, new MouseEvent("click"));
+      await sidebar.select(file, new MouseEvent("click", { altKey: true }));
+      await sidebar.pin(file, new MouseEvent("dblclick"));
+      expect(openReader.mock.calls).toEqual([[`/v/${name}`], [`/v/${name}`]]);
+      expect(tabs.openPreview).not.toHaveBeenCalled();
+      expect(tabs.openInNewTab).not.toHaveBeenCalled();
+      expect(tabs.openPinned).not.toHaveBeenCalled();
 
-    const failed = vi.fn();
-    sidebar.failed.subscribe(failed);
-    tabs.openEpub.mockRejectedValueOnce(new Error("gone"));
-    await sidebar.select(book, new MouseEvent("click"));
-    expect(failed).toHaveBeenCalledWith("gone");
-  });
-
-  it("opens a .pdf in the PDF tab, also with Alt, and a double click adds nothing", async () => {
-    const pdf = node("Paper.PDF", "file");
-    await sidebar.select(pdf, new MouseEvent("click"));
-    await sidebar.select(pdf, new MouseEvent("click", { altKey: true }));
-    await sidebar.pin(pdf, new MouseEvent("dblclick"));
-    expect(tabs.openPdf).toHaveBeenCalledTimes(2);
-    expect(tabs.openPdf).toHaveBeenCalledWith("/v/Paper.PDF");
-    expect(tabs.openPreview).not.toHaveBeenCalled();
-    expect(tabs.openInNewTab).not.toHaveBeenCalled();
-    expect(tabs.openPinned).not.toHaveBeenCalled();
-
-    const failed = vi.fn();
-    sidebar.failed.subscribe(failed);
-    tabs.openPdf.mockRejectedValueOnce(new Error("gone"));
-    await sidebar.select(pdf, new MouseEvent("click"));
-    expect(failed).toHaveBeenCalledWith("gone");
-  });
+      const failed = vi.fn();
+      sidebar.failed.subscribe(failed);
+      openReader.mockRejectedValueOnce(new Error("gone"));
+      await sidebar.select(file, new MouseEvent("click"));
+      expect(failed).toHaveBeenCalledWith("gone");
+    },
+  );
 
   it("opens a .base file in its table tab, never as a note", async () => {
     const base = node("Library.base", "file");

@@ -10,6 +10,9 @@ import { pathToFileURL } from "node:url";
 /** The rows of the matrix of the job `build`. */
 const MAC_ARM = { platform: "macos-latest", args: "--target aarch64-apple-darwin" };
 const MAC_INTEL = { platform: "macos-latest", args: "--target x86_64-apple-darwin" };
+// The image of LINUX sets the oldest Linux the app runs on: its glibc and WebKitGTK are the minimum of the
+// installers. The other jobs use a newer one. Change it only on purpose, with the oldest supported distributions in
+// docs/releasing.md and site/download.md, and in the condition of the job `build` of release.yml (#1979).
 const LINUX = { platform: "ubuntu-24.04", args: "" };
 const WINDOWS = { platform: "windows-latest", args: "" };
 

@@ -37,7 +37,7 @@ bread OR focaccia tag:#recipe -path:Archive/
 
 A search needs something to look for: one that only excludes, such as `-draft`, finds nothing.
 
-The **?** button lists these operators; click one to add it to the field. Clicking a `#tag` in a note also searches for it.
+The **?** button lists these operators; click one to add it to the field. Clicking a `#tag` in a note also searches for it, and so does the [Tags view](./tags).
 
 While the field is empty, the view lists your **Saved searches** and the **Recent** searches of this session.
 

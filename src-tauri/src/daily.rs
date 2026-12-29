@@ -12,7 +12,7 @@ use crate::moment::DEFAULT_FORMAT;
 pub use crate::moment::{expand_template, format_moment, Locale};
 use crate::{fileops, write};
 
-/// The vault-relative path of the daily note of `now`; refuses a path outside the vault.
+/// The vault-relative path of the note that `config` names for `now`; refuses a path outside the vault.
 pub fn daily_path(
     root: &Path,
     config: &fileops::DailyNotesConfig,
@@ -52,21 +52,34 @@ pub(crate) fn ensure_with(
     config: &fileops::DailyNotesConfig,
     now: &DateTime<FixedOffset>,
 ) -> Result<PathBuf, CliError> {
-    let rel = daily_path(root, config, now)?;
+    ensure_named(root, config, now, now)
+}
+
+/// Creates the note that `config` names for the moment `named` when it does not exist; its template
+/// is filled with `filled`. Returns its path.
+pub(crate) fn ensure_named(
+    root: &Path,
+    config: &fileops::DailyNotesConfig,
+    named: &DateTime<FixedOffset>,
+    filled: &DateTime<FixedOffset>,
+) -> Result<PathBuf, CliError> {
+    let rel = daily_path(root, config, named)?;
     let target = root.join(&rel);
     if target.is_file() {
         return Ok(target);
     }
-    let text = new_text(root, config, &rel, now)?;
+    let text = new_text(root, config, &rel, filled)?;
     if let Some(dir) = target.parent() {
         fileops::create_dir(root, dir).map_err(failed)?;
     }
     let write_root = write::write_root(Some(root), None, &target).map_err(failed)?;
-    write::write_text_file(&write_root, &target, &text).map_err(failed)?;
+    // A note that another program created meanwhile stays.
+    write::rewrite_text_file(&write_root, &target, None, &text, |_| write::Again::Keep)
+        .map_err(failed)?;
     Ok(target)
 }
 
-/// The text a missing daily note `rel` starts with: the expanded template, else nothing.
+/// The text a missing note `rel` starts with: the expanded template, else nothing.
 pub(crate) fn new_text(
     root: &Path,
     config: &fileops::DailyNotesConfig,
@@ -111,19 +124,32 @@ fn run_with(
     append: Option<&str>,
     now: DateTime<FixedOffset>,
     out: &mut dyn Write,
-    mut compose: impl FnMut(String, &str) -> String,
+    compose: impl FnMut(String, &str) -> String,
 ) -> Result<(), CliError> {
     let target = ensure(root, &now)?;
+    append_or_open(root, &target, append, out, compose, open_in_viewer)
+}
+
+/// Appends the text to the existing note `target`, or opens the note with `open` when there is
+/// none; prints its path.
+pub(crate) fn append_or_open(
+    root: &Path,
+    target: &Path,
+    append: Option<&str>,
+    out: &mut dyn Write,
+    mut compose: impl FnMut(String, &str) -> String,
+    open: impl FnOnce(&Path) -> Result<(), CliError>,
+) -> Result<(), CliError> {
     if let Some(text) = append {
         if text.is_empty() {
             return Err(CliError::Usage("nothing to append".into()));
         }
-        let write_root = write::write_root(Some(root), None, &target).map_err(failed)?;
-        write::update_text_file(&write_root, &target, |old| compose(old, text)).map_err(failed)?;
+        let write_root = write::write_root(Some(root), None, target).map_err(failed)?;
+        write::update_text_file(&write_root, target, |old| compose(old, text)).map_err(failed)?;
     }
     writeln!(out, "{}", target.display()).map_err(failed)?;
     if append.is_none() {
-        open_in_viewer(&target)?;
+        open(target)?;
     }
     Ok(())
 }

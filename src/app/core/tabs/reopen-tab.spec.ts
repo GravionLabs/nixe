@@ -11,6 +11,7 @@ import { windowCommands } from "../commands/window.commands";
 import { BaseSourceService } from "../editor/base-source.service";
 import type { EditorHandle } from "../editor/editor.service";
 import { PdfFile } from "../pdf/pdf-file";
+import { PdfTabsService } from "../pdf/pdf-tabs.service";
 import { PdfService } from "../pdf/pdf.service";
 import { CLOSED_TABS_LIMIT } from "./closed-tabs";
 import { reopenClosedTab } from "./reopen-tab";
@@ -48,7 +49,13 @@ describe("reopening closed tabs (#1989)", () => {
 
   afterEach(() => fake.verify());
 
-  const reopen = () => reopenClosedTab(tabs, () => "/v");
+  const openEpub = vi.fn(async (_path: string) => tabs.newTab());
+  const reopen = () =>
+    reopenClosedTab(
+      tabs,
+      { epub: { open: openEpub }, pdf: TestBed.inject(PdfTabsService) },
+      () => "/v",
+    );
   const note = (i: number) => `/v/n${i}.md`;
   const shown = (pane = 0) => tabs.panes()[pane].tabs.map((t) => t.doc.path());
 
@@ -141,7 +148,7 @@ describe("reopening closed tabs (#1989)", () => {
 
   it("works for a PDF, a base, an image and a view tab", async () => {
     await open(1);
-    const pdf = (await tabs.openPdf("/v/d.pdf"))!;
+    const pdf = (await TestBed.inject(PdfTabsService).open("/v/d.pdf"))!;
     pdf.pdf()!.page.set(3);
     pdf.pdf()!.zoom.set(150);
     pdf.pdf()!.position = { page: 3, offset: 0.5 };
@@ -197,7 +204,6 @@ describe("reopening closed tabs (#1989)", () => {
     const book = tabs.newTab();
     book.epub.set({ path: "/v/b.epub" } as never);
     book.view.set("epub");
-    const openEpub = vi.spyOn(tabs, "openEpub").mockImplementation(async () => tabs.newTab());
     close(skill);
     close(book);
 

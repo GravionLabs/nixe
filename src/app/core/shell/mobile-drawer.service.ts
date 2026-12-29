@@ -1,11 +1,12 @@
 import { Injectable, signal } from "@angular/core";
 
-/** The sections of the drawer of the phone layout (#152, #1407, #1624), named like the views of the sidebar. */
+/** The sections of the drawer of the phone layout (#152, #1407, #1624, #2107), named like the views of the sidebar. */
 export const DRAWER_SECTIONS = [
   "files",
   "search",
   "bookmarks",
   "tasks",
+  "tags",
   "bases",
   "git",
   "history",

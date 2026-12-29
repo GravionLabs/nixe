@@ -1,8 +1,9 @@
 //! The import of the `.obsidian/` settings into `.nixe/` (ADR 0007, #441). When a vault has
 //! `.obsidian/` and no `.nixe/config.json`, `.nixe/config.json` is written from `app.json`,
 //! `templates.json` and `daily-notes.json`, and `.obsidian/bookmarks.json` is copied to
-//! `.nixe/bookmarks.json` when that does not exist. It runs once: `.obsidian/` is only read and
-//! nothing is committed.
+//! `.nixe/bookmarks.json` when that does not exist. The weekly and monthly notes, and the daily
+//! notes when `daily-notes.json` sets nothing, come from the settings file of the community plugin
+//! Periodic Notes (#2115). It runs once: `.obsidian/` is only read and nothing is committed.
 //!
 //! An existing `.nixe/config.json` of `schemaVersion` 1 (or without one) is topped up once
 //! (#1621): the values of `app.json` that version 1 had no key for (`newNotes.linkFormat`,
@@ -18,7 +19,10 @@ use serde_json::{json, Map, Value};
 
 use super::config::{self, SCHEMA_VERSION, SOURCE};
 
+mod periodic;
+
 const BOOKMARKS: &str = ".nixe/bookmarks.json";
+const PERIODIC_NOTES: &str = "plugins/periodic-notes/data.json";
 
 /// What the import did, for the notification.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
@@ -142,6 +146,19 @@ fn write_new(root: &Path, rel: &str, content: &str) -> std::io::Result<()> {
     result
 }
 
+/// The sections of Periodic Notes; empty without its file, with a warning when it cannot be used.
+fn read_periods(root: &Path, report: &mut ImportReport) -> periodic::Periods {
+    let Some(data) = read_object(root, PERIODIC_NOTES, report) else {
+        return periodic::Periods::default();
+    };
+    periodic::periods(&data).unwrap_or_else(|| {
+        report.warnings.push(format!(
+            ".obsidian/{PERIODIC_NOTES} has another shape than expected"
+        ));
+        periodic::Periods::default()
+    })
+}
+
 /// Imports the `.obsidian/` settings of the vault `root`; see the module comment.
 pub fn import_obsidian(root: &Path) -> ImportReport {
     let mut report = ImportReport::default();
@@ -157,6 +174,7 @@ pub fn import_obsidian(root: &Path) -> ImportReport {
     let app = read_object(root, "app.json", &mut report);
     let templates = read_object(root, "templates.json", &mut report);
     let daily = read_object(root, "daily-notes.json", &mut report);
+    let periods = read_periods(root, &mut report);
 
     let mut config = Map::new();
     let mut folders = Map::new();
@@ -210,6 +228,25 @@ pub fn import_obsidian(root: &Path) -> ImportReport {
         if !section.is_empty() {
             config.insert("daily".into(), Value::Object(section));
         }
+    }
+
+    // The daily notes of the plugin only count when `daily-notes.json` sets nothing.
+    let daily_of_periodic = periods
+        .daily
+        .filter(|_| !config.contains_key("daily") && !folders.contains_key("journal"));
+    let mut from_periodic = false;
+    for (key, section) in [
+        ("daily", daily_of_periodic),
+        ("weekly", periods.weekly),
+        ("monthly", periods.monthly),
+    ] {
+        if let Some(section) = section {
+            config.insert(key.into(), Value::Object(section));
+            from_periodic = true;
+        }
+    }
+    if from_periodic {
+        from.push(PERIODIC_NOTES);
     }
 
     if !folders.is_empty() || !config.is_empty() {

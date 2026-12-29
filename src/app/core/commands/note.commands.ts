@@ -123,6 +123,13 @@ export function noteCommands(): Command[] {
       run: () => shell.show("tasks"),
     },
     {
+      id: "show-tags",
+      group: "Navigate",
+      title: $localize`:@@command.showTags:Show tags`,
+      when: inVault,
+      run: () => shell.show("tags"),
+    },
+    {
       id: "show-links",
       group: "Navigate",
       title: $localize`:@@command.showLinks:Show links`,

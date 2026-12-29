@@ -1,6 +1,7 @@
 // The highlights of the demo vault (#822): in memory, with the rules of `highlights.rs` the reader UIs
 // rely on (an anchor per kind, a quote, ids of the same shape, the link found again by its URL).
 import type { Highlight, NewHighlight } from "../../app/core/file/backend";
+import type { Answers } from "../kit/backend";
 
 const ID = /^\d{8}T\d{6}Z-[0-9a-f]{6}$/;
 
@@ -75,4 +76,23 @@ export class DemoHighlights {
     if (!this.get(id)) throw `no highlight ${id}`;
     this.stored.delete(id);
   }
+}
+
+/** The highlight commands of the demo backend. */
+export function demoHighlightAnswers(highlights: DemoHighlights): Answers {
+  const text = (value: unknown): string => (typeof value === "string" ? value : "");
+  return {
+    highlight_add: (a) => highlights.add(a?.["highlight"] as NewHighlight),
+    highlight_list: (a) => {
+      const url = a?.["url"];
+      return highlights.list(
+        text(a?.["root"]),
+        text(a?.["path"]),
+        typeof url === "string" ? url : null,
+      );
+    },
+    highlight_get: (a) => highlights.get(text(a?.["id"])),
+    highlight_set_comment: (a) => highlights.setComment(text(a?.["id"]), text(a?.["comment"])),
+    highlight_remove: (a) => highlights.remove(text(a?.["id"])),
+  };
 }

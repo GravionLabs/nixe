@@ -8,15 +8,16 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use git2::{ErrorClass, FetchOptions, RemoteRedirect, Repository};
 
 use super::{CANDIDATE, REPOSITORY_MISSING};
-use crate::credentials::{host_of, TokenStore};
-use crate::gitsync::{callbacks, is_github_https, proxy, Auth};
+use crate::credentials::host_of;
+use crate::gitprovider::Tokens;
+use crate::gitsync::{callbacks, proxy, Auth};
 
 /// Refuses a URL whose server answers with a redirect or shows no repository. libgit2 follows a
 /// redirect on the same host whatever it is told, for example to the new owner of a renamed
 /// repository. The token goes to the host of `url` only, as for the fetch.
 pub(super) fn refuse_redirect(
     url: &str,
-    store: &dyn TokenStore,
+    tokens: Tokens<'_>,
     route: &proxy::Route,
 ) -> Result<(), String> {
     if !url.starts_with("http") {
@@ -32,8 +33,8 @@ pub(super) fn refuse_redirect(
         "{}/info/refs?service=git-upload-pack",
         url.trim_end_matches('/')
     ));
-    if let Some(host) = host_of(url).filter(|_| is_github_https(url)) {
-        if let Some(token) = store.get(&host)? {
+    if let Some(host) = host_of(url).filter(|_| tokens.hosts.is_allowed_https(url)) {
+        if let Some(token) = tokens.store.get(&host)? {
             let basic = STANDARD.encode(format!("x-access-token:{token}"));
             request = request.header("Authorization", format!("Basic {basic}"));
         }

@@ -11,9 +11,12 @@ on:
   push:
     branches: ["release/**"]
 
+# A pull request cancels its older run. A push to release/next cancels nothing (#2060): one run goes to its end and one
+# waits, the newest (GitHub drops an older waiting one). Nothing goes untested, as a push runs every job, so the newest
+# run covers the commits in between. That holds only as long as `changes` selects nothing for a push.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release/next' }}
 
 permissions:
   contents: read
@@ -35,7 +38,7 @@ jobs:
   changes:
     name: changes (which jobs run)
     if: github.head_ref != 'release/next'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -152,7 +155,7 @@ jobs:
   checks:
     name: checks (format, lint, ratchets, i18n)
     if: github.head_ref != 'release/next'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       # The ignored cache-poisoning findings of setup-node: the push trigger makes zizmor expect published
@@ -182,7 +185,7 @@ jobs:
     needs: changes
     if: github.head_ref != 'release/next'
       && needs.changes.outputs.tests == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -203,7 +206,7 @@ jobs:
     needs: changes
     if: github.head_ref != 'release/next'
       && needs.changes.outputs.frontend == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # One job for all tests ran into its time limit (#1199). The runner image has what Chromium needs; only
     # WebKit installs system packages (about 50 s).
     strategy:
@@ -254,7 +257,7 @@ jobs:
     name: rust (test)
     needs: changes
     if: needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: 0
@@ -319,7 +322,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-24.04, macos-latest, windows-latest]
+        platform: [ubuntu-26.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 40
     env:
@@ -370,7 +373,7 @@ jobs:
     name: start check (Linux)
     needs: changes
     if: needs.changes.outputs.start == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: 0
@@ -420,12 +423,13 @@ jobs:
     name: ci
     if: always()
     needs: [changes, checks, frontend, e2e, rust, rust-platform, pdf-export, start-check]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    runs-on: ubuntu-26.04
+    timeout-minutes: 105
     permissions:
       actions: read
     steps:
       # The release pull request (#1203): the result of the run of this commit on release/next (push or manual run).
+      # It waits 90 minutes, as that run may first wait for an older one (#2060).
       - name: Wait for the run on release/next
         if: github.head_ref == 'release/next'
         env:
@@ -433,7 +437,7 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          for i in $(seq 100); do
+          for i in $(seq 180); do
             run=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA" --jq '[.workflow_runs[] | select(.event != "pull_request" and .head_branch == "release/next")][0] // empty | "\(.status) \(.conclusion) \(.html_url)"') || run=unknown
             echo "run of $SHA: ${run:-none}"
             case "$run" in

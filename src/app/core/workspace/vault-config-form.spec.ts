@@ -47,6 +47,8 @@ describe("readRoles", () => {
     expect(readRoles("[]")).toBeNull();
     expect(readRoles('{"folders": 3}')).toBeNull();
     expect(readRoles('{"daily": "x"}')).toBeNull();
+    expect(readRoles('{"weekly": []}')).toBeNull();
+    expect(readRoles('{"monthly": "YYYY-MM"}')).toBeNull();
   });
 });
 
@@ -154,6 +156,61 @@ describe("single fields", () => {
     expect(JSON.parse(setField(text, "language", ""))).not.toHaveProperty("language");
     expect(JSON.parse(setField(text, "daily.format", "")).daily).toEqual({ later: 1 });
     expect(JSON.parse(setField(text, "templates.folder", ""))).not.toHaveProperty("templates");
+  });
+});
+
+describe("weekly and monthly notes", () => {
+  const text = `{
+  "weekly": { "format": "gggg-[W]ww", "later": 1 },
+  "monthly": { "template": "Templates/Month.md" }
+}
+`;
+
+  it("are read, empty where the file has none", () => {
+    expect(readFields(text)).toMatchObject({
+      "weekly.format": "gggg-[W]ww",
+      "weekly.folder": "",
+      "weekly.template": "",
+      "monthly.template": "Templates/Month.md",
+      "monthly.format": "",
+      "monthly.folder": "",
+    });
+  });
+
+  it("write only their own key, and add key and section when missing", () => {
+    expect(setField(text, "weekly.format", "GGGG-[W]WW")).toBe(
+      text.replace('"gggg-[W]ww"', '"GGGG-[W]WW"'),
+    );
+    expect(JSON.parse(setField(text, "weekly.folder", "Wochen")).weekly).toEqual({
+      format: "gggg-[W]ww",
+      later: 1,
+      folder: "Wochen",
+    });
+    expect(JSON.parse(setField("{}", "monthly.format", "YYYY-MM"))).toEqual({
+      monthly: { format: "YYYY-MM" },
+    });
+  });
+
+  it("show a fault of their path at their own field", () => {
+    const faults = formFaults(
+      '{"weekly": {"template": "../w.md"}, "monthly": {"folder": "../m"}}',
+      [
+        { path: "weekly.template", message: "outside" },
+        { path: "monthly.folder", message: "outside too" },
+      ],
+      "",
+      "",
+    );
+    expect(faults.fields).toEqual({
+      "weekly.template": "outside",
+      "monthly.folder": "outside too",
+    });
+    expect(faults.other).toEqual([]);
+  });
+
+  it("remove their key when emptied, and the section once it is empty", () => {
+    expect(JSON.parse(setField(text, "weekly.format", "")).weekly).toEqual({ later: 1 });
+    expect(JSON.parse(setField(text, "monthly.template", ""))).not.toHaveProperty("monthly");
   });
 });
 

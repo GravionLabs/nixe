@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::NOT_HIGHLIGHT;
 use crate::links::dead::LinkNote;
-use crate::moment::DailyPattern;
+use crate::moment::DatedNotes;
 use crate::vault::resolve::is_markdown_path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -58,7 +58,7 @@ pub struct HealthReport {
     /// Wikilinks and embeds whose note exists but lacks the heading or block id; `target` is
     /// `Note#Heading` or `Note#^id` (`#Heading` for a link to the same note).
     pub missing_anchors: Vec<BrokenLink>,
-    /// Notes without any link to or from another note. Daily notes never count.
+    /// Notes without any link to or from another note. Daily, weekly and monthly notes never count.
     pub orphans: Vec<NoteRef>,
     pub duplicates: Vec<DuplicateGroup>,
     /// Vault-relative paths of non-Markdown files no note links or embeds; `.base` files are left out.
@@ -89,20 +89,20 @@ fn is_hidden(path: &str) -> bool {
 }
 
 /// The report for the indexed vault. Paths in a folder of `exclude` (vault-relative, for
-/// example templates or an archive) are left out of every list. `daily` is the daily notes of the
-/// vault, which are no orphans.
+/// example templates or an archive) are left out of every list. `dated` is the daily, weekly and
+/// monthly notes of the vault, which are no orphans.
 pub fn report(
     conn: &Connection,
     exclude: &[String],
-    daily: &DailyPattern,
+    dated: &DatedNotes,
 ) -> rusqlite::Result<HealthReport> {
-    report_with(conn, exclude, LARGE_ATTACHMENT_BYTES, daily)
+    report_with(conn, exclude, LARGE_ATTACHMENT_BYTES, dated)
 }
 
-/// `report` of the whole vault with the default daily notes.
+/// `report` of the whole vault with the default dated notes.
 #[cfg(test)]
 pub(super) fn plain_report(conn: &Connection) -> rusqlite::Result<HealthReport> {
-    report(conn, &[], &DailyPattern::default())
+    report(conn, &[], &DatedNotes::default())
 }
 
 /// `report` with the size above which an attachment counts as large.
@@ -110,7 +110,7 @@ pub fn report_with(
     conn: &Connection,
     exclude: &[String],
     large_bytes: u64,
-    daily: &DailyPattern,
+    dated: &DatedNotes,
 ) -> rusqlite::Result<HealthReport> {
     let excluded = |path: &str| exclude.iter().any(|f| in_folder(path, f));
     let mut out = HealthReport::default();
@@ -153,7 +153,7 @@ pub fn report_with(
         })
     })? {
         let note = row?;
-        if !excluded(&note.path) && !daily.matches(&note.path) {
+        if !excluded(&note.path) && !dated.matches(&note.path) {
             out.orphans.push(note);
         }
     }
@@ -325,96 +325,4 @@ fn excluded_path(path: &str, exclude: &[String]) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn folders_match_whole_path_segments() {
-        assert!(in_folder("archive/a.md", "archive"));
-        assert!(in_folder("archive/x/a.md", "archive/"));
-        assert!(in_folder("archive/a.md", "./archive"));
-        assert!(!in_folder("archive2/a.md", "archive"));
-        assert!(!in_folder("a.md", ""));
-        assert!(!in_folder("a.md", "/"));
-    }
-
-    #[test]
-    fn missing_anchors_are_reported_apart_from_missing_notes() {
-        let dir = crate::test_dir::TestDir::new("nixe-health-");
-        let vault = dir.join("vault");
-        std::fs::create_dir_all(vault.join("archive")).unwrap();
-        let target = "# Top: A | B?\n## Inner\nText ^b1\n```\n# Code\ncode ^code\n```\n";
-        std::fs::write(vault.join("Note.md"), target).unwrap();
-        std::fs::write(
-            vault.join("Links.md"),
-            "[[Note#top a b]] [[Note#Top: A B#Inner]] [[Note#^b1]] [[Note#highlight=x1]]\n\
-             [[Gone#Heading]] [[doc.pdf#page=2]] [x](Note.md#nope) [[Note]]\n\
-             ![[Note#Code]] [[Note#^code]] [[Note#^B1]] [[Note#Top#Nope]] [[#Own]]\n",
-        )
-        .unwrap();
-        std::fs::write(vault.join("archive/Old.md"), "[[Note#Nope]]").unwrap();
-        std::fs::write(vault.join("doc.pdf"), "pdf").unwrap();
-        let mut conn = crate::index::open(&dir.join("index.db")).unwrap();
-        crate::index::scan(&mut conn, &vault, |_| {}).unwrap();
-        let r = report(&conn, &["archive".to_string()], &DailyPattern::default()).unwrap();
-        let got: Vec<_> = r
-            .missing_anchors
-            .iter()
-            .map(|l| (l.line, l.target.as_str(), l.kind.as_str()))
-            .collect();
-        assert_eq!(
-            got,
-            [
-                (3, "Note#Code", "embed"),
-                (3, "Note#^code", "link"),
-                (3, "Note#^B1", "link"),
-                (3, "Note#Top#Nope", "link"),
-                (3, "#Own", "link"),
-            ]
-        );
-        let broken: Vec<_> = r.broken_links.iter().map(|l| l.target.as_str()).collect();
-        assert_eq!(broken, ["Gone"]);
-    }
-
-    #[test]
-    fn large_attachments_are_listed_biggest_first() {
-        let dir = crate::test_dir::TestDir::new("nixe-health-");
-        let conn = crate::index::open(&dir.join("index.db")).unwrap();
-        conn.execute_batch(
-            "INSERT INTO files VALUES ('a.png', 100, 0, 0), ('photo.jpg', 10000, 0, 0),
-               ('scan.pdf', 20000, 0, 0), ('big.md', 99999, 0, 0), ('.x/big.bin', 99999, 0, 0),
-               ('archive/old.pdf', 30000, 0, 0);",
-        )
-        .unwrap();
-        let r = report_with(
-            &conn,
-            &["archive".to_string()],
-            1000,
-            &DailyPattern::default(),
-        )
-        .unwrap();
-        let got: Vec<_> = r
-            .large_attachments
-            .iter()
-            .map(|a| (a.path.as_str(), a.size))
-            .collect();
-        assert_eq!(got, [("scan.pdf", 20000), ("photo.jpg", 10000)]);
-    }
-
-    #[test]
-    fn orphans_leave_out_the_daily_notes_of_the_vaults_format() {
-        let dir = crate::test_dir::TestDir::new("nixe-health-");
-        let vault = dir.join("vault");
-        std::fs::create_dir_all(vault.join(".nixe")).unwrap();
-        let config = r#"{"daily":{"format":"DD.MM.YYYY"}}"#;
-        std::fs::write(vault.join(".nixe/config.json"), config).unwrap();
-        std::fs::write(vault.join("19.12.2026.md"), "today").unwrap();
-        std::fs::write(vault.join("2026-12-19.md"), "other").unwrap();
-        let mut conn = crate::index::open(&dir.join("index.db")).unwrap();
-        crate::index::scan(&mut conn, &vault, |_| {}).unwrap();
-        let daily = DailyPattern::of_vault(&vault);
-        let r = report_with(&conn, &[], LARGE_ATTACHMENT_BYTES, &daily).unwrap();
-        let got: Vec<_> = r.orphans.iter().map(|n| n.path.as_str()).collect();
-        assert_eq!(got, ["2026-12-19.md"]);
-    }
-}
+mod tests;

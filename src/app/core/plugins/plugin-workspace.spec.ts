@@ -4,11 +4,9 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 import { CommandRegistry } from "../commands/command-registry";
@@ -17,6 +15,7 @@ import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { IndexService } from "../index/index.service";
 import { ShellService } from "../shell/shell.service";
+import { ReaderTabsService } from "../links/reader-tabs.service";
 import { TabsService } from "../tabs/tabs.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -27,6 +26,9 @@ import { PluginModals } from "./plugin-modals";
 import { PluginViewRegistry } from "./plugin-views";
 import type { NoteLeaf } from "./plugin-workspace";
 import type { TFile } from "./vault-files";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../file/backend";
 
 const DEMO = { id: "demo", name: "Demo", version: "1.0.0" };
 const MAIN = `const o = require("obsidian");
@@ -60,10 +62,10 @@ describe("plugin workspace", () => {
   const openPreview = vi.fn<(path: string, options: unknown) => Promise<void>>();
   const openInNewTab = vi.fn<(path: string, options: unknown) => Promise<void>>();
   const activate = vi.fn();
-  const openPdf = vi.fn<(path: string, options?: { highlight?: string }) => Promise<void>>();
-  const openEpub = vi.fn<(path: string, options?: { highlight?: string }) => Promise<void>>();
+  const openReader = vi.fn<(path: string, highlight: string | null) => Promise<void>>();
   const resolveLink = vi.fn<(t: string, n: string | null) => Promise<string | null | undefined>>();
   let emit: (changes: unknown) => void = () => {};
+  let fake: FakeBackend;
   let tabs: FakeTab[];
   let host: PluginHost;
   const daily = { folder: "", format: "", template: "" };
@@ -96,16 +98,16 @@ describe("plugin workspace", () => {
     openPreview.mockReset().mockResolvedValue();
     openInNewTab.mockReset().mockResolvedValue();
     activate.mockReset();
-    openPdf.mockReset().mockResolvedValue();
-    openEpub.mockReset().mockResolvedValue();
+    openReader.mockReset().mockResolvedValue();
     resolveLink.mockReset().mockResolvedValue(undefined);
-    vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation((command: string, args?: unknown) => {
-      if (command === "index_status")
-        return Promise.resolve({ state: "ready", done: 0, total: 0, notes: 0, error: null });
-      if (command === "read_vault_file" || command === "read_text_file")
-        return Promise.resolve(disk.get((args as { path: string }).path) ?? "");
-      return Promise.resolve();
+    const read = async (path: string) => disk.get(path) ?? "";
+    fake = fakeBackend({
+      indexStatus: async () => ({ state: "ready", done: 0, total: 0, notes: 0, error: null }),
+      readVaultFile: read,
+      readTextFile: read,
+      createFile: async () => undefined,
+      pluginDataLoad: async () => null,
+      pluginDataSave: async () => undefined,
     });
     vi.mocked(listen).mockImplementation((name, handler) => {
       if (name === "vault-changed")
@@ -130,10 +132,9 @@ describe("plugin workspace", () => {
             openPreview,
             openInNewTab,
             activate,
-            openPdf,
-            openEpub,
           },
         },
+        { provide: ReaderTabsService, useValue: { open: openReader } },
         { provide: WorkspacesService, useValue: { resolveLink } },
         { provide: VaultOpsService, useValue: {} },
         {
@@ -249,9 +250,9 @@ describe("plugin workspace", () => {
 
     it("opens a PDF and a book in the reader, and ignores any other file", async () => {
       await workspace().openLinkText("Doc.pdf", "");
-      expect(openPdf).toHaveBeenCalledWith("/v/Doc.pdf");
+      expect(openReader).toHaveBeenCalledWith("/v/Doc.pdf", null);
       await workspace().openLinkText("Book.epub", "");
-      expect(openEpub).toHaveBeenCalledWith("/v/Book.epub");
+      expect(openReader).toHaveBeenCalledWith("/v/Book.epub", null);
       await workspace().openLinkText("pic.png", "");
       expect(openPreview).not.toHaveBeenCalled();
     });
@@ -275,9 +276,9 @@ describe("plugin workspace", () => {
     it("passes the highlight of a PDF or book link to the reader", async () => {
       const id = "20261202T101500Z-0a1b2c";
       await workspace().openLinkText(`Doc.pdf#highlight=${id}`, "");
-      expect(openPdf).toHaveBeenCalledWith("/v/Doc.pdf", { highlight: id });
+      expect(openReader).toHaveBeenCalledWith("/v/Doc.pdf", id);
       await workspace().openLinkText(`Book.epub#highlight=${id}`, "");
-      expect(openEpub).toHaveBeenCalledWith("/v/Book.epub", { highlight: id });
+      expect(openReader).toHaveBeenCalledWith("/v/Book.epub", id);
     });
 
     it("opens nothing for a link that leads nowhere", async () => {
@@ -322,10 +323,7 @@ describe("plugin workspace", () => {
       vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 0, 15) });
       vi.spyOn(console, "debug").mockImplementation(() => {});
       data = null;
-      const others = vi.mocked(invoke).getMockImplementation()!;
-      vi.mocked(invoke).mockImplementation((command, args) =>
-        command === "plugin_data_load" ? Promise.resolve(data) : others(command, args),
-      );
+      fake.answer({ pluginDataLoad: async () => data });
     });
 
     afterEach(async () => {
@@ -375,7 +373,7 @@ describe("plugin workspace", () => {
       await vi.waitFor(() =>
         expect(openPreview).toHaveBeenCalledWith("/v/Daily/2026-01-03.md", { anchor: null }),
       );
-      expect(invoke).toHaveBeenCalledWith("create_file", { path: "/v/Daily/2026-01-03.md" });
+      expect(backend.createFile).toHaveBeenCalledWith("/v/Daily/2026-01-03.md");
       expect(modals.open()).toEqual([]);
     });
 
@@ -416,7 +414,7 @@ describe("plugin workspace", () => {
       await vi.waitFor(() =>
         expect(openPreview).toHaveBeenCalledWith("/v/Daily/2026-01-07.md", { anchor: null }),
       );
-      expect(invoke).toHaveBeenCalledWith("create_file", { path: "/v/Daily/2026-01-07.md" });
+      expect(backend.createFile).toHaveBeenCalledWith("/v/Daily/2026-01-07.md");
     });
   });
 

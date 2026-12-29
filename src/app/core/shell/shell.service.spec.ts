@@ -70,7 +70,7 @@ describe("ShellService", () => {
       expect(drawer.section()).toBe(section);
     });
 
-    it.each(["tasks", "bases"])("opens the drawer when %s is shown", (id) => {
+    it.each(["tasks", "tags", "bases"])("opens the drawer when %s is shown", (id) => {
       TestBed.inject(MobileShellService).active.set(true);
       const drawer = TestBed.inject(MobileDrawerService);
       shell.show(id);
@@ -191,6 +191,7 @@ describe("ShellService", () => {
         "graph",
         "bases",
         "tasks",
+        "tags",
         "git",
         "history",
         "scripts",

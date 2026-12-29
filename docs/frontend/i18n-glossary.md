@@ -5,8 +5,9 @@ The recurring terms of `src/locale/messages.de.json`. A new German text uses the
 | English | German | Note |
 |---|---|---|
 | vault | Vault | not translated; compounds: Vault-Zustand, Vault-Skills |
-| note | Notiz | daily note: Tagesnotiz |
+| note | Notiz | daily note: Tagesnotiz; weekly note: Wochennotiz; monthly note: Monatsnotiz |
 | version | Version | |
+| tag | Tag | not translated, masculine: „ein Tag“, plural „Tags“ |
 | skill | Skill | not translated; the call is `/name`; the view: „Skills“ |
 | sync, to sync | Sync, synchronisieren | |
 | suggestion | Vorschlag | a branch of an agent that waits for review |

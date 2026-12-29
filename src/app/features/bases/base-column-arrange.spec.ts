@@ -3,19 +3,12 @@ import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
 import type { BaseResult } from "../../core/file/backend";
 import { fakeFile, initBaseTests, menuItem, render, table } from "./base.testing";
-
-const invokeMock = vi.mocked(invoke);
 
 describe("BaseComponent hide and move columns (#1029)", () => {
   beforeAll(initBaseTests);
@@ -30,7 +23,6 @@ describe("BaseComponent hide and move columns (#1029)", () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
-    invokeMock.mockClear();
     document.body.querySelectorAll("hx-menu, .cdk-overlay-container").forEach((e) => e.remove());
     delete (document as { elementFromPoint?: unknown }).elementFromPoint;
   });

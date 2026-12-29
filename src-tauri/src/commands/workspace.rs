@@ -1,12 +1,12 @@
 //! Commands of the workspace: its roots, the own locations and the links across the roots.
 
 use crate::command_error::CommandError;
+use crate::{path_to_string, vault, workspace};
 use std::path::{Component, Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
 use crate::access::Access;
-use crate::*;
 
 /// Refuses a network path that was not chosen: looking at it already signs in to its server.
 fn probe(app: &AppHandle, path: &str) -> Result<(), CommandError> {

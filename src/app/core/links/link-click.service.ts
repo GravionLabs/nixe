@@ -8,13 +8,7 @@ import { commandErrorMessage } from "../i18n/command-error";
 import { SearchService } from "../index/search.service";
 import { classifyHref, resolveLocalLink } from "../markdown/link-resolver";
 import { slugify } from "../markdown/markdown-renderer";
-import {
-  isMarkdownPath,
-  isPdfPath,
-  isReaderPath,
-  isRemoteEpubUrl,
-  joinPath,
-} from "../markdown/paths";
+import { isMarkdownPath, isReaderPath, isRemoteEpubUrl, joinPath } from "../markdown/paths";
 import { parseWikilinkTarget, resolveWikilink } from "../markdown/wikilink-resolver";
 import { ShellService } from "../shell/shell.service";
 import { TabsService } from "../tabs/tabs.service";
@@ -23,6 +17,7 @@ import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { wikiTargetOf } from "./link-targets";
+import { ReaderTabsService } from "./reader-tabs.service";
 
 /** What differs between the places that show rendered Markdown. */
 export interface LinkClickContext {
@@ -56,6 +51,9 @@ export class LinkClickService {
   }
   private get tabs(): TabsService {
     return this.injector.get(TabsService);
+  }
+  private get readers(): ReaderTabsService {
+    return this.injector.get(ReaderTabsService);
   }
   private get shell(): ShellService {
     return this.injector.get(ShellService);
@@ -212,13 +210,7 @@ export class LinkClickService {
     context: LinkClickContext,
   ): Promise<void> {
     context.beforeOpen?.();
-    const highlight = highlightIdOf(fragment);
-    // The URL of a web book may end in `.pdf` (in its query): it stays a book.
-    if (isPdfPath(path) && !isRemoteEpubUrl(path)) {
-      await (highlight ? this.tabs.openPdf(path, { highlight }) : this.tabs.openPdf(path));
-    } else {
-      await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
-    }
+    await this.readers.open(path, highlightIdOf(fragment));
   }
 
   /** Scrolls to a heading of the Markdown that holds the link. */

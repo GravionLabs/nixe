@@ -1,27 +1,18 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
+vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (path: string) => `asset://${path}` }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { BaseResult } from "../../core/file/backend";
 import { fakeBackend, initBaseTests, render } from "./base.testing";
 
-const invokeMock = vi.mocked(invoke);
-
 describe("BaseComponent cards", () => {
   beforeAll(initBaseTests);
-  beforeEach(() => {
-    invokeMock.mockReset();
-  });
 
   const gallery = (image = true): BaseResult => ({
     view: "Gallery",

@@ -16,6 +16,8 @@ named `search`.
 | `nixe notes [--tag <tag>]… [--path <prefix>]` | Notes carrying every given tag (nested tags match) below the vault-relative path prefix, sorted by path. |
 | `nixe tasks [text] [--path <prefix>] [--tag <tag>]… [--done]` | The open tasks as `path:line  [ ] text`, sorted by path and line; see [Tasks](#tasks). |
 | `nixe props <note>` | The typed frontmatter properties of the note. |
+| `nixe bases` | Every `.base` file with its views; see [Bases](#bases). |
+| `nixe base <file> [--view <name>]` | The rows of one view of a base; see [Bases](#bases). |
 | `nixe eval <set.json>` | The hit rate of the search over an evaluation set; see [Search evaluation](#search-evaluation). |
 
 ## Query syntax
@@ -54,6 +56,46 @@ folder are left out.
 - `--done`: also the done tasks (`[x]`).
 
 No task prints nothing (`[]` with `--json`) and exits with `0`.
+
+## Bases
+
+`nixe bases [--vault <dir>] [--json]` and `nixe base <file> [--view <name>] [--vault <dir>]
+[--json]` answer the [bases](bases.md) of one vault without the app. They write nothing into the
+vault.
+
+`nixe bases` prints one line per `.base` file, sorted by path, with its views; a view without a
+name is `View <n>`, its place in the file counted from 1:
+
+```
+Notes.base  All notes (table), By publication (table), Gallery (cards)
+```
+
+A base without a view prints its path alone. One that cannot be read or parsed has
+`Error: <message>` in place of the views, the others follow and the exit code stays `0`. Hidden
+files and files that `.gitignore` excludes are not listed.
+
+`nixe base <file>` prints the rows of one view, with its columns, order, grouping and limit
+([shape](#base)).
+
+- `<file>`: a vault-relative path or a unique name, with or without `.base`, ignoring case.
+- `--view <name>`: the view of that name, first exactly, then ignoring case; a view without a name
+  is `View <n>`. Without it, the view the tab starts with: the first `table` view, else the first.
+  Only `table` and `cards` views can be answered.
+
+The text is a header line with the column labels and one line per row, the cells separated by a tab
+(not aligned; `column -t -s $'\t'` aligns them). Lists are joined with `, `, a link shows its
+text, a checkbox is `true` or `false`, a missing value is empty and a formula that fails is
+`Error: <message>`. A control character in a cell or a label, such as a tab or a line break, becomes
+a space. In a grouped view a line `<label>: <value> (<rows>)` stands before the rows of each group,
+also for a group of `groupOrder` without rows; the group without a value is `No value`.
+
+`this` is the base file, as in its tab, and `format()` follows the language of the vault. Parts
+that are [not applied](bases.md#not-supported-yet) are named on stderr
+(`nixe: warning: Not supported yet, so not applied: summaries`) and the rows still print.
+
+It exits with `1` for an unknown base (`Base not found: <file>`, also a name that several bases
+have) or view (`View not found: <view> in <path>`), a path outside the vault and an
+[error of the base](bases.md#errors); with `2` for wrong arguments, among them several vaults.
 
 ## Search evaluation
 
@@ -109,7 +151,7 @@ pre-commit hook.
 |---|---|
 | Broken links | Links, embeds, Markdown links and images and HTML `img`/`a` that resolve to no file (missing or ambiguous), with note, line and the linking line. |
 | Missing headings and blocks | Wikilinks and embeds whose note exists but lacks the heading (`[[Note#Heading]]`) or block id (`[[Note#^id]]`), listed like broken links (`missingAnchors` in `--json`, `target` with the `#` part). Headings compare without case and without the characters a link cannot hold; `Outer#Inner` needs both headings. Block ids compare exactly. Markdown links with a `#fragment`, `#highlight=<id>` passage links and fragments of other files (`doc.pdf#page=2`) are not checked. |
-| Orphan notes | Notes with no link to or from another note. Daily notes never count: names in the daily format below the daily folder of the vault (`daily` in `.nixe/config.json`; defaults `YYYY-MM-DD`, and without a folder any folder). The app settings are not read, and a format without year, month and day names no daily note. |
+| Orphan notes | Notes with no link to or from another note. Daily, weekly and monthly notes never count: names in the format of `daily`, `weekly` or `monthly` in `.nixe/config.json` below the folder of that section (without one the `journal` folder role; defaults `YYYY-MM-DD`, `gggg-[W]ww`, `YYYY-MM`, and without a folder any folder) that name an existing day, week or month. The app settings are not read. A daily format without year, month and day, or a weekly or monthly format without year and week or month, names no dated note. |
 | Duplicate basenames | Notes sharing a name (case-insensitive), which makes `[[name]]` ambiguous. |
 | Unused attachments | Non-Markdown files that no note links or embeds: wikilinks and `![[embeds]]`, Markdown links and images (also link reference definitions) and HTML `<img src>` and `<a href>` count. Uses outside notes (bases, canvas) do not. Hidden paths (`.something/`) and `.base` files ([bases](bases.md)) are skipped. |
 | Large attachments | Non-Markdown files above 5 MB, used or not, biggest first with their size (`largeAttachments`, size in bytes, in `--json`). Hidden paths are skipped. Nothing is changed or removed. |
@@ -169,6 +211,8 @@ index.
 | `nixe append <note> [text]` | Appends the text (the remaining arguments joined by a space, or stdin when there are none) on its own line(s). A missing note is created: `a/b` is a path in the vault, a bare name goes to `--folder` or the new-note folder. |
 | `nixe append --inbox [text]` | Appends to `Inbox.md` in the inbox folder: the new-note folder of the vault when it sets one, else `Inbox/`. |
 | `nixe daily [--append <text>]` | The daily note of today: folder, date format and template come from `.nixe/config.json` (the app settings do not reach the command line; the defaults are the vault root and `YYYY-MM-DD`). A missing note is created from its template. With `--append` the text goes on its own line at the end and nothing opens; without it the note opens in the viewer. Prints the path. |
+| `nixe weekly [--append <text>]` | The note of this week, like `nixe daily`, from the section `weekly` of `.nixe/config.json` (defaults: the folder of the role `journal`, else the vault root, and `gggg-[W]ww`). Each day of the week gives the same note. The week starts on Sunday, in a German vault (`language`) and with a token of the ISO week in the format on Monday ([rules](vault-config-schema.md#daily-weekly-and-monthly)). |
+| `nixe monthly [--append <text>]` | The same for this month, from the section `monthly` (default format `YYYY-MM`). |
 
 Writes replace the note atomically (a temp file renamed into place) and refuse paths outside
 the vault, including `..`, absolute paths and symlinks that lead out. A Nixe window that shows
@@ -407,6 +451,42 @@ it is in the note.
 
 `type` is the property type of the index (`text`, `number`, `checkbox`, `date` or
 `list`); `value` is the typed JSON value.
+
+### `bases`
+
+```json
+[
+  {
+    "path": "Notes.base",
+    "views": [{ "name": "All notes", "type": "table" }],
+    "error": null
+  }
+]
+```
+
+`name` is `null` for a view without a name. A broken base has its message in `error` and no views.
+
+### `base`
+
+```json
+{
+  "base": "Notes.base",
+  "view": "By publication",
+  "columns": [
+    { "id": "file.name", "label": "file.name" },
+    { "id": "note.count", "label": "Count" }
+  ],
+  "total": 1,
+  "rows": [{ "path": "Meta.md", "cells": ["Meta", 3] }],
+  "grouping": { "label": "published", "groups": [{ "value": true, "rows": 1 }] },
+  "unsupported": []
+}
+```
+
+`view` is `null` for a view without a name, `total` the number of rows. A cell (and the `value` of a
+group) is the plain JSON value, `null` without one; a link is
+`{"text": "…", "path": "…", "url": null}` and a formula that fails `{"error": "<message>"}`.
+`grouping` is `null` without `groupBy`; the rows of its groups follow each other in `rows`.
 
 ### `eval`
 

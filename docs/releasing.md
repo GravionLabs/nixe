@@ -41,6 +41,14 @@ pending run per group: a third run queued behind a running one replaces the pend
 `timeout-minutes` (`release.yml`); `src-tauri/tests/it/release_workflow.rs` fails when one is missing or the concurrency
 group loses its cancel rule.
 
+## Runner images
+
+Every Linux job names its image (`ubuntu-26.04`), none follows `ubuntu-latest`, so an image changes only by a pull
+request; `.github/actionlint.yaml` lists the label. The one exception is the Linux build of the release: `LINUX` in
+`scripts/installers.mts` stays on `ubuntu-24.04`, because the glibc and the WebKitGTK of that image are the minimum the
+installers need. Renovate reads the images of the workflow files only, so no automatic update changes it.
+`src/testing/runner-images.spec.ts` holds the other images, `src/testing/installers.spec.ts` that of the build.
+
 ## Caches
 
 The repository has 10 GB of Actions caches (#1872). Over that, GitHub evicts the least recently used ones, and those of
@@ -180,6 +188,20 @@ GITHUB_REPOSITORY=GravionLabs/nixe GITHUB_SHA=<merge-commit> VERSION=<version> b
 GITHUB_REPOSITORY=GravionLabs/nixe VERSION=<version> bash versioning/close-milestones/close.sh
 ```
 
+## Roadmap
+
+`pnpm roadmap` writes the milestone tables, the open Objectives and Epics and the status date of
+[roadmap.md](roadmap.md) from GitHub, between its markers. Run it and commit the file:
+
+- after a milestone is created, renumbered or closed,
+- before a release.
+
+`pnpm roadmap --check` writes nothing: it prints the difference and exits with 1 when the file is not up to date. The
+status date does not count. No check of CI runs it, as it needs the GitHub API.
+
+The script needs a signed-in `gh` and network access. A closed milestone without a version in the brackets of its title
+or without a description is named, and the file is not written.
+
 ## Build provenance
 
 The installers, the update packages, the extension zips, the APK, `sbom.spdx.json` and `SHA256SUMS` carry a build
@@ -204,11 +226,17 @@ The release build also signs the update packages and uploads `latest.json` for t
 
 ## The check `ci` of the release pull request
 
-Every push to `release/next` is checked once, by the push. The release pull request runs none of these jobs again
+`release/next` is checked by the runs of its pushes. The release pull request runs none of these jobs again
 (it cannot read the build caches of `release/next`): its required check `ci` waits for the run of the same commit on
 `release/next` and takes over the result. When that run is red or was cancelled, rerun it and then the `ci` job of the
 pull request. When there is none, start the workflow CI by hand on `release/next` first. The installers are built for
 this pull request only [with the label](#when-installers-are-built).
+
+A push to `release/next` cancels no run (#2060): one run goes to its end and one waits, the newest, as GitHub keeps one
+waiting run per group. A run by hand on `release/next` shares the group and waits too. A commit whose waiting run was
+displaced is covered by the newer run, as a push runs every job; this holds only as long as a push selects nothing.
+The job `ci` therefore waits 90 minutes. **A rerun of an older run displaces the waiting run of the newest commit**,
+so rerun an older run only while no run waits.
 
 ## When the phone builds run
 
@@ -229,6 +257,9 @@ the runners, so a pull request runs them only when it can break a phone by itsel
 - A change deep inside such a block, or of shared code that does not compile for a phone, is found by the run after the
   merge. **Set the label when in doubt.** To build again after a push, remove it and set it again; that takes the triage
   role.
+- A push to `release/next` cancels no run of `ios.yml` or `android.yml` (#2060): for each, one run goes to its end and
+  one waits, the newest. A rerun of an older run displaces the waiting run of the newest commit. A pull request still
+  cancels its older run.
 - A red run after the merge turns `release/next` red: partition reads every check of the base, also one that is not
   required, and GitHub mails the person who merged. The fix is a pull request that changes the phone
   part or has the label.

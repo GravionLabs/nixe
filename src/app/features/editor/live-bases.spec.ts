@@ -9,16 +9,12 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
-
+import { fakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../../core/file/backend";
 import type { BaseResult, IndexStatus } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -30,8 +26,6 @@ import { overrideBaseComponents } from "../bases/base.testing";
 import { mountLiveBase } from "./live-bases";
 import { textChange } from "../../core/editor/text-change";
 import { livePreview } from "./live-preview";
-
-const invokeMock = vi.mocked(invoke);
 
 const NOTE = "/vault/Home.md";
 const BLOCK = "```base\nviews: []\n```";
@@ -67,16 +61,14 @@ beforeAll(() => {
 
 beforeEach(() => {
   answer = async () => result("wish");
-  invokeMock.mockReset();
-  invokeMock.mockImplementation(async (command: string) => {
-    if (command === "read_text_file") return "the base file";
-    if (command === "base_views")
-      return [
-        { name: "All", type: "table" },
-        { name: "Cards", type: "table" },
-      ];
-    if (command === "base_query") return answer();
-    return undefined;
+  fakeBackend({
+    readTextFile: async () => "the base file",
+    baseViews: async () => [
+      { name: "All", type: "table" },
+      { name: "Cards", type: "table" },
+    ],
+    baseQuery: () => answer(),
+    properties: async () => [],
   });
 });
 
@@ -152,9 +144,9 @@ function mount(doc = DOC) {
   };
   const widgets = () => [...editor.dom.querySelectorAll<HTMLElement>(".cm-live-base")];
   const queries = () =>
-    invokeMock.mock.calls
-      .filter(([command]) => command === "base_query")
-      .map(([, args]) => args as { source: string; view: number; sort: unknown; thisFile: string });
+    vi
+      .mocked(backend.baseQuery)
+      .mock.calls.map(([source, view, sort, thisFile]) => ({ source, view, sort, thisFile }));
   const moveTo = (needle: string) =>
     editor.dispatch({ selection: { anchor: editor.state.doc.toString().indexOf(needle) } });
   const moveOut = () => editor.dispatch({ selection: { anchor: editor.state.doc.length } });
@@ -285,6 +277,6 @@ describe("bases in the live preview", () => {
     expect(live.editText).toHaveBeenCalledOnce();
     expect(live.view.state.doc.toString()).toContain("status: reading");
     expect(live.widgets()[0]!.textContent).toContain("reading");
-    expect(invokeMock.mock.calls.map(([command]) => command)).not.toContain("replace_text_file");
+    expect(backend.replaceTextFile).not.toHaveBeenCalled();
   });
 });

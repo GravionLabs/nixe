@@ -1,6 +1,8 @@
 use super::*;
 use crate::test_dir::TestDir;
 
+mod periodic;
+
 fn vault(name: &str) -> TestDir {
     let root = TestDir::new(&format!("nixe-import-{name}-"));
     fs::create_dir_all(root.join(".obsidian")).unwrap();

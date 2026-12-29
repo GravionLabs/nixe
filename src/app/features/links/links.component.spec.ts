@@ -5,18 +5,17 @@ import { resolve } from "node:path";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
+vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (path: string) => `asset://${path}` }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(async () => true), open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
+import { backend } from "../../core/file/backend";
 import { displayDate } from "../../core/date";
 import type { BaseResult, IndexStatus } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
@@ -40,8 +39,6 @@ import { LinksViewService } from "../../core/links/links-view.service";
 import { CollectionMoveDialogComponent } from "./collection-move-dialog.component";
 import { LinksComponent } from "./links.component";
 
-const invokeMock = vi.mocked(invoke);
-
 const note = (title: string, status: string, url = `https://example.com/${title}`, tags = "") =>
   `---\ntype: link\nurl: ${url}\ntitle: ${title}\n${tags && `tags: ${tags}\n`}status: ${status}\n---\n\n## Notes\n`;
 
@@ -60,6 +57,7 @@ const COLUMNS = [
 ];
 
 describe("LinksComponent", () => {
+  let fake: FakeBackend;
   let files: Map<string, string>;
   const revision = signal(0);
   const state = signal<IndexStatus>({ state: "ready" } as IndexStatus);
@@ -87,6 +85,12 @@ describe("LinksComponent", () => {
   const save = vi.spyOn(LinkActionsService.prototype, "save");
   let readers: string[];
   let covers: Record<string, string>;
+
+  /** Puts other files on the disk of the fake vault. */
+  const putFiles = (next: Map<string, string>) => {
+    files.clear();
+    for (const [path, content] of next) files.set(path, content);
+  };
 
   /** What the core answers for the files of the fake vault. */
   const answer = (): BaseResult => ({
@@ -121,31 +125,27 @@ describe("LinksComponent", () => {
     tabs.notice.set(null);
     linksStatus.set("unread");
     state.set({ state: "ready" } as IndexStatus);
-    files = new Map([
-      ["/vault/Links/One.md", note("One", "unread")],
-      ["/vault/Links/Recipes/Two.md", note("Two", "read", undefined, "food")],
-    ]);
+    fake = fakeBackend();
+    files = fake.useFiles({
+      "/vault/Links/One.md": note("One", "unread"),
+      "/vault/Links/Recipes/Two.md": note("Two", "read", undefined, "food"),
+    });
     folders = ["Empty", "Recipes"];
     readers = [];
     covers = {};
     colors = {};
     save.mockResolvedValue(true);
-    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-      const a = args as Record<string, string>;
-      if (command === "base_query") return answer();
-      if (command === "list_folders") return a["path"] === "/vault/Links" ? folders : [];
-      if (command === "link_colors") return { ...colors };
-      if (command === "set_link_color") {
-        colors = { ...colors, [a["collection"]!]: a["color"]! };
-        return colors;
-      }
-      if (command === "path_exists") return false;
-      if (command === "collection_contents") return { empty: false, clashes: [] };
-      if (command === "link_reader_notes") return readers;
-      if (command === "link_archive_states") return {};
-      if (command === "read_text_file") return files.get(a["path"]!);
-      if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
-      return undefined;
+    fake.answer({
+      baseQuery: async () => answer(),
+      listFolders: async (path) => (path === "/vault/Links" ? folders : []),
+      linkColors: async () => ({ ...colors }),
+      setLinkColor: async (collection, color) => (colors = { ...colors, [collection]: color! }),
+      pathExists: async () => false,
+      collectionContents: async () => ({ empty: false, clashes: [] }),
+      linkReaderNotes: async () => readers,
+      linkArchiveStates: async () => ({}),
+      tags: async () => [],
+      openLinkArchive: async () => undefined,
     });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -173,6 +173,7 @@ describe("LinksComponent", () => {
     ])
       TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
   });
+  afterEach(() => fake.verify());
 
   /** The view on its Links page, or on the page it starts with. */
   async function shown(page: "links" | "dashboard" = "links") {
@@ -311,11 +312,13 @@ describe("LinksComponent", () => {
   });
 
   it("shows the ten newest links in the row Recent Links", async () => {
-    files = new Map(
-      Array.from({ length: 12 }, (_, i) => [
-        `/vault/Links/N${i + 1}.md`,
-        savedOn(`N${i + 1}`, i + 1),
-      ]),
+    putFiles(
+      new Map(
+        Array.from({ length: 12 }, (_, i) => [
+          `/vault/Links/N${i + 1}.md`,
+          savedOn(`N${i + 1}`, i + 1),
+        ]),
+      ),
     );
     const { row } = await dashboard();
     expect(row("Recent Links")).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map((n) => `N${n}`));
@@ -323,11 +326,13 @@ describe("LinksComponent", () => {
 
   it("has a row for every top-level collection, with the links of its sub folders", async () => {
     folders = ["Empty", "Recipes", "Recipes/Cakes"];
-    files = new Map([
-      ["/vault/Links/Loose.md", savedOn("Loose", 3)],
-      ["/vault/Links/Recipes/Soup.md", savedOn("Soup", 1)],
-      ["/vault/Links/Recipes/Cakes/Tart.md", savedOn("Tart", 2)],
-    ]);
+    putFiles(
+      new Map([
+        ["/vault/Links/Loose.md", savedOn("Loose", 3)],
+        ["/vault/Links/Recipes/Soup.md", savedOn("Soup", 1)],
+        ["/vault/Links/Recipes/Cakes/Tart.md", savedOn("Tart", 2)],
+      ]),
+    );
     const { sections, row, el } = await dashboard();
     expect(sections()).toEqual(["Empty", "Recipes"]);
     expect(row("Links of Recipes")).toEqual(["Tart", "Soup"]);
@@ -337,11 +342,13 @@ describe("LinksComponent", () => {
   });
 
   it("shows at most ten cards of a collection", async () => {
-    files = new Map(
-      Array.from({ length: 11 }, (_, i) => [
-        `/vault/Links/Recipes/N${i + 1}.md`,
-        savedOn(`N${i + 1}`, i + 1),
-      ]),
+    putFiles(
+      new Map(
+        Array.from({ length: 11 }, (_, i) => [
+          `/vault/Links/Recipes/N${i + 1}.md`,
+          savedOn(`N${i + 1}`, i + 1),
+        ]),
+      ),
     );
     const { row } = await dashboard();
     expect(row("Links of Recipes")).toHaveLength(10);
@@ -380,7 +387,7 @@ describe("LinksComponent", () => {
   });
 
   it("shows zeros and how to add a link in an empty vault", async () => {
-    files = new Map();
+    putFiles(new Map());
     folders = [];
     const { tiles, el, sections } = await dashboard();
     expect(tiles()).toEqual(["Links 0", "Collections 0", "Tags 0", "Pinned 0"]);
@@ -440,7 +447,7 @@ describe("LinksComponent", () => {
     expect(counts("collection")).toEqual(["Empty 0", "Recipes 1"]);
     expect(counts("tag")).toEqual(["food 1"]);
     expect(el.querySelector(".color")).not.toBeNull();
-    expect(invokeMock).toHaveBeenCalledWith("list_folders", { path: "/vault/Links" });
+    expect(backend.listFolders).toHaveBeenCalledWith("/vault/Links");
 
     folders = ["Empty", "Recipes", "Recipes/New"];
     vaultFiles.set(["changed"]);
@@ -591,11 +598,7 @@ describe("LinksComponent", () => {
 
   it("keeps the old status and says why when the note cannot be written", async () => {
     const { titles, choose } = await shown();
-    const answers = invokeMock.getMockImplementation()!;
-    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-      if (command === "replace_text_file") throw new Error("read-only");
-      return answers(command, args as never);
-    });
+    fake.answer({ replaceTextFile: () => Promise.reject(new Error("read-only")) });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await choose("One", "Mark read");
     expect(titles()).toEqual(["One"]);
@@ -753,7 +756,7 @@ describe("LinksComponent", () => {
   });
 
   it("does not open an address that is not of the web", async () => {
-    files = new Map([["/vault/Links/Bad.md", note("Bad", "unread", "file:///etc/passwd")]]);
+    putFiles(new Map([["/vault/Links/Bad.md", note("Bad", "unread", "file:///etc/passwd")]]));
     const { el, settle } = await shown();
     el.querySelector(".card-title")!.dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
     await settle();
@@ -762,12 +765,14 @@ describe("LinksComponent", () => {
   });
 
   it("shows the parts of a card: dot, host, collection, date and no read button", async () => {
-    files = new Map([
-      [
-        "/vault/Links/Recipes/Two.md",
-        "---\ntype: link\nurl: https://www.example.com/soup\ntitle: Two\nsaved: 2026-11-20\nstatus: unread\n---\n",
-      ],
-    ]);
+    putFiles(
+      new Map([
+        [
+          "/vault/Links/Recipes/Two.md",
+          "---\ntype: link\nurl: https://www.example.com/soup\ntitle: Two\nsaved: 2026-11-20\nstatus: unread\n---\n",
+        ],
+      ]),
+    );
     const { el } = await shown();
     const card = el.querySelector(".card")!;
     const text = (selector: string) => card.querySelector(selector)?.textContent?.trim();
@@ -787,12 +792,14 @@ describe("LinksComponent", () => {
 
   it("covers a card with the image, then the screenshot, then nothing", async () => {
     const path = "/vault/Links/One.md";
-    files = new Map([
-      [
-        path,
-        `${note("One", "unread").replace("---\n\n", 'archive: [".archive/One.png"]\n---\n\n')}`,
-      ],
-    ]);
+    putFiles(
+      new Map([
+        [
+          path,
+          `${note("One", "unread").replace("---\n\n", 'archive: [".archive/One.png"]\n---\n\n')}`,
+        ],
+      ]),
+    );
     covers = { [path]: "https://example.com/a.png" };
     const { el, settle } = await shown();
     const image = () => el.querySelector<HTMLImageElement>(".cover-image");
@@ -819,15 +826,17 @@ describe("LinksComponent", () => {
   });
 
   it("opens each archive format from its badge", async () => {
-    files = new Map([
-      [
-        "/vault/Links/One.md",
-        note("One", "unread").replace(
-          "---\n\n",
-          'archive: [".archive/One.html",".archive/One.pdf"]\n---\n\n',
-        ),
-      ],
-    ]);
+    putFiles(
+      new Map([
+        [
+          "/vault/Links/One.md",
+          note("One", "unread").replace(
+            "---\n\n",
+            'archive: [".archive/One.html",".archive/One.pdf"]\n---\n\n',
+          ),
+        ],
+      ]),
+    );
     readers = ["Links/One.md"];
     const { el, button, settle } = await shown();
     expect([...el.querySelectorAll(".badge")].map((b) => b.textContent!.trim())).toEqual([
@@ -837,11 +846,11 @@ describe("LinksComponent", () => {
     ]);
     button("Open PDF of One").click();
     await settle();
-    expect(invokeMock).toHaveBeenCalledWith("open_link_archive", {
-      root: "/vault",
-      note: "Links/One.md",
-      file: ".archive/One.pdf",
-    });
+    expect(backend.openLinkArchive).toHaveBeenCalledWith(
+      "/vault",
+      "Links/One.md",
+      ".archive/One.pdf",
+    );
     expect(tabs.openInNewTab).not.toHaveBeenCalled();
     button("Open Reader of One").click();
     await settle();
@@ -855,17 +864,14 @@ describe("LinksComponent", () => {
       emit = (payload) => (handler as (e: { payload: unknown }) => void)({ payload });
       return () => undefined;
     });
-    const answers = invokeMock.getMockImplementation()!;
-    invokeMock.mockImplementation(async (command: string, args?: unknown) =>
-      command === "link_archive_states"
-        ? {
-            "Links/One.md": {
-              screenshot: { state: "queued" },
-              pdf: { state: "unavailable", reason: "no renderer" },
-            },
-          }
-        : answers(command, args),
-    );
+    fake.answer({
+      linkArchiveStates: async () => ({
+        "Links/One.md": {
+          screenshot: { state: "queued" },
+          pdf: { state: "unavailable", reason: "no renderer" },
+        },
+      }),
+    });
     const { el, settle } = await shown();
     const badge = (format: string) =>
       el.querySelector<HTMLElement>(`.card .badge[data-format="${format}"]`);
@@ -876,7 +882,7 @@ describe("LinksComponent", () => {
     expect(badge("pdf")!.matches(":disabled")).toBe(true);
     badge("pdf")!.click();
     await settle();
-    expect(invokeMock).not.toHaveBeenCalledWith("open_link_archive", expect.anything());
+    expect(backend.openLinkArchive).not.toHaveBeenCalled();
     emit({
       root: "/vault",
       note: "Links/One.md",
@@ -892,7 +898,7 @@ describe("LinksComponent", () => {
       formats: { screenshot: { state: "unavailable", reason: "timeout" } },
     });
     await settle();
-    expect(invokeMock).toHaveBeenCalledWith("link_archive_states", { root: "/vault" });
+    expect(backend.linkArchiveStates).toHaveBeenCalledWith("/vault");
     // Done without the file in the list: the badge stays, muted, until the list has it.
     emit({
       root: "/vault",
@@ -904,12 +910,11 @@ describe("LinksComponent", () => {
   });
 
   it("shows no badge for a stored done without a file", async () => {
-    const answers = invokeMock.getMockImplementation()!;
-    invokeMock.mockImplementation(async (command: string, args?: unknown) =>
-      command === "link_archive_states"
-        ? { "Links/One.md": { pdf: { state: "done" }, html: { state: "queued" } } }
-        : answers(command, args),
-    );
+    fake.answer({
+      linkArchiveStates: async () => ({
+        "Links/One.md": { pdf: { state: "done" }, html: { state: "queued" } },
+      }),
+    });
     const { el } = await shown();
     const badge = (format: string) =>
       el.querySelector<HTMLElement>(`.card .badge[data-format="${format}"]`);
@@ -919,25 +924,23 @@ describe("LinksComponent", () => {
 
   it("says why an archive file was not opened", async () => {
     readers = [];
-    files = new Map([
-      [
-        "/vault/Links/One.md",
-        note("One", "unread").replace("---\n\n", 'archive: [".archive/One.pdf"]\n---\n\n'),
-      ],
-    ]);
+    putFiles(
+      new Map([
+        [
+          "/vault/Links/One.md",
+          note("One", "unread").replace("---\n\n", 'archive: [".archive/One.pdf"]\n---\n\n'),
+        ],
+      ]),
+    );
     const { button, settle } = await shown();
-    const answers = invokeMock.getMockImplementation()!;
-    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-      if (command === "open_link_archive") throw "gone";
-      return answers(command, args as never);
-    });
+    fake.answer({ openLinkArchive: () => Promise.reject("gone") });
     button("Open PDF of One").click();
     await settle();
     expect(tabs.notice()).toBe("The PDF archive of One was not opened: gone");
   });
 
   it("says when there are no links and when the index failed", async () => {
-    files = new Map();
+    putFiles(new Map());
     const { el, settle } = await shown();
     expect(el.textContent).toContain("No links yet.");
     state.set({ state: "error" } as IndexStatus);
@@ -1878,14 +1881,11 @@ describe("LinksComponent", () => {
           const { el, settle } = await all("cards");
           press("a", document.body, { ctrlKey: true });
           await settle();
-          const answers = invokeMock.getMockImplementation()!;
-          invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-            if (
-              command === "replace_text_file" &&
-              (args as { path: string }).path === "/vault/Links/One.md"
-            )
-              throw new Error("changed on disk");
-            return answers(command, args as never);
+          fake.answer({
+            replaceTextFile: async (path, _expected, content) => {
+              if (path === "/vault/Links/One.md") throw new Error("changed on disk");
+              files.set(path, content);
+            },
           });
           vi.spyOn(console, "error").mockImplementation(() => undefined);
           await press_(el, "Mark read");

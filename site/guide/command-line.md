@@ -33,6 +33,8 @@ On Windows the output only shows when you pipe or redirect it, for example `nixe
 | `nixe notes --tag <tag> --path <folder>` | The notes with a tag, below a folder |
 | `nixe tasks [text]` | The open [tasks](./tasks) |
 | `nixe props <note>` | The properties of a note |
+| `nixe bases` | Every [base](./bases) and its views |
+| `nixe base <file> --view <name>` | The rows of one view of a base, separated by tabs |
 
 ```bash
 nixe search sourdough                 # words match as the start of a word
@@ -45,6 +47,8 @@ nixe tags
 nixe notes --tag project --path Projects/
 nixe tasks --tag waiting --done       # also the done ones
 nixe props Ideas
+nixe bases
+nixe base Books --view "By author"  # without --view: the view the tab starts with
 ```
 
 A `<note>` is a path in the vault, with or without `.md`, or a note name that only one note has.
@@ -63,6 +67,8 @@ nixe tasks --json | jq -r '.[] | "\(.path):\(.line) \(.text)"'
 | `nixe append <note> [text]` | Adds the text at the end. Creates the note when it is missing |
 | `nixe append --inbox [text]` | Adds the text to `Inbox.md` in the inbox |
 | `nixe daily` | Opens today's daily note; `--append <text>` adds to it instead |
+| `nixe weekly` | Opens the note of this week and creates it when it is missing; `--append <text>` adds to it instead |
+| `nixe monthly` | The same for the note of this month |
 | `nixe clip <url>` | Saves a web page as a [link note](./web-links) |
 
 ```bash
@@ -70,8 +76,11 @@ nixe new "Trip to Rome" --folder Projects --open
 nixe append Ideas "A graph of the recipes"
 echo "Call the bakery" | nixe append --inbox
 nixe daily --append "- [ ] Water the plants"
+nixe weekly --append "- Finished the recipes"
 nixe clip https://example.com/article --tag reading
 ```
+
+Folder, name and template of the notes of a week and a month are the sections `weekly` and `monthly` of the [vault configuration](./vault-config).
 
 The command prints the path of the note. A Nixe window that shows the note picks up the change.
 
@@ -133,7 +142,7 @@ nixe search 'onboarding root:Wiki' --vault ~/Notes --vault ~/Wiki
 
 3. Start the agent in the vault and ask, for example: *Which notes link to Ideas, and what are their open tasks?*
 
-The agent can then search, read notes, follow links and backlinks, list tags and tasks, and find notes by a property.
+The agent can then search, read notes, follow links and backlinks, list tags and tasks, find notes by a property, and read the rows of a base.
 
 ### Read-only, unless you allow more
 

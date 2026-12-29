@@ -160,16 +160,43 @@ export function fileCommands(): Command[] {
     {
       id: "daily-previous",
       group: "File",
-      title: $localize`:@@command.openPreviousDailyNote:Open previous daily note`,
+      title: $localize`:@@command.openPreviousDailyNote:Open previous daily, weekly or monthly note`,
       when: inVault,
       run: () => run(() => daily.previous()),
     },
     {
       id: "daily-next",
       group: "File",
-      title: $localize`:@@command.openNextDailyNote:Open next daily note`,
+      title: $localize`:@@command.openNextDailyNote:Open next daily, weekly or monthly note`,
       when: inVault,
       run: () => run(() => daily.next()),
+    },
+    // Offered without a vault too: the message then says to open one.
+    {
+      id: "weekly-note",
+      group: "File",
+      title: $localize`:@@command.openThisWeeksNote:Open this week's note`,
+      run: () => run(() => daily.openPeriod("week")),
+    },
+    {
+      id: "monthly-note",
+      group: "File",
+      title: $localize`:@@command.openThisMonthsNote:Open this month's note`,
+      run: () => run(() => daily.openPeriod("month")),
+    },
+    {
+      id: "weekly-of-note",
+      group: "File",
+      title: $localize`:@@command.openTheWeekOfThisNote:Open the week of this note`,
+      when: inVault,
+      run: () => run(() => daily.openWeekOfNote()),
+    },
+    {
+      id: "monthly-of-note",
+      group: "File",
+      title: $localize`:@@command.openTheMonthOfThisNote:Open the month of this note`,
+      when: inVault,
+      run: () => run(() => daily.openMonthOfNote()),
     },
     {
       id: "insert-template",

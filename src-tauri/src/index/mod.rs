@@ -2,6 +2,7 @@
 //! one SQLite file below the app data directory. Derived data only: it is rebuilt from the
 //! vault when missing or when `SCHEMA_VERSION` changes, and nothing is ever written into the vault.
 
+pub(crate) mod base_answer;
 pub mod base_commands;
 mod batch;
 pub mod commands;
@@ -254,6 +255,10 @@ mod resolve_tests;
 mod schema_tests;
 #[cfg(test)]
 mod snippet_tests;
+#[cfg(test)]
+mod tags_tests;
+#[cfg(test)]
+mod task_filter_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

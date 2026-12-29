@@ -1,10 +1,8 @@
 #[cfg(desktop)]
-use std::io::{IsTerminal, Read, Write};
+use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
 
-use notify::RecursiveMode;
 use tauri::{AppHandle, Emitter, Manager};
 
 mod access;
@@ -96,6 +94,8 @@ mod open;
 mod pdf;
 #[cfg(desktop)]
 mod pdf_print;
+#[cfg(desktop)]
+mod periodic;
 mod photo;
 mod piped;
 mod plugins;
@@ -159,6 +159,8 @@ struct AppState {
     open_file: Mutex<Option<PathBuf>>,
     /// Set by `git_clone_cancel`; stops the running clone (#78).
     clone_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The hosts that may receive a token, set by `git_set_hosts`.
+    git_hosts: gitprovider::ConfiguredHosts,
 }
 
 /// Paths are handed to the frontend with forward slashes on every platform.

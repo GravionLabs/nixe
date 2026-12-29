@@ -138,9 +138,11 @@ screens of the demo build:
 | `history` | The note history with the version list and the diff of a version. |
 | `terminal` | The terminal panel below a note. axe does not read the text the terminal itself draws. |
 | `script-trust` | The dialog that asks to trust a script. |
+| `code-block` | A note with a code block of each kind of the highlight theme: keyword, name, string, comment, an added line of a diff and a section heading of an ini block. The spec takes the scripted backend (`?backend=fake`) for it. |
 | `phone-note` | A note on a phone (390 px). |
-| `phone-drawer` | The drawer on a phone (390 px). |
+| `phone-drawer` | The drawer on a phone (393 px) with its sections. |
 | `tasks` | The Tasks view with the open tasks of the vault. |
+| `tags` | The Tags view with the tags of the vault. |
 | `base-table` | A base as a table. The spec adds two books and their base to the demo vault. |
 | `base-cards` | The same base as cards. |
 | `vault-health` | The vault health tab. The demo vault has no problems, so the spec takes the scripted backend (`?backend=fake`) with a report that fills the broken links, missing headings, orphans, duplicates and unused attachments. Dead links are not checked. |

@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { compareWithBaseline, scan, type Baseline } from "./a11y";
 import baselineJson from "./a11y-baseline.json" with { type: "json" };
-import { FAKE_VAULT } from "./fake-vault";
+import { CODE_NOTE, FAKE_VAULT } from "./fake-vault";
 import { test, expect } from "./fixtures";
 import { HOME_TITLE, openNote, openPalette, openSearch, ready, toggleBacklinks } from "./steps";
 
@@ -105,6 +105,13 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     const canvas = page.getByRole("img", { name: "Graph of the notes and their links" });
     await expect(canvas.or(page.getByText("The graph needs WebGL")).first()).toBeVisible();
   },
+  "phone-drawer-tags": async (page) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Menu" }).click();
+    const drawer = page.locator("app-mobile-drawer");
+    await drawer.getByRole("button", { name: "Tags", exact: true }).click();
+    await expect(drawer.getByRole("treeitem").first()).toBeVisible();
+  },
   "new-vault": async (page) => {
     await openPalette(page);
     await page.getByRole("combobox").fill(">New vault");
@@ -148,6 +155,14 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     const dialog = page.getByRole("dialog", { name: /Trust the script summarize/ });
     await expect(dialog.getByRole("button", { name: "Trust and run" })).toBeVisible();
   },
+  // The colors of highlighted code in both themes (#2025): a keyword, a name, a string, a comment and
+  // an added line of a diff.
+  "code-block": async (page) => {
+    await ready(page, { fake: true, script: { ...FAKE_VAULT, read_text_file: CODE_NOTE } });
+    await openNote(page, "Home.md");
+    await expect(page.locator(".cm-live-code-block")).toHaveCount(4);
+    await expect(page.locator(".hljs-addition")).toBeVisible();
+  },
   "phone-note": phoneNote,
   "phone-drawer": async (page) => {
     await phoneNote(page);
@@ -159,6 +174,11 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
   tasks: async (page) => {
     await openView(page, "tasks");
     await expect(page.getByRole("checkbox", { name: "A graph of the notes" })).toBeVisible();
+  },
+  tags: async (page) => {
+    await openView(page, "tags");
+    const tree = page.getByRole("tree", { name: "Tags" });
+    await expect(tree.getByRole("treeitem").first()).toBeVisible();
   },
   "base-table": openBase,
   "base-cards": async (page) => {

@@ -3,17 +3,17 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
-import { invoke } from "@tauri-apps/api/core";
-
 import { DialogFake, OpenerFake } from "../../../testing/dialog-fake";
+import { fakeBackend } from "../../../testing/fake-backend";
+import type { FakeBackend } from "../../../testing/fake-backend";
 import { DialogService } from "../dialog/dialog.service";
 import { OpenerService } from "../dialog/opener.service";
 import { PaletteService } from "../commands/palette.service";
+import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
@@ -54,17 +54,14 @@ describe("LinkActionsService", () => {
   };
   const palette = { choose: vi.fn() };
   let dialog: DialogFake, opener: OpenerFake;
-  const calls = (command: string) =>
-    vi
-      .mocked(invoke)
-      .mock.calls.filter(([c]) => c === command)
-      .map(([, args]) => args);
+  let fake: FakeBackend;
 
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     vi.clearAllMocks();
-    files = new Map([["/v/Links/Old.md", NOTE]]);
+    fake = fakeBackend();
+    files = fake.useFiles({ "/v/Links/Old.md": NOTE });
     target = "Links/Old.md";
     path.set(null);
     content.set("");
@@ -81,16 +78,13 @@ describe("LinkActionsService", () => {
         return true;
       },
     );
-    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
-      const a = args as Record<string, string>;
-      if (command === "read_text_file") return files.get(a["path"]!);
-      if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
-      if (command === "link_target") return target;
-      if (command === "trash_link_archive") {
-        return { trashed: [{ file: ".archive/Old.html", name: "Old 2.html" }], failed: [] };
-      }
-      if (command === "restore_link_archive") return [];
-      return undefined;
+    fake.answer({
+      linkTarget: async () => target,
+      trashLinkArchive: async () => ({
+        trashed: [{ file: ".archive/Old.html", name: "Old 2.html" }],
+        failed: [],
+      }),
+      restoreLinkArchive: async () => [],
     });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -108,6 +102,8 @@ describe("LinkActionsService", () => {
     });
   });
 
+  afterEach(() => fake.verify());
+
   const service = () => TestBed.inject(LinkActionsService);
   const link = async () => (await service().read("Links/Old.md")).link;
 
@@ -116,14 +112,8 @@ describe("LinkActionsService", () => {
       true,
     );
     expect(files.get("/v/Links/Old.md")).toContain("url: https://b.org\n");
-    expect(calls("link_target")).toEqual([
-      {
-        from: "Links/Old.md",
-        folder: "Links",
-        title: null,
-        url: "https://b.org",
-        archive: [".archive/Old.html"],
-      },
+    expect(vi.mocked(backend.linkTarget).mock.calls).toEqual([
+      ["Links/Old.md", "Links", null, "https://b.org", [".archive/Old.html"]],
     ]);
     expect(ops.relocate).not.toHaveBeenCalled();
   });
@@ -137,7 +127,7 @@ describe("LinkActionsService", () => {
       expect.any(Function),
     );
     // `ops::rename` of the core takes the files along.
-    expect(calls("move_link_archive")).toEqual([]);
+    expect(backend.trashLinkArchive).not.toHaveBeenCalled();
     const text = files.get("/v/Links/New.md")!;
     expect(text).toContain("title: New\n");
     expect(text).toContain("- .archive/Old.html\n");
@@ -160,7 +150,7 @@ describe("LinkActionsService", () => {
     ops.relocate.mockResolvedValue(false);
     await expect(service().save("Links/Old.md", { title: "New" }, "Links")).resolves.toBe(false);
     expect(files.get("/v/Links/Old.md")).toBe(NOTE);
-    expect(calls("move_link_archive")).toEqual([]);
+    expect(backend.trashLinkArchive).not.toHaveBeenCalled();
   });
 
   it("rejects a note that is no link note", async () => {
@@ -172,8 +162,8 @@ describe("LinkActionsService", () => {
     await service().delete(await link());
     expect(dialog.asked).toEqual([]);
     expect(ops.trashRestorable).toHaveBeenCalledWith("/v/Links/Old.md");
-    expect(calls("trash_link_archive")).toEqual([
-      { note: "Links/Old.md", files: [".archive/Old.html"] },
+    expect(vi.mocked(backend.trashLinkArchive).mock.calls).toEqual([
+      ["Links/Old.md", [".archive/Old.html"]],
     ]);
     expect(undo.notice()).toMatchObject({ text: "Deleted “Old”", undo: true });
   });
@@ -182,8 +172,8 @@ describe("LinkActionsService", () => {
     await service().delete(await link());
     await undo.notice()!.run!();
     expect(ops.restore).toHaveBeenCalledWith("/v/.trash/Old.md", "/v/Links/Old.md");
-    expect(calls("restore_link_archive")).toEqual([
-      { note: "Links/Old.md", files: [{ file: ".archive/Old.html", name: "Old 2.html" }] },
+    expect(vi.mocked(backend.restoreLinkArchive).mock.calls).toEqual([
+      ["Links/Old.md", [{ file: ".archive/Old.html", name: "Old 2.html" }]],
     ]);
     expect(undo.notice()).toMatchObject({ text: "Restored “Old”", undo: false });
   });
@@ -210,7 +200,7 @@ describe("LinkActionsService", () => {
     ops.trashRestorable.mockRejectedValueOnce(new Error("locked"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await service().delete(await link());
-    expect(calls("trash_link_archive")).toEqual([]);
+    expect(backend.trashLinkArchive).not.toHaveBeenCalled();
     expect(undo.notice()).toBeNull();
     expect(tabs.notice()).toBe("Old was not deleted: locked");
   });
@@ -218,8 +208,10 @@ describe("LinkActionsService", () => {
   it("moves a link into a folder without the dialog", async () => {
     target = "Links/Dev/Old.md";
     await service().move(await link(), "Links/Dev");
-    expect(calls("link_target")).toEqual([
-      expect.objectContaining({ from: "Links/Old.md", folder: "Links/Dev" }),
+    expect(backend.linkTarget).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(backend.linkTarget).mock.calls[0]!.slice(0, 2)).toEqual([
+      "Links/Old.md",
+      "Links/Dev",
     ]);
     expect(service().dialog()).toBeNull();
   });
@@ -251,14 +243,11 @@ describe("LinkActionsService", () => {
 
     it("names the note that cannot be written and changes the others", async () => {
       const items = await two();
-      const answers = vi.mocked(invoke).getMockImplementation()!;
-      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
-        if (
-          command === "replace_text_file" &&
-          (args as { path: string }).path === "/v/Links/Old.md"
-        )
-          throw new Error("changed on disk");
-        return answers(command, args as never);
+      fake.answer({
+        replaceTextFile: async (path, _expected, content) => {
+          if (path === "/v/Links/Old.md") throw new Error("changed on disk");
+          files.set(path, content);
+        },
       });
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       await expect(service().setStatusOf(items, "read")).resolves.toEqual(["Links/Old.md"]);
@@ -448,34 +437,34 @@ describe("LinkActionsService", () => {
   describe("export", () => {
     it("writes all links to the chosen file and counts them", async () => {
       dialog.path = "/out/v links.html";
-      vi.mocked(invoke).mockResolvedValue({ links: 3, skipped: 0 });
+      fake.answer({ exportLinks: async () => ({ links: 3, skipped: 0 }) });
       await service().exportLinks();
       expect(dialog.saved[0]).toMatchObject({
         defaultPath: "v links.html",
         filters: [{ name: "Bookmarks", extensions: ["html"] }],
       });
-      expect(calls("export_links")).toEqual([{ file: "/out/v links.html", collection: null }]);
+      expect(vi.mocked(backend.exportLinks).mock.calls).toEqual([["/out/v links.html", null]]);
       expect(tabs.notice()).toBe("Exported 3 links.");
     });
 
     it("writes only the collection of the menu", async () => {
       dialog.path = "/out/dev.html";
-      vi.mocked(invoke).mockResolvedValue({ links: 1, skipped: 2 });
+      fake.answer({ exportLinks: async () => ({ links: 1, skipped: 2 }) });
       await service().exportLinks("Work/Dev");
-      expect(calls("export_links")).toEqual([{ file: "/out/dev.html", collection: "Work/Dev" }]);
+      expect(vi.mocked(backend.exportLinks).mock.calls).toEqual([["/out/dev.html", "Work/Dev"]]);
       expect(tabs.notice()).toBe("Exported 1 link, 2 without a web address left out.");
     });
 
     it("writes nothing when the save dialog is cancelled", async () => {
       dialog.path = null;
       await service().exportLinks();
-      expect(calls("export_links")).toEqual([]);
+      expect(backend.exportLinks).not.toHaveBeenCalled();
       expect(tabs.notice()).toBeNull();
     });
 
     it("shows the message of a failed export", async () => {
       dialog.path = "/out/x.html";
-      vi.mocked(invoke).mockRejectedValue("disk full");
+      fake.answer({ exportLinks: () => Promise.reject("disk full") });
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       await service().exportLinks();
       expect(tabs.notice()).toBe("The links were not exported: disk full");
@@ -492,12 +481,8 @@ describe("LinkActionsService", () => {
   });
 
   describe("archive again", () => {
-    const answer = (result: () => unknown) => {
-      const before = vi.mocked(invoke).getMockImplementation()!;
-      vi.mocked(invoke).mockImplementation(async (command, args) =>
-        command === "archive_link_again" ? result() : before(command, args),
-      );
-    };
+    const answer = (result: () => string[]) =>
+      fake.answer({ archiveLinkAgain: async () => result() });
 
     it("flushes the open editor, then queues the note", async () => {
       const old = await link();
@@ -510,7 +495,7 @@ describe("LinkActionsService", () => {
       });
       await service().archiveAgain(old);
       expect(order).toEqual(["flush", "queue"]);
-      expect(calls("archive_link_again")).toEqual([{ note: "Links/Old.md" }]);
+      expect(vi.mocked(backend.archiveLinkAgain).mock.calls).toEqual([["Links/Old.md"]]);
       expect(tabs.notice()).toBe("Archiving “Old” again…");
       expect(files.get("/v/Links/Old.md")).toBe(NOTE);
     });
@@ -531,7 +516,7 @@ describe("LinkActionsService", () => {
 
     it("asks for a web address", async () => {
       await service().archiveAgain({ ...(await link()), url: null });
-      expect(calls("archive_link_again")).toEqual([]);
+      expect(backend.archiveLinkAgain).not.toHaveBeenCalled();
       expect(tabs.notice()).toBe("Old has no web address.");
     });
 
@@ -542,7 +527,7 @@ describe("LinkActionsService", () => {
       const command = linkCommands(service()).find((c) => c.id === "archive-link-again")!;
       expect(command.title).toBe("Archive link again");
       await command.run();
-      expect(calls("archive_link_again")).toEqual([{ note: "Links/Old.md" }]);
+      expect(vi.mocked(backend.archiveLinkAgain).mock.calls).toEqual([["Links/Old.md"]]);
       content.set(NOTE.replace("url: https://example.com/a\n", ""));
       expect(command.when!()).toBe(false);
     });
@@ -585,13 +570,9 @@ describe("LinkActionsService", () => {
 
     it("moves in a second step of the palette that lists the collections", async () => {
       openNote(NOTE);
-      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
-        const a = args as Record<string, string>;
-        if (command === "list_folders") return ["Reading", "Reading/Long", "Misc"];
-        if (command === "read_text_file") return files.get(a["path"]!);
-        if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
-        if (command === "link_target") return "Links/Misc/Old.md";
-        return undefined;
+      fake.answer({
+        listFolders: async () => ["Reading", "Reading/Long", "Misc"],
+        linkTarget: async () => "Links/Misc/Old.md",
       });
       await linkCommands(service())
         .find((c) => c.id === "move-link")!

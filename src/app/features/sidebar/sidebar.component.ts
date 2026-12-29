@@ -20,17 +20,11 @@ import { MindMapService } from "../../core/mind-map/mind-map.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { scriptsSupported } from "../../core/scripts/scripts-platform";
 import { ChangesService } from "../../core/git/changes.service";
+import { ReaderTabsService } from "../../core/links/reader-tabs.service";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { GitService } from "../../core/git/git.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import {
-  basename,
-  isBasePath,
-  isEpubPath,
-  isImagePath,
-  isPdfPath,
-  isReaderPath,
-} from "../../core/markdown/paths";
+import { basename, isBasePath, isImagePath, isReaderPath } from "../../core/markdown/paths";
 import { TabsService } from "../../core/tabs/tabs.service";
 import type { FocusKey } from "../../core/workspace/tree-nav";
 import {
@@ -81,6 +75,7 @@ export class SidebarComponent {
   private readonly moveTo = inject(MoveToService);
   private readonly workspaces = inject(WorkspacesService);
   private readonly tabs = inject(TabsService);
+  private readonly readers = inject(ReaderTabsService);
   private readonly bookmarks = inject(BookmarksService);
   private readonly mindMaps = inject(MindMapService);
   private readonly terminal = inject(TerminalService);
@@ -361,10 +356,8 @@ export class SidebarComponent {
     this.selection.set(new Set([path]));
     this.anchor = path;
     try {
-      if (node.filePath && isEpubPath(node.filePath)) {
-        await this.tabs.openEpub(node.filePath);
-      } else if (node.filePath && isPdfPath(node.filePath)) {
-        await this.tabs.openPdf(node.filePath);
+      if (node.filePath && isReaderPath(node.filePath)) {
+        await this.readers.open(node.filePath);
       } else if (node.filePath && isBasePath(node.filePath)) {
         this.tabs.openBase(node.filePath);
       } else if (node.filePath) {

@@ -6,6 +6,31 @@ import { DEMO_PDF } from "../src/demo/nixe/pdf";
 const VAULT = "/fake/Notes";
 export const FAKE_NOTE = `${VAULT}/Home.md`;
 export const FAKE_TEXT = "# Home\n\nA note of the fake vault.\n";
+// A note with a code block of each kind the highlight theme colors: keyword, name, string, comment,
+// and an added line of a diff (#2025).
+export const CODE_NOTE = [
+  "# Code",
+  "",
+  "```ts",
+  "// A comment",
+  'const greeting: string = "hello";',
+  "```",
+  "",
+  "```html",
+  '<div class="note">Text</div>',
+  "```",
+  "",
+  "```diff",
+  "-const old = 1;",
+  "+const updated = 2;",
+  "```",
+  "",
+  "```ini",
+  "[section]",
+  "key = value",
+  "```",
+  "",
+].join("\n");
 
 export const FAKE_VAULT: Record<string, unknown> = {
   read_app_settings: JSON.stringify({ lastFolder: VAULT, recentVaults: [VAULT] }),

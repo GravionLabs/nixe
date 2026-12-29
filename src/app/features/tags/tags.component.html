@@ -1,0 +1,118 @@
+<header>
+  <span i18n="Heading of the tags sidebar@@tags.title">Tags</span>
+</header>
+@switch (tags.state()) {
+  @case ("loading") {
+    <div class="status" role="status">
+      <p i18n="Shown while the index is built@@tags.loading">Indexing the vault…</p>
+      <hx-skeleton width="60%" />
+      <hx-skeleton />
+      <hx-skeleton width="80%" />
+    </div>
+  }
+  @case ("error") {
+    <div class="status actionable">
+      <hx-message severity="error" i18n="Error of the tags sidebar@@tags.failed"
+        >The tags could not be read.</hx-message
+      >
+      <button
+        hx-button
+        type="button"
+        class="retry"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        [loading]="tags.busy()"
+        (click)="tags.retry()"
+      >
+        <ng-container i18n="Button that reads the tags again@@tags.retry">Retry</ng-container>
+      </button>
+    </div>
+  }
+  @case ("ready") {
+    @if (tags.empty()) {
+      <p class="status empty" i18n="Empty state of the tags sidebar@@tags.empty">
+        No tags. Write <code>#tag</code> in a note to add one.
+      </p>
+    } @else {
+      <div class="filters">
+        <hx-select-button
+          class="sort"
+          size="small"
+          ariaLabel="Sort tags"
+          i18n-ariaLabel="Label of the choice of the order of the tags@@tags.sort.aria"
+          optionLabel="label"
+          optionValue="value"
+          [options]="sortOptions"
+          [allowEmpty]="false"
+          [value]="tags.sort()"
+          (valueChange)="tags.setSort($any($event))"
+        />
+        <input
+          hx-input
+          fluid
+          size="small"
+          type="search"
+          class="text-filter"
+          placeholder="Filter tags"
+          i18n-placeholder="Placeholder of the filter of the tags@@tags.filter.text"
+          aria-label="Filter tags by name"
+          i18n-aria-label="Label of the filter of the tags@@tags.filter.text.aria"
+          [value]="tags.text()"
+          (input)="tags.text.set($any($event.target).value)"
+          (keydown)="onFilterKey($event)"
+        />
+      </div>
+      @if (tags.rows().length === 0) {
+        <p class="status no-match" role="status" i18n="No tag matches the filter@@tags.filter.none">
+          No tags match the filter.
+        </p>
+      }
+      <hx-list>
+        <ul class="tree" role="tree" aria-label="Tags" i18n-aria-label="@@tags.tree.aria">
+          @for (node of tags.rows(); track node.key) {
+            @let open = tags.open().has(node.key);
+            <li
+              role="treeitem"
+              [attr.aria-label]="label(node)"
+              [attr.aria-level]="node.level"
+              [attr.aria-expanded]="node.children.length > 0 ? open : null"
+              aria-selected="false"
+            >
+              @if (node.children.length > 0) {
+                <button
+                  hx-button
+                  variant="text"
+                  severity="secondary"
+                  size="small"
+                  type="button"
+                  class="fold"
+                  tabindex="-1"
+                  [style.left.px]="2 + (node.level - 1) * 12"
+                  [disabled]="tags.filtering()"
+                  [attr.aria-label]="foldLabel(node)"
+                  (click)="tags.toggle(node.key)"
+                >
+                  {{ open ? "▾" : "▸" }}
+                </button>
+              }
+              <button
+                hx-list-row
+                type="button"
+                class="tag"
+                [style.--depth]="node.level - 1"
+                [attr.aria-label]="label(node)"
+                [attr.title]="label(node)"
+                (click)="tags.openSearch(node.tag, $event.ctrlKey || $event.metaKey)"
+                (keydown)="onKey($event, node)"
+              >
+                <span class="hx-list-row-label">{{ node.name }}</span>
+                <span class="total">{{ node.total }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      </hx-list>
+    }
+  }
+}

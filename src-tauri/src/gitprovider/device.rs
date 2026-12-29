@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
-use super::{is_allowed_https, GitProvider, CANCELLED};
+use super::{GitProvider, Hosts, CANCELLED};
 use crate::credentials::host_of;
 
 /// Prefix of the error of a host without a client id; the host follows.
@@ -101,6 +101,8 @@ struct TokenAnswer {
 /// GitHub (or GitHub Enterprise Server) through the OAuth device flow.
 pub struct DeviceFlow<H: DeviceHttp, O: Fn(&str)> {
     host: String,
+    /// The hosts the sign-in was started with.
+    hosts: Hosts,
     /// `None` for an Enterprise host whose client id is not set.
     client_id: Option<String>,
     http: H,
@@ -110,10 +112,11 @@ pub struct DeviceFlow<H: DeviceHttp, O: Fn(&str)> {
 }
 
 impl<H: DeviceHttp, O: Fn(&str)> DeviceFlow<H, O> {
-    pub fn new(host: &str, client_id: Option<String>, http: H, open: O) -> Self {
+    pub fn new(host: &str, hosts: &Hosts, http: H, open: O) -> Self {
         Self {
             host: host.to_owned(),
-            client_id,
+            hosts: hosts.clone(),
+            client_id: hosts.client_id_for(host),
             http,
             open,
             token: RefCell::new(None),
@@ -133,7 +136,8 @@ impl<H: DeviceHttp, O: Fn(&str)> DeviceFlow<H, O> {
             serde_json::from_str(&reply.body).map_err(|_| UNEXPECTED.to_owned())?;
         // The page opens in the browser: only a page of the host itself.
         let uri = &code.verification_uri;
-        if !is_allowed_https(uri) || host_of(uri).as_deref() != Some(self.host.as_str()) {
+        if !self.hosts.is_allowed_https(uri) || host_of(uri).as_deref() != Some(self.host.as_str())
+        {
             return Err(UNEXPECTED.to_owned());
         }
         Ok(code)
@@ -239,10 +243,7 @@ impl<H: DeviceHttp, O: Fn(&str)> GitProvider for DeviceFlow<H, O> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{
-        choose, client_id_for, set_client_id, set_extra_hosts, sign_in, SignInOutcome,
-        GITHUB_CLIENT_ID, HOSTS_LOCK,
-    };
+    use super::super::{choose, sign_in, SignInOutcome, Tokens, GITHUB_CLIENT_ID};
     use super::*;
     use crate::credentials::{MemoryStore, TokenStore};
     use std::collections::VecDeque;
@@ -313,16 +314,19 @@ mod tests {
         opened: Vec<String>,
     }
 
-    fn run_on(host: &str, client_id: Option<&str>, http: &FakeHttp) -> Run {
+    fn run_on(host: &str, hosts: &Hosts, http: &FakeHttp) -> Run {
         let opened = RefCell::new(Vec::new());
         let mut codes = Vec::new();
         let store = MemoryStore::default();
-        let provider = DeviceFlow::new(host, client_id.map(str::to_owned), http, |u: &str| {
+        let provider = DeviceFlow::new(host, hosts, http, |u: &str| {
             opened.borrow_mut().push(u.to_owned())
         });
         let result = sign_in(
             &provider,
-            &store,
+            Tokens {
+                hosts,
+                store: &store,
+            },
             &mut |c| codes.push(c.to_owned()),
             &AtomicBool::new(false),
         );
@@ -336,7 +340,7 @@ mod tests {
     }
 
     fn run(http: &FakeHttp) -> Run {
-        run_on("github.com", Some("client-t354"), http)
+        run_on("github.com", &Hosts::default(), http)
     }
 
     fn assert_fails(http: &FakeHttp, message: &str) {
@@ -362,13 +366,13 @@ mod tests {
         assert_eq!(calls[0].0, "https://github.com/login/device/code");
         assert_eq!(
             calls[0].1,
-            [pair("client_id", "client-t354"), pair("scope", "repo")]
+            [pair("client_id", GITHUB_CLIENT_ID), pair("scope", "repo")]
         );
         assert_eq!(calls[1].0, "https://github.com/login/oauth/access_token");
         assert_eq!(
             calls[1].1,
             [
-                pair("client_id", "client-t354"),
+                pair("client_id", GITHUB_CLIENT_ID),
                 pair("device_code", "dev-t354"),
                 pair("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
             ]
@@ -455,41 +459,30 @@ mod tests {
 
     #[test]
     fn a_host_that_is_not_configured_is_never_called() {
-        let _guard = HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        set_extra_hosts(&[]);
         let http = FakeHttp::ok(&[]);
-        let r = run_on("ghe.example.com", Some("client"), &http);
-        assert!(r.result.is_err());
+        let r = run_on("ghe.example.com", &Hosts::new(&[], "client"), &http);
+        assert_eq!(r.result, Err("this host is not configured".into()));
         assert!(http.calls.borrow().is_empty());
     }
 
     #[test]
     fn an_enterprise_host_uses_its_own_client_id() {
-        let _guard = HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        set_extra_hosts(&["ghe.example.com".into()]);
-        set_client_id(" ");
-        assert_eq!(client_id_for("github.com").unwrap(), GITHUB_CLIENT_ID);
-        assert_eq!(client_id_for("ghe.example.com"), None);
+        let hosts = |id: &str| Hosts::new(&["ghe.example.com".into()], id);
         let http = FakeHttp::ok(&[]);
-        let r = run_on("ghe.example.com", None, &http);
+        let r = run_on("ghe.example.com", &hosts(""), &http);
         assert_eq!(r.result, Err("client-id-missing:ghe.example.com".into()));
         assert!(http.calls.borrow().is_empty());
 
-        set_client_id(" ghe-client-t354 ");
-        assert_eq!(client_id_for("github.com").unwrap(), GITHUB_CLIENT_ID);
-        let id = client_id_for("ghe.example.com");
-        assert_eq!(id.as_deref(), Some("ghe-client-t354"));
         let code = CODE.replace("github.com", "ghe.example.com");
         let http = FakeHttp::ok(&[&code, SUCCESS]);
-        let r = run_on("ghe.example.com", id.as_deref(), &http);
+        let r = run_on("ghe.example.com", &hosts("ghe-client-t354"), &http);
         assert_eq!(r.stored.as_deref(), Some("tok-t354"));
-        assert!(http
-            .calls
-            .borrow()
-            .iter()
-            .all(|(url, _)| url.starts_with("https://ghe.example.com/")));
-        set_client_id("");
-        set_extra_hosts(&[]);
+        let calls = http.calls.borrow();
+        assert_eq!(calls.len(), 2);
+        for (url, form) in calls.iter() {
+            assert!(url.starts_with("https://ghe.example.com/"), "{url}");
+            assert_eq!(form[0], pair("client_id", "ghe-client-t354"));
+        }
     }
 
     #[test]
@@ -516,7 +509,7 @@ mod tests {
             }
         }
         let http = FakeHttp::ok(&[]);
-        let device = DeviceFlow::new("github.com", None, &http, |_: &str| {});
+        let device = DeviceFlow::new("github.com", &Hosts::default(), &http, |_: &str| {});
         assert_eq!(choose(&Gh(true), &device).id(), "gh");
         assert_eq!(choose(&Gh(false), &device).id(), "device-flow");
     }
@@ -533,7 +526,7 @@ mod tests {
         .result
         .unwrap_err();
         assert!(crate::logging::capture::contains("sign-in: device-flow"));
-        for secret in ["tok-t354", "dev-t354", "WXYZ-0354", "client-t354"] {
+        for secret in ["tok-t354", "dev-t354", "WXYZ-0354", GITHUB_CLIENT_ID] {
             assert!(
                 !crate::logging::capture::contains(secret),
                 "{secret} was logged"

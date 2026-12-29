@@ -228,6 +228,47 @@ mod tests {
         assert!(note_file_name("x#y").is_err());
     }
 
+    #[test]
+    fn a_folder_outside_the_vault_is_refused() {
+        let base = TestDir::new("nixe-cli-folder-");
+        let root = base.join("vault");
+        std::fs::create_dir_all(&root).unwrap();
+        for bad in ["../out", "a/../../out", "/tmp", "C:\\x"] {
+            let err = String::from(folder_path(&root, bad).unwrap_err());
+            assert!(err.contains("outside the vault"), "{bad}: {err}");
+        }
+        assert!(!base.join("out").exists());
+        assert_eq!(folder_path(&root, "x/y/").unwrap(), root.join("x/y"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_behind_a_symlink_out_of_the_vault_is_refused() {
+        let base = TestDir::new("nixe-cli-folder-link-");
+        let (root, outside) = (base.join("vault"), base.join("outside"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+        assert!(folder_path(&root, "link").is_err());
+        assert!(folder_path(&root, "link/new").is_err());
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_note_to_append_to_must_lie_in_the_vault() {
+        let root = TestDir::new("nixe-cli-append-out-");
+        let req = Request {
+            positional: &[],
+            folder: None,
+            open: false,
+            inbox: false,
+        };
+        for bad in ["../evil", "/tmp/evil.md", "a/../../evil", "\\evil"] {
+            let err = String::from(existing_or_new(bad, &req, &root, &root).unwrap_err());
+            assert!(err.contains("outside the vault"), "{bad}: {err}");
+        }
+    }
+
     /// Runs `append` to `Log.md` while another writer saves it after each of the first `saves`
     /// reads; returns the result, the note and the number of reads.
     fn append_with_writes_in_between(saves: usize) -> (Result<PathBuf, CliError>, String, usize) {

@@ -92,11 +92,6 @@ describe("DemoVault", () => {
     expect(v.resolve("Missing")).toBeNull();
   });
 
-  it("counts the tags once per note", () => {
-    const tags = vault().tags();
-    expect(tags.find((t) => t.tag === "project")).toEqual({ tag: "project", count: 2 });
-  });
-
   it("lists the properties with counts and types, and their values", () => {
     const v = new DemoVault(
       VAULT,

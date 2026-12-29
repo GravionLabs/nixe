@@ -22,7 +22,7 @@ Point at a folder to see its role. To take a role away, open the same dialog and
 | Role | What belongs there | Used by |
 |---|---|---|
 | `inbox` | New notes and captures | New notes, capture, the inbox skill |
-| `journal` | The daily notes | Daily notes, weekly review |
+| `journal` | The daily, weekly and monthly notes | Daily notes, `nixe weekly`, `nixe monthly`, weekly review |
 | `templates` | Note templates | Templates, every skill that writes a note |
 | `attachments` | Images and files that notes embed. Not the inbox | Pasted and dropped files |
 | `projects` | Notes of projects | The vault skills |
@@ -57,6 +57,8 @@ Run the command **Edit vault configuration…**, or press that button under **Se
 | **File roles** | Single files with a role, for example the profile note of the vault. **Add file role** adds one |
 | **Language and notes** | **Language** of the notes (`en`, `de`, …), **Folder of new notes**, **Template folder** |
 | **Daily notes** | **Folder of daily notes**, **Format of daily notes** such as `YYYY-MM-DD`, **Template of daily notes** |
+| **Weekly notes** | **Folder of weekly notes**, **Format of weekly notes** such as `gggg-[W]ww` (the default; `GGGG-[W]WW` starts the week on Monday), **Template of weekly notes** |
+| **Monthly notes** | **Folder of monthly notes**, **Format of monthly notes** such as `YYYY-MM` (the default), **Template of monthly notes** |
 
 A folder or file field suggests what the vault has as you type.
 
@@ -96,6 +98,7 @@ The configuration is the file `.nixe/config.json` in the vault. It is part of th
 | `folders` | The folder roles. A role is a folder name, or `path` and `description` |
 | `files` | The file roles |
 | `newNotes`, `templates`, `daily` | Folders and format; without them the roles `inbox`, `templates` and `journal` decide |
+| `weekly`, `monthly` | `folder`, `format` and `template` of the notes of [`nixe weekly` and `nixe monthly`](./command-line). Without a folder the role `journal` decides; the names are like `2026-W10` and `2026-03`. The week starts on Sunday, in a German vault on Monday, and with `GGGG-[W]WW` as the format on Monday in every language |
 | `newNotes` → `location` | `current` puts a new note into the folder of the note you are in; `folder` (the default) uses `newNotes.folder` or the role `inbox` |
 | `newNotes` → `linkFormat` | How new links and the links a rename rewrites name their note: `shortest` (default), `relative` or `absolute` |
 | `attachments` → `folder` | Where pasted and dropped files go: a folder, or `./` for the folder of the note and `./sub` for a subfolder of it. Wins over the role `attachments` |
@@ -106,7 +109,7 @@ Keys Nixe does not know stay in the file when it saves.
 
 ## Coming from Obsidian
 
-When you open a folder that has `.obsidian/` but no `.nixe/config.json`, Nixe copies what it can use once: the folder of new notes (or that they go next to the current note), the link format, the attachment folder, the template folder, the daily notes and the bookmarks. A message says what it imported. The new files show up in your next Git commit.
+When you open a folder that has `.obsidian/` but no `.nixe/config.json`, Nixe copies what it can use once: the folder of new notes (or that they go next to the current note), the link format, the attachment folder, the template folder, the daily notes, the weekly and monthly notes of the plugin Periodic Notes and the bookmarks. A message says what it imported. The new files show up in your next Git commit.
 
 A `.nixe/config.json` from an older Nixe (`schemaVersion` 1) gets the link format, "next to the current note" and an attachment folder next to the note from `.obsidian/app.json` once, where it does not set them yet; then it says `schemaVersion: 2`.
 

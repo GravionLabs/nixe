@@ -8,6 +8,7 @@ import { EditorService } from "../editor/editor.service";
 import type { TagCount } from "../file/backend";
 import { backend } from "../file/backend";
 import { SearchService } from "../index/search.service";
+import { ReaderTabsService } from "../links/reader-tabs.service";
 import { isPdfPath, joinPath } from "../markdown/paths";
 import { OutlineService } from "../outline/outline.service";
 import { ShellService } from "../shell/shell.service";
@@ -114,6 +115,7 @@ export class PaletteService {
   private readonly doc = inject(DocumentService);
   private readonly editor = inject(EditorService);
   private readonly tabs = inject(TabsService);
+  private readonly readers = inject(ReaderTabsService);
   private readonly ops = inject(VaultOpsService);
   private readonly search = inject(SearchService);
   private readonly shell = inject(ShellService);
@@ -361,7 +363,7 @@ export class PaletteService {
         if (!root) return;
         this.close();
         const path = joinPath(root, item.match.entry.path);
-        if (isPdfPath(path)) await this.tabs.openPdf(path);
+        if (isPdfPath(path)) await this.readers.open(path);
         else if (newTab) await this.tabs.openInNewTab(path);
         else await this.tabs.openPreview(path);
         return;
