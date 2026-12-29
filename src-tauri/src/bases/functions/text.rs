@@ -37,7 +37,6 @@ pub(super) fn string_method(
             .collect()
     };
     let first = || texts().map(|t| t.first().copied().unwrap_or_default());
-    let optional = || args.get(1).filter(|a| **a != Value::Null);
     let result = match method {
         Method::Contains => Value::Bool(text.contains(first()?)),
         Method::ContainsAll => Value::Bool(texts()?.iter().all(|t| text.contains(t))),
@@ -83,15 +82,7 @@ pub(super) fn string_method(
         }
         Method::Split => {
             let separator = first()?;
-            let limit = match optional() {
-                Some(value) => whole(method, value)?,
-                None => f64::INFINITY,
-            };
-            if limit < 0.0 {
-                return Err("`split` takes a limit of 0 or more".into());
-            }
-            // A float beyond the range becomes the largest number.
-            let limit = limit as usize;
+            let limit = split_limit(args.get(1).unwrap_or(&Value::Null))?;
             let part = |s: &str| Ok(Value::Text(s.to_string()));
             return if separator.is_empty() {
                 // Every character on its own.
@@ -107,6 +98,19 @@ pub(super) fn string_method(
         _ => Value::Null,
     };
     bounded(result)
+}
+
+/// The most parts `split` gives; without a value all of them.
+pub(super) fn split_limit(value: &Value) -> Result<usize, String> {
+    let limit = match value {
+        Value::Null => f64::INFINITY,
+        value => whole(Method::Split, value)?,
+    };
+    if limit < 0.0 {
+        return Err("`split` takes a limit of 0 or more".into());
+    }
+    // A float beyond the range becomes the largest number.
+    Ok(limit as usize)
 }
 
 /// Every word with a capital first letter and the rest in lower case.

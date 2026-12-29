@@ -1,5 +1,5 @@
 //! The list functions `filter`, `map` and `reduce`: the item their expression runs on, and the
-//! bound on the work they do in a query.
+//! bound on the work they and the regular expressions do in a query.
 
 use std::cell::Cell;
 
@@ -9,10 +9,11 @@ use super::{Context, Value};
 use crate::index::read::NoteFile;
 
 /// Most work inside the list functions of one query: each value that is evaluated there counts 1
-/// plus its size, a search or a read of the note also the entries it looks through.
+/// plus its size, a search or a read of the note also the entries it looks through. A
+/// regular expression counts the text it searches (`regex`), also outside of the list functions.
 const MAX_WORK: usize = 50_000_000;
 
-/// The work the list functions of a query have left; one for all its notes.
+/// The work the list functions and patterns of a query have left; one for all its notes.
 #[derive(Debug)]
 pub struct Work {
     left: Cell<usize>,
@@ -25,12 +26,13 @@ impl Work {
         }
     }
 
-    /// Once it is used up, every further list function with an item fails at once.
-    fn take(&self, units: usize) -> Result<(), String> {
+    /// Once it is used up, every further list function with an item and every further pattern fails
+    /// at once. `what` takes too long.
+    pub(super) fn take(&self, units: usize, what: &str) -> Result<(), String> {
         let left = self.left.get().checked_sub(units);
         self.left.set(left.unwrap_or(0));
         left.map(|_| ())
-            .ok_or_else(|| "the list functions take too long".into())
+            .ok_or_else(|| format!("the {what} take too long"))
     }
 }
 
@@ -49,7 +51,7 @@ impl Context<'_> {
     /// Counts `units` of work; outside of the list functions nothing is counted.
     pub(super) fn charge(&self, units: usize) -> Result<(), String> {
         if self.in_list_function() {
-            self.work.take(units)?;
+            self.work.take(units, "list functions")?;
         }
         Ok(())
     }

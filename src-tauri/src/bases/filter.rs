@@ -34,7 +34,7 @@ fn filter(value: &Value, depth: usize, formulas: &Formulas) -> Result<Filter, St
         return Err("the groups are nested too deeply.".into());
     }
     match value {
-        Value::String(source) => expr::parse(source)
+        Value::String(source) => expr::parse(source, &formulas.patterns)
             .and_then(|expr| {
                 formulas.check(&expr)?;
                 Ok(Filter::Expr(expr, source.clone()))

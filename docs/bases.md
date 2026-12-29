@@ -677,6 +677,8 @@ An entry is a text. Quote an expression that YAML would read as something else: 
 
 - Literals: text in `"…"` or `'…'` (`\` escapes the next character, `\n` and `\t` are a line break
   and a tab), numbers (`3`, `1.5`), `true`, `false`, lists (`[1, "a"]`).
+- [Regular expressions](#regular-expressions): `/pattern/flags`, only as an argument of `replace` and
+  `split` and before `.matches(…)`.
 - Note properties: `status`, `note.status`, `note["my status"]`; the name ignores case. A name with
   spaces or `-` needs the bracket form. A property written as `YYYY-MM-DD`, optionally with a time,
   is a [date](#dates-and-durations).
@@ -770,9 +772,10 @@ negative (`(-5).abs()`).
 | `s.isEmpty()` | Whether there is no text: empty or no value |
 | `s.lower()`, `s.title()` | In lower case; every word with a capital first letter and the rest lower |
 | `s.trim()`, `s.reverse()` | Without white space at both ends; backwards |
-| `s.replace(a, b)` | Every `a` replaced by `b` |
+| `/a/.matches(s)` | Whether the [regular expression](#regular-expressions) matches somewhere in `s` |
+| `s.replace(a, b)` | Every `a` replaced by `b`; `a` can be a [regular expression](#regular-expressions) |
 | `s.slice(start, [end])` | The characters from `start` (counted from 0) up to before `end`; a negative position counts from the end |
-| `s.split(separator, [n])` | The parts between the separator, at most the first `n`; an empty separator splits into characters |
+| `s.split(separator, [n])` | The parts between the separator, at most the first `n`; an empty separator splits into characters. The separator can be a [regular expression](#regular-expressions) |
 | `s.repeat(n)` | `s`, `n` times |
 
 | Number | Value |
@@ -844,6 +847,7 @@ formulas:
   `containsAny`. Beyond the limit a cell, the filter or the sort shows the error `the list functions take
   too long`; all further list functions of the query then fail as well. A sort by a click on a column
   is evaluated after the filters and the saved sort, so it never makes these fail.
+  [Regular expressions](#limits-of-regular-expressions) take from the same amount.
 
 - On a missing value, or with a missing argument, a function has no value. Exceptions: `isTruthy` is
   false, `isEmpty` true, `isType("null")` true, `toString` empty, `list` empty, and `if` takes a
@@ -852,6 +856,56 @@ formulas:
   `contains` on a date) is an error, as is an argument of the wrong type and a result of more than 100 000
   characters and items together. Guard a property of mixed types with `isType`:
   `if(rating.isType("number"), rating.round())`.
+
+#### Regular expressions
+
+A regular expression is written as in JavaScript, `/pattern/flags`:
+
+```yaml
+filters: '/^\d{4}-\d{2}/.matches(file.name)'
+formulas:
+  dashes: 'title.replace(/[:;]/g, "-")'
+  swapped: 'author.replace(/(\w+) (\w+)/, "$2, $1")'
+  parts: "path.split(/[,;] */)"
+```
+
+It has three places: `/a/.matches(text)`, `text.replace(/a/, b)` and `text.split(/a/, [n])`. Anywhere
+else, for example as a column or an argument of `contains`, it is an error. Quote the expression with
+`'…'` in YAML: in `"…"` every `\` has to be doubled. A `/` starts a pattern where a value is expected;
+after a value (`a / b`, `(a + b) / 2`) it divides. Inside the pattern `/` is written `\/` or `[/]`.
+
+| Flag | Meaning |
+| --- | --- |
+| `g` | `replace` replaces every match, without it the first one; it changes nothing for the others |
+| `i` | Upper and lower case are the same, compared as with the flag `u` |
+| `m` | `^` and `$` also match at the start and end of a line |
+| `s` | `.` also matches a line break |
+| `u` | `\p{…}` works (`/\p{L}+/u`), and unknown escapes are errors |
+
+- `\d`, `\w` and `\b` mean the ASCII characters: `ä` is no `\w`. Use `\p{L}` with `u` for every letter.
+  A character beyond the ASCII ones always counts as one, also without `u`.
+- In a replacement `$1` to `$99` are the groups, `$&` is the whole match and `$$` a `$`; `$1st` is the
+  first group and `st`. Any other `$`, also one of a group that does not exist, stays as it is written
+  (`$<name>` too).
+- `split` puts what the groups of the separator matched between the parts, as in JavaScript.
+- **Different from Obsidian**: look-ahead (`(?=…)`, `(?!…)`), look-behind (`(?<=…)`, `(?<!…)`) and
+  references to a group inside the pattern (`\1`, `\k<name>`) are errors. They need an engine whose
+  search can take exponential time; the one used here reads a text in linear time, so a pattern such as
+  `/(a+)+$/` ends as well. Flags inside the pattern (`(?i:…)`) are not supported either.
+
+##### Limits of regular expressions
+
+- A pattern has at most 1000 bytes and compiles to at most 512 KiB (`a{100000}` is too large), the text
+  at most 100 000 bytes. A base has at most 1000 patterns; large ones count up to 16 times.
+- The searched text counts for the 50 000 000 units of work of a query, the same ones as for the
+  [list functions](#expressions-for-each-item): each byte 1 with a pattern that compiles to at most
+  4 KiB, and twice as much with every doubling of that size, up to 128. `\p{L}` alone compiles to
+  more than 32 KiB, so each byte counts 16.
+- Every further search in the same text (`g`, `split`) counts the whole rest of the text again,
+  because it may have to read it again. Replacing each of 9000 characters is possible,
+  each of 100 000 is not.
+- Beyond the limit the error is `the regular expressions take too long`; all further patterns and list
+  functions of the query then fail as well.
 
 #### Dates and durations
 
@@ -935,7 +989,7 @@ silently sorted or cut wrongly:
 - `summaries` of the base and of the view
 - columns of unknown `file.` fields, and a `sort`, `groupBy` or `image` by one
 
-In filters and formulas, access to an item or a field (`x[0]`, `value.name`), other functions (`html`, `image`, `icon`, `random`, object functions), regular expressions and other fields of values
+In filters and formulas, access to an item or a field (`x[0]`, `value.name`), other functions (`html`, `image`, `icon`, `random`, object functions), look-around in [regular expressions](#regular-expressions) and other fields of values
 are not supported: they are [errors](#errors).
 
 Other keys are ignored. Other view types, a form that changes the definition (only its
@@ -1034,8 +1088,9 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `result.rs`, `cell.rs` | the answer types, the cells |
 | `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs` | the file, its filters, its formulas, the settings of a cards and a list view |
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
-| `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on their work (`scope.rs`) |
-| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones and those of a text, a list, a number and a date |
+| `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on the work of a query (`scope.rs`), the functions with a pattern (`search.rs`) |
+| `regex.rs`, `regex/` | regular expressions: the limits, the search, the translation of the JavaScript syntax (`translate.rs`); the only place that uses the crate `regex` |
+| `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones and those of a text, a list, a number, a date and a pattern |
 | `date.rs`, `error.rs` | dates and durations, the errors |
 
 An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
@@ -1046,6 +1101,6 @@ The YAML of a base tab lives in the `BaseSourceService` of the tab (`core/editor
 one per tab like its document and editor services): it reads the file, saves with the `AutoSaver` and
 `ExternalChangeTracker` of the note editor (`core/editor/editor-core.ts`) and writes with
 `replace_text_file`. `BaseSourceComponent` (`features/bases/base-source.component.ts`) is the
-CodeMirror editor, with the completion and the linter of `base-completion.ts` (pure functions over the text, with the names inside a list function from `base-list-names.ts`; the property names come from the command `properties`). A vault change makes the tab read the file again (`checkDisk`). The write
+CodeMirror editor, with the completion and the linter of `base-completion.ts` (pure functions over the text, with the names inside a list function from `base-list-names.ts` and the patterns from `base-patterns.ts`; the property names come from the command `properties`). A vault change makes the tab read the file again (`checkDisk`). The write
 commands accept a `.base` file only below the vault root (`editor_write_root` in
 `src-tauri/src/write.rs`); the other writers (CLI, capture, daily notes) still write notes only.
