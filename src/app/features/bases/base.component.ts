@@ -23,6 +23,7 @@ import {
 
 import { OpenerService } from "../../core/dialog/opener.service";
 import { BASE_BLOCK } from "./base-block";
+import { BaseCardMoves } from "./base-card-moves";
 import { BaseCardsComponent } from "./base-cards.component";
 import { BaseCellEdits } from "./base-cell-edits";
 import { BaseColumnArrange } from "./base-column-arrange";
@@ -32,6 +33,7 @@ import { BaseEmbed } from "./base-embed";
 import { baseFilters, baseFormulas, baseSort } from "./base-edit-read";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { BaseFiltering } from "./base-filtering";
+import { BaseGroupPicker } from "./base-group-picker";
 import { BaseKanbanComponent } from "./base-kanban.component";
 import { BaseLinks } from "./base-links";
 import { BaseListComponent } from "./base-list.component";
@@ -59,6 +61,7 @@ import { basename, joinPath } from "../../core/markdown/paths";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
+import { VaultUndoService } from "../../core/workspace/vault-undo.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 
 /**
@@ -180,6 +183,7 @@ export class BaseComponent {
   private readonly writer = new BaseWriter(() => this.file(), this.source);
   protected readonly columnFailure = this.writer.columnFailure;
   protected readonly picker = new BaseColumnPicker(this.result, this.active, this.writer);
+  protected readonly groupPicker = new BaseGroupPicker(this.picker, this.active, this.writer);
   protected readonly filtering = new BaseFiltering(
     () => this.workspace.vaultRoot(),
     this.active,
@@ -221,6 +225,15 @@ export class BaseComponent {
     this.tabs.notice,
     () => this.forget(),
   );
+  protected readonly cardMoves = new BaseCardMoves({
+    result: this.result,
+    editable: !this.block || !!this.block.editable,
+    vaultRoot: () => this.workspace.vaultRoot(),
+    notes: this.notes,
+    notice: this.tabs.notice,
+    undoNotice: inject(VaultUndoService).notice,
+    forget: () => this.forget(),
+  });
   protected readonly noteNaming = new BaseNoteNaming(
     () => this.file(),
     () => this.workspace.vaultRoot(),
@@ -248,7 +261,7 @@ export class BaseComponent {
   protected readonly summaries = computed(() => viewSummaries(this.result()?.summaries));
   protected readonly labels = computed(() => (this.result()?.columns ?? []).map((c) => c.label));
   protected readonly rows = computed<ViewRow[]>(() => {
-    const result = this.result();
+    const result = this.cardMoves.shown();
     if (!result) return [];
     // The reading view shows the values; they are edited in a base tab or the live preview.
     const readOnly = this.block !== null && !this.block.editable;
@@ -357,6 +370,7 @@ export class BaseComponent {
       this.result.set(null);
       this.error.set(null);
       this.cellEdits.clear();
+      this.cardMoves.clear();
       this.views.set([]);
       this.active.set(null);
       this.filtering.filters.set({ base: undefined, view: undefined });
@@ -426,11 +440,13 @@ export class BaseComponent {
         this.keep(key);
         return;
       }
+      const asked = this.cardMoves.asked();
       const result = await backend.baseQuery(source, index, sort, path.slice(prefix.length));
       if (request !== this.request) return;
       this.covers.reset();
       this.result.set(result);
       this.cellEdits.dropWritten();
+      this.cardMoves.answered(asked);
       this.error.set(null);
       this.keep(key);
     } catch (err) {

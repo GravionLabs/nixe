@@ -94,16 +94,17 @@ While typing, the editor completes and checks the YAML (`features/bases/base-com
 
 - Completion (after a character, or Ctrl+Space) offers the keys of a base and of a view (`filters`,
   `formulas`, `properties`, `views`, `type`, `name`, `order`, `sort`, `groupBy`, …), the values of `type`, `markers` and the like, the property
-  names of the vault and the `file.` fields in `order` and in expressions, the built-in
-  [summary names](#summaries) for a property below `summaries` of a view, and the functions with their signature
+  names of the vault and the `file.` fields in `order` and in expressions, the
+  [summary names](#summaries) (those of the base and the built-in ones) for a property below `summaries` of a view,
+  `values` in a [summary of the base](#summaries-of-your-own), and the functions with their signature
   (`file.hasTag("a", "b")`, `if(condition, then, [else])`, and after a dot the functions of a value). Inside `filter`, `map` and `reduce`
   it offers [`value`, `index` and `acc`](#expressions-for-each-item). In an
   expression a name with spaces is inserted as `note["name"]`. Nothing is offered inside a comment or for the name of a formula.
-- A moment after typing stops, invalid YAML and an unknown function in `filters` or `formulas` are underlined as errors at
+- A moment after typing stops, invalid YAML and an unknown function in `filters`, `formulas` or `summaries` of the base are underlined as errors at
   their place, with the message on hover. The first problem, an error before a warning, is also written with its line
   below the editor.
 - Parts that are read but not applied ([Not supported yet](#not-supported-yet)) are underlined as a warning:
-  `summaries` of the base and a column of an unknown `file.` field. Other [errors](#errors) of the view, such as a syntax error inside
+  a column of an unknown `file.` field. Other [errors](#errors) of the view, such as a syntax error inside
   an expression, show only in the view.
 - The check does not change the text: what is typed is saved as typed.
 
@@ -525,7 +526,8 @@ a choice of the moment: it is not written, and switching the view drops it.
 
 ## Summaries
 
-`summaries` of a table view maps a property to the name of a built-in summary. The table shows the
+`summaries` of a table view maps a property to the name of a summary: a built-in one or
+[one of the base](#summaries-of-your-own). The table shows the
 name and the value below the column of that property, in a footer. A property is written like an
 entry of `order`, with or without `note.`; of two entries for one column the first counts. A
 property without a column is ignored, and so is `summaries` in other view types.
@@ -554,18 +556,50 @@ A summary is computed over the rows that are shown, after the filters, `groupOrd
 In a grouped table each group heading also shows the summaries of its rows; the footer stays over
 all rows. The number, date and checkbox summaries leave values of another type out (a text that
 looks like a number or a date is a text). Without a value that fits, the summary is empty; so is
-every summary without rows. When a formula fails in a row, the summary of its column shows that
+every built-in summary without rows. When a formula fails in a row, the summary of its column shows that
 error.
 
-A name that is not built in is named as [not supported](#not-supported-yet)
-(`summary <name> of <property>`), the other summaries show. `summaries` that does not map
-properties to names is an [error](#errors) of the view. The `summaries` of the base, which define
-summaries of your own, are not applied yet.
+A name that is neither built in nor defined in the base is named as
+[not supported](#not-supported-yet) (`summary <name> of <property>`), the other summaries show.
+`summaries` of a view that does not map properties to names is an [error](#errors) of the view.
+
+### Summaries of your own
+
+`summaries` of the base maps names to [expressions](#expressions) over `values`, the list of the
+values of the column. A view uses them by name like the built-in ones, and a name of the base wins
+over the built-in one of the same name.
+
+```yaml
+summaries:
+  customAverage: 'values.mean().round(3)'
+  missing: 'values.filter(value.isType("null")).length'
+views:
+  - type: table
+    order: [file.name, rating, finished]
+    summaries:
+      rating: customAverage
+      finished: missing
+```
+
+- `values` holds one value per shown row, also the missing ones (`null`); in a group heading those
+  of the rows of the group. Elsewhere `values` is a property of the note.
+- A summary reads no note: a property, a `file.` field, `this` and `formula.` are errors that name
+  them.
+- The [list functions](#functions) work on `values`, among them `mean()`, `sum()`, `min()`,
+  `max()`, `median()`, `stddev()`, `earliest()` and `latest()`.
+- A syntax error or a failure shows as an error in the cells of that summary; the table shows. A
+  definition that no column uses does no harm. `summaries` of the base that is not a mapping is an
+  [error](#errors).
+- `values` may hold 2 000 000 characters and items together, more than the
+  [limit of a value](#functions) of one note; a larger column shows an error in the summary cell.
+  A function that gives a list (`filter`, `map`, `sort`, `unique`, …) keeps the limit of a value,
+  and the results of all summaries of the base in one table are limited to 10 000 000. The work of
+  the list functions counts towards the [bound of the query](#expressions-for-each-item).
 
 ## Editing cells
 
 In a table (in the tab of a `.base` file and in the [live preview](#in-the-live-preview)), a cell
-of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards), [lists](#list), [boards](#kanban) and every cell of a file that is no note.
+of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards), [lists](#list), the values on a [board](#kanban) (a card is [moved](#moving-a-card) there) and every cell of a file that is no note.
 
 A click on a cell shows its input; a checkbox is switched at once. Enter or leaving the cell takes
 the value, Escape drops it.
@@ -904,13 +938,14 @@ The numbers are not meant for security.
 | `l.unique()` | Without repeated items; the first one stays |
 | `l.sort()` | Smallest first. Items of different types are grouped: booleans, numbers, dates, durations, texts (also [HTML](#html), by its source, and [images](#images), by their path or address), links, lists and mappings, missing values |
 | `l.reverse()` | Backwards |
+| `l.mean()`, `l.sum()`, `l.min()`, `l.max()`, `l.median()`, `l.stddev()`, `l.earliest()`, `l.latest()` | The value of the [summary](#summaries) of the same meaning (`mean` is `Average`) over the items; no value without an item that fits |
 | `l.slice(start, [end])` | The items from `start` (counted from 0) up to before `end`; a negative position counts from the end |
 | `l.isEmpty()` | Whether it has no item |
 | `l.filter(expression)` | The items for which the expression is true ([values](#values)) |
 | `l.map(expression)` | The value of the expression for each item |
 | `l.reduce(expression, start)` | One value: the expression runs for each item with `acc`, what it gave for the item before (`start` for the first one); `start` for an empty list |
 
-The functions of a list give a new list; the property or formula keeps its items.
+A function of a list that gives a list gives a new one; the property or formula keeps its items.
 
 #### Expressions for each item
 
@@ -1141,7 +1176,7 @@ formulas:
 These parts are read but not applied; the tab names the ones the file uses, so the table is never
 silently sorted or cut wrongly:
 
-- `summaries` of the base, and a [summary](#summaries) of a view by a name that is not built in
+- a [summary](#summaries) of a view by a name that is neither built in nor defined in the base
 - columns of unknown `file.` fields, and a `sort`, `groupBy` or `image` by one
 
 In filters and formulas, other functions (`image`, `icon`), look-around in [regular expressions](#regular-expressions) and other fields of values
@@ -1194,7 +1229,8 @@ as in a table, and the cards of a column keep the order of the sort.
 
 The first entry of `order` is the title of a card and opens the file; without a value for a file, the
 title is the name of the file. The other entries stand below it with header and value, and their links
-work, as in the [cards view](#cards). The values are read-only.
+work, as in the [cards view](#cards). The values are read-only; the value of a column changes when its
+card is [moved](#moving-a-card).
 
 ```yaml
 views:
@@ -1217,11 +1253,63 @@ views:
 Another value of one of these keys is an error that names the key. The board scrolls sideways; in a
 tab each column scrolls on its own, and in a note the board is at most 70 % of the window high. A view
 without `groupBy` shows all cards in one column without a heading and says that the board needs a
-property to group by; the tab offers **Edit base** there. The board is a region with the name of the
+property to group by; the tab offers **Group by** and **Edit base** there. The board is a region with the name of the
 base, each column a region with its value as label and a list of cards.
 
-Differences from Obsidian ([help page](https://obsidian.md/help/bases/views/kanban)): cards and columns
-cannot be dragged, the property to group by is chosen in the YAML, there is no **+** that creates a note
+### Moving a card
+
+A card dragged onto another column gets the value of that column: it is written into the property of
+`groupBy` in the frontmatter of the note, in the way of an [edited cell](#editing-cells), so only the
+lines of that property change. Near the left or right edge the board scrolls. Dropping the card on its
+own column or outside of the columns, or pressing Escape, writes nothing. A touch scrolls and drags
+nothing.
+
+The **…** button of a card has **Move to** with the names of the other columns; a right click, the menu
+key and `Shift+F10` open it as well. It works by keyboard and by touch.
+
+- The written value is that of the first note of the column, with its type and notation; for an empty
+  column it is the entry of `groupOrder`. Numbers, checkboxes, dates with their time and lists stay what
+  they are. **No value** leaves the key without a value (`status:`).
+- The card shows in its new column at once. When the value cannot be written, the card goes back and a
+  message names the note and the reason. Of two quick moves of a card the last one counts.
+- The board may change while a card is dragged or its menu is open, for example after a sync. The card
+  still gets the value of the column that was chosen; when that column is gone from the board, the
+  card brings it back.
+- A note that is open in an editor takes the change there with its unsaved text, and a note that changed
+  on disk meanwhile is not overwritten, by the rules of [Editing cells](#editing-cells).
+- The message *`<note>` moved to `<column>`* offers **Undo** for 8 seconds. Undo writes the old value
+  back, or removes the key when the note had none. When the property was changed again in between, it
+  changes nothing and says so. A note that no longer matches the filters leaves the board; the message
+  stays.
+
+A card cannot be moved, and has no **…** button:
+
+- on a board grouped by a formula or a `file.` field: grouping by `file.folder` moves no file,
+- when the file is no note,
+- from and to a column whose value is a mapping, a list that holds one, or a whole number beyond
+  9007199254740991, which could not be written back unchanged,
+- when there is no other column to move it to,
+- in the reading view. In the tab of the base and in the live preview it can be moved.
+
+### Group by
+
+In the tab, the button **Group by** above the board (in the message of a board without `groupBy`) names
+the property of the view. It opens a list with a filter field: the properties of the notes, most used
+first, then the `file.` fields and the formulas of the base; the arrow keys and Enter choose, Escape
+closes. A choice writes `groupBy` with `property` and `direction: ASC` into the view; an existing
+`direction` stays. Another property than before removes `groupOrder`, as its values belong to the old
+one; the same property in another [form](#what-is-shown) (`Status`, `note["status"]`) keeps it. The
+rest of the file stays, by the rules of the other edits of a view. A file in a form the writer cannot
+change (also a comment inside a removed `groupOrder`, or an anchor in it that is used elsewhere), or
+one that changed on disk, is not written, and a message with **Edit base** says so. A `base` block, an
+embed and the YAML mode do not offer it.
+
+### Differences of the board
+
+Differences from Obsidian ([help page](https://obsidian.md/help/bases/views/kanban)): columns
+cannot be dragged, a card dragged on a board grouped by `file.folder` does not move its file (see
+[Moving a card](#moving-a-card)), the property to group by is chosen with
+[**Group by**](#group-by) or in the YAML, there is no **+** that creates a note
 in a column, no menu for the groups, and the column of the files without a value is called
 **No value**, not **None**. The keys follow bases saved by Obsidian, for example
 [this one](https://github.com/RAGTUX-COM/Scoria/blob/main/docs/scoria-demo/Volcanoes.base)
@@ -1264,7 +1352,8 @@ state and chooses the component of the view. What it needs for that lives beside
 | `base-cards.component.ts`, `base-value.component.ts`, `base-covers.ts` | the cards, a value of a cell, card or list item, the covers |
 | `base-html.component.ts` | the HTML of a formula: the only place that puts HTML into the page, always through `MarkdownService.sanitizeHtml` |
 | `base-list.component.ts`, `base-list.ts` | the list, and the items it makes of the rows |
-| `base-kanban.component.ts`, `base-kanban.ts` | the board, and the columns it makes of the rows |
+| `base-kanban.component.ts`, `base-kanban.ts`, `base-group-picker.ts` | the board, the columns it makes of the rows, and **Group by** |
+| `base-card-moves.ts`, `base-card-drag.ts` | the cards moved to another column: what is written, shown and undone; and the drag, which only finds the card and the column |
 | `base-card.component.ts` | one card of the cards view and of the board |
 | `base-views.ts` | the view switcher: add, rename, duplicate, type and delete |
 | `base-sorting.ts`, `base-column-arrange.ts`, `base-column-picker.ts` | the column headers: sort, hide and move, add |
@@ -1272,7 +1361,7 @@ state and chooses the component of the view. What it needs for that lives beside
 | `base-cell-edits.ts`, `base-note-naming.ts` | edited cells, and **New note** |
 | `base-links.ts` | opening the file of a row or a link |
 | `base-writer.ts`, `base-write-texts.ts` | the edits of the view written to the file, and why one was not |
-| `base-edit.ts`, `base-edit-types.ts`, `base-edit-text.ts`, `base-edit-verify.ts`, `base-edit-read.ts` | the writer of the YAML: the edits, their types, the text helpers, the check of a result, what is read for the view |
+| `base-edit.ts`, `base-edit-view.ts`, `base-edit-group.ts`, `base-edit-types.ts`, `base-edit-text.ts`, `base-edit-verify.ts`, `base-edit-read.ts` | the writer of the YAML: the edits, their types, the text helpers, the check of a result, what is read for the view |
 | `base-source-requests.ts` | the commands the tab's YAML source passes on |
 
 The frontend reads the file (also that of an embed), or takes the text of the block, and passes it to the commands
@@ -1290,15 +1379,15 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `mod.rs` | the entry of the module: the columns of a view, `views` |
 | `query.rs`, `key.rs`, `arrange.rs` | the query of a view, its sort and group keys, sorting and grouping |
 | `result.rs`, `cell.rs` | the answer types, the cells |
-| `summary.rs` | the built-in summaries and those of a view |
-| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs`, `kanban.rs` | the file, its filters, its formulas, the settings of a cards, a list and a kanban view |
+| `summary.rs` | the built-in summaries, those of the base and those of a view |
+| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs`, `kanban.rs` | the file, its filters, its formulas, the settings of a cards, a list and a kanban view, and which value of a column can be written back (`kanban.rs`) |
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
 | `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on the work of a query (`scope.rs`), the functions with a pattern (`search.rs`) |
 | `regex.rs`, `regex/` | regular expressions: the limits, the search, the translation of the JavaScript syntax (`translate.rs`); the only place that uses the crate `regex` |
 | `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones, `html` and `escapeHTML` (`html.rs`, which only marks a text as HTML), `image` (`image.rs`, by the rules of `cards.rs`) and those of a text, a list, a number, a date and a pattern |
 | `date.rs`, `error.rs` | dates and durations, the errors |
 
-An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
+An edited cell and a moved card go to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
 frontmatter with `editFrontmatter` in the open editor, or writes the file with
 `replace_text_file`.
 

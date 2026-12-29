@@ -1,3 +1,20 @@
+<hx-popover #groupPopover [ariaLabel]="groupText">
+  <hx-listbox
+    #groupList
+    class="group-list"
+    filter
+    scrollHeight="16rem"
+    [ariaLabel]="groupText"
+    [filterPlaceholder]="filterText"
+    [emptyMessage]="noPropertiesText"
+    [options]="groupPicker?.options() ?? []"
+    optionLabel="label"
+    optionValue="value"
+    (keydown.arrowdown)="groupPicker!.toList($event, groupList)"
+    (valueChange)="groupPicker!.choose($event, groupPopover, groupList)"
+  />
+</hx-popover>
+
 @if (!grouped) {
   <p class="message" role="status">
     <span i18n="@@base.kanban.noGroupBy"
@@ -17,19 +34,47 @@
         <ng-container i18n="@@base.edit">Edit base</ng-container>
       </button>
     }
+    @if (groupPicker) {
+      <ng-container [ngTemplateOutlet]="groupButton" />
+    }
   </p>
 }
+
+@if (grouped && groupPicker) {
+  <div class="board-tools">
+    <ng-container [ngTemplateOutlet]="groupButton" />
+  </div>
+}
+
+<ng-template #groupButton>
+  <button
+    hx-button
+    class="group-by"
+    type="button"
+    variant="text"
+    severity="secondary"
+    size="small"
+    aria-haspopup="dialog"
+    (click)="openGroups($event)"
+  >
+    {{ groupLabel === null ? groupText : groupByText(groupLabel) }}
+  </button>
+</ng-template>
 
 <div
   class="board-scroll"
   role="region"
   [attr.aria-label]="name"
+  #board
   [style.--column-width]="kanban.columnWidth + 'px'"
 >
   @for (column of columns; track column.key) {
+    @let key = moves.columnKey($index);
     <section
       class="board-column"
       role="region"
+      [class.drop-target]="key !== null && drag.over() === key"
+      [attr.data-column]="key"
       [attr.aria-label]="column.group ? column.group.value : allCards"
     >
       @if (column.group; as group) {
@@ -39,9 +84,16 @@
       }
       <ul>
         @for (row of column.cards; track row.key) {
-          <li>
+          @let movable = moves.movable(row.path);
+          <li [class.dragged]="drag.dragged()?.path === row.path">
             <app-base-card
+              (pointerdown)="press($event, row)"
+              (contextmenu)="contextMenu($event, row.path, cardMenu)"
+              (keydown)="menuKey($event, row.path, cardMenu)"
+              [attr.data-card]="row.path"
               [row]="row"
+              [menuLabel]="movable ? text.cardMenu(row.title) : null"
+              (menu)="openMenu($event, row.path, cardMenu)"
               [settings]="kanban"
               [covers]="covers"
               (opened)="opened.emit($event)"
@@ -55,3 +107,16 @@
     <p class="message" i18n="@@base.noFiles">No files</p>
   }
 </div>
+
+<hx-menu popup [ariaLabel]="text.moveTo()" [model]="menuItems()" #cardMenu />
+
+@if (drag.dragged(); as card) {
+  <div
+    class="drag-label"
+    aria-hidden="true"
+    [style.left.px]="card.x + 12"
+    [style.top.px]="card.y + 12"
+  >
+    {{ card.title }}
+  </div>
+}

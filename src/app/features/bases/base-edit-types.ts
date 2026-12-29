@@ -85,6 +85,17 @@ export interface SetViewType {
   type: "table" | "cards" | "list" | "kanban";
 }
 
+/**
+ * Sets the property of `groupBy` of a view (#2147); a new `groupBy` is ascending, an existing
+ * `direction` stays. Another property than before removes `groupOrder`.
+ */
+export interface SetGroupBy {
+  kind: "setGroupBy";
+  view: number;
+  /** A property name, a `file.` field or `formula.<name>`, as an entry of `order`. */
+  property: string;
+}
+
 /** Removes a view; the last one stays. */
 export interface DeleteView {
   kind: "deleteView";
@@ -101,6 +112,7 @@ export type BaseEdit =
   | RenameView
   | DuplicateView
   | SetViewType
+  | SetGroupBy
   | DeleteView;
 
 /**

@@ -206,10 +206,12 @@ mod tests {
                 value,
             },
             rows,
+            write: None,
             summaries: None,
         };
         let grouping = BaseGrouping {
             label: "State".into(),
+            property: None,
             groups: vec![
                 group(json!("open"), 1),
                 group(json!("done"), 0),

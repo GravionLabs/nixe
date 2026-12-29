@@ -31,6 +31,8 @@ A base shows your notes as a table, as cards, as a list or as a board: a reading
 | Add a note | **New note**. It gets the folder and the values the filters ask for |
 | Add a view | **+** beside the names of the views |
 | Show cards, a list or a board | Right-click the name of a view, **Show as cards**, **Show as list** or **Show as kanban** |
+| Move a card of a board | Drag it to another column, or **…** on the card, **Move to** |
+| Choose what a board groups by | **Group by** above the board |
 | Edit the file itself | **Edit base** |
 
 <Screenshot src="base-cards-dark.png" light="base-cards-light.png" alt="The same base as cards: each book with a colored cover, its name, author and status" caption="The same notes as cards. A property gives the cover: an image, a web address or a color." />
@@ -52,7 +54,15 @@ views:
 
 <Screenshot src="base-kanban-dark.png" light="base-kanban-light.png" alt="A board of five books in the columns wish, reading and read, each card with a colored cover, its title and author" caption="Books as a board, one column per status." />
 
-`groupOrder` sets the order of the columns and hides the values it does not name; `null` is the column **No value**. The first entry of `order` is the title of a card. Unlike in Obsidian, you cannot drag cards or columns or create a note in a column yet, and you choose the property to group by in the file (**Edit base**). The column of notes without a value is called **No value** instead of **None**.
+**Group by** above the board chooses the property: pick it from the list, and Nixe writes it into the file. Choosing another property removes `groupOrder`, because its values belong to the old one. In a note you cannot choose it.
+
+`groupOrder` sets the order of the columns and hides the values it does not name; `null` is the column **No value**. The first entry of `order` is the title of a card.
+
+Drag a card to another column, or choose **Move to** in its **…** menu (also with a right click or `Shift+F10`). Nixe writes the value of the column into the property of the note; **No value** empties it. The message afterwards offers **Undo** for a few seconds. When the note cannot be changed, the card goes back and a message says why.
+
+A card has no **…** button and cannot be moved when the board groups by a formula or a `file.` field, when the file is no note, when the value of the column is a mapping, and in the reading view. Grouping by `file.folder` therefore shows your folders, but dragging a card there moves no file.
+
+Unlike in Obsidian, you cannot drag columns or create a note in a column yet, and there is no menu for the groups. The column of notes without a value is called **No value** instead of **None**.
 
 All your bases are in the **Bases** view (`Ctrl/Cmd+Alt+B`).
 
@@ -127,6 +137,19 @@ views:
 The names are `Average`, `Min`, `Max`, `Sum`, `Median` and `Stddev` for numbers, `Range` for numbers
 and dates, `Earliest` and `Latest` for dates, `Checked` and `Unchecked` for checkboxes, and `Empty`,
 `Filled` and `Unique` for every value.
+
+A summary of your own is an expression over `values`, the values of the column:
+
+```yaml
+# Books.base
+summaries:
+  customAverage: 'values.mean().round(3)'
+views:
+  - type: table
+    order: [file.name, rating]
+    summaries:
+      rating: customAverage
+```
 
 ### Projects by state
 
@@ -226,4 +249,4 @@ Without `indentProperties` the values stand on one line, divided by `separator` 
 - A base without a filter shows **every** file, also images and PDFs.
 - A value in a table is edited; cards, lists and boards are read only.
 - Regular expressions have no look-ahead and look-behind (`(?=…)`, `(?<=…)`), unlike those of Obsidian.
-- Summaries of your own, defined in `summaries` of the base, are not supported yet. The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.
+- The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.

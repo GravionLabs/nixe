@@ -68,12 +68,16 @@ function grouped(
 ): Pick<BaseResult, "rows" | "grouping"> {
   const property = typeof by === "string" ? by : (by.property ?? "");
   const direction = typeof by !== "string" && by.direction === "DESC" ? -1 : 1;
-  const groups = new Map<string, { value: BaseCell; rows: BaseRow[] }>();
+  const written = !/^(formula|file)\./.test(property);
+  const groups = new Map<string, { value: BaseCell; rows: BaseRow[]; write?: unknown }>();
   for (const value of (order ?? []).map(demoCell)) groups.set(cellText(value), { value, rows: [] });
   for (const { row, group } of rows) {
     const text = cellText(group);
     if (!groups.has(text) && !order) groups.set(text, { value: group, rows: [] });
-    groups.get(text)?.rows.push(row);
+    const found = groups.get(text);
+    // The value to write into a moved card is that of the first note.
+    if (found && !found.rows.length) found.write = group.value;
+    found?.rows.push(row);
   }
   const entries = [...groups];
   if (!order)
@@ -83,7 +87,12 @@ function grouped(
     rows: ordered.flatMap((group) => group.rows),
     grouping: {
       label: label(property),
-      groups: ordered.map((group) => ({ value: group.value, rows: group.rows.length })),
+      property: written ? key(property) : null,
+      groups: ordered.map((group) => ({
+        value: group.value,
+        rows: group.rows.length,
+        ...(written && { write: group.write ?? group.value.value }),
+      })),
     },
   };
 }

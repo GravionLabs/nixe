@@ -19,17 +19,36 @@
       }
     </div>
   }
-  <button
-    hx-button
-    variant="text"
-    severity="contrast"
-    type="button"
-    class="card-title"
-    [title]="row.path"
-    (click)="opened.emit(row.path)"
-  >
-    {{ row.title }}
-  </button>
+  <div class="card-head">
+    <button
+      hx-button
+      variant="text"
+      severity="contrast"
+      type="button"
+      class="card-title"
+      [title]="row.path"
+      (click)="opened.emit(row.path)"
+    >
+      {{ row.title }}
+    </button>
+    @if (menuLabel) {
+      <button
+        hx-button
+        type="button"
+        class="card-menu"
+        variant="text"
+        severity="secondary"
+        size="small"
+        iconOnly
+        aria-haspopup="menu"
+        [attr.aria-label]="menuLabel"
+        [hx-tooltip]="menuLabel"
+        (click)="menu.emit($event)"
+      >
+        <span class="hx-button-icon" aria-hidden="true">…</span>
+      </button>
+    }
+  </div>
   @if (row.properties.length) {
     <dl>
       @for (property of row.properties; track $index) {

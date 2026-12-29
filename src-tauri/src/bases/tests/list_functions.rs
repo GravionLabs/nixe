@@ -415,3 +415,43 @@ fn the_deepest_nesting_does_not_overflow_the_stack() {
     let chain = format!("[1]{}", ".map(value + 1)".repeat(70));
     assert_eq!(at_clock(&conn, &chain).value, json!([71]));
 }
+
+#[test]
+fn a_list_has_the_functions_of_the_built_in_summaries() {
+    let (_dir, conn) = calendar();
+    assert_cells(
+        &conn,
+        "number",
+        &[
+            ("[2,4,\"9\",null,4,10].mean()", json!(5)),
+            ("[2,4,\"9\",null,4,10].sum()", json!(20)),
+            ("[2,4,\"9\",null,4,10].min()", json!(2)),
+            ("[2,4,\"9\",null,4,10].max()", json!(10)),
+            ("[2,4,\"9\",null,4,10].median()", json!(4)),
+            ("[2,4,\"9\",null,4,10].stddev()", json!(3)),
+        ],
+    );
+    assert_cells(
+        &conn,
+        "date",
+        &[
+            (
+                "[date(\"2026-01-05\"), 1, date(\"2026-01-02\")].earliest()",
+                json!("2026-01-02"),
+            ),
+            (
+                "[date(\"2026-01-05\"), 1, date(\"2026-01-02\")].latest()",
+                json!("2026-01-05"),
+            ),
+        ],
+    );
+    assert_cells(
+        &conn,
+        "checkbox",
+        &[
+            ("[].sum().isType(\"null\")", json!(true)),
+            ("[\"a\"].mean().isType(\"null\")", json!(true)),
+            ("missing.mean().isType(\"null\")", json!(true)),
+        ],
+    );
+}
