@@ -7,7 +7,6 @@ import { clearTranslations, loadTranslations } from "@angular/localize";
 import { HX_UPDATE_BACKEND, HxUpdateService, provideHxAppInfo } from "@gravionlabs/helix-app";
 import type { HxUpdateBackend } from "@gravionlabs/helix-app";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -45,7 +44,6 @@ describe("StatusBarComponent in German", () => {
     const translations = parseTranslations(JSON.parse(readFileSync(file, "utf8")));
     if (translations === null) throw new Error("messages.de.json has no translations");
     loadTranslations(translations);
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
   afterAll(() => clearTranslations());

@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -75,8 +74,6 @@ async function render(setup: (service: ReturnType<typeof fakeService>) => void =
 }
 
 describe("SaveVaultProfileComponent", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   it("lists what the profile will hold before it writes", async () => {
     const { el, service } = await render();
     for (const text of [

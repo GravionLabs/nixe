@@ -3,8 +3,7 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -90,10 +89,6 @@ function render(
 }
 
 describe("HealthComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("lists the five categories with their counts", () => {
     const { el, refresh } = render("ready", report);
     expect(refresh).toHaveBeenCalled();

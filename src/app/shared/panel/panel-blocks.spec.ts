@@ -4,9 +4,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxList, HxListRow } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pressArrow } from "../../../testing/list-keys";
 import { EmptyStateComponent } from "./empty-state.component";
@@ -73,9 +72,6 @@ describe("noteLabel", () => {
 });
 
 describe("shared panel blocks", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
   beforeEach(() => {
     localStorage.clear();
     TestBed.resetTestingModule();

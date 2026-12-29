@@ -5,7 +5,6 @@ import { resolve } from "node:path";
 import { CUSTOM_ELEMENTS_SCHEMA, signal } from "@angular/core";
 import { clearTranslations, loadTranslations } from "@angular/localize";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxAppShell } from "@gravionlabs/helix-app/workbench";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -33,7 +32,6 @@ describe("DesktopShellComponent in German", () => {
     const translations = parseTranslations(JSON.parse(read("../../../locale/messages.de.json")));
     if (translations === null) throw new Error("messages.de.json has no translations");
     loadTranslations(translations);
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
   afterAll(() => clearTranslations());

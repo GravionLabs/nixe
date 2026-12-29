@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { isFile } = vi.hoisted(() => ({ isFile: vi.fn() }));
 vi.mock("../../core/file/backend", () => ({ backend: { isFile } }));
@@ -17,7 +16,6 @@ describe("ImageViewComponent", () => {
   const tab = { id: 7, image };
   const closeTab = vi.fn();
 
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
     image.set("/v/Inbox/Photo 1.jpg");

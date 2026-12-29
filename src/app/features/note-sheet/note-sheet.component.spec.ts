@@ -3,9 +3,8 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { Component, EventEmitter, Output, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxDrawer, HxSelectButton } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -99,9 +98,6 @@ function render(content = "one two three", backlinks = 2, state = "ready") {
 }
 
 describe("NoteSheetComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
   beforeEach(() => {
     document.body.innerHTML = "";
   });

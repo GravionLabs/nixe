@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -15,7 +14,6 @@ describe("SettingsService editor settings", () => {
   const write = vi.spyOn(backend, "writeAppSettings").mockResolvedValue(undefined);
 
   beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined }));
   });
 

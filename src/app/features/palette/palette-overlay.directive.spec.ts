@@ -3,9 +3,8 @@ import "@angular/compiler";
 import { Component, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import type { ComponentFixture } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxCommandPalette } from "@gravionlabs/helix-app";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -48,10 +47,6 @@ describe("PaletteOverlayDirective", () => {
   const openPreview = vi.fn();
   const createNoteForLink = vi.fn();
   let fixture: ComponentFixture<HostComponent>;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     vi.clearAllMocks();

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-app";
 import type { HxSettingsPage } from "@gravionlabs/helix-app";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
@@ -27,7 +26,6 @@ const texts = (page: HxSettingsPage) => [
 /** Without a translation the replacements say what helix says; German is in the `.de.spec.ts` files. */
 describe("the replaced texts of Helix in English", () => {
   beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
     window.matchMedia = (() => ({
       matches: false,
       addEventListener: () => undefined,

@@ -2,9 +2,8 @@
 import "@angular/compiler";
 import { Input, Output, ViewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -125,8 +124,6 @@ async function pressEscape() {
 }
 
 describe("VaultProfilesComponent", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   it("lists the profiles with their source and the fault of a broken own one", async () => {
     const { rows, row } = await render();
     expect(rows()).toHaveLength(3);

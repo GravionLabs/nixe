@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { backend } from "../file/backend";
 import type { IndexStatus, TagTreeRow } from "../file/backend";
@@ -31,10 +30,6 @@ const query = signal("");
 const setQuery = vi.fn(async (text: string) => query.set(text));
 const remember = vi.fn();
 const show = vi.fn();
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 beforeEach(() => {
   localStorage.clear();

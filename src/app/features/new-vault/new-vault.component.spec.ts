@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -55,8 +54,6 @@ function render(canCreate = true, error = "") {
 }
 
 describe("NewVaultComponent", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   it("shows the rules of a fetched profile as plain source with its repository (#1246)", () => {
     const { el } = render();
     expect(el.querySelector("pre")?.textContent).toBe("## Lab\n<b>x</b>");

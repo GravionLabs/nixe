@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { HighlightsService } from "../../core/highlights/highlights.service";
 import { HighlightCommentDialogComponent } from "./highlight-comment-dialog.component";
-
-beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
 describe("HighlightCommentDialogComponent", () => {
   async function open(comment = "") {

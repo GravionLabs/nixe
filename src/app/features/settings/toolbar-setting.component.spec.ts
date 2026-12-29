@@ -2,9 +2,8 @@
 import "@angular/compiler";
 import { Input, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxMessageService } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { Command } from "../../core/commands/command-registry";
 import type { ToolbarSetting } from "../../core/settings/setting-rows";
@@ -13,8 +12,6 @@ import { ToolbarSettingComponent } from "./toolbar-setting.component";
 // The specs compile with JIT, which does not register signal inputs: declare the one of the
 // component, as the compiler of the app does.
 Input({ isSignal: true, required: true } as Input)(ToolbarSettingComponent.prototype, "item");
-
-beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
 const command = (id: string, title: string, icon?: string): Command => ({
   id,

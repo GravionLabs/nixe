@@ -2,7 +2,6 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import type { ComponentFixture } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { vi } from "vitest";
 
 import { fakeBackend as sharedBackend } from "../../../testing/fake-backend";
@@ -50,7 +49,6 @@ export function overrideBaseComponents(): void {
 
 /** The setup of a spec of the base component; call it in `beforeAll`. */
 export function initBaseTests(): void {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   // jsdom has no layout: the active option of a list scrolls into view.
   if (!("scrollIntoView" in Element.prototype))
     Object.assign(Element.prototype, { scrollIntoView: () => undefined });

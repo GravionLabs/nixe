@@ -4,8 +4,7 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ readText: vi.fn() }));
@@ -39,8 +38,6 @@ describe("NewLinkComponent", () => {
   let fixture: ComponentFixture<NewLinkComponent>;
   // hx-dialog renders its content in the overlay, outside the host element.
   const el = document.body;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     vi.clearAllMocks();

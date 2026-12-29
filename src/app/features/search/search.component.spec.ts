@@ -5,8 +5,7 @@ import { ApplicationRef, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { HxMenu, HxMessageService, HxSelect, HxTooltip } from "@gravionlabs/helix-ui";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -170,10 +169,6 @@ function render(
 }
 
 describe("SearchComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("groups snippets under their note and highlights the matches", () => {
     const { el } = render("ready", [hit]);
     expect(el.querySelectorAll(".hit").length).toBe(1);

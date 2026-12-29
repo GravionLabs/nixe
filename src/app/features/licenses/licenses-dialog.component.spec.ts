@@ -1,18 +1,13 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LicensesService } from "../../core/settings/licenses.service";
 import { LicensesDialogComponent } from "./licenses-dialog.component";
 
 describe("LicensesDialogComponent", () => {
   const fetchText = vi.fn();
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     fetchText.mockReset();

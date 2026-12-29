@@ -6,7 +6,6 @@ import { signal } from "@angular/core";
 import type { Type } from "@angular/core";
 import { clearTranslations, loadTranslations } from "@angular/localize";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -39,7 +38,6 @@ describe("JSON editors in German", () => {
   beforeAll(() => {
     const path = resolve(__dirname, "../../../locale/messages.de.json");
     loadTranslations(parseTranslations(JSON.parse(readFileSync(path, "utf8")))!);
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
   afterAll(() => clearTranslations());

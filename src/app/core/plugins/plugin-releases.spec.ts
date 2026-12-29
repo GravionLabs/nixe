@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxMessageService } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -68,10 +67,6 @@ describe("PluginHost: what a view, a notice and a modal leave behind", () => {
     hooks.target.dispatchEvent(new Event("ping"));
     return [...hooks.calls];
   };
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(async () => {
     TestBed.resetTestingModule();

@@ -2,7 +2,6 @@
 import "@angular/compiler";
 import { Input, ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -222,7 +221,6 @@ const written = () =>
 
 describe("ViewerComponent link highlights (#827)", () => {
   beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
     Element.prototype.scrollIntoView ??= () => undefined;
     (globalThis as { CSS?: unknown }).CSS ??= { escape: (s: string) => s };
   });

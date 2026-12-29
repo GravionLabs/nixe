@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxSettingsRegistry } from "@gravionlabs/helix-app";
 import { HxMessageService } from "@gravionlabs/helix-ui";
 import { invoke } from "@tauri-apps/api/core";
-import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -69,10 +68,6 @@ describe("plugin data, settings tab and notices", () => {
   let host: PluginHost;
   let registry: HxSettingsRegistry;
   let messages: HxMessageService;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     stored.clear();

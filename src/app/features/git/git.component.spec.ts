@@ -3,7 +3,6 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { NO_ERRORS_SCHEMA, computed, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import {
   HxButton,
   HxCheckbox,
@@ -13,7 +12,7 @@ import {
   HxListRow,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -162,10 +161,6 @@ function render(
 }
 
 describe("GitComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("says the state in one sentence with the branch small and the counts as tooltip", () => {
     const { el } = render(status);
     expect(el.querySelector(".state")?.textContent).toBe("3 changes not saved yet");
