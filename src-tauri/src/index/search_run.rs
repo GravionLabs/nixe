@@ -179,6 +179,6 @@ impl IndexState {
     }
 }
 
-#[cfg(test)]
 #[path = "search_run_tests.rs"]
+#[cfg(test)]
 mod tests;
