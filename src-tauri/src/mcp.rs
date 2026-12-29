@@ -148,7 +148,7 @@ pub struct VaultServer {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct SearchArgs {
-    /// Search text: word prefixes, `"a phrase"`, `OR`, `-excluded`, `tag:`, `path:` and `file:`.
+    /// Search text: word prefixes, `"a phrase"`, `OR`, `(a b)`, `-excluded`, `tag:`, `path:`, `file:`.
     query: String,
     /// Only the roots with these names; default: all. `root:name` in the query works too.
     roots: Option<Vec<String>>,

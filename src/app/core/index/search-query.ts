@@ -5,56 +5,105 @@
 export interface SearchTerm {
   text: string;
   phrase: boolean;
+  /** A phrase without a word beside other words: it keeps every note, as in the core. */
+  ignored?: boolean;
 }
 
-export interface SearchFilters {
-  /** `tag:` operands without `#`, lower-cased. */
+/** What a query asks of a note: leaves, combined (`Expr` of the core). */
+export type SearchExpr =
+  | { kind: "all" | "any"; parts: SearchExpr[] }
+  | { kind: "not"; part: SearchExpr }
+  | { kind: "text"; term: SearchTerm }
+  /**
+   * An operand: a `tag:` without `#` (lower-cased), a `path:` prefix, a part of a `file:` name or
+   * the name of a `root:` (both lower-cased).
+   */
+  | { kind: "tag" | "path" | "file" | "root"; value: string };
+
+export interface SearchQuery {
+  expr: SearchExpr;
+  /** The tags every hit has. */
   tags: string[];
-  /** `path:` operands: a vault-relative prefix. */
-  paths: string[];
-  /** `file:` operands, lower-cased: parts of the file name. */
-  files: string[];
-  /** `root:` operands: names of workspace roots, lower-cased. */
-  roots: string[];
+  /** What closes the quote and the groups the query leaves open. */
+  closer: string;
 }
 
-export interface SearchQuery extends SearchFilters {
-  /** A note matches every group, and a group by any of its terms (`OR`). */
-  groups: SearchTerm[][];
-  /** What has a leading minus: a note matching any of it is left out. */
-  not: SearchFilters & { terms: SearchTerm[] };
-}
+/** Groups nested deeper than this are not opened: their parentheses say nothing. */
+const MAX_DEPTH = 64;
 
-interface Token {
+interface Word {
   text: string;
+  /** Written in quotes: a phrase, never an operator. */
   quoted: boolean;
   negated: boolean;
 }
 
+type Token = { open: { negated: boolean } } | { close: true } | { word: Word };
+
 const SPACE = /[\s\0]/u;
 
-/** Splits on whitespace; a `"…"` group (also after an operator or a minus) is one token. */
-function tokenize(input: string): Token[] {
+/**
+ * Splits on whitespace; a `"…"` text (also after an operator or a minus) is one word. A `(` groups
+ * at the start of a term only, and a `)` ends a group unless it answers a `(` inside a word.
+ */
+function tokenize(input: string): { tokens: Token[]; closer: string } {
   const chars = [...input];
-  const out: Token[] = [];
+  const tokens: Token[] = [];
+  /** The `(` not answered yet: of a group, of one below the depth limit, or inside a word. */
+  const parens: ("group" | "dropped" | "text")[] = [];
+  let depth = 0;
+  let atStart = true;
+  let openQuote = false;
   let at = 0;
+  const endsGroup = (): boolean => {
+    const last = parens.at(-1);
+    return last === "group" || last === "dropped";
+  };
   /** The text up to the closing quote, which it passes. */
   const quotedText = (): string => {
     let text = "";
     while (at < chars.length) {
       const c = chars[at++]!;
-      if (c === '"' || c === "\0") break;
+      if (c === '"' || c === "\0") return text;
       text += c;
     }
+    openQuote = true;
     return text;
   };
   while (at < chars.length) {
     if (SPACE.test(chars[at]!)) {
       at++;
+      atStart = true;
+      continue;
+    }
+    if (chars[at] === ")" && endsGroup()) {
+      at++;
+      atStart = false;
+      if (parens.pop() === "group") {
+        depth--;
+        tokens.push({ close: true });
+      }
       continue;
     }
     const negated = chars[at] === "-";
-    if (negated) at++;
+    if (negated) {
+      at++;
+      // A minus right before the end of a group excludes nothing.
+      if (chars[at] === ")" && endsGroup()) continue;
+    }
+    if ((atStart || negated) && chars[at] === "(") {
+      at++;
+      if (depth < MAX_DEPTH) {
+        depth++;
+        parens.push("group");
+        tokens.push({ open: { negated } });
+      } else {
+        parens.push("dropped");
+      }
+      atStart = true;
+      continue;
+    }
+    atStart = false;
     const quoted = chars[at] === '"';
     let text = "";
     if (quoted) {
@@ -62,7 +111,11 @@ function tokenize(input: string): Token[] {
       text = quotedText();
     } else {
       while (at < chars.length && !SPACE.test(chars[at]!)) {
-        const c = chars[at++]!;
+        const c = chars[at]!;
+        if (c === "(") parens.push("text");
+        else if (c === ")" && parens.at(-1) === "text") parens.pop();
+        else if (c === ")" && parens.length) break;
+        at++;
         if (c === '"' && text.endsWith(":")) {
           // `root:"two words"`: the quoted text belongs to the operator.
           text += quotedText();
@@ -71,15 +124,17 @@ function tokenize(input: string): Token[] {
         text += c;
       }
     }
-    out.push({ text, quoted, negated });
+    tokens.push({ word: { text, quoted, negated } });
   }
-  return out;
+  const group = parens.indexOf("group");
+  const open = group < 0 ? 0 : parens.length - group;
+  return { tokens, closer: `${openQuote ? '"' : ""}${")".repeat(open)}` };
 }
 
 const OPERATOR = /^(tag|path|file|root):/u;
 
 /** The word or phrase of a token; null for an operand and for a token without anything to find. */
-function textTerm({ text, quoted }: Token): SearchTerm | null {
+function textTerm({ text, quoted }: Word): SearchTerm | null {
   if (quoted) {
     const words = text.split(/\s+/u).filter(Boolean).join(" ");
     return words ? { text: words.toLowerCase(), phrase: true } : null;
@@ -89,69 +144,173 @@ function textTerm({ text, quoted }: Token): SearchTerm | null {
   return /[\p{L}\p{N}]/u.test(word) ? { text: word.toLowerCase(), phrase: false } : null;
 }
 
-function operand(filters: SearchFilters, token: string): void {
+function operand(token: string): SearchExpr | null {
   const match = OPERATOR.exec(token);
-  if (!match) return;
-  const value = token.slice(match[0].length);
-  const [list, text] = {
-    tag: [filters.tags, value.replace(/^#+/u, "").replace(/\/+$/u, "").toLowerCase()],
-    path: [filters.paths, value.replace(/^(\.\/)*/u, "").replace(/^\/+/u, "")],
-    file: [filters.files, value.toLowerCase()],
-    root: [filters.roots, value.trim().toLowerCase()],
-  }[match[1] as "tag" | "path" | "file" | "root"] as [string[], string];
-  if (text) list.push(text);
+  if (!match) return null;
+  const kind = match[1] as "tag" | "path" | "file" | "root";
+  const raw = token.slice(match[0].length);
+  const value = {
+    tag: () => raw.replace(/^#+/u, "").replace(/\/+$/u, "").toLowerCase(),
+    path: () => raw.replace(/^(\.\/)*/u, "").replace(/^\/+/u, ""),
+    file: () => raw.toLowerCase(),
+    root: () => raw.trim().toLowerCase(),
+  }[kind]();
+  return value ? { kind, value } : null;
+}
+
+/** Whether `expr` is a leaf of one kind, or alternatives of it. */
+function only(expr: SearchExpr, kind: SearchExpr["kind"]): boolean {
+  return expr.kind === "any" ? expr.parts.every((p) => only(p, kind)) : expr.kind === kind;
+}
+
+const anyOf = (parts: SearchExpr[]): SearchExpr =>
+  parts.length === 1 ? parts[0]! : { kind: "any", parts };
+
+/** Reads the expression of the tokens of a query. */
+function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
+  let at = 0;
+  let hasOr = false;
+
+  /** What the term or group starting with `token` asks; null when it says nothing. */
+  const part = (token: Token): SearchExpr | null => {
+    let expr: SearchExpr | null = null;
+    let negated = false;
+    if ("open" in token) {
+      const parts = sequence();
+      expr = parts.length > 1 ? { kind: "all", parts } : (parts[0] ?? null);
+      negated = token.open.negated;
+    } else if ("word" in token) {
+      const term = textTerm(token.word);
+      if (term) expr = { kind: "text", term };
+      else if (!token.word.quoted) expr = operand(token.word.text);
+      negated = token.word.negated;
+    }
+    return expr && negated ? { kind: "not", part: expr } : expr;
+  };
+
+  /** The parts of a group, or of the whole query, up to its end; a note matches all of them. */
+  const sequence = (): SearchExpr[] => {
+    // Each chain is one term or group, or those an `OR` joins.
+    const chains: SearchExpr[][] = [];
+    // Whether the last one can be joined, so an `OR` can follow it.
+    let joinable = false;
+    while (at < tokens.length) {
+      const token = tokens[at++]!;
+      if ("close" in token) break;
+      const word = "word" in token ? token.word : null;
+      if (joinable && word && !word.quoted && !word.negated && word.text === "OR") {
+        const next = tokens[at];
+        const usable =
+          next &&
+          (("open" in next && !next.open.negated) || ("word" in next && !next.word.negated));
+        if (usable) {
+          at++;
+          const other = part(next);
+          if (other) {
+            chains.at(-1)!.push(other);
+            hasOr = true;
+          } else {
+            // Nothing to join: the `OR` is a word.
+            chains.push([part(token)!]);
+            joinable = false;
+          }
+          continue;
+        }
+      }
+      const negated = word ? word.negated : "open" in token && token.open.negated;
+      const found = part(token);
+      joinable = !!found && !negated;
+      if (found) chains.push([found]);
+    }
+    // A note is in one of the named roots, so they are alternatives; all else is asked together.
+    const roots: SearchExpr[] = [];
+    const texts: SearchExpr[] = [];
+    const narrowed: SearchExpr[] = [];
+    for (const chain of chains) {
+      if (chain.every((e) => only(e, "root"))) {
+        roots.push(...chain);
+        continue;
+      }
+      const joined = anyOf(chain);
+      (only(joined, "text") ? texts : narrowed).push(joined);
+    }
+    return [...(roots.length ? [anyOf(roots)] : []), ...texts, ...narrowed];
+  };
+
+  return { expr: { kind: "all", parts: sequence() }, hasOr };
+}
+
+/** The words and phrases the query looks for: those that are not below a "not". */
+export function searchTerms(expr: SearchExpr): SearchTerm[] {
+  if (expr.kind === "all" || expr.kind === "any") return expr.parts.flatMap(searchTerms);
+  return expr.kind === "text" ? [expr.term] : [];
+}
+
+/** Whether a note satisfies `expr`, when `leaf` tells which of its leaves are true for it. */
+export function satisfies(expr: SearchExpr, leaf: (leaf: SearchExpr) => boolean): boolean {
+  switch (expr.kind) {
+    case "all":
+      return expr.parts.every((p) => satisfies(p, leaf));
+    case "any":
+      return expr.parts.some((p) => satisfies(p, leaf));
+    case "not":
+      return !satisfies(expr.part, leaf);
+    default:
+      return leaf(expr);
+  }
+}
+
+function requiredTags(expr: SearchExpr): string[] {
+  if (expr.kind === "all") return expr.parts.flatMap(requiredTags);
+  if (expr.kind === "any") {
+    const [first = [], ...rest] = expr.parts.map(requiredTags);
+    return first.filter((tag) => rest.every((tags) => tags.includes(tag)));
+  }
+  return expr.kind === "tag" ? [expr.value] : [];
 }
 
 export function parseSearchQuery(input: string): SearchQuery {
-  const filters = (): SearchFilters => ({ tags: [], paths: [], files: [], roots: [] });
-  const query: SearchQuery = { ...filters(), groups: [], not: { ...filters(), terms: [] } };
-  const tokens = tokenize(input);
-  let afterTerm = false;
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]!;
-    if (afterTerm && !token.quoted && !token.negated && token.text === "OR") {
-      const next = tokens[i + 1];
-      const term = next && !next.negated ? textTerm(next) : null;
-      if (term) {
-        query.groups.at(-1)!.push(term);
-        i++;
-        continue;
-      }
-    }
-    afterTerm = false;
-    const term = textTerm(token);
-    if (term) {
-      if (token.negated) query.not.terms.push(term);
-      else {
-        query.groups.push([term]);
-        afterTerm = true;
-      }
-    } else if (!token.quoted) {
-      operand(token.negated ? query.not : query, token.text);
-    }
+  const { tokens, closer } = tokenize(input);
+  const { expr, hasOr } = parse(tokens);
+  // FTS5 drops a phrase without a word from an implicit `AND`, but not beside an `OR`.
+  const terms = searchTerms(expr);
+  const hasWord = (term: SearchTerm): boolean => /[\p{L}\p{N}]/u.test(term.text);
+  if (!hasOr && terms.some(hasWord)) {
+    for (const term of terms) if (!hasWord(term)) term.ignored = true;
   }
-  return query;
+  return { expr, tags: requiredTags(expr), closer };
 }
 
-/** Whether there is something to look for; `root:` only says something in a workspace. */
-export function looksForSomething(query: SearchQuery, workspace: boolean): boolean {
-  return [
-    query.groups,
-    query.tags,
-    query.paths,
-    query.files,
-    ...(workspace ? [query.roots] : []),
-  ].some((list) => list.length > 0);
+/** The expression for a search of one vault, where `root:` says nothing; null when nothing is left. */
+function withoutRoots(expr: SearchExpr): SearchExpr | null {
+  if (expr.kind === "all" || expr.kind === "any") {
+    const parts = expr.parts.map(withoutRoots).filter((p) => p !== null);
+    return parts.length ? { kind: expr.kind, parts } : null;
+  }
+  if (expr.kind === "not") {
+    const part = withoutRoots(expr.part);
+    return part && { kind: "not", part };
+  }
+  return expr.kind === "root" ? null : expr;
 }
 
-/** Whether a query holds excluded terms and nothing to look for: it then finds nothing. */
+/**
+ * The expression to search for; null when the query finds nothing: it is empty, or a note without
+ * any of its terms would satisfy it.
+ */
+export function searchedExpr(query: SearchQuery, workspace: boolean): SearchExpr | null {
+  const expr = workspace ? query.expr : withoutRoots(query.expr);
+  return expr && !satisfies(expr, () => false) ? expr : null;
+}
+
+const excludes = (expr: SearchExpr): boolean =>
+  expr.kind === "not" ||
+  ((expr.kind === "all" || expr.kind === "any") && expr.parts.some(excludes));
+
+/** Whether a query excludes and finds nothing for that: it has to get a term to look for. */
 export function onlyExcludes(input: string, workspace: boolean): boolean {
   const query = parseSearchQuery(input);
-  const { terms, tags, paths, files, roots } = query.not;
-  return (
-    !looksForSomething(query, workspace) &&
-    [terms, tags, paths, files, roots].some((list) => list.length > 0)
-  );
+  return excludes(query.expr) && !searchedExpr(query, workspace);
 }
 
 /** The operator that finds the notes of a tag; a tag with a blank (from the frontmatter) is quoted. */

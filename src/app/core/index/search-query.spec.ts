@@ -1,52 +1,103 @@
 import { describe, expect, it } from "vitest";
 
+import type { SearchExpr } from "./search-query";
 import { onlyExcludes, parseSearchQuery, tagOperator } from "./search-query";
 
-const words = (input: string): string[][] =>
-  parseSearchQuery(input).groups.map((group) => group.map((term) => term.text));
+/** The expression of a query in short: `&(a |(b c))`, `-a`, `tag=x`. */
+const shape = (expr: SearchExpr): string => {
+  switch (expr.kind) {
+    case "all":
+      return `&(${expr.parts.map(shape).join(" ")})`;
+    case "any":
+      return `|(${expr.parts.map(shape).join(" ")})`;
+    case "not":
+      return `-${shape(expr.part)}`;
+    case "text":
+      return expr.term.phrase ? `"${expr.term.text}"` : expr.term.text;
+    default:
+      return `${expr.kind}=${expr.value}`;
+  }
+};
+const read = (input: string): string => shape(parseSearchQuery(input).expr);
 
 describe("parseSearchQuery", () => {
-  it("joins the two terms next to an upper-case OR", () => {
-    expect(words("a b OR c")).toEqual([["a"], ["b", "c"]]);
-    expect(words('a OR "B c" OR d')).toEqual([["a", "b c", "d"]]);
+  it.each([
+    ["a b OR c", "&(a |(b c))"],
+    ['a OR "B c" OR d', '&(|(a "b c" d))'],
+    ["(a OR b) c", "&(|(a b) c)"],
+    ["(a b) OR c", "&(|(&(a b) c))"],
+    ["((a OR b) c) OR d", "&(|(&(|(a b) c) d))"],
+    ["-(a b)", "&(-&(a b))"],
+    ["-(a OR b)", "&(-|(a b))"],
+    ["tag:x OR path:y OR z", "&(|(tag=x path=y z))"],
+    ["(a) OR file:F", "&(|(a file=f))"],
+    ["root:r root:s a", "&(|(root=r root=s) a)"],
+    ["a ()", "&(a)"],
+    ["a -() (( ))", "&(a)"],
+    ["(a OR b", "&(|(a b))"],
+    ["a (b -", "&(a b)"],
+    ["f(x)", "&(f(x))"],
+    ["NEAR(c d)", "&(near(c d))"],
+    ['"(a b)"', '&("(a b)")'],
+    ["(f(x) b)", "&(&(f(x) b))"],
+    ["a)", "&(a))"],
+  ])("reads %j", (input, expected) => {
+    expect(read(input)).toBe(expected);
   });
 
-  it("keeps OR a plain word elsewhere", () => {
-    expect(words("a or b")).toEqual([["a"], ["or"], ["b"]]);
-    expect(words('"a OR b"')).toEqual([["a or b"]]);
-    expect(words('a "OR" b')).toEqual([["a"], ["or"], ["b"]]);
-    for (const operand of ["tag:x", "path:x", "root:x", "file:x"]) {
-      expect(words(`a OR ${operand}`), operand).toEqual([["a"], ["or"]]);
-      expect(words(`${operand} OR b`), operand).toEqual([["or"], ["b"]]);
-    }
-    expect(words("a - OR b")).toEqual([["a"], ["or"], ["b"]]);
-    expect(words("a OR -b")).toEqual([["a"], ["or"]]);
+  it.each([
+    ["a or b", "&(a or b)"],
+    ['a "OR" b', '&(a "or" b)'],
+    ["OR b", "&(or b)"],
+    ["a OR", "&(a or)"],
+    ["(a OR) b", "&(b &(a or))"],
+    ["a - OR b", "&(a or b)"],
+    ["a OR -b", "&(a or -b)"],
+    ["-(a) OR b", "&(or b -a)"],
+    ["a OR ()", "&(a or)"],
+    ["a OR -(b)", "&(a or -b)"],
+  ])("keeps OR a plain word in %j", (input, expected) => {
+    expect(read(input)).toBe(expected);
   });
 
   it("reads what a minus excludes, and the quoted operands", () => {
-    const query = parseSearchQuery(
-      '-x -"Y z" -tag:#T -path:./dir/ -file:F -root:"My Wiki" file:"a b"c - ""',
+    expect(read('-x -"Y z" -tag:#T -path:./dir/ -file:F -root:"My Wiki" file:"a b"c - ""')).toBe(
+      '&(c -x -"y z" -tag=t -path=dir/ -file=f -root=my wiki file=a b)',
     );
-    expect(query.not).toEqual({
-      terms: [
-        { text: "x", phrase: false },
-        { text: "y z", phrase: true },
-      ],
-      tags: ["t"],
-      paths: ["dir/"],
-      files: ["f"],
-      roots: ["my wiki"],
-    });
-    expect(query.files).toEqual(["a b"]);
-    expect(words('file:"a b"c - ""')).toEqual([["c"]]);
+  });
+
+  it("lists the tags every hit has and what closes the query", () => {
+    expect(parseSearchQuery("tag:a (tag:b OR x) -tag:c").tags).toEqual(["a"]);
+    expect(parseSearchQuery("(tag:a x) OR (tag:a y)").tags).toEqual(["a"]);
+    expect(parseSearchQuery('-(a (b "c').closer).toBe('"))');
+    expect(parseSearchQuery("f(x").closer).toBe("");
+  });
+
+  it("returns on junk and on 10,000 open parentheses", () => {
+    const parts = ["a", "OR", "-", '"', "(", ")", "((", "-(", "()", "tag:", "\0", " "];
+    for (const x of parts) {
+      for (const y of parts) {
+        for (const z of parts) {
+          expect(() => parseSearchQuery(`${x}${y}${z} ${x} ${y}`)).not.toThrow();
+        }
+      }
+    }
+    expect(read(`${"(".repeat(10_000)}a`)).toBe("&(a)");
+    expect(() => parseSearchQuery("-(a ".repeat(10_000))).not.toThrow();
   });
 
   it("tells a query that only excludes", () => {
     expect(onlyExcludes("-a -tag:b", false)).toBe(true);
     expect(onlyExcludes("root:w -a", false)).toBe(true);
     expect(onlyExcludes("root:w -a", true)).toBe(false);
+    expect(onlyExcludes("-root:w", false)).toBe(true);
+    for (const query of ["-(a b)", "(-a)", "a OR (-b)"]) {
+      expect(onlyExcludes(query, false), query).toBe(true);
+    }
     expect(onlyExcludes("a -b", false)).toBe(false);
+    expect(onlyExcludes("a -(b c)", false)).toBe(false);
     expect(onlyExcludes("-", false)).toBe(false);
+    expect(onlyExcludes("root:w", false)).toBe(false);
     expect(onlyExcludes("", false)).toBe(false);
   });
 });
