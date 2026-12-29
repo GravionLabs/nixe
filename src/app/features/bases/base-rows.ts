@@ -1,4 +1,11 @@
-import type { BaseCell, BaseCover, BaseGroup, BaseLink, BaseResult } from "../../core/file/backend";
+import type {
+  BaseCell,
+  BaseCover,
+  BaseGroup,
+  BaseLink,
+  BaseResult,
+  BaseSummary,
+} from "../../core/file/backend";
 import { basename, isMarkdownPath } from "../../core/markdown/paths";
 import { cellEditor, cellOfValue, type CellEditor } from "./cell-edit";
 import { cellText } from "../../core/bases/cell-text";
@@ -52,11 +59,23 @@ export interface ViewCover {
   color: string | null;
 }
 
+/** The summary of a column as the table shows it. */
+export interface ViewSummary {
+  name: string;
+  cell: ViewCell;
+}
+
 /** A row of the table or a card: a file of the vault, or the heading of a group. */
 export interface ViewRow {
   key: string;
   /** Set for the heading of a group. */
-  group: { label: string; value: string; count: number } | null;
+  group: {
+    label: string;
+    value: string;
+    count: number;
+    /** One entry per column; null without summaries. */
+    summaries: (ViewSummary | null)[] | null;
+  } | null;
   cells: ViewCell[];
   /** The file of the row, relative to the vault; empty for a heading. */
   path: string;
@@ -122,13 +141,29 @@ export function viewRows(
 function groupRow(label: string, group: BaseGroup, index: number): ViewRow {
   return {
     key: `group ${index}`,
-    group: { label, value: cellText(group.value) || baseText.noValue(), count: group.rows },
+    group: {
+      label,
+      value: cellText(group.value) || baseText.noValue(),
+      count: group.rows,
+      summaries: viewSummaries(group.summaries),
+    },
     cells: [],
     path: "",
     title: "",
     properties: [],
     cover: null,
   };
+}
+
+/** The summaries of `BaseResult` or of one of its groups; null without any. */
+export function viewSummaries(
+  summaries: (BaseSummary | null)[] | null | undefined,
+): (ViewSummary | null)[] | null {
+  return (
+    summaries?.map(
+      (summary) => summary && { name: summary.name, cell: viewCell(summary.value, "", false) },
+    ) ?? null
+  );
 }
 
 /** `path` is the file of the row, which the cell opens when it is `itsName`. */

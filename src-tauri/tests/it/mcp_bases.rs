@@ -96,6 +96,30 @@ async fn both_tools_are_read_only_and_answer_about_a_base_written_after_the_star
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn base_rows_sums_all_rows_of_the_view_not_only_the_returned_ones() {
+    let (_base, client, vault) = start_clip("bases-summaries", &[]).await;
+    std::fs::write(
+        vault.join("Sum.base"),
+        "views:\n  - type: table\n    filters: file.ext == \"md\"\n    order: [file.name, price]\n    summaries: { price: Sum }\n",
+    )
+    .unwrap();
+    for i in 1..=3 {
+        std::fs::write(
+            vault.join(format!("p{i}.md")),
+            format!("---\nprice: {i}\n---\n"),
+        )
+        .unwrap();
+    }
+
+    let got = call(&client, "base_rows", json!({"base": "Sum", "limit": 1}))
+        .await
+        .unwrap();
+
+    assert_eq!(got["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(got["summaries"], json!([null, {"name": "Sum", "value": 6}]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn with_several_vaults_both_tools_need_the_root() {
     let base = TestDir::new("nixe-mcp-bases-roots-");
     let (a, b, data) = (base.join("alpha"), base.join("beta"), base.join("data"));
