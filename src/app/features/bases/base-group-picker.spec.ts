@@ -284,6 +284,51 @@ describe("BaseComponent group by", () => {
     );
   });
 
+  /** Opens the list, filters it to `rating` and presses ArrowDown in the filter field. */
+  async function filteredList() {
+    const view = await shown();
+    button(view.el)!.click();
+    await view.settle();
+    const filter = document.querySelector<HTMLInputElement>(".group-list .hx-listbox-filter")!;
+    filter.value = "rat";
+    filter.dispatchEvent(new Event("input"));
+    await view.settle();
+    expect(options().map((o) => o.textContent!.trim())).toEqual(["rating"]);
+
+    filter.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await view.settle();
+    const list = document.querySelector<HTMLElement>(".group-list [role='listbox']")!;
+    expect(document.activeElement).toBe(list);
+    // The CDK listbox reads `keyCode`.
+    const key = (name: string, keyCode: number) =>
+      list.dispatchEvent(new KeyboardEvent("keydown", { key: name, keyCode, bubbles: true }));
+    return { ...view, key };
+  }
+
+  it("is used with the keyboard: ArrowDown leaves the filter, the arrows and Enter choose", async () => {
+    const view = await filteredList();
+
+    view.key("ArrowDown", 40);
+    view.key("Enter", 13);
+    await view.settle();
+
+    expect(view.disk.text).toBe(
+      `formulas:\n  big: 1\n${board("groupBy:", "  property: rating", "  direction: ASC")}`,
+    );
+  });
+
+  it("closes the list on Escape without a write", async () => {
+    const view = await filteredList();
+
+    view.key("ArrowDown", 40);
+    view.key("Escape", 27);
+    await view.settle();
+
+    expect(document.querySelector(".group-list")).toBeNull();
+    expect(document.activeElement).toBe(button(view.el));
+    expect(view.disk.writes).toEqual([]);
+  });
+
   it("does not write over a file that changed on disk and offers Edit base", async () => {
     const view = await shown();
     button(view.el)!.click();
