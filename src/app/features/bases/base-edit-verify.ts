@@ -45,7 +45,13 @@ export function verified(
   const after = parseDocument(next);
   if (after.errors.length) return false;
   const expected = expectedBase(doc.toJS({ maxAliasCount: -1 }) as unknown, edit);
-  return expected !== null && sameValue(after.toJS({ maxAliasCount: -1 }) as unknown, expected);
+  if (expected === null) return false;
+  try {
+    return sameValue(after.toJS({ maxAliasCount: -1 }) as unknown, expected);
+  } catch {
+    // An alias whose anchor went with the change is no parse error: only `toJS` throws.
+    return false;
+  }
 }
 
 /** The base `before` (as parsed) with the requested change. */
@@ -81,10 +87,18 @@ export function withKey(before: unknown, index: number, key: string, value: unkn
   return root;
 }
 
-/** Whether two names of `groupBy` mean the same property: `note.x` is `x`. */
+/** What a property id reads: a `file.` field, a formula or a note property, whose name ignores case. */
+function sourceOf(id: string): string {
+  if (id.startsWith("file.")) return id;
+  const [, prefix, , bracketed, dotted] =
+    /^(formula|note)(?:\[(["'])(.*)\2\]|\.(.*))$/su.exec(id) ?? [];
+  const name = bracketed ?? dotted ?? id;
+  return prefix === "formula" ? `formula.${name}` : `note.${name.toLowerCase()}`;
+}
+
+/** Whether two property ids mean the same, as bases/mod.rs `source_of` reads them. */
 export function sameProperty(a: unknown, b: string): boolean {
-  const plain = (name: string): string => name.replace(/^note\./, "");
-  return typeof a === "string" && plain(a) === plain(b);
+  return typeof a === "string" && sourceOf(a) === sourceOf(b);
 }
 
 export function withGroupBy(before: unknown, edit: SetGroupBy): unknown {

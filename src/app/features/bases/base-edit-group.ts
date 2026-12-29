@@ -79,7 +79,7 @@ function withProperty(text: string, map: YAMLMap, eol: string, property: string)
   const node = pair.value as YamlNode | null;
   if (!isScalar(node) || !node.range || node.anchor || node.source === "") return null;
   const oldKey = isScalar(key) && key.value === "column";
-  // The same property, also written as `note.x`, stays as it is.
+  // The same property, also in another form (`note.x`), stays as it is.
   if (!oldKey && sameProperty(node.value, property)) return text;
   let next = `${text.slice(0, node.range[0])}${written}${text.slice(node.range[1])}`;
   if (oldKey)

@@ -18,6 +18,18 @@ const group = (text: string, property = "status", view = 0) =>
 const board = (...lines: string[]) =>
   ["views:", "  - type: kanban", "    name: Board", ...lines.map((l) => `    ${l}`), ""].join("\n");
 
+/** Two boards; the second takes its `groupOrder` from the anchor in the first. */
+const SHARED_ORDER = [
+  "views:",
+  "  - type: kanban",
+  "    groupBy: { property: author, direction: ASC }",
+  "    groupOrder: &o [b, a]",
+  "  - type: kanban",
+  "    groupBy: { property: author, direction: ASC }",
+  "    groupOrder: *o",
+  "",
+].join("\n");
+
 describe("editBase: group by", () => {
   it.each([
     [
@@ -118,10 +130,36 @@ describe("editBase: group by", () => {
     expect(group(crlf(before))).toEqual({ text: crlf(after) });
   });
 
-  it("keeps groupOrder and the text for the same property, also written as note.", () => {
-    const text = board("groupBy: { property: note.status, direction: ASC }", "groupOrder: [a]");
+  it.each([
+    ["note.status", "status"],
+    ["Status", "status"],
+    ['note["Status"]', "status"],
+    ["note['my status']", "my status"],
+    ['formula["big"]', "formula.big"],
+    ["file.name", "file.name"],
+  ])("keeps groupOrder and the text when %s is chosen as %s", (written, chosen) => {
+    const text = board(
+      "groupBy:",
+      `  property: ${written}`,
+      "  direction: ASC",
+      "groupOrder: [b, a]",
+    );
 
-    expect(group(text)).toEqual({ text });
+    expect(group(text, chosen)).toEqual({ text });
+  });
+
+  it.each([
+    ["file.name", "note.file.name"],
+    ["note.file.name", "file.name"],
+    ["formula.big", "big"],
+    ["formula.Big", "formula.big"],
+    ['note["formula.big"]', "formula.big"],
+  ])("removes groupOrder when %s becomes the other property %s", (written, chosen) => {
+    const lines = (property: string) => ["groupBy:", `  property: ${property}`, "  direction: ASC"];
+
+    expect(group(board(...lines(written), "groupOrder: [b, a]"), chosen)).toEqual({
+      text: board(...lines(chosen)),
+    });
   });
 
   it("removes a groupOrder whose values only look like comments", () => {
@@ -163,6 +201,7 @@ describe("editBase: group by", () => {
       board("groupBy: { property: a }", "groupOrder:", "  - O'Brien # it's first"),
     ],
     ["a comment behind a null groupBy", board("groupBy: ~ # pick one")],
+    ["a groupOrder with an anchor that is used later", SHARED_ORDER],
     ["a flow view", "views: [{ type: kanban }]\n"],
     ["a view that is not there", "filters: a\n"],
   ])("refuses %s", (_, text) => {
@@ -259,8 +298,11 @@ describe("BaseComponent group by", () => {
     expect(view.el.querySelector('.column-failure [aria-label="Edit base"]')).not.toBeNull();
   });
 
-  it("does not write a form it cannot change", async () => {
-    const view = await shown(false, board("groupBy: author"));
+  it.each([
+    ["a groupBy that is a string", board("groupBy: author")],
+    ["a groupOrder that is used later", SHARED_ORDER],
+  ])("does not write %s and offers Edit base", async (_, text) => {
+    const view = await shown(false, text);
     button(view.el)!.click();
     await view.settle();
 
@@ -269,6 +311,7 @@ describe("BaseComponent group by", () => {
 
     expect(view.disk.writes).toEqual([]);
     expect(view.alert()).toContain("cannot be changed here safely");
+    expect(view.el.querySelector('.column-failure [aria-label="Edit base"]')).not.toBeNull();
   });
 
   it("is not offered while the YAML is edited", async () => {

@@ -1159,10 +1159,11 @@ the property of the view. It opens a list with a filter field: the properties of
 first, then the `file.` fields and the formulas of the base; the arrow keys and Enter choose, Escape
 closes. A choice writes `groupBy` with `property` and `direction: ASC` into the view; an existing
 `direction` stays. Another property than before removes `groupOrder`, as its values belong to the old
-one. The rest of the file stays, by the rules of the other edits of a view. A file in a form the
-writer cannot change (also a comment inside a removed `groupOrder`), or one that changed on disk, is
-not written, and a message with **Edit base** says so. A `base` block, an embed and the YAML mode do
-not offer it.
+one; the same property in another [form](#what-is-shown) (`Status`, `note["status"]`) keeps it. The
+rest of the file stays, by the rules of the other edits of a view. A file in a form the writer cannot
+change (also a comment inside a removed `groupOrder`, or an anchor in it that is used elsewhere), or
+one that changed on disk, is not written, and a message with **Edit base** says so. A `base` block, an
+embed and the YAML mode do not offer it.
 
 Differences from Obsidian ([help page](https://obsidian.md/help/bases/views/kanban)): cards and columns
 cannot be dragged, the property to group by is chosen with [**Group by**](#group-by) or in the YAML, there is no **+** that creates a note
