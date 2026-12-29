@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { setHxPlatform } from "@gravionlabs/helix-app";
-import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DialogFake } from "../../../testing/dialog-fake";
 import { DialogService } from "../dialog/dialog.service";
 import { SavedSearchesService } from "../index/saved-searches.service";
@@ -30,8 +29,6 @@ import { windowCommands } from "./window.commands";
 import { DEFAULT_TOOLBAR_COMMANDS, TOOLBAR_SEPARATOR } from "../settings/toolbar-core";
 
 describe("the commands of the app by topic", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   beforeEach(() => {
     TestBed.resetTestingModule();
     provideCommandStubs();

@@ -2,9 +2,8 @@
 import "@angular/compiler";
 import { type Provider, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { invoke } from "@tauri-apps/api/core";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -83,10 +82,6 @@ function create(providers: Provider[]) {
 }
 
 describe("CloneComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   const buttons = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>("button")];
   const button = (el: HTMLElement, label: string) =>
     buttons(el).find((b) => b.textContent?.trim() === label)!;

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -14,8 +13,6 @@ describe("LocationsService", () => {
   const set = vi.spyOn(backend, "locationsSet");
   const remove = vi.spyOn(backend, "locationsRemove");
   let service: LocationsService;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     list.mockReset().mockResolvedValue({ variables: { Zoo: "/z", Books: "/b" } });

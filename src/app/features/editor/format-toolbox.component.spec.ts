@@ -3,9 +3,8 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxTooltip } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -78,7 +77,6 @@ function render(active: FormatAction[] = []) {
   return { fixture, el, buttons, button, key, execute, leave };
 }
 
-beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 afterEach(() => document.body.replaceChildren());
 
 describe("FormatToolboxComponent", () => {

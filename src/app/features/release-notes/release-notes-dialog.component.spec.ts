@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
@@ -17,8 +16,6 @@ describe("ReleaseNotesDialogComponent (#1990)", () => {
   const view = signal<ReleaseNotesView | null>(null);
   const close = vi.fn();
   let opener: OpenerFake;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     opener = new OpenerFake();

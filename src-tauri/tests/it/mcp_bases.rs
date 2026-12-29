@@ -21,7 +21,7 @@ async fn both_tools_are_read_only_and_answer_about_a_base_written_after_the_star
 
     std::fs::write(
         vault.join("Notes.base"),
-        "views:\n  - type: list\n    name: L\n  - type: table\n    name: All\n    filters: file.ext == \"md\"\n",
+        "views:\n  - type: map\n    name: L\n  - type: table\n    name: All\n    filters: file.ext == \"md\"\n  - type: list\n    name: Items\n    filters: file.ext == \"md\"\n",
     )
     .unwrap();
     std::fs::write(vault.join("Broken.base"), "views: [\n").unwrap();
@@ -36,7 +36,7 @@ async fn both_tools_are_read_only_and_answer_about_a_base_written_after_the_star
     assert!(error.starts_with("Invalid YAML: "), "{error}");
     assert_eq!(
         bases[1],
-        json!({"path": "Notes.base", "views": [{"name": "L", "type": "list"}, {"name": "All", "type": "table"}], "error": null})
+        json!({"path": "Notes.base", "views": [{"name": "L", "type": "map"}, {"name": "All", "type": "table"}, {"name": "Items", "type": "list"}], "error": null})
     );
 
     let all = call(&client, "base_rows", json!({"base": "notes"}))
@@ -47,6 +47,17 @@ async fn both_tools_are_read_only_and_answer_about_a_base_written_after_the_star
     assert_eq!(all["total"], 61);
     assert_eq!(all["rows"].as_array().unwrap().len(), 50);
     assert_eq!(all["grouping"], Value::Null);
+    // A list view answers in the shape of a table.
+    let mut listed = call(
+        &client,
+        "base_rows",
+        json!({"base": "Notes", "view": "items"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(listed["view"], "Items");
+    listed["view"] = all["view"].clone();
+    assert_eq!(listed, all);
     let two = call(
         &client,
         "base_rows",

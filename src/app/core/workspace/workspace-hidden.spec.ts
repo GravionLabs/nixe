@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -58,10 +57,6 @@ describe("WorkspaceService hidden files (#676)", () => {
     modified: 0,
   });
   const names = () => workspace.visible().map((n) => n.name);
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(async () => {
     localStorage.clear();

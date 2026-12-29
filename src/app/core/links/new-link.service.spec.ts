@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { FolderRolesService } from "../workspace/folder-roles.service";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -17,8 +16,6 @@ describe("NewLinkService", () => {
     relative: (path: string) => (path.startsWith("/v/") ? path.slice(3) : null),
   };
   let service: NewLinkService;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     vaultRoot.set("/v");

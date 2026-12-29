@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { TerminalService, type TerminalTab } from "../../core/terminal/terminal.service";
 import { TerminalTabsComponent } from "./terminal-tabs.component";
@@ -22,8 +21,6 @@ describe("TerminalTabsComponent (#1868)", () => {
       if (activeKey() === key) activeKey.set(rest[Math.min(index, rest.length - 1)]?.key ?? null);
     },
   };
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     tabs.set([1, 2, 3].map((key) => ({ key, title: `Terminal ${key}` }) as TerminalTab));

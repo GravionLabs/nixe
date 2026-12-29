@@ -4,9 +4,8 @@ import { readFileSync } from "node:fs";
 
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -95,8 +94,6 @@ async function until(check: () => void): Promise<void> {
 }
 
 describe("PluginRuntime", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   beforeEach(() => {
     // Number Headings starts an interval in onload.
     vi.useFakeTimers();

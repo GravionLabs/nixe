@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { backend } from "../file/backend";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
@@ -20,10 +19,6 @@ const REFUSED = "cannot contain #, ^, [ or ]";
 describe("VaultOpsService, names that break links (#1853)", () => {
   const author = { name: "A", email: "a@x" };
   let ops: VaultOpsService;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     vi.restoreAllMocks();

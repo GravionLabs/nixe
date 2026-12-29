@@ -5,10 +5,9 @@ import { signal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const view = vi.hoisted(() => ({
   open: vi.fn(),
@@ -146,10 +145,6 @@ describe("EpubComponent", () => {
 
   const activeTab = signal<Tab | null>(null);
   const otherTab = {} as Tab;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   afterEach(() => {
     vi.unstubAllGlobals();

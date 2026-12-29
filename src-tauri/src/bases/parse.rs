@@ -25,7 +25,7 @@ pub struct Base {
 /// One entry of `views`.
 #[derive(Debug, Default, PartialEq)]
 pub struct View {
-    /// `type`: `table`, `cards`, …
+    /// `type`: `table`, `cards`, `list`, …
     pub kind: String,
     pub name: Option<String>,
     /// The columns, as property ids; empty when the view has no `order`.
@@ -44,6 +44,11 @@ pub struct View {
     pub image_fit: Option<Value>,
     pub image_aspect_ratio: Option<Value>,
     pub card_size: Option<Value>,
+    /// `markers`, `indentProperties` and `separator` as written; read (`list`) for a shown `list`
+    /// view only.
+    pub markers: Option<Value>,
+    pub indent_properties: Option<Value>,
+    pub separator: Option<Value>,
     /// The keys of the view that are there but not applied yet.
     pub unsupported: Vec<&'static str>,
 }
@@ -101,6 +106,9 @@ fn view(value: &Value) -> Result<View, String> {
         image_fit: map.get("imageFit").cloned(),
         image_aspect_ratio: map.get("imageAspectRatio").cloned(),
         card_size: map.get("cardSize").cloned(),
+        markers: map.get("markers").cloned(),
+        indent_properties: map.get("indentProperties").cloned(),
+        separator: map.get("separator").cloned(),
         unsupported: is_set(map.get("summaries"))
             .then_some("view summaries")
             .into_iter()

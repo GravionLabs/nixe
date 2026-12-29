@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The native question of the core before it turns the terminal on. */
 const ask = vi.fn<() => Promise<boolean>>();
@@ -30,8 +29,6 @@ describe("TerminalService offer", () => {
     isEnabled: vi.fn<() => Promise<boolean>>(),
     setEnabled: vi.fn<(enabled: boolean) => Promise<boolean>>(),
   };
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   function create(kind = "desktop"): TerminalService {
     platform.kind = kind;

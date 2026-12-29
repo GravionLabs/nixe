@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { HxTheme } from "@gravionlabs/helix-ui";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -20,8 +19,6 @@ describe("AppearanceService", () => {
   let snippets: CssFile[];
   let service: AppearanceService;
   let settings: SettingsService;
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     themes = [file("sepia", ":root{--x:1}")];

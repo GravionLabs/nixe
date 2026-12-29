@@ -158,6 +158,7 @@ mod tests {
                 .collect(),
             grouping,
             cards: None,
+            list: None,
             unsupported: Vec::new(),
         }
     }

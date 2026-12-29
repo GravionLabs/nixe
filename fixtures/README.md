@@ -49,6 +49,12 @@ export function greet(name: string): string {
 `web/` has saved pages for the tests of `nixe clip` ([docs/links.md](../docs/links.md)): `article.html`,
 `no-article.html` (no readable content), `no-title.html` and `latin1.html` (ISO-8859-1, not UTF-8).
 
+## Bases
+
+`bases/list.base` is a base with `list` views as Obsidian writes them, with `markers`,
+`indentProperties` and `separator`: a Rust test answers each view and a spec checks that the editor
+reports nothing on it.
+
 ## Vault profiles
 
 `vault-profiles/` has the golden vaults of the profile engine: each `<profiles>-<language>/` is what

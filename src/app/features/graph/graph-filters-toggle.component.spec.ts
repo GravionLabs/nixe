@@ -2,16 +2,11 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { DEFAULT_FILTER, type GraphFilter } from "../../core/graph/graph-core";
 import { DEFAULT_CHOICE, GraphService, type GraphChoice } from "../../core/graph/graph.service";
 import { GraphFiltersToggleComponent } from "./graph-filters-toggle.component";
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 beforeEach(() => {
   TestBed.resetTestingModule();

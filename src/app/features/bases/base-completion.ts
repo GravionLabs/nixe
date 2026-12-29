@@ -40,6 +40,9 @@ const VIEW_KEYS = [
   "imageFit",
   "imageAspectRatio",
   "cardSize",
+  "markers",
+  "indentProperties",
+  "separator",
   "summaries",
 ];
 const GROUP_KEYS = ["and", "or", "not"];
@@ -125,10 +128,11 @@ const METHODS: Record<string, string> = {
 /** The keys that hold an expression or a property as their value. */
 const EXPRESSION_KEYS = new Set(["filters", "formulas", "groupBy", "image", "property"]);
 const ENUM_VALUES: Record<string, string[]> = {
-  type: ["table", "cards"],
+  type: ["table", "cards", "list"],
   direction: ["ASC", "DESC"],
   groupOrder: ["ASC", "DESC"],
   imageFit: ["cover", "contain"],
+  markers: ["bullet", "number", "none"],
 };
 
 /** The `key:` of a line of YAML: its indent (that of the dash for a list item) and its key. */

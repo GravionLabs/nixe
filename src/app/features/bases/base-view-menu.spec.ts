@@ -177,7 +177,16 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
     expect(menuItem("Show as cards")).toBeUndefined();
   });
 
-  it("shows the opposite entry for a cards view", async () => {
+  it("shows a view as a list and changes only its type", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    await menu(view, "Show as list");
+    expect(disk.text).toBe(YAML.replace("type: table", "type: list"));
+    expect(menuItem("Show as list")).toBeUndefined();
+  });
+
+  it("offers every other type for a cards view", async () => {
     fakeDisk(YAML.replace("type: table", "type: cards"));
     const view = render();
     await view.settle();
@@ -187,6 +196,8 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
       .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     await view.settle();
     expect(menuItem("Show as table")).toBeDefined();
+    expect(menuItem("Show as list")).toBeDefined();
+    expect(menuItem("Show as cards")).toBeUndefined();
   });
 
   it("deletes a view; the embedded one is named first", async () => {

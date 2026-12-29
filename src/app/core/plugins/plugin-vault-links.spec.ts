@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve("")) }));
 
@@ -14,10 +13,6 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { PluginVault } from "./plugin-vault";
 
 describe("plugin vault links", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("follows a file that was created, renamed or deleted", async () => {
     let emit: (changes: VaultChange[]) => void = () => {};
     TestBed.configureTestingModule({

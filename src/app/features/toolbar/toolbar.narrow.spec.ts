@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
-import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -14,10 +12,6 @@ const TEMPLATE = readFileSync("src/app/features/toolbar/toolbar.component.html",
 const render = (opts: ToolbarRenderOptions) => renderToolbar(TEMPLATE, opts);
 
 describe("ToolbarComponent narrow window (#1214)", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   // jsdom has no layout: the bar has `barWidth`, back and forward 60, every end control 30, the rest 0.
   // The end holds modes, properties and "…" (90), so (barWidth - 150) / 30 command buttons fit.
   let barWidth = 0;

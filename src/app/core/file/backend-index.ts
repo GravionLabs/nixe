@@ -242,6 +242,15 @@ export interface BaseCards {
   cardSize: number;
 }
 
+/** The settings of a `list` view (bases/list.rs `BaseList`). */
+export interface BaseList {
+  markers: "bullet" | "number" | "none";
+  /** Whether the further values are indented items of their own. */
+  indentProperties: boolean;
+  /** Divides the values that follow the main text, as written. */
+  separator: string;
+}
+
 /** One group of a grouped base table. */
 export interface BaseGroup {
   /** The value the rows of the group share. */
@@ -259,7 +268,7 @@ export interface BaseGrouping {
 /** A view of a `.base` file (bases/mod.rs `BaseView`). */
 export interface BaseView {
   name: string | null;
-  /** `table`, `cards`, … */
+  /** `table`, `cards`, `list`, … */
   type: string;
 }
 
@@ -278,6 +287,8 @@ export interface BaseResult {
   grouping: BaseGrouping | null;
   /** Set for a view of type `cards`. */
   cards: BaseCards | null;
+  /** Set for a view of type `list`. */
+  list?: BaseList | null;
   /** Parts of the file that are not supported yet and therefore not applied. */
   unsupported: string[];
 }

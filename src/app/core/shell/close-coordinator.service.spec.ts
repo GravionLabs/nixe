@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The window of `@tauri-apps/api` 2: every listener gets its own event and destroys the window
@@ -73,10 +72,6 @@ describe("CloseCoordinatorService", () => {
   const onQuit = signal(true);
   let syncing: Gate;
   let warn: ReturnType<typeof vi.spyOn>;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     vi.useFakeTimers();

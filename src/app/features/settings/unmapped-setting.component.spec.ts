@@ -2,16 +2,13 @@
 import "@angular/compiler";
 import { Input } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { UnmappedSettingComponent } from "./unmapped-setting.component";
 
 // The specs compile with JIT, which does not register signal inputs: declare the one of the
 // component, as the compiler of the app does.
 Input({ isSignal: true, required: true } as Input)(UnmappedSettingComponent.prototype, "item");
-
-beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
 const NAMES = ["a.one", "a.two", "a.three", "a.four", "a.five", "a.six"];
 

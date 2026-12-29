@@ -75,7 +75,12 @@ export class BaseViews {
   /** The entries of the menu of the view `menuView`. */
   readonly menuItems = computed<HxMenuItem[]>(() => {
     const index = this.menuView();
-    const cards = this.context.views()[index]?.type === "cards";
+    const current = this.context.views()[index]?.type;
+    const types = [
+      { type: "table", label: $localize`:@@base.view.showTable:Show as table` },
+      { type: "cards", label: $localize`:@@base.view.showCards:Show as cards` },
+      { type: "list", label: $localize`:@@base.view.showList:Show as list` },
+    ] as const;
     return [
       {
         label: $localize`:@@base.view.rename:Rename`,
@@ -85,15 +90,9 @@ export class BaseViews {
         label: $localize`:@@base.view.duplicate:Duplicate`,
         command: () => void this.duplicate(index),
       },
-      cards
-        ? {
-            label: $localize`:@@base.view.showTable:Show as table`,
-            command: () => void this.setType(index, "table"),
-          }
-        : {
-            label: $localize`:@@base.view.showCards:Show as cards`,
-            command: () => void this.setType(index, "cards"),
-          },
+      ...types
+        .filter((t) => t.type !== current)
+        .map((t) => ({ label: t.label, command: () => void this.setType(index, t.type) })),
       {
         label: $localize`:@@base.view.delete:Delete`,
         disabled: this.context.views().length < 2,
@@ -244,7 +243,7 @@ export class BaseViews {
     this.beginRename(index + 1);
   }
 
-  async setType(index: number, type: "table" | "cards"): Promise<void> {
+  async setType(index: number, type: "table" | "cards" | "list"): Promise<void> {
     await this.context.writer.apply({ kind: "setViewType", view: index, type });
   }
 

@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
@@ -17,8 +16,6 @@ import { viewCommands } from "./view.commands";
 
 describe("the view commands", () => {
   const lineNumbers = signal(false);
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     TestBed.resetTestingModule();

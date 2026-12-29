@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { DRAWER_EDGE, MobileDrawerService, swipeAction } from "./mobile-drawer.service";
 
@@ -32,10 +31,6 @@ describe("swipeAction", () => {
 });
 
 describe("MobileDrawerService", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   const service = () => {
     TestBed.resetTestingModule();
     return TestBed.inject(MobileDrawerService);

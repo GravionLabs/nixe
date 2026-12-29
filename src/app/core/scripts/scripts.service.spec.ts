@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const platform = vi.hoisted(() => ({ kind: "desktop" }));
 vi.mock("@gravionlabs/helix-app", () => ({
@@ -73,8 +72,6 @@ describe("ScriptsService", () => {
     doc: { path: () => "/v/notes/a.md", content: () => text },
     editor: { editing: () => editing, handle, toggle },
   };
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     platform.kind = "desktop";

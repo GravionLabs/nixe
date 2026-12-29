@@ -1,0 +1,77 @@
+:host {
+  display: contents;
+}
+
+.list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.list {
+  padding: var(--h-space-2) var(--h-space-3);
+  overflow-wrap: anywhere;
+}
+
+.group {
+  margin: var(--h-space-2) 0 var(--h-space-1);
+  border: 0;
+  font-size: inherit;
+  text-align: left;
+}
+
+.count {
+  margin-left: var(--h-space-1);
+  color: var(--h-text-muted-color);
+  font-weight: 400;
+}
+
+/* The same in the tab and in a note, whatever the markdown styles of the note say. */
+.items,
+.properties {
+  margin: 0;
+  padding: 0 0 0 1.5em;
+  list-style: disc;
+}
+
+ol.items {
+  list-style: decimal;
+}
+
+.items.plain {
+  padding-left: 0;
+  list-style: none;
+}
+
+.properties {
+  list-style: circle;
+}
+
+.items li {
+  margin: 0;
+  padding: var(--h-space-1) 0 0;
+}
+
+/* The blanks of the template around a value are no part of it. */
+.value {
+  display: inline-block;
+}
+
+.separator {
+  white-space: pre-wrap;
+}
+
+.label {
+  color: var(--h-text-muted-color);
+}
+
+.message {
+  margin: 0;
+  color: var(--h-text-muted-color);
+}
+
+/* A base in a note: see `base.component.css`. */
+:host-context(app-base.embedded) .list-scroll {
+  flex: none;
+  max-height: 70vh;
+}

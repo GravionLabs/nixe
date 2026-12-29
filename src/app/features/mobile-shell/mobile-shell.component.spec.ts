@@ -3,11 +3,10 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { CUSTOM_ELEMENTS_SCHEMA, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxSettingsRegistry } from "@gravionlabs/helix-app";
 import { HxMobileShell } from "@gravionlabs/helix-app/workbench";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -126,10 +125,6 @@ function renderOn(userAgent: string, ...args: Parameters<typeof render>) {
 }
 
 describe("MobileShellComponent", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("is hx-mobile-shell without a bottom bar", () => {
     const { el } = render();
     expect(el.querySelector("hx-mobile-shell")).not.toBeNull();
