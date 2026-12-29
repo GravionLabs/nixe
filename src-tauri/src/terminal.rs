@@ -23,6 +23,9 @@ use {
     std::sync::{Arc, Mutex},
     std::time::{Duration, Instant},
 };
+mod skills_cli;
+use skills_cli::skills_add_shell;
+pub use skills_cli::{NPX_HINT, SKILLS_ADD_PREFIX};
 
 /// A program and its arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +34,8 @@ pub struct Shell {
     pub args: Vec<String>,
     /// The `PATH` the program starts with; none keeps the one of the process.
     pub path: Option<std::ffi::OsString>,
+    /// More environment variables of the program.
+    pub env: Vec<(&'static str, std::ffi::OsString)>,
 }
 
 impl Shell {
@@ -39,6 +44,7 @@ impl Shell {
             program: program.into(),
             args: Vec::new(),
             path: None,
+            env: Vec::new(),
         }
     }
 }
@@ -125,7 +131,7 @@ pub fn lookup_path() -> Option<std::ffi::OsString> {
 pub struct Preset {
     pub id: &'static str,
     pub program: &'static str,
-    /// Arguments after the program; empty starts the CLI interactively.
+    /// Arguments after the program; empty starts the CLI interactively. For `npx` those of the skills CLI.
     pub args: &'static [&'static str],
     pub install_hint: &'static str,
 }
@@ -147,15 +153,15 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         id: "skills-update",
         program: "npx",
-        args: &["skills", "update", "-y"],
-        install_hint: "npx is not installed. Install Node.js from https://nodejs.org (it includes npx) and make sure `npx` is on your PATH.",
+        args: &["update", "-y"],
+        install_hint: NPX_HINT,
     },
     // For a vault whose lock names GravionLabs/skills: installs the `vault-setup` that knows the move (#1070).
     Preset {
         id: "vault-setup-install",
         program: "npx",
-        args: &["skills", "add", "GravionLabs/nixe", "--skill", "vault-setup", "-y"],
-        install_hint: "npx is not installed. Install Node.js from https://nodejs.org (it includes npx) and make sure `npx` is on your PATH.",
+        args: &["add", "GravionLabs/nixe", "--skill", "vault-setup", "-y"],
+        install_hint: NPX_HINT,
     },
     Preset {
         id: "claude-vault-setup",
@@ -179,12 +185,16 @@ pub fn preset_shell(
         .iter()
         .find(|p| p.id == id)
         .ok_or_else(|| format!("unknown terminal preset “{id}”"))?;
+    if preset.program == "npx" {
+        return skills_cli::shell(preset.args, path);
+    }
     let found =
         find_program(preset.program, path).ok_or_else(|| preset.install_hint.to_string())?;
     Ok(Shell {
         program: found.to_string_lossy().into_owned(),
         args: preset.args.iter().map(|a| a.to_string()).collect(),
         path: path.map(|p| p.to_owned()),
+        env: Vec::new(),
     })
 }
 
@@ -205,36 +215,6 @@ pub fn installed_presets(
         .cloned()
         .collect()
 }
-
-/// The id prefix of the install of the skills of a new vault: `skills-add:a,b` runs
-/// `npx skills add GravionLabs/nixe --skill a b -y` (#1100).
-pub const SKILLS_ADD_PREFIX: &str = "skills-add:";
-
-fn skills_add_shell(list: &str, path: Option<&std::ffi::OsStr>) -> Result<Shell, String> {
-    let skills: Vec<&str> = list.split(',').collect();
-    let valid = |s: &str| {
-        s.starts_with(|c: char| c.is_ascii_lowercase())
-            && s.chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-    };
-    if skills.is_empty() || !skills.iter().all(|s| valid(s)) {
-        return Err(format!("not a list of skill names: “{list}”"));
-    }
-    let found = find_program("npx", path).ok_or_else(|| NPX_HINT.to_string())?;
-    let mut args: Vec<String> = ["skills", "add", "GravionLabs/nixe", "--skill"]
-        .iter()
-        .map(|a| a.to_string())
-        .collect();
-    args.extend(skills.iter().map(|s| s.to_string()));
-    args.push("-y".into());
-    Ok(Shell {
-        program: found.to_string_lossy().into_owned(),
-        args,
-        path: path.map(|p| p.to_owned()),
-    })
-}
-
-const NPX_HINT: &str = "npx is not installed. Install Node.js from https://nodejs.org (it includes npx) and make sure `npx` is on your PATH.";
 
 /// The characters that `cmd.exe` reads in the arguments of a batch file (`%` expands even in quotes).
 const BATCH_SPECIAL: &str = "\"%!^&|<>()\r\n";
@@ -297,6 +277,7 @@ pub fn skill_shell(
         program: found.to_string_lossy().into_owned(),
         args: argv,
         path: path.map(|p| p.to_owned()),
+        env: Vec::new(),
     })
 }
 
@@ -411,7 +392,10 @@ fn open_with_events(
     cols: u16,
 ) -> Result<u64, CommandError> {
     let handle = app.clone();
-    (sessions.open(shell, root, rows, cols, move |id, event| {
+    let (shell, cwd) = skills_cli::placed(shell, root, || {
+        app.path().app_data_dir().map_err(|e| e.to_string())
+    })?;
+    (sessions.open(&shell, &cwd, rows, cols, move |id, event| {
         let _ = match event {
             Event::Output(bytes) => handle.emit(
                 &format!("terminal-output-{id}"),

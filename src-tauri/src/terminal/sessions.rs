@@ -70,6 +70,9 @@ impl Sessions {
         if let Some(path) = &shell.path {
             cmd.env("PATH", path);
         }
+        for (key, value) in &shell.env {
+            cmd.env(key, value);
+        }
         let child = pair
             .slave
             .spawn_command(cmd)

@@ -57,6 +57,10 @@ A write of the core into a vault does not follow a linked folder out of it.
 The terminal is on only after `terminal_set_enabled` asked natively; `terminalEnabled` in the
 settings file does not turn it on.
 
+npx for the skills of a vault starts outside the vault, in a folder of the app data directory, so no
+`node_modules/.bin` and no `.npmrc` of the vault decides what runs
+([terminal.md](../frontend/terminal.md#update-vault-skills)).
+
 Trusting a script of the vault (`script_trust`) asks natively too: a trusted script runs an agent
 with the rights of the user.
 
