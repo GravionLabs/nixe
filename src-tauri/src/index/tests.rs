@@ -484,26 +484,24 @@ fn a_busy_database_is_not_deleted() {
 
 mod searching {
     use super::*;
-    use crate::index::search::{parse_query, search};
+    use crate::index::query_tests::{fts, terms};
+    use crate::index::search::{parse_query, search, Expr, Leaf};
 
     #[test]
     fn translates_words_phrases_and_operators() {
-        let q = parse_query(r#"foo "exact phrase" tag:#Work path:notes/sub/ b"ar"#);
-        assert_eq!(q.fts.as_deref(), Some(r#""foo"* "exact phrase" "bar"*"#));
-        assert_eq!(q.tags, ["work"]);
-        assert_eq!(q.paths, ["notes/sub/"]);
-        assert_eq!(q.terms, ["foo", "exact phrase", "bar"]);
+        let q = r#"foo "exact phrase" tag:#Work path:notes/sub/ b"ar"#;
+        assert_eq!(fts(q).as_deref(), Some(r#""foo"* "exact phrase" "bar"*"#));
+        assert!(matches!(parse_query(q), Expr::All(p)
+            if p.contains(&Expr::Leaf(Leaf::Tag("work".into())))
+                && p.contains(&Expr::Leaf(Leaf::Path("notes/sub/".into())))));
+        assert_eq!(terms(q), ["foo", "exact phrase", "bar"]);
     }
 
     #[test]
     fn operators_take_a_quoted_operand_and_junk_is_dropped() {
-        let q = parse_query(r#"tag:# "" - * path:"#);
-        assert!(q.is_empty());
-        assert_eq!(
-            parse_query(r#"say "a""b""#).fts.as_deref(),
-            Some(r#""say"* "a" "b""#)
-        );
-        assert!(parse_query("   ").is_empty());
+        assert_eq!(parse_query(r#"tag:# "" - * path:"#), Expr::All(vec![]));
+        assert_eq!(fts(r#"say "a""b""#).as_deref(), Some(r#""say"* "a" "b""#));
+        assert_eq!(parse_query("   "), Expr::All(vec![]));
     }
 
     fn vault(name: &str) -> (Vault, Connection) {
@@ -694,7 +692,8 @@ fn notes_by_property_finds_a_highlights_note_by_its_source_key() {
 
 mod workspace_search {
     use super::*;
-    use crate::index::search::{parse_query, search_roots, SearchRoot};
+    use crate::index::query_tests::fts;
+    use crate::index::search::{parse_query, search_roots, Expr, Leaf, SearchRoot};
 
     fn root(name: &str, notes: &[(&str, &str)]) -> (Vault, Connection) {
         let (dir, mut conn) = setup(name);
@@ -713,14 +712,15 @@ mod workspace_search {
 
     #[test]
     fn root_operand_is_parsed_with_quotes() {
-        assert_eq!(parse_query("x root:Wiki").roots, ["wiki"]);
-        assert_eq!(parse_query(r#"x root:"My Wiki""#).roots, ["my wiki"]);
-        assert_eq!(
-            parse_query(r#"root:"My Wiki" x"#).fts.as_deref(),
-            Some(r#""x"*"#)
-        );
-        assert!(parse_query("root:").is_empty());
-        assert!(!parse_query("root:a").is_empty());
+        let named = |query, name: &str| {
+            let root = Expr::Leaf(Leaf::Root(name.into()));
+            matches!(parse_query(query), Expr::All(p) if p.contains(&root))
+        };
+        assert!(named("x root:Wiki", "wiki"));
+        assert!(named(r#"x root:"My Wiki""#, "my wiki"));
+        assert_eq!(fts(r#"root:"My Wiki" x"#).as_deref(), Some(r#""x"*"#));
+        assert_eq!(parse_query("root:"), Expr::All(vec![]));
+        assert!(named("root:a", "a"));
     }
 
     #[test]
