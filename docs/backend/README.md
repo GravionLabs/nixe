@@ -189,7 +189,15 @@ A SQLite file per vault at `<app-data>/index/<vault-hash>.sqlite` (`rusqlite`, b
 `RANK`); a hit in the title or an alias alone has no body snippet. The match ranges of the snippets
 fold case and diacritics like the tokenizer (`diacritics::fold_match`), so `uber` marks `über`. A
 highlight file is indexed with
-its body only. The
+its body only.
+
+A query is an expression (`index/query.rs`: all of, any of, not, and the leaves text term, `tag:`,
+`path:`, `file:` and `root:`). `index/query_eval.rs` answers each leaf with a set of note ids and
+combines the sets; `index/search.rs` reads the set of one leaf from SQLite and ranks the notes found
+in one `bm25` statement over all terms that are not below a "not". A query that a note without any of
+its terms would satisfy finds nothing.
+
+The
 schema version is `PRAGMA user_version`; a different version, or a file that is not a database,
 is deleted and rebuilt. The index is derived data and is never written into the vault.
 

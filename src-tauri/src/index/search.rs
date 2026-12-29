@@ -1,12 +1,15 @@
 //! Vault-wide full-text search over titles, aliases and bodies: query translation to FTS5 and
 //! result snippets.
 
-use rusqlite::{params_from_iter, types::Value as Sql, Connection};
+use std::collections::{HashMap, HashSet};
+
+use rusqlite::{params_from_iter, types::Value as Sql, Connection, Params};
 use serde::Serialize;
 
 use crate::diacritics::fold_match;
 
-pub use super::query::{parse_query, Query};
+pub use super::query::{parse_query, Expr, Leaf};
+use super::query_eval::matching;
 
 /// Notes returned per search.
 pub const MAX_HITS: usize = 50;
@@ -69,14 +72,14 @@ struct Candidate {
 
 /// Notes matching `query`, best first, with up to three matching lines each.
 pub fn search(conn: &Connection, input: &str) -> rusqlite::Result<Vec<SearchHit>> {
-    let q = parse_query(input);
     // A single vault has no roots: a query of `root:` operands alone selects nothing.
-    if !q.has_note_terms() {
+    let Some(q) = parse_query(input).without_roots() else {
         return Ok(Vec::new());
-    }
-    candidates(conn, &q, Some(MAX_HITS))?
+    };
+    let terms = highlights(&q);
+    candidates(conn, &q, None, Some(MAX_HITS))?
         .into_iter()
-        .map(|c| hit(conn, &q, c))
+        .map(|c| hit(conn, &terms, c))
         .collect()
 }
 
@@ -92,15 +95,10 @@ pub struct SearchRoot<'a> {
 /// only the roots it names. Snippets are cut for the winners only.
 pub fn search_roots(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<SearchHit>> {
     let q = parse_query(input);
-    if q.is_empty() {
-        return Ok(Vec::new());
-    }
+    let terms = highlights(&q);
     let mut all: Vec<(usize, Candidate)> = Vec::new();
     for (i, root) in roots.iter().enumerate() {
-        if !q.names_root(root.name) {
-            continue;
-        }
-        for c in candidates(root.conn, &q, Some(MAX_HITS))? {
+        for c in candidates(root.conn, &q, Some(root.name), Some(MAX_HITS))? {
             all.push((i, c));
         }
     }
@@ -114,7 +112,7 @@ pub fn search_roots(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<S
     all.into_iter()
         .map(|(i, c)| {
             let root = &roots[i];
-            let mut h = hit(root.conn, &q, c)?;
+            let mut h = hit(root.conn, &terms, c)?;
             h.root = Some(root.name.to_string());
             h.root_path = Some(root.path.to_string());
             Ok(h)
@@ -135,15 +133,9 @@ pub struct GraphMatch {
 pub fn matching_notes(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<GraphMatch>> {
     let q = parse_query(input);
     let mut out = Vec::new();
-    if q.is_empty() {
-        return Ok(out);
-    }
     for (i, root) in roots.iter().enumerate() {
-        if !q.names_root(root.name) {
-            continue;
-        }
         out.extend(
-            candidates(root.conn, &q, None)?
+            candidates(root.conn, &q, Some(root.name), None)?
                 .into_iter()
                 .filter(|c| !super::read::is_hidden(&c.path))
                 .map(|c| GraphMatch {
@@ -155,53 +147,111 @@ pub fn matching_notes(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec
     Ok(out)
 }
 
+/// The notes of one index that match `q`, best first; `root` is the name of its workspace root.
 fn candidates(
     conn: &Connection,
-    q: &Query,
+    q: &Expr,
+    root: Option<&str>,
     limit: Option<usize>,
 ) -> rusqlite::Result<Vec<Candidate>> {
-    // Operands that only name a root leave every note of the root.
-    let rank = if q.fts.is_some() { RANK } else { "0.0" };
-    let mut sql = format!(
-        "SELECT n.id, n.path, n.title, COALESCE(f.mtime_ns / 1000000, 0), {rank} FROM notes n \
-         LEFT JOIN files f ON f.path = n.path"
-    );
+    let notes: HashMap<i64, String> = conn
+        .prepare_cached("SELECT id, path FROM notes")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let all = notes.keys().copied().collect();
+    let found = matching(q, &all, |leaf, possible| {
+        answer(conn, &notes, root, leaf, possible)
+    })?;
+    if found.is_empty() {
+        return Ok(Vec::new());
+    }
+    ranked(conn, q, &found, limit)
+}
+
+/// The notes one leaf is true for; it may leave out those that are not `possible` anymore.
+fn answer(
+    conn: &Connection,
+    notes: &HashMap<i64, String>,
+    root: Option<&str>,
+    leaf: &Leaf,
+    possible: &HashSet<i64>,
+) -> rusqlite::Result<HashSet<i64>> {
+    match leaf {
+        Leaf::Text(term) if term.ignored => Ok(possible.clone()),
+        Leaf::Text(term) => ids(
+            conn,
+            "SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?1",
+            [&term.fts],
+        ),
+        Leaf::Tag(tag) => ids(
+            conn,
+            "SELECT note_id FROM tags WHERE folded = ?1 OR folded LIKE ?2 ESCAPE '\\'",
+            [tag.clone(), format!("{}/%", escape_like(tag))],
+        ),
+        Leaf::Path(path) => ids(
+            conn,
+            "SELECT id FROM notes WHERE path LIKE ?1 ESCAPE '\\'",
+            [format!("{}%", escape_like(path))],
+        ),
+        // The file name is compared here: SQLite folds the case of ASCII letters only.
+        Leaf::File(part) => Ok(possible
+            .iter()
+            .copied()
+            .filter(|id| {
+                notes.get(id).is_some_and(|path| {
+                    let name = path.rsplit('/').next().unwrap_or(path);
+                    name.to_lowercase().contains(part)
+                })
+            })
+            .collect()),
+        Leaf::Root(name) if root.is_some_and(|r| name.eq_ignore_ascii_case(r)) => {
+            Ok(possible.clone())
+        }
+        Leaf::Root(_) => Ok(HashSet::new()),
+    }
+}
+
+fn ids(conn: &Connection, sql: &str, args: impl Params) -> rusqlite::Result<HashSet<i64>> {
+    conn.prepare_cached(sql)?
+        .query_map(args, |r| r.get(0))?
+        .collect()
+}
+
+/// The notes of `found` in the order of the hits: by the rank of the terms, then by path.
+fn ranked(
+    conn: &Connection,
+    q: &Expr,
+    found: &HashSet<i64>,
+    limit: Option<usize>,
+) -> rusqlite::Result<Vec<Candidate>> {
+    // bm25 adds up the phrases of the expression, so joining them with `OR` keeps the rank of a
+    // note that has all of them.
+    let terms: Vec<&str> = q.terms().iter().map(|t| t.fts.as_str()).collect();
     let mut args: Vec<Sql> = Vec::new();
-    let mut wheres: Vec<String> = Vec::new();
-    if let Some(fts) = &q.fts {
-        sql.push_str(" JOIN notes_fts ON notes_fts.rowid = n.id");
-        wheres.push("notes_fts MATCH ?".into());
-        args.push(fts.clone().into());
-    }
-    const TAGGED: &str = "EXISTS (SELECT 1 FROM tags t WHERE t.note_id = n.id \
-        AND (t.folded = ? OR t.folded LIKE ? ESCAPE '\\'))";
-    const IN_PATH: &str = "n.path LIKE ? ESCAPE '\\'";
-    for (tags, not) in [(&q.tags, ""), (&q.not.tags, "NOT ")] {
-        for tag in tags {
-            wheres.push(format!("{not}{TAGGED}"));
-            args.push(tag.clone().into());
-            args.push(format!("{}/%", escape_like(tag)).into());
-        }
-    }
-    for (paths, not) in [(&q.paths, ""), (&q.not.paths, "NOT ")] {
-        for path in paths {
-            wheres.push(format!("{not}{IN_PATH}"));
-            args.push(format!("{}%", escape_like(path)).into());
-        }
-    }
-    if let Some(fts) = &q.not.fts {
-        wheres.push("n.id NOT IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)".into());
-        args.push(fts.clone().into());
-    }
-    if wheres.is_empty() {
-        wheres.push("1".into());
-    }
-    sql.push_str(" WHERE ");
-    sql.push_str(&wheres.join(" AND "));
-    // Without text terms the rank is the same for every note.
-    sql.push_str(&format!(" ORDER BY {rank}, n.path"));
-    // The file name is compared here: SQLite folds the case of ASCII letters only. So the limit
-    // applies after the filter.
+    let (with, rank, join) = if terms.is_empty() {
+        // Without text terms the rank is the same for every note.
+        (String::new(), "0.0", "")
+    } else {
+        args.push(terms.join(" OR ").into());
+        let with = format!(
+            "WITH hits AS MATERIALIZED (SELECT rowid AS id, {RANK} AS rank FROM notes_fts \
+             WHERE notes_fts MATCH ?) "
+        );
+        (
+            with,
+            "COALESCE(h.rank, 0.0)",
+            "LEFT JOIN hits h ON h.id = n.id",
+        )
+    };
+    let sql = format!(
+        "{with}SELECT n.id, n.path, n.title, COALESCE(f.mtime_ns / 1000000, 0), {rank} AS score \
+         FROM notes n LEFT JOIN files f ON f.path = n.path {join} \
+         WHERE n.id IN (SELECT value FROM json_each(?)) ORDER BY score, n.path LIMIT ?"
+    );
+    let listed: Vec<String> = found.iter().map(i64::to_string).collect();
+    args.push(format!("[{}]", listed.join(",")).into());
+    // A negative limit is none.
+    args.push(limit.map_or(-1, |l| l as i64).into());
     let mut statement = conn.prepare_cached(&sql)?;
     let rows = statement.query_map(params_from_iter(args), |r| {
         Ok(Candidate {
@@ -212,20 +262,23 @@ fn candidates(
             rank: r.get(4)?,
         })
     })?;
-    rows.filter(|c| c.as_ref().map_or(true, |c| q.keeps_file(&c.path)))
-        .take(limit.unwrap_or(usize::MAX))
-        .collect()
+    rows.collect()
 }
 
-fn hit(conn: &Connection, q: &Query, c: Candidate) -> rusqlite::Result<SearchHit> {
-    let (snippets, matches) = if q.terms.is_empty() {
+/// The words and phrases to mark in the hits of `q`.
+fn highlights(q: &Expr) -> Vec<String> {
+    q.terms().iter().map(|t| t.highlight.clone()).collect()
+}
+
+fn hit(conn: &Connection, terms: &[String], c: Candidate) -> rusqlite::Result<SearchHit> {
+    let (snippets, matches) = if terms.is_empty() {
         (Vec::new(), 0)
     } else {
         let body: String =
             conn.query_row("SELECT body FROM notes_fts WHERE rowid = ?1", [c.id], |r| {
                 r.get(0)
             })?;
-        snippets(&body, &q.terms)
+        snippets(&body, terms)
     };
     let (mut title, mut highlight) = (c.title, None);
     if super::is_highlight(&c.path) {

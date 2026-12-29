@@ -2,7 +2,8 @@
 
 use rusqlite::Connection;
 
-use super::search::{matching_notes, parse_query, search, search_roots, SearchRoot};
+use super::query::Term;
+use super::search::{matching_notes, parse_query, search, search_roots, Expr, Leaf, SearchRoot};
 use super::tests::{run, setup, write, Vault};
 
 fn vault(name: &str) -> (Vault, Connection) {
@@ -26,8 +27,34 @@ fn paths(conn: &Connection, query: &str) -> Vec<String> {
     paths
 }
 
-fn fts(query: &str) -> Option<String> {
-    parse_query(query).fts
+/// The words and phrases `query` asks for, written as one `MATCH` expression.
+pub(super) fn fts(query: &str) -> Option<String> {
+    let Expr::All(parts) = parse_query(query) else {
+        panic!("a query asks for all of its parts");
+    };
+    let groups: Vec<String> = parts
+        .iter()
+        .filter_map(|part| {
+            let terms: Vec<&str> = part.terms().iter().map(|t| t.fts.as_str()).collect();
+            match terms.as_slice() {
+                [] => None,
+                [one] => Some(one.to_string()),
+                many => Some(format!("({})", many.join(" OR "))),
+            }
+        })
+        .collect();
+    let and = if groups.iter().any(|g| g.starts_with('(')) {
+        " AND "
+    } else {
+        " "
+    };
+    (!groups.is_empty()).then(|| groups.join(and))
+}
+
+/// The words and phrases `query` highlights.
+pub(super) fn terms(query: &str) -> Vec<String> {
+    let q = parse_query(query);
+    q.terms().iter().map(|t| t.highlight.clone()).collect()
 }
 
 #[test]
@@ -40,7 +67,7 @@ fn or_joins_the_two_terms_next_to_it() {
         fts(r#"a OR "b c" OR d e"#).as_deref(),
         Some(r#"("a"* OR "b c" OR "d"*) AND "e"*"#)
     );
-    assert_eq!(parse_query("a OR b").terms, ["a", "b"]);
+    assert_eq!(terms("a OR b"), ["a", "b"]);
     let (_root, conn) = vault("q-or");
     assert_eq!(
         paths(&conn, "banana OR date"),
@@ -117,14 +144,34 @@ fn no_input_breaks_the_match_expression() {
 
 #[test]
 fn a_minus_excludes() {
-    let q = parse_query(r#"pie -apple -"a phrase" -tag:#Fruit -path:dir/ -file:X -root:Wiki"#);
-    assert_eq!(q.not.fts.as_deref(), Some(r#""apple"* OR "a phrase""#));
-    assert_eq!(q.not.tags, ["fruit"]);
-    assert_eq!(q.not.paths, ["dir/"]);
-    assert_eq!(q.not.files, ["x"]);
-    assert_eq!(q.not.roots, ["wiki"]);
+    let query = r#"pie -apple -"a phrase" -tag:#Fruit -path:dir/ -file:X -root:Wiki"#;
+    let Expr::All(parts) = parse_query(query) else {
+        panic!("a query asks for all of its parts");
+    };
+    let excluded: Vec<String> = parts
+        .into_iter()
+        .filter_map(|part| match part {
+            Expr::Not(part) => match *part {
+                Expr::Leaf(Leaf::Text(term)) => Some(term.fts),
+                Expr::Leaf(leaf) => Some(format!("{leaf:?}")),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        excluded,
+        [
+            r#""apple"*"#,
+            r#""a phrase""#,
+            r#"Tag("fruit")"#,
+            r#"Path("dir/")"#,
+            r#"File("x")"#,
+            r#"Root("wiki")"#,
+        ]
+    );
     // An excluded term is not highlighted.
-    assert_eq!(q.terms, ["pie"]);
+    assert_eq!(terms(query), ["pie"]);
 
     let (_root, conn) = vault("q-minus");
     assert_eq!(paths(&conn, "pie -cherry"), ["Apple.md"]);
@@ -198,4 +245,83 @@ fn the_limit_applies_after_the_file_filter() {
     run(&mut conn, &root);
     assert_eq!(paths(&conn, "word file:zz"), ["zz.md"]);
     assert_eq!(search(&conn, "word file:a").unwrap().len(), 50);
+}
+
+/// The order of the hits is pinned: the rank comes from one FTS5 statement over all terms.
+#[test]
+fn hits_keep_their_order() {
+    let (root, mut conn) = setup("q-order");
+    write(&root, "one.md", "a b d pie a b");
+    write(&root, "two.md", "c a phrase here, e");
+    write(&root, "three.md", "a phrase c d");
+    write(&root, "four.md", "c c c filler filler filler");
+    write(
+        &root,
+        "five.md",
+        "a b filler filler filler filler filler filler e",
+    );
+    write(&root, "a b c.md", "nothing");
+    write(&root, "d.md", "a phrase");
+    write(&root, "six.md", "b c b c");
+    run(&mut conn, &root);
+    let order = |query: &str| -> Vec<String> {
+        let hits = search(&conn, query).unwrap();
+        hits.into_iter().map(|h| h.path).collect()
+    };
+    // A title hit comes first.
+    assert_eq!(
+        order("a b OR c"),
+        ["a b c.md", "one.md", "three.md", "two.md", "five.md"]
+    );
+    assert_eq!(order(r#""a phrase" d -e"#), ["d.md", "three.md"]);
+    assert_eq!(
+        order("a"),
+        ["a b c.md", "one.md", "d.md", "three.md", "two.md", "five.md"]
+    );
+}
+
+/// FTS5 drops a phrase without a word beside other words, unless the query has an `OR`.
+#[test]
+fn a_phrase_without_a_word() {
+    let (_root, conn) = vault("q-wordless");
+    assert_eq!(paths(&conn, r#"banana "!!!""#), ["Banana.md"]);
+    for query in [
+        r#""!!!""#,
+        r#""!!!" "?""#,
+        r#""!!!" tag:fruit"#,
+        r#"banana OR date "!!!""#,
+    ] {
+        assert!(paths(&conn, query).is_empty(), "{query}");
+    }
+}
+
+/// The expression of today's syntax: the roots are alternatives, all else is asked together.
+#[test]
+fn parse_query_returns_an_expression() {
+    let text = |word: &str| {
+        Expr::Leaf(Leaf::Text(Term {
+            fts: format!("\"{word}\"*"),
+            highlight: word.into(),
+            ignored: false,
+        }))
+    };
+    let leaf = Expr::Leaf;
+    let not = |part| Expr::Not(Box::new(part));
+    assert_eq!(
+        parse_query("a b OR c -d tag:T path:P/ file:F root:R root:S -root:U"),
+        Expr::All(vec![
+            Expr::Any(vec![
+                leaf(Leaf::Root("r".into())),
+                leaf(Leaf::Root("s".into())),
+            ]),
+            text("a"),
+            Expr::Any(vec![text("b"), text("c")]),
+            not(text("d")),
+            leaf(Leaf::Tag("t".into())),
+            leaf(Leaf::Path("P/".into())),
+            leaf(Leaf::File("f".into())),
+            not(leaf(Leaf::Root("u".into()))),
+        ])
+    );
+    assert_eq!(parse_query("  "), Expr::All(Vec::new()));
 }
