@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { computed, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -57,8 +56,6 @@ function render(paths: string[] = ["A.md", "B.md"]) {
 }
 
 describe("ComposerComponent", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   it("labels the focused field with the title", async () => {
     // jsdom has no layout, so the focus trap would take every element for invisible.
     const rects = vi

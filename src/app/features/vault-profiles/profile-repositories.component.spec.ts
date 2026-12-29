@@ -2,9 +2,8 @@
 import "@angular/compiler";
 import { Input, Output } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
-import { type Mock, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -107,8 +106,6 @@ async function render(confirmed = true, setup: Setup = () => {}) {
 }
 
 describe("ProfileRepositoriesComponent", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   beforeEach(() => {
     TestBed.resetTestingModule();
     document.body.innerHTML = "";

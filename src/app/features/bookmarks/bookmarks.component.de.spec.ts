@@ -3,7 +3,6 @@ import "@angular/compiler";
 import { clearTranslations, loadTranslations } from "@angular/localize";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -25,7 +24,6 @@ describe("BookmarksComponent in German", () => {
     const translations = parseTranslations(JSON.parse(readFileSync(file, "utf8")));
     if (translations === null) throw new Error("messages.de.json has no translations");
     loadTranslations(translations);
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
   afterAll(() => clearTranslations());

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { KeyInput } from "./command-registry";
 import {
@@ -22,8 +21,6 @@ const key = (k: string, mods: Partial<KeyInput> = {}): KeyInput => ({
   altKey: false,
   ...mods,
 });
-
-beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
 describe("matchesBinding / formatShortcut", () => {
   it("matches Mod with meta or ctrl, exactly", () => {

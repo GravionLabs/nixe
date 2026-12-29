@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { ComposerService } from "../composer/composer.service";
@@ -17,10 +16,6 @@ import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { noteCommands } from "./note.commands";
 import { PaletteService } from "./palette.service";
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 // The commands only capture these services; `find` uses none of them.
 const STUBBED = [

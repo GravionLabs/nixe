@@ -3,11 +3,10 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { provideHxAppInfo, HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-app";
 import type { HxSettingItem } from "@gravionlabs/helix-app";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { backend } from "../file/backend";
 import { PluginFailures } from "../plugins/plugin-failures";
@@ -18,8 +17,6 @@ import { HX_SETTINGS_OPTIONS } from "./settings-options";
 
 describe("settings page: plugins", () => {
   const vaultRoot = signal<string | null>(null);
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     vaultRoot.set(null);

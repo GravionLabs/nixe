@@ -3,11 +3,10 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { provideHxAppInfo, HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-app";
 import type { HxSettingItem } from "@gravionlabs/helix-app";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LogActionsService } from "../log/log-actions.service";
 import { MobileShellService } from "../shell/mobile-shell.service";
@@ -16,8 +15,6 @@ import { SettingsPageService } from "./settings-page.service";
 import { HX_SETTINGS_OPTIONS } from "./settings-options";
 
 describe("settings page: log", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   beforeEach(() => {
     window.matchMedia = (() => ({
       matches: false,

@@ -2,7 +2,6 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
@@ -78,7 +77,6 @@ function render(opts: {
 describe("PropertiesPanelComponent", () => {
   beforeAll(() => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn() });
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
   it("writes a change into the file while the note is not edited", async () => {

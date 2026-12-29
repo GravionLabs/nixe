@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import shared from "../../../../src-tauri/tests/fixtures/periodic-notes.json";
 
@@ -24,10 +23,6 @@ describe("DailyService", () => {
   const reloadTree = vi.fn();
   const now = new Date(2026, 2, 2, 9, 30);
   let daily: DailyService;
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     vi.restoreAllMocks();

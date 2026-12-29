@@ -3,9 +3,8 @@ import { readFileSync } from "node:fs";
 
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { listen } from "@tauri-apps/api/event";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
@@ -74,10 +73,6 @@ describe("plugin workspace", () => {
     (globalThis as unknown as { demo: { plugin: { app: { workspace: Workspace } } } }).demo;
   const workspace = () => demo().plugin.app.workspace;
   const show = (path: string | null) => active().doc.path.set(path === null ? null : `/v/${path}`);
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(async () => {
     vi.spyOn(console, "info").mockImplementation(() => {});

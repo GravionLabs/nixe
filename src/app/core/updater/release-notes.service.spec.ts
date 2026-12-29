@@ -2,10 +2,9 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxUpdateService } from "@gravionlabs/helix-app";
 import { HxMessageService } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const releaseNotes = vi.hoisted(() => vi.fn());
 vi.mock("../file/backend", () => ({ backend: { releaseNotes } }));
@@ -16,8 +15,6 @@ import { ReleaseNotesService } from "./release-notes.service";
 describe("ReleaseNotesService (#1990)", () => {
   const add = vi.fn();
   const lastSeenVersion = signal("");
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     add.mockReset();

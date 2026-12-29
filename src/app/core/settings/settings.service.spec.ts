@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { ApplicationInitStatus } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -28,8 +27,6 @@ function stubMatchMedia(): void {
 describe("SettingsService storage", () => {
   const read = vi.spyOn(backend, "readAppSettings");
   const write = vi.spyOn(backend, "writeAppSettings");
-
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
     read.mockReset();
@@ -248,14 +245,6 @@ describe("SettingsService theme", () => {
     for (const fn of listeners) fn({ matches: dark });
   };
 
-  beforeAll(() => {
-    try {
-      TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-    } catch {
-      // already initialised by an earlier suite in this file
-    }
-  });
-
   beforeEach(() => {
     localStorage.clear();
     systemDark = false;
@@ -430,14 +419,6 @@ describe("SettingsService theme", () => {
 });
 
 describe("app providers (#728)", () => {
-  beforeAll(() => {
-    try {
-      TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-    } catch {
-      // already initialised by an earlier suite in this file
-    }
-  });
-
   beforeEach(() => {
     localStorage.clear();
     stubMatchMedia();

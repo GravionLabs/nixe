@@ -2,9 +2,8 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxUpdateService } from "@gravionlabs/helix-app";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LinkActionsService } from "../links/link-actions.service";
 import { LinksViewService } from "../links/links-view.service";
@@ -28,10 +27,6 @@ import { WorkspacesService } from "../workspace/workspaces.service";
 import { fileCommands } from "./file.commands";
 import type { PaletteChoice } from "./palette.service";
 import { PaletteService } from "./palette.service";
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 // The commands only capture these services; "Move file to…" uses none of them.
 const STUBBED = [

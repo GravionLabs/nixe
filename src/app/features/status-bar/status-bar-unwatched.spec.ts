@@ -2,9 +2,8 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HX_UPDATE_BACKEND, provideHxAppInfo } from "@gravionlabs/helix-app";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -67,10 +66,6 @@ function render(unwatched: string | null) {
 }
 
 describe("StatusBarComponent: a vault that is not watched (#1972)", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   it("shows nothing while the vault is watched", () => {
     expect(render(null).el.querySelector(".unwatched")).toBeNull();
   });

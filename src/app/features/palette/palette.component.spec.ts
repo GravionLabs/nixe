@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { NO_ERRORS_SCHEMA, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -66,8 +65,6 @@ function render(items: PaletteItem[] = [vault], text = "") {
 }
 
 describe("PaletteComponent", () => {
-  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
-
   it("names the input after the title of a chooser (#1944)", () => {
     const { palette, field, fixture } = render();
     expect(field().getAttribute("aria-label")).toContain("Find a note");

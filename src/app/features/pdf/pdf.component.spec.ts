@@ -3,9 +3,8 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Listener = (event: Record<string, unknown>) => void;
 
@@ -166,10 +165,6 @@ describe("PdfComponent", () => {
   let resized: () => void = () => undefined;
   const observed = vi.fn();
   const disconnected = vi.fn();
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     pdfjs.PDFViewer.last = null;

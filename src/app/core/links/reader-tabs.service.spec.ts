@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EpubTabsService } from "../epub/epub-tabs.service";
 import { PdfTabsService } from "../pdf/pdf-tabs.service";
@@ -11,10 +10,6 @@ import { ReaderTabsService } from "./reader-tabs.service";
 describe("ReaderTabsService", () => {
   const books = { open: vi.fn() };
   const pdfs = { open: vi.fn() };
-
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
 
   beforeEach(() => {
     books.open.mockReset().mockResolvedValue({});

@@ -2,8 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { DocumentService } from "../file/document.service";
 import { ScriptsService } from "../scripts/scripts.service";
@@ -43,10 +42,6 @@ function setup(opts: {
   });
   return TestBed.inject(PanelStateService);
 }
-
-beforeAll(() => {
-  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-});
 
 describe("PanelStateService.views", () => {
   beforeEach(() => TestBed.resetTestingModule());

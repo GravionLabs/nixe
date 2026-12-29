@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { listen } from "@tauri-apps/api/event";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const onDragDropEvent = vi.hoisted(() => vi.fn(async () => () => undefined));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
@@ -35,10 +34,6 @@ import { CloseCoordinatorService } from "./close-coordinator.service";
 import { FocusService } from "./focus.service";
 
 describe("AppEventsService", () => {
-  beforeAll(() => {
-    TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
-
   const showToast = vi.fn();
   const closeListen = vi.fn(async () => undefined);
   const announce = vi.fn();
