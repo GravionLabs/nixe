@@ -16,6 +16,7 @@ pub enum Global {
     Random,
     Html,
     EscapeHtml,
+    Image,
 }
 
 /// A function of a value.
@@ -70,6 +71,7 @@ const GLOBALS: &[(&str, Global, usize, usize)] = &[
     ("random", Global::Random, 0, 0),
     ("html", Global::Html, 1, 1),
     ("escapeHTML", Global::EscapeHtml, 1, 1),
+    ("image", Global::Image, 1, 1),
 ];
 
 /// Every function of a value: its name, then the fewest and most arguments.

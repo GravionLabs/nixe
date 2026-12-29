@@ -2,6 +2,7 @@ import type {
   BaseCell,
   BaseCover,
   BaseGroup,
+  BaseImage,
   BaseLink,
   BaseResult,
   BaseSummary,
@@ -24,6 +25,8 @@ export interface ViewCell {
   url: string | null;
   /** Set for HTML of a formula: the cell shows it instead of the text, which is its source. */
   html: HtmlValue | null;
+  /** Set for an image of a formula: the cell shows it instead of the text. */
+  image: BaseCover | null;
   /** The cell could not be evaluated; the text says why. */
   failed: boolean;
   /** Set for a cell of a note property that can be edited in the table. */
@@ -178,6 +181,7 @@ function viewCell(cell: BaseCell, path: string, itsName: boolean): ViewCell {
     note: itsName ? path : linked,
     url: link?.url ?? null,
     html: cell.type === "html" ? { source: text, path } : null,
+    image: cell.type === "image" ? (cell.value as BaseImage).image : null,
     failed: cell.type === "error",
     edit: null,
   };

@@ -1,8 +1,9 @@
-import type { BaseCell, BaseLink } from "../file/backend";
+import type { BaseCell, BaseImage, BaseLink } from "../file/backend";
 
 /** A value of a base table as text; empty for a missing or empty property. */
 export function cellText(cell: BaseCell): string {
-  if (cell.type === "link") return (cell.value as BaseLink).text;
+  if (cell.type === "link" || cell.type === "image")
+    return (cell.value as BaseLink | BaseImage).text;
   return valueText(cell.value);
 }
 

@@ -16,6 +16,7 @@ use super::functions::{self, Global, Method};
 const MAX_NOTE_SIZE: usize = 1_000_000;
 
 mod file;
+mod image;
 mod links;
 mod operators;
 mod random;
@@ -23,6 +24,7 @@ mod scope;
 mod search;
 use crate::index::read::{IndexedProperty, NoteFile};
 use crate::{moment::Now, vault::resolve::Resolver};
+pub use image::Image;
 use links::holds_link;
 pub use links::{bare_target, Link};
 use operators::binary;
@@ -45,6 +47,8 @@ pub enum Value {
     Link(Link),
     /// The source `html()` was given, not cleaned: only the frontend may show it as HTML.
     Html(String),
+    /// What `image()` was given, with the image it names.
+    Image(Image),
 }
 
 impl Value {
@@ -55,9 +59,19 @@ impl Value {
             Value::Bool(b) => *b,
             Value::Number(n) => *n != 0.0 && !n.is_nan(),
             Value::Text(s) | Value::Html(s) => !s.is_empty(),
+            Value::Image(image) => !image.text().is_empty(),
             Value::Date(_) | Value::Duration(_) | Value::Link(_) => true,
             Value::List(items) => !items.is_empty(),
             Value::Object(entries) => !entries.is_empty(),
+        }
+    }
+
+    /// The text that stands for a text, HTML or an image wherever values are ordered or written.
+    pub fn as_text(&self) -> Option<&str> {
+        match self {
+            Value::Text(s) | Value::Html(s) => Some(s),
+            Value::Image(image) => Some(image.text()),
+            _ => None,
         }
     }
 
@@ -325,6 +339,9 @@ impl<'a> Context<'a> {
                 args.get(branch).map_or(Ok(Value::Null), |b| self.eval(b))
             }
             Expr::Global(Global::Link, args) => functions::link(&all(args)?, self.resolver),
+            Expr::Global(Global::Image, args) => {
+                functions::image(all(args)?, &self.note.path, self.resolver)
+            }
             Expr::Global(function, args) => functions::global(*function, all(args)?, self.now),
             _ => Ok(Value::Null),
         }

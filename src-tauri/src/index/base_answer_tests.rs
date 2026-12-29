@@ -237,3 +237,15 @@ fn html_is_capped_as_a_text() {
     let cut = format!("<b>{}…", "x".repeat(196));
     assert_eq!(got.rows[0].cells, [json!(cut)]);
 }
+
+#[test]
+fn an_image_is_its_path_or_address_in_json_and_text() {
+    let value = json!({
+        "text": "art/a.png",
+        "image": { "type": "path", "value": "art/a.png" },
+    });
+    let image = cell("image", value);
+
+    assert_eq!(cell_json(&image), json!("art/a.png"));
+    assert_eq!(cell_text(&image), "art/a.png");
+}

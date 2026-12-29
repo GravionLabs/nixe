@@ -32,6 +32,7 @@ const fileCell = (row: ViewRow): ViewCell => ({
   note: row.path,
   url: null,
   html: null,
+  image: null,
   failed: false,
   edit: null,
 });

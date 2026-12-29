@@ -271,7 +271,7 @@ pub fn query(
                     cell(&context, source, &mut room, summed.then_some(values))
                 })
                 .collect();
-            let cover = covers.and_then(|covers| covers.cover(&context, &resolver, &index.files));
+            let cover = covers.and_then(|covers| covers.cover(&context, &resolver));
             BaseRow {
                 path: m.note.path.clone(),
                 note: m.note.note,
