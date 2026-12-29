@@ -1,5 +1,7 @@
 //! The parser: the tokens of an expression as its tree.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use super::super::functions::{Global, Method};
 use super::super::regex::Patterns;
 use super::tokens::{describe, Token};
@@ -48,6 +50,10 @@ pub(super) struct Parser<'p> {
     pub(super) next: usize,
     pub(super) depth: usize,
     pub(super) locals: Locals,
+    /// The hash of the formula or filter.
+    pub(super) origin: u64,
+    /// The calls of `random()` so far.
+    pub(super) randoms: usize,
     pub(super) patterns: &'p Patterns,
 }
 
@@ -276,7 +282,10 @@ impl Parser<'_> {
             let (function, min, max) =
                 Global::from_name(&name).ok_or_else(|| format!("unknown function `{name}`"))?;
             let args = self.arguments(&name, min, max)?;
-            return Ok(Expr::Global(function, args));
+            return Ok(match function {
+                Global::Random => self.random(),
+                _ => Expr::Global(function, args),
+            });
         }
         if let Some(local) = self.locals.get(&name) {
             return Ok(Expr::Local(local));
@@ -291,6 +300,14 @@ impl Parser<'_> {
             "this" => self.this(),
             _ => Ok(Expr::Property(name)),
         }
+    }
+
+    /// A call of `random()`: its seed is that of its place in the expression.
+    fn random(&mut self) -> Expr {
+        let mut hasher = DefaultHasher::new();
+        (self.origin, self.randoms).hash(&mut hasher);
+        self.randoms += 1;
+        Expr::Random(hasher.finish())
     }
 
     /// The name that follows `note` or `formula`: `.x` or `["x"]`.

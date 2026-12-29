@@ -781,10 +781,31 @@ negative (`(-5).abs()`).
 | `date(x)` | The [date](#dates-and-durations) a text names (`YYYY-MM-DD`, optionally `hh:mm[:ss]` and a zone); a date stays as it is. Any other text is an error |
 | `duration(x)` | The [duration](#dates-and-durations) a text names (`"1 week"`); a duration stays as it is. Any other text is an error |
 | `now()`, `today()` | The current date and time; the current day without a time. All rows of a table see the same moment |
+| `random()` | A number from 0 up to, but not including, 1 ([random numbers](#random-numbers)) |
 | `min(a, b, …)`, `max(a, b, …)` | The smallest or largest of the numbers |
 | `link(path, [text])` | A [link](#links) |
 | `html(text)` | The text shown as [HTML](#html) |
 | `escapeHTML(text)` | The text with `&`, `<`, `>`, `"` and `'` as entities, to be put into [HTML](#html) |
+
+#### Random numbers
+
+Each call of `random()` gives another number for every note, every formula and filter, every place in an
+expression and, inside `filter`, `map` and `reduce`, every item. While the view is loaded the number stays
+the same, so a sort and the cell of its column agree. The numbers change with every reload of the view,
+also the one after a change in the vault. So a `sort` by a formula with `random()` and a `limit` show a new
+selection each time:
+
+```yaml
+formulas:
+  shuffle: random()
+views:
+  - type: table
+    sort:
+      - property: formula.shuffle
+    limit: 5
+```
+
+The numbers are not meant for security.
 
 | Any value | Value |
 | --- | --- |
@@ -1053,7 +1074,7 @@ silently sorted or cut wrongly:
 - `summaries` of the base and of the view
 - columns of unknown `file.` fields, and a `sort`, `groupBy` or `image` by one
 
-In filters and formulas, other functions (`image`, `icon`, `random`), look-around in [regular expressions](#regular-expressions) and other fields of values
+In filters and formulas, other functions (`image`, `icon`), look-around in [regular expressions](#regular-expressions) and other fields of values
 are not supported: they are [errors](#errors).
 
 Other keys are ignored. Other view types, a form that changes the definition (only its

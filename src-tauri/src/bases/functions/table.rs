@@ -13,6 +13,7 @@ pub enum Global {
     Duration,
     Now,
     Today,
+    Random,
     Html,
     EscapeHtml,
 }
@@ -66,6 +67,7 @@ const GLOBALS: &[(&str, Global, usize, usize)] = &[
     ("duration", Global::Duration, 1, 1),
     ("now", Global::Now, 0, 0),
     ("today", Global::Today, 0, 0),
+    ("random", Global::Random, 0, 0),
     ("html", Global::Html, 1, 1),
     ("escapeHTML", Global::EscapeHtml, 1, 1),
 ];

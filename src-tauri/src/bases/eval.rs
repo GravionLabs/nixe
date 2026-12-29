@@ -18,6 +18,7 @@ const MAX_NOTE_SIZE: usize = 1_000_000;
 mod file;
 mod links;
 mod operators;
+mod random;
 mod scope;
 mod search;
 use crate::index::read::{IndexedProperty, NoteFile};
@@ -105,6 +106,9 @@ pub struct Context<'a> {
     kept: Cell<usize>,
     /// The items the list functions are at, the innermost last.
     scopes: RefCell<Vec<Scope>>,
+    /// How many of them were there before the formula that is evaluated: its `random()` is the
+    /// same wherever the formula is first used.
+    outer: Cell<usize>,
     /// The work the list functions and patterns of the query may still do.
     work: &'a Work,
 }
@@ -134,6 +138,7 @@ impl<'a> Context<'a> {
             values: RefCell::default(),
             kept: Cell::new(0),
             scopes: RefCell::default(),
+            outer: Cell::new(0),
             work,
         }
     }
@@ -207,7 +212,10 @@ impl<'a> Context<'a> {
                     if pending.len() > before {
                         continue;
                     }
-                    self.keep(&formula.expr)
+                    let outer = self.outer.replace(self.scopes.borrow().len());
+                    let value = self.keep(&formula.expr);
+                    self.outer.set(outer);
+                    value
                 }
                 Err(error) => Err(error.to_string()),
             };
@@ -280,6 +288,7 @@ impl<'a> Context<'a> {
             Expr::Number(n) => Value::Number(*n),
             Expr::Bool(b) => Value::Bool(*b),
             Expr::Local(local) => self.local(*local),
+            Expr::Random(seed) => self.random(*seed),
             Expr::Property(name) => self.property(name).map_or(Value::Null, property_value),
             Expr::File(field) => self.field(*field),
             Expr::Formula(name) => self.formula(name)?,

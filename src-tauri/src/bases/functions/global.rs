@@ -10,7 +10,7 @@ use crate::{moment::Now, vault::resolve::Resolver};
 /// The schemes of a link to something outside the vault.
 const URL_SCHEMES: &[&str] = &["http://", "https://", "mailto:", "tel:"];
 
-/// The global functions but `if` and `link`, which need more than their values.
+/// The global functions but `if`, `link` and `random`, which need more than their values.
 pub fn global(function: Global, args: Vec<Value>, now: Now) -> Result<Value, String> {
     let mut args = args.into_iter();
     match function {
@@ -52,7 +52,7 @@ pub fn global(function: Global, args: Vec<Value>, now: Now) -> Result<Value, Str
                 .reduce(pick)
                 .map_or(Value::Null, Value::Number))
         }
-        Global::If | Global::Link => Ok(Value::Null),
+        Global::If | Global::Link | Global::Random => Ok(Value::Null),
     }
 }
 
