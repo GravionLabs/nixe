@@ -4,7 +4,8 @@
 //! (`filter`, `expr`, `eval`, `functions`) of base and view. The `formulas` (`formula`) are columns
 //! and values; dates and durations are in `date`, regular expressions in `regex`, the clock comes with
 //! the query. `query` answers a
-//! view: `key` and `arrange` sort and group, `cell` builds the cells of the types in `result`.
+//! view: `key` and `arrange` sort and group, `cell` builds the cells of the types in `result`, `summary` what
+//! stands below the columns.
 
 mod arrange;
 mod cards;
@@ -23,6 +24,7 @@ mod parse;
 mod query;
 mod regex;
 mod result;
+mod summary;
 
 pub use arrange::SortKey;
 pub use cards::{BaseCards, BaseCover};
@@ -44,6 +46,7 @@ const KANBAN: &str = "kanban";
 const FILE_NAME: &str = "file.name";
 
 /// What a column shows.
+#[derive(PartialEq)]
 enum Source {
     /// The name of the note without its extension.
     FileName,

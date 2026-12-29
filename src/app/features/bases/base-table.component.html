@@ -50,9 +50,23 @@
     }
     <ng-template hxTableBody let-row>
       @if (row.group; as group) {
-        <th class="group" scope="rowgroup" [attr.colspan]="columns.length">
+        @let span = headingSpan(group.summaries);
+        <th class="group" scope="rowgroup" [attr.colspan]="span">
           {{ group.label }}: {{ group.value }} <span class="count">{{ group.count }}</span>
+          <!-- The first column has no cell of its own beside the heading. -->
+          @if (group.summaries?.[0]; as entry) {
+            <ng-container *ngTemplateOutlet="summary; context: { $implicit: entry }" />
+          }
         </th>
+        @if (span < columns.length) {
+          @for (entry of group.summaries?.slice(span); track $index) {
+            <td class="group-summary">
+              @if (entry) {
+                <ng-container *ngTemplateOutlet="summary; context: { $implicit: entry }" />
+              }
+            </td>
+          }
+        }
       } @else {
         @for (cell of row.cells; track $index) {
           <td>
@@ -94,7 +108,24 @@
         }
       }
     </ng-template>
+    @if (summaries) {
+      <ng-template hxTableFooter>
+        @for (entry of summaries; track $index) {
+          <td>
+            @if (entry) {
+              <ng-container *ngTemplateOutlet="summary; context: { $implicit: entry }" />
+            }
+          </td>
+        }
+      </ng-template>
+    }
   </hx-data-table>
+  <ng-template #summary let-entry>
+    <span class="summary">
+      <span class="summary-name">{{ entry.name }}</span>
+      <app-base-value [cell]="entry.cell" />
+    </span>
+  </ng-template>
   <hx-menu popup [ariaLabel]="sorting.menuLabel" [model]="sorting.menuItems()" #sortMenu />
 </div>
 <hx-popover #columnPicker [ariaLabel]="text.addColumn()">

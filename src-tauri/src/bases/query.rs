@@ -10,9 +10,10 @@ use super::eval::{self, Context, Work};
 use super::formula::Formulas;
 use super::key::{Key, MAX_FORMULA_KEYS};
 use super::result::{BaseColumn, BaseGroup, BaseGrouping, BaseResult, BaseRow};
+use super::summary::{Summaries, Values};
 use super::{
     cards, filter, kanban, label, list, parse, pick, source_of, Error, Source, CARDS, FILE_NAME,
-    KANBAN, LIST,
+    KANBAN, LIST, TABLE,
 };
 use crate::index::read::{self, NoteFile};
 use crate::vault::resolve::Resolver;
@@ -82,7 +83,6 @@ pub fn query(
     if base.summaries {
         unsupported.push("summaries".into());
     }
-    unsupported.extend(view.unsupported.iter().map(|s| s.to_string()));
 
     let mut columns = Vec::new();
     let mut sources = Vec::new();
@@ -121,6 +121,12 @@ pub fn query(
         });
         sources.push(Source::FileName);
     }
+
+    let summaries = if view.kind == TABLE {
+        Summaries::compile(view, &sources, &mut unsupported)?
+    } else {
+        None
+    };
 
     let mut sort_keys = Vec::new();
     let clicked = clicked.map(|key| (key, false));
@@ -202,7 +208,7 @@ pub fn query(
     });
     matches.truncate(limit.unwrap_or(usize::MAX));
 
-    let grouping = match (&group_key, groups) {
+    let mut grouping = match (&group_key, groups) {
         (Some(key), Some(groups)) => {
             let mut sizes = std::collections::HashMap::<usize, usize>::new();
             for m in &matches {
@@ -242,6 +248,7 @@ pub fn query(
                         write: write(group, &value),
                         value: value_cell(value),
                         rows: sizes.get(&group).copied().unwrap_or(0),
+                        summaries: None,
                     })
                     .collect(),
             })
@@ -250,13 +257,19 @@ pub fn query(
     };
 
     let mut room = MAX_FORMULA_CELLS;
-    let rows = matches
+    let mut values: Vec<Values> = vec![Vec::new(); sources.len()];
+    let rows: Vec<BaseRow> = matches
         .into_iter()
         .map(|m| {
             let context = context_of(m.note);
             let cells = sources
                 .iter()
-                .map(|s| cell(&context, s, &mut room))
+                .zip(&mut values)
+                .enumerate()
+                .map(|(i, (source, values))| {
+                    let summed = summaries.as_ref().is_some_and(|s| s.sums(i));
+                    cell(&context, source, &mut room, summed.then_some(values))
+                })
                 .collect();
             let cover = covers.and_then(|covers| covers.cover(&context, &resolver, &index.files));
             BaseRow {
@@ -267,7 +280,15 @@ pub fn query(
             }
         })
         .collect();
+    if let (Some(summaries), Some(grouping)) = (&summaries, &mut grouping) {
+        let mut start = 0;
+        for group in &mut grouping.groups {
+            group.summaries = Some(summaries.over(&values, start..start + group.rows));
+            start += group.rows;
+        }
+    }
     Ok(BaseResult {
+        summaries: summaries.map(|s| s.over(&values, 0..rows.len())),
         view: view.name.clone(),
         columns,
         rows,

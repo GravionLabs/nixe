@@ -263,6 +263,14 @@ export interface BaseKanban {
   columnWidth: number;
 }
 
+/** The summary of a column of a base table (bases/result.rs `BaseSummary`). */
+export interface BaseSummary {
+  /** The name of the built-in summary. */
+  name: string;
+  /** Empty without a value that fits the summary. */
+  value: BaseCell;
+}
+
 /** One group of a grouped base table. */
 export interface BaseGroup {
   /** The value the rows of the group share. */
@@ -274,6 +282,8 @@ export interface BaseGroup {
    * value. Absent when no card can be moved here or from here.
    */
   write?: unknown;
+  /** The summaries of those rows, as `BaseResult.summaries`. */
+  summaries?: (BaseSummary | null)[] | null;
 }
 
 export interface BaseGrouping {
@@ -304,6 +314,8 @@ export interface BaseResult {
   /** In the order they show: group by group when the view groups them. */
   rows: BaseRow[];
   grouping: BaseGrouping | null;
+  /** One entry per column over all rows; null when no column of a table has a summary. */
+  summaries?: (BaseSummary | null)[] | null;
   /** Set for a view of type `cards`. */
   cards: BaseCards | null;
   /** Set for a view of type `list`. */

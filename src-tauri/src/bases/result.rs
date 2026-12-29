@@ -37,6 +37,25 @@ pub struct BaseRow {
     pub cover: Option<BaseCover>,
 }
 
+impl BaseCell {
+    /// A value that could not be computed.
+    pub(super) fn error(message: String) -> BaseCell {
+        BaseCell {
+            kind: Some("error".into()),
+            value: message.into(),
+        }
+    }
+}
+
+/// The summary of a column over some rows.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BaseSummary {
+    /// The name of the built-in summary.
+    pub name: String,
+    /// Empty without a value that fits the summary.
+    pub value: BaseCell,
+}
+
 /// One group of a grouped table.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BaseGroup {
@@ -49,6 +68,8 @@ pub struct BaseGroup {
     /// from here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub write: Option<Value>,
+    /// The summaries of those rows, as `BaseResult::summaries`.
+    pub summaries: Option<Vec<Option<BaseSummary>>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -78,6 +99,8 @@ pub struct BaseResult {
     /// In the order they show: group by group when the view groups them.
     pub rows: Vec<BaseRow>,
     pub grouping: Option<BaseGrouping>,
+    /// One entry per column over all rows; `None` when no column has a summary.
+    pub summaries: Option<Vec<Option<BaseSummary>>>,
     /// Set for a view of type `cards`.
     pub cards: Option<BaseCards>,
     /// Set for a view of type `list`.

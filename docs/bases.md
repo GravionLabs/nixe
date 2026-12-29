@@ -94,7 +94,8 @@ While typing, the editor completes and checks the YAML (`features/bases/base-com
 
 - Completion (after a character, or Ctrl+Space) offers the keys of a base and of a view (`filters`,
   `formulas`, `properties`, `views`, `type`, `name`, `order`, `sort`, `groupBy`, …), the values of `type`, `markers` and the like, the property
-  names of the vault and the `file.` fields in `order` and in expressions, and the functions with their signature
+  names of the vault and the `file.` fields in `order` and in expressions, the built-in
+  [summary names](#summaries) for a property below `summaries` of a view, and the functions with their signature
   (`file.hasTag("a", "b")`, `if(condition, then, [else])`, and after a dot the functions of a value). Inside `filter`, `map` and `reduce`
   it offers [`value`, `index` and `acc`](#expressions-for-each-item). In an
   expression a name with spaces is inserted as `note["name"]`. Nothing is offered inside a comment or for the name of a formula.
@@ -102,7 +103,7 @@ While typing, the editor completes and checks the YAML (`features/bases/base-com
   their place, with the message on hover. The first problem, an error before a warning, is also written with its line
   below the editor.
 - Parts that are read but not applied ([Not supported yet](#not-supported-yet)) are underlined as a warning:
-  `summaries` and a column of an unknown `file.` field. Other [errors](#errors) of the view, such as a syntax error inside
+  `summaries` of the base and a column of an unknown `file.` field. Other [errors](#errors) of the view, such as a syntax error inside
   an expression, show only in the view.
 - The check does not change the text: what is typed is saved as typed.
 
@@ -475,6 +476,7 @@ views:
 | `groupBy` | `property` and `direction`: the rows are put into groups by the value of the property |
 | `groupOrder` | The values of the groups that show, in this order. Rows of other groups are hidden; an empty list hides all. `null` stands for the rows without a value. A listed group without rows shows with `0`. Without `groupBy` it has no effect |
 | `limit` | At most this many rows; a whole number of 1 or more |
+| `summaries` | Of a table view: property and the name of a [summary](#summaries) shown below its column |
 
 A `property` is written like an entry of `order` and needs no column. `direction` is `ASC` (also
 when left out) or `DESC`.
@@ -520,6 +522,45 @@ deletes the column's entry, and the `sort` key with its last entry. The sort sur
 opening the base. A base written in a form the writer cannot change safely, or with invalid YAML,
 gets a message and stays as it is. In a [`base` block](#bases-in-notes) and an embed the sort stays
 a choice of the moment: it is not written, and switching the view drops it.
+
+## Summaries
+
+`summaries` of a table view maps a property to the name of a built-in summary. The table shows the
+name and the value below the column of that property, in a footer. A property is written like an
+entry of `order`, with or without `note.`; of two entries for one column the first counts. A
+property without a column is ignored, and so is `summaries` in other view types.
+
+```yaml
+views:
+  - type: table
+    order: [file.name, price, finished]
+    summaries:
+      price: Sum
+      finished: Latest
+```
+
+| Name | Value |
+| --- | --- |
+| `Average`, `Median` | The mean and the middle value of the numbers |
+| `Min`, `Max`, `Sum` | The smallest and the largest number, and their sum |
+| `Stddev` | The standard deviation of the numbers, as of a whole population |
+| `Range` | The largest minus the smallest number; without a number the time between the earliest and the latest date, as a duration |
+| `Earliest`, `Latest` | The first and the last date |
+| `Checked`, `Unchecked` | How many checkboxes are `true` or `false` |
+| `Empty`, `Filled` | How many rows have no value (as a sort sees it: none, an empty text or list) or one |
+| `Unique` | How many different values there are, without the empty ones |
+
+A summary is computed over the rows that are shown, after the filters, `groupOrder` and `limit`.
+In a grouped table each group heading also shows the summaries of its rows; the footer stays over
+all rows. The number, date and checkbox summaries leave values of another type out (a text that
+looks like a number or a date is a text). Without a value that fits, the summary is empty; so is
+every summary without rows. When a formula fails in a row, the summary of its column shows that
+error.
+
+A name that is not built in is named as [not supported](#not-supported-yet)
+(`summary <name> of <property>`), the other summaries show. `summaries` that does not map
+properties to names is an [error](#errors) of the view. The `summaries` of the base, which define
+summaries of your own, are not applied yet.
 
 ## Editing cells
 
@@ -1073,7 +1114,7 @@ the cell shows something else than the note says.
 These parts are read but not applied; the tab names the ones the file uses, so the table is never
 silently sorted or cut wrongly:
 
-- `summaries` of the base and of the view
+- `summaries` of the base, and a [summary](#summaries) of a view by a name that is not built in
 - columns of unknown `file.` fields, and a `sort`, `groupBy` or `image` by one
 
 In filters and formulas, other functions (`image`, `icon`), look-around in [regular expressions](#regular-expressions) and other fields of values
@@ -1262,6 +1303,7 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `mod.rs` | the entry of the module: the columns of a view, `views` |
 | `query.rs`, `key.rs`, `arrange.rs` | the query of a view, its sort and group keys, sorting and grouping |
 | `result.rs`, `cell.rs` | the answer types, the cells |
+| `summary.rs` | the built-in summaries and those of a view |
 | `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs`, `kanban.rs` | the file, its filters, its formulas, the settings of a cards, a list and a kanban view, and which value of a column can be written back (`kanban.rs`) |
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
 | `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on the work of a query (`scope.rs`), the functions with a pattern (`search.rs`) |

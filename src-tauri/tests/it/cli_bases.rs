@@ -81,6 +81,7 @@ fn base_prints_the_grouped_view_of_the_fixture_as_text_and_json() {
             "total": 1,
             "rows": [{"path": "Meta.md", "cells": ["Meta", 3]}],
             "grouping": {"label": "published", "groups": [{"value": true, "rows": 1}]},
+            "summaries": null,
             "unsupported": [],
         })
     );
@@ -180,14 +181,40 @@ fn base_formats_in_the_language_of_the_vault_and_prints_the_rows_despite_unappli
             ("A.md", "---\ndue: 2026-06-10\n---\n"),
             (
                 "Due.base",
-                "formulas:\n  day: due.format(\"LL\")\nsummaries:\n  x: values\nviews:\n  \
-                 - type: table\n    filters: file.ext == \"md\"\n    order: [formula.day]\n",
+                "formulas:\n  day: due.format(\"LL\")\nviews:\n  - type: table\n    \
+                 filters: file.ext == \"md\"\n    order: [formula.day, file.nope]\n",
             ),
         ],
     );
     assert_eq!(
         in_vault(&base, &["base", "Due"]).unwrap(),
         "day\n10. Juni 2026\n"
+    );
+}
+
+#[test]
+fn base_json_has_the_summary_of_each_column_and_the_text_does_not() {
+    let base = vault_of(
+        "base-summaries",
+        &[
+            ("A.md", "---\nprice: 10\n---\n"),
+            ("B.md", "---\nprice: 20\n---\n"),
+            (
+                "Sum.base",
+                "views:\n  - type: table\n    filters: file.ext == \"md\"\n    \
+                 order: [file.name, price]\n    summaries: { note.price: Average }\n",
+            ),
+        ],
+    );
+    let json: Value =
+        serde_json::from_str(&in_vault(&base, &["base", "Sum", "--json"]).unwrap()).unwrap();
+    assert_eq!(
+        json["summaries"],
+        json!([null, {"name": "Average", "value": 15}])
+    );
+    assert_eq!(
+        in_vault(&base, &["base", "Sum"]).unwrap(),
+        "file.name\tprice\nA\t10\nB\t20\n"
     );
 }
 
