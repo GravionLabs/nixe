@@ -10,6 +10,7 @@ import type {
   RenameView,
   DuplicateView,
   SetViewType,
+  SetGroupBy,
   BaseEdit,
 } from "./base-edit-types";
 import { FILE_NAME } from "./base-edit-types";
@@ -44,7 +45,13 @@ export function verified(
   const after = parseDocument(next);
   if (after.errors.length) return false;
   const expected = expectedBase(doc.toJS({ maxAliasCount: -1 }) as unknown, edit);
-  return expected !== null && sameValue(after.toJS({ maxAliasCount: -1 }) as unknown, expected);
+  if (expected === null) return false;
+  try {
+    return sameValue(after.toJS({ maxAliasCount: -1 }) as unknown, expected);
+  } catch {
+    // An alias whose anchor went with the change is no parse error: only `toJS` throws.
+    return false;
+  }
 }
 
 /** The base `before` (as parsed) with the requested change. */
@@ -53,6 +60,7 @@ export function expectedBase(before: unknown, edit: Exclude<BaseEdit, DuplicateV
   if (edit.kind === "hideColumn" || edit.kind === "moveColumn") return withOrder(before, edit);
   if (edit.kind === "addView" || edit.kind === "renameView" || edit.kind === "setViewType")
     return withView(before, edit);
+  if (edit.kind === "setGroupBy") return withGroupBy(before, edit);
   if (edit.kind === "deleteView") return withoutView(before, edit.view);
   if (edit.kind === "setSort")
     return withKey(before, edit.view, "sort", edit.sort.length ? edit.sort : undefined);
@@ -77,6 +85,37 @@ export function withKey(before: unknown, index: number, key: string, value: unkn
   copy[index] = value === undefined ? rest : { ...rest, [key]: value };
   root["views"] = copy;
   return root;
+}
+
+/** What a property id reads: a `file.` field, a formula or a note property, whose name ignores case. */
+function sourceOf(id: string): string {
+  if (id.startsWith("file.")) return id;
+  const [, prefix, , bracketed, dotted] =
+    /^(formula|note)(?:\[(["'])(.*)\2\]|\.(.*))$/su.exec(id) ?? [];
+  const name = bracketed ?? dotted ?? id;
+  return prefix === "formula" ? `formula.${name}` : `note.${name.toLowerCase()}`;
+}
+
+/** Whether two property ids mean the same, as bases/mod.rs `source_of` reads them. */
+export function sameProperty(a: unknown, b: string): boolean {
+  return typeof a === "string" && sourceOf(a) === sourceOf(b);
+}
+
+export function withGroupBy(before: unknown, edit: SetGroupBy): unknown {
+  const views = isRecord(before) ? before["views"] : null;
+  const view: unknown = Array.isArray(views) ? views[edit.view] : null;
+  if (!isRecord(view)) return null;
+  const old = isRecord(view["groupBy"]) ? view["groupBy"] : {};
+  // Obsidian once wrote the property as `column`; it is renamed.
+  const { column, property, direction, ...others } = old;
+  const same = sameProperty(property ?? column, edit.property);
+  const groupBy = {
+    ...others,
+    property: same && property !== undefined ? property : edit.property,
+    direction: direction ?? "ASC",
+  };
+  const next = withKey(before, edit.view, "groupBy", groupBy);
+  return same ? next : withKey(next, edit.view, "groupOrder", undefined);
 }
 
 export function withView(before: unknown, edit: AddView | RenameView | SetViewType): unknown {

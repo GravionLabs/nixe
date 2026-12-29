@@ -31,6 +31,7 @@ A base shows your notes as a table, as cards, as a list or as a board: a reading
 | Add a note | **New note**. It gets the folder and the values the filters ask for |
 | Add a view | **+** beside the names of the views |
 | Show cards, a list or a board | Right-click the name of a view, **Show as cards**, **Show as list** or **Show as kanban** |
+| Choose what a board groups by | **Group by** above the board |
 | Edit the file itself | **Edit base** |
 
 <Screenshot src="base-cards-dark.png" light="base-cards-light.png" alt="The same base as cards: each book with a colored cover, its name, author and status" caption="The same notes as cards. A property gives the cover: an image, a web address or a color." />
@@ -52,7 +53,9 @@ views:
 
 <Screenshot src="base-kanban-dark.png" light="base-kanban-light.png" alt="A board of five books in the columns wish, reading and read, each card with a colored cover, its title and author" caption="Books as a board, one column per status." />
 
-`groupOrder` sets the order of the columns and hides the values it does not name; `null` is the column **No value**. The first entry of `order` is the title of a card. Unlike in Obsidian, you cannot drag cards or columns or create a note in a column yet, and you choose the property to group by in the file (**Edit base**). The column of notes without a value is called **No value** instead of **None**.
+**Group by** above the board chooses the property: pick it from the list, and Nixe writes it into the file. Choosing another property removes `groupOrder`, because its values belong to the old one. In a note you cannot choose it.
+
+`groupOrder` sets the order of the columns and hides the values it does not name; `null` is the column **No value**. The first entry of `order` is the title of a card. Unlike in Obsidian, you cannot drag cards or columns or create a note in a column yet, and there is no menu for the groups. The column of notes without a value is called **No value** instead of **None**.
 
 All your bases are in the **Bases** view (`Ctrl/Cmd+Alt+B`).
 

@@ -1,16 +1,18 @@
-import { Component, EventEmitter, Input, Output } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { NgTemplateOutlet } from "@angular/common";
+import { Component, EventEmitter, Input, Output, ViewChild } from "@angular/core";
+import { HxButton, HxListbox, HxPopover } from "@gravionlabs/helix-ui";
 
 import type { BaseKanban } from "../../core/file/backend";
 import { BaseCardComponent } from "./base-card.component";
 import type { BaseCovers } from "./base-covers";
+import type { BaseGroupPicker } from "./base-group-picker";
 import { kanbanColumns, type KanbanColumn } from "./base-kanban";
 import type { ViewRow } from "./base-rows";
 
 /** The board of a base: one column of cards per group. */
 @Component({
   selector: "app-base-kanban",
-  imports: [BaseCardComponent, HxButton],
+  imports: [BaseCardComponent, HxButton, HxListbox, HxPopover, NgTemplateOutlet],
   templateUrl: "./base-kanban.component.html",
   styleUrl: "./base-kanban.component.css",
 })
@@ -29,6 +31,10 @@ export class BaseKanbanComponent {
   @Input({ required: true }) grouped!: boolean;
   /** Whether **Edit base** is offered: in the tab of a `.base` file. */
   @Input() canEdit = false;
+  /** The label of the property the view groups by; null when it groups by none. */
+  @Input() groupLabel: string | null = null;
+  /** **Group by**: null in a note, where the view cannot be changed. */
+  @Input() groupPicker: BaseGroupPicker | null = null;
   /** The name of the base: the label of the region. */
   @Input({ required: true }) name!: string;
   @Input({ required: true }) covers!: BaseCovers;
@@ -43,6 +49,21 @@ export class BaseKanbanComponent {
   protected columns: KanbanColumn[] = [];
   /** The label of the only column of a view without groups. */
   protected readonly allCards = $localize`:@@base.kanban.allCards:All cards`;
+
+  protected readonly groupText = $localize`:@@base.kanban.groupBy:Group by`;
+  protected readonly filterText = $localize`:@@base.column.filter:Filter`;
+  protected readonly noPropertiesText = $localize`:@@base.kanban.noProperties:No properties`;
+
+  protected groupByText(label: string): string {
+    return $localize`:@@base.kanban.groupByNamed:Group by: ${label}:property:`;
+  }
+
+  /** The template of the button does not see the references of the view. */
+  @ViewChild("groupPopover") private groupPopover!: HxPopover;
+
+  protected openGroups(event: Event): void {
+    void this.groupPicker?.open(event, this.groupPopover);
+  }
 
   private update(): void {
     this.columns = kanbanColumns(this.shownRows, this.headers);

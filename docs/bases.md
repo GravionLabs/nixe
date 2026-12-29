@@ -1217,11 +1217,24 @@ views:
 Another value of one of these keys is an error that names the key. The board scrolls sideways; in a
 tab each column scrolls on its own, and in a note the board is at most 70 % of the window high. A view
 without `groupBy` shows all cards in one column without a heading and says that the board needs a
-property to group by; the tab offers **Edit base** there. The board is a region with the name of the
+property to group by; the tab offers **Group by** and **Edit base** there. The board is a region with the name of the
 base, each column a region with its value as label and a list of cards.
 
+### Group by
+
+In the tab, the button **Group by** above the board (in the message of a board without `groupBy`) names
+the property of the view. It opens a list with a filter field: the properties of the notes, most used
+first, then the `file.` fields and the formulas of the base; the arrow keys and Enter choose, Escape
+closes. A choice writes `groupBy` with `property` and `direction: ASC` into the view; an existing
+`direction` stays. Another property than before removes `groupOrder`, as its values belong to the old
+one; the same property in another [form](#what-is-shown) (`Status`, `note["status"]`) keeps it. The
+rest of the file stays, by the rules of the other edits of a view. A file in a form the writer cannot
+change (also a comment inside a removed `groupOrder`, or an anchor in it that is used elsewhere), or
+one that changed on disk, is not written, and a message with **Edit base** says so. A `base` block, an
+embed and the YAML mode do not offer it.
+
 Differences from Obsidian ([help page](https://obsidian.md/help/bases/views/kanban)): cards and columns
-cannot be dragged, the property to group by is chosen in the YAML, there is no **+** that creates a note
+cannot be dragged, the property to group by is chosen with [**Group by**](#group-by) or in the YAML, there is no **+** that creates a note
 in a column, no menu for the groups, and the column of the files without a value is called
 **No value**, not **None**. The keys follow bases saved by Obsidian, for example
 [this one](https://github.com/RAGTUX-COM/Scoria/blob/main/docs/scoria-demo/Volcanoes.base)
@@ -1264,7 +1277,7 @@ state and chooses the component of the view. What it needs for that lives beside
 | `base-cards.component.ts`, `base-value.component.ts`, `base-covers.ts` | the cards, a value of a cell, card or list item, the covers |
 | `base-html.component.ts` | the HTML of a formula: the only place that puts HTML into the page, always through `MarkdownService.sanitizeHtml` |
 | `base-list.component.ts`, `base-list.ts` | the list, and the items it makes of the rows |
-| `base-kanban.component.ts`, `base-kanban.ts` | the board, and the columns it makes of the rows |
+| `base-kanban.component.ts`, `base-kanban.ts`, `base-group-picker.ts` | the board, the columns it makes of the rows, and **Group by** |
 | `base-card.component.ts` | one card of the cards view and of the board |
 | `base-views.ts` | the view switcher: add, rename, duplicate, type and delete |
 | `base-sorting.ts`, `base-column-arrange.ts`, `base-column-picker.ts` | the column headers: sort, hide and move, add |
@@ -1272,7 +1285,7 @@ state and chooses the component of the view. What it needs for that lives beside
 | `base-cell-edits.ts`, `base-note-naming.ts` | edited cells, and **New note** |
 | `base-links.ts` | opening the file of a row or a link |
 | `base-writer.ts`, `base-write-texts.ts` | the edits of the view written to the file, and why one was not |
-| `base-edit.ts`, `base-edit-types.ts`, `base-edit-text.ts`, `base-edit-verify.ts`, `base-edit-read.ts` | the writer of the YAML: the edits, their types, the text helpers, the check of a result, what is read for the view |
+| `base-edit.ts`, `base-edit-view.ts`, `base-edit-group.ts`, `base-edit-types.ts`, `base-edit-text.ts`, `base-edit-verify.ts`, `base-edit-read.ts` | the writer of the YAML: the edits, their types, the text helpers, the check of a result, what is read for the view |
 | `base-source-requests.ts` | the commands the tab's YAML source passes on |
 
 The frontend reads the file (also that of an embed), or takes the text of the block, and passes it to the commands

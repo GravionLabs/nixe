@@ -1,3 +1,20 @@
+<hx-popover #groupPopover [ariaLabel]="groupText">
+  <hx-listbox
+    #groupList
+    class="group-list"
+    filter
+    scrollHeight="16rem"
+    [ariaLabel]="groupText"
+    [filterPlaceholder]="filterText"
+    [emptyMessage]="noPropertiesText"
+    [options]="groupPicker?.options() ?? []"
+    optionLabel="label"
+    optionValue="value"
+    (keydown.arrowdown)="groupPicker!.toList($event, groupList)"
+    (valueChange)="groupPicker!.choose($event, groupPopover, groupList)"
+  />
+</hx-popover>
+
 @if (!grouped) {
   <p class="message" role="status">
     <span i18n="@@base.kanban.noGroupBy"
@@ -17,8 +34,32 @@
         <ng-container i18n="@@base.edit">Edit base</ng-container>
       </button>
     }
+    @if (groupPicker) {
+      <ng-container [ngTemplateOutlet]="groupButton" />
+    }
   </p>
 }
+
+@if (grouped && groupPicker) {
+  <div class="board-tools">
+    <ng-container [ngTemplateOutlet]="groupButton" />
+  </div>
+}
+
+<ng-template #groupButton>
+  <button
+    hx-button
+    class="group-by"
+    type="button"
+    variant="text"
+    severity="secondary"
+    size="small"
+    aria-haspopup="dialog"
+    (click)="openGroups($event)"
+  >
+    {{ groupLabel === null ? groupText : groupByText(groupLabel) }}
+  </button>
+</ng-template>
 
 <div
   class="board-scroll"
