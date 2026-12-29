@@ -40,6 +40,7 @@ const VIEW_KEYS = [
   "imageFit",
   "imageAspectRatio",
   "cardSize",
+  "columnWidth",
   "markers",
   "indentProperties",
   "separator",
@@ -133,7 +134,7 @@ const METHODS: Record<string, string> = {
 /** The keys that hold an expression or a property as their value. */
 const EXPRESSION_KEYS = new Set(["filters", "formulas", "groupBy", "image", "property"]);
 const ENUM_VALUES: Record<string, string[]> = {
-  type: ["table", "cards", "list"],
+  type: ["table", "cards", "list", "kanban"],
   direction: ["ASC", "DESC"],
   groupOrder: ["ASC", "DESC"],
   imageFit: ["cover", "contain"],

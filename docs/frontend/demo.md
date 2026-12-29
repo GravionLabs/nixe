@@ -197,7 +197,7 @@ label is fixed in both places. To add a view, add an entry there with the steps 
 An unknown view name is an error (exit 2); a command the demo does not answer fails the run with its
 name; a failed view leaves `tmp/shots/failed-<name>-<theme>.png` (git-ignored).
 
-A view that needs data the demo vault does not seed sets it before the app starts and reloads: `window.__demoNotes` adds files to the vault (vault-relative path and text, `openBooks` of the bases pictures), `window.__demoDialog` answers a folder picker or a question (`new-vault`, `terminal`). The demo answers `vault_profiles` with the built-in manifests of `src-tauri/profiles/` and the dry run of `vault_create_from_profiles` with the paths they create (`src/demo/nixe/profiles.ts`); creating a vault is refused, the demo has no disk.
+A view that needs data the demo vault does not seed sets it before the app starts and reloads: `window.__demoNotes` adds files to the vault (vault-relative path and text, `openBooks` and `openBoard` of the bases pictures, `scripts/screenshots/books.mjs`), `window.__demoDialog` answers a folder picker or a question (`new-vault`, `terminal`). The demo answers `vault_profiles` with the built-in manifests of `src-tauri/profiles/` and the dry run of `vault_create_from_profiles` with the paths they create (`src/demo/nixe/profiles.ts`); creating a vault is refused, the demo has no disk.
 
 ### App Store screenshots
 

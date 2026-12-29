@@ -18,7 +18,9 @@ export type SearchExpr =
    * An operand: a `tag:` without `#` (lower-cased), a `path:` prefix, a part of a `file:` name or
    * the name of a `root:` (both lower-cased).
    */
-  | { kind: "tag" | "path" | "file" | "root"; value: string };
+  | { kind: "tag" | "path" | "file" | "root"; value: string }
+  /** A `[name]` or `[name:value]` filter on the frontmatter, both lower-cased. */
+  | { kind: "property"; name: string; value: string | null };
 
 export interface SearchQuery {
   expr: SearchExpr;
@@ -38,13 +40,70 @@ interface Word {
   negated: boolean;
 }
 
-type Token = { open: { negated: boolean } } | { close: true } | { word: Word };
+type Property = Extract<SearchExpr, { kind: "property" }>;
+
+type Token =
+  | { open: { negated: boolean } }
+  | { close: true }
+  | { filter: Property; negated: boolean }
+  | { word: Word };
 
 const SPACE = /[\s\0]/u;
 
 /**
+ * The name or the value of a filter from `at` on: its text without the blanks around it, the
+ * character that ends it (`]`, or the first `:` after a name) and the position behind that. A value
+ * in quotes may hold `]`, `:` and `[`.
+ */
+function filterPart(
+  chars: string[],
+  at: number,
+  isValue: boolean,
+): { text: string; end: string; at: number } | null {
+  let text = "";
+  while (at < chars.length) {
+    const c = chars[at++]!;
+    if (c === "]" || (c === ":" && !isValue)) return { text: text.trim(), end: c, at };
+    if (c === "[" || c === "\0") return null;
+    if (c === '"' && isValue && !text.trim()) {
+      const quote = chars.indexOf('"', at);
+      const quoted = chars.slice(at, quote).join("");
+      if (quote < 0 || quoted.includes("\0")) return null;
+      let after = quote + 1;
+      while (after < chars.length && /\s/u.test(chars[after]!)) after++;
+      return chars[after] === "]" ? { text: quoted, end: "]", at: after + 1 } : null;
+    }
+    text += c;
+  }
+  return null;
+}
+
+/**
+ * The property filter after a `[` at `at - 1` and the position behind it; null when the bracket
+ * stays text. A filter has a name, no `[` outside quotes, and a blank, `)` or the end after its `]`.
+ */
+function property(chars: string[], at: number): { filter: Property; at: number } | null {
+  const name = filterPart(chars, at, false);
+  if (!name?.text) return null;
+  const value = name.end === ":" ? filterPart(chars, name.at, true) : null;
+  if (name.end === ":" && !value) return null;
+  const end = value?.at ?? name.at;
+  const next = chars[end];
+  if (next !== undefined && next !== ")" && !SPACE.test(next)) return null;
+  return {
+    filter: {
+      kind: "property",
+      name: name.text.toLowerCase(),
+      value: value?.text.toLowerCase() || null,
+    },
+    at: end,
+  };
+}
+
+/**
  * Splits on whitespace; a `"…"` text (also after an operator or a minus) is one word. A `(` groups
- * at the start of a term only, and a `)` ends a group unless it answers a `(` inside a word.
+ * and a `[` opens a property filter at the start of a term only, and a `)` ends a group unless it
+ * answers a `(` inside a word.
  */
 function tokenize(input: string): { tokens: Token[]; closer: string } {
   const chars = [...input];
@@ -103,7 +162,14 @@ function tokenize(input: string): { tokens: Token[]; closer: string } {
       atStart = true;
       continue;
     }
+    const startsTerm = atStart || negated;
     atStart = false;
+    const found = startsTerm && chars[at] === "[" ? property(chars, at + 1) : null;
+    if (found) {
+      at = found.at;
+      tokens.push({ filter: found.filter, negated });
+      continue;
+    }
     const quoted = chars[at] === '"';
     let text = "";
     if (quoted) {
@@ -166,6 +232,13 @@ function only(expr: SearchExpr, kind: SearchExpr["kind"]): boolean {
 const anyOf = (parts: SearchExpr[]): SearchExpr =>
   parts.length === 1 ? parts[0]! : { kind: "any", parts };
 
+/** Whether a minus leads the term or group a token starts. */
+function isNegated(token: Token): boolean {
+  if ("open" in token) return token.open.negated;
+  if ("filter" in token) return token.negated;
+  return "word" in token && token.word.negated;
+}
+
 /** Reads the expression of the tokens of a query. */
 function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
   let at = 0;
@@ -179,6 +252,9 @@ function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
       const parts = sequence();
       expr = parts.length > 1 ? { kind: "all", parts } : (parts[0] ?? null);
       negated = token.open.negated;
+    } else if ("filter" in token) {
+      expr = token.filter;
+      negated = token.negated;
     } else if ("word" in token) {
       const term = textTerm(token.word);
       if (term) expr = { kind: "text", term };
@@ -200,9 +276,7 @@ function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
       const word = "word" in token ? token.word : null;
       if (joinable && word && !word.quoted && !word.negated && word.text === "OR") {
         const next = tokens[at];
-        const usable =
-          next &&
-          (("open" in next && !next.open.negated) || ("word" in next && !next.word.negated));
+        const usable = next && !("close" in next) && !isNegated(next);
         if (usable) {
           at++;
           const other = part(next);
@@ -217,7 +291,7 @@ function parse(tokens: Token[]): { expr: SearchExpr; hasOr: boolean } {
           continue;
         }
       }
-      const negated = word ? word.negated : "open" in token && token.open.negated;
+      const negated = isNegated(token);
       const found = part(token);
       joinable = !!found && !negated;
       if (found) chains.push([found]);

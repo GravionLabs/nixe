@@ -44,7 +44,7 @@ describe("baseCompletions", () => {
   });
 
   it("offers the values of type", () => {
-    expect(labels(at("views:\n  - type: |"))).toEqual(["table", "cards", "list"]);
+    expect(labels(at("views:\n  - type: |"))).toEqual(["table", "cards", "list", "kanban"]);
     expect(labels(at("views:\n  - type: list\n    markers: |"))).toEqual([
       "bullet",
       "number",

@@ -1,0 +1,73 @@
+:host {
+  display: contents;
+}
+
+.message {
+  margin: var(--h-space-2) var(--h-space-3);
+  color: var(--h-text-muted-color);
+}
+
+/* The board scrolls sideways, each column on its own. */
+.board-scroll {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  gap: var(--h-space-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--h-space-3);
+  overflow: auto;
+}
+
+.board-column {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  /* A column is never wider than the pane. */
+  width: min(var(--column-width), 100%);
+  min-height: 0;
+}
+
+.board-column h3 {
+  margin: 0 0 var(--h-space-2);
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+
+.count {
+  margin-left: var(--h-space-1);
+  color: var(--h-text-muted-color);
+  font-weight: 400;
+}
+
+.board-column ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-2);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.board-column li {
+  flex: none;
+  margin: 0;
+}
+
+/* A base in a note: see `base.component.css`. Its host is the placeholder of the note, not
+   an `app-base` element. */
+:host-context(.embedded) .board-scroll {
+  flex: none;
+  max-height: 70vh;
+}
+
+:host-context(.embedded) .board-column h3 {
+  border: 0;
+  padding: 0;
+}
+
+:host-context(.embedded) .board-column ul {
+  padding: 0;
+}

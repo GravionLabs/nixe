@@ -109,3 +109,51 @@ describe("tagOperator", () => {
     expect(parseSearchQuery(tagOperator("Two Words")).tags).toEqual(["two words"]);
   });
 });
+
+describe("property filters", () => {
+  const property = (name: string, value: string | null = null) => ({
+    kind: "property",
+    name,
+    value,
+  });
+  const parts = (query: string) => {
+    const { expr } = parseSearchQuery(query);
+    return expr.kind === "all" ? expr.parts : [expr];
+  };
+
+  it.each([
+    ["[Status]", property("status")],
+    ["[status:]", property("status")],
+    ["[status:Done]", property("status", "done")],
+    ["[due date: next week ]", property("due date", "next week")],
+    ["[time:12:30]", property("time", "12:30")],
+    ['[person:"[[Anna]]"]', property("person", "[[anna]]")],
+    ['[a: "x]:y" ]', property("a", "x]:y")],
+  ])("reads %s as a filter", (query, expected) => {
+    expect(parts(query)).toEqual([expected]);
+  });
+
+  it("combines filters with a minus, OR and groups", () => {
+    expect(parts("-[a] ([b] OR [c])")).toEqual([
+      { kind: "not", part: property("a") },
+      { kind: "any", parts: [property("b"), property("c")] },
+    ]);
+  });
+
+  it.each([
+    "[[Note]]",
+    "[ ]",
+    "[]",
+    "[:x]",
+    "[text](url)",
+    "a[1]",
+    "[open",
+    '[a:"x]',
+    '[a:"x" y]',
+    "[a]b",
+    "[a[b]",
+    '"see [a] here"',
+  ])("keeps %s as text", (query) => {
+    expect(JSON.stringify(parseSearchQuery(query))).not.toContain("property");
+  });
+});

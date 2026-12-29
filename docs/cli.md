@@ -9,7 +9,7 @@ named `search`.
 
 | Command | Prints |
 |---|---|
-| `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`, `file:name` (part of the file name, any case), an upper-case `OR` between two terms or groups, parentheses that group, and a leading `-` that excludes (`-word`, `-"a phrase"`, `-tag:#x`, `-path:dir/`; a query of exclusions alone finds nothing; see [Query syntax](#query-syntax)). Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
+| `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`, `file:name` (part of the file name, any case), `[property]` and `[property:value]`, an upper-case `OR` between two terms or groups, parentheses that group, and a leading `-` that excludes (`-word`, `-"a phrase"`, `-tag:#x`, `-path:dir/`; a query of exclusions alone finds nothing; see [Query syntax](#query-syntax)). Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
 | `nixe backlinks <note>` | Links that point to the note (a note linking to itself excluded). |
 | `nixe links <note>` | Links, embeds, Markdown links and images and HTML `img`/`a` inside the note, with their resolved target. |
 | `nixe tags` | Every tag with the number of notes using it, most used first. Tags that differ only in case are one; filtering by a tag (`--tag`, `tag:`) ignores case too. |
@@ -37,6 +37,8 @@ The app's Search view, the graph filter, `nixe search` and the MCP `search` shar
 | `path:dir/`, `-path:dir/` | Notes (not) below the vault-relative prefix |
 | `file:name`, `-file:name` | Notes whose file name, without its folder, (does not) contain `name`, any case |
 | `root:name`, `-root:name` | Notes of (not of) a folder of the workspace; ignored by a search in one vault |
+| `[name]`, `[name:]` | Notes with the frontmatter property, also when its value is empty |
+| `[name:value]`, `-[name:value]` | Notes whose property (does not) equal `value` as text (text, number, `true` or `false`, date `2026-12-24`) or whose list has such an item |
 
 A query that a note without any of its terms would satisfy finds nothing: `-a`, `-(a b)`, `(-a)` or
 `a OR (-b)`.
@@ -45,10 +47,21 @@ A query that a note without any of its terms would satisfy finds nothing: `-a`, 
 another `(`. So `f(x)`, `NEAR(c d)` and a parenthesis inside quotes are text. A group that is not
 closed ends with the query, an empty one says nothing, and groups below 64 levels are not opened.
 
-`OR` joins words, phrases, `tag:`, `path:`, `file:`, `root:` and groups. It is a word at the start or
+A property filter is a `[` at the start of a term (where a `(` would open a group) whose `]` is
+followed by a blank, `)` or the end. The first colon ends the name; name and value ignore case and
+may hold blanks (`[due date:next week]`). A value in quotes may hold `]`, `:` and `[`:
+`[person:"[[Anna]]"]`. Other brackets are text: `[[Note]]`, `[ ]`, `[]`, `[text](url)`, `a[1]`, a
+bracket that is not closed, one inside quotes and one with a `[` outside quotes. Highlight files
+have no properties, and a query of properties alone lists the notes by path, without matching lines.
+
+`OR` joins words, phrases, `tag:`, `path:`, `file:`, `root:`, property filters and groups. It is a word at the start or
 the end of the query or of a group and next to a term or group with a leading minus. Everything else
 is text too: a lower-case `or`, an `OR` inside a phrase, `AND`, `NOT`, `col:x` and `*` never reach
-FTS5 as syntax. There are no regular expressions or property operators.
+FTS5 as syntax. There are no regular expressions.
+
+Changed with the property filters: `[x]` or `[done]` looked for a word before; the word is found
+without the brackets or in quotes. Obsidian has more here: `[name:null]`, `<` and `>`, and `OR`
+inside the brackets.
 
 Changed with the groups: `-(a b)` excludes both words together, `(a b) OR c` joins the group, and
 `OR` next to an operand is no word any more. Obsidian differs: there `a b OR c` is (`a` and `b`) or
@@ -93,8 +106,8 @@ files and files that `.gitignore` excludes are not listed.
 - `<file>`: a vault-relative path or a unique name, with or without `.base`, ignoring case.
 - `--view <name>`: the view of that name, first exactly, then ignoring case; a view without a name
   is `View <n>`. Without it, the view the tab starts with: the first `table` view, else the first.
-  Only `table`, `cards` and `list` views can be answered; a `list` view prints and answers like
-  a table view with the same keys.
+  Only `table`, `cards`, `list` and `kanban` views can be answered; a `list` view prints and answers
+  like a table view with the same keys, a `kanban` view like a grouped table.
 
 The text is a header line with the column labels and one line per row, the cells separated by a tab
 (not aligned; `column -t -s $'\t'` aligns them). Lists are joined with `, `, a link shows its

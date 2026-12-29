@@ -5,7 +5,9 @@
     {"path": "dir/Cherry.md", "text": "cherry pie with apple juice"},
     {"path": "apple-dir/Date.md", "text": "a date, or two"},
     {"path": "Elder.md", "text": "elder tea #tea"},
-    {"path": "Fig.md", "text": "fig coffee f(x) #coffee"}
+    {"path": "Fig.md", "text": "fig coffee f(x) #coffee"},
+    {"path": "Gate.md", "text": "---\nstatus: Done\npages: 12\nread: true\nday: 2026-12-24\n---\ngate hinge"},
+    {"path": "Hazel.md", "text": "---\nstatus:\nperson:\n  - \"[[Anna]]\"\n  - Bo\nÜbersicht: ja\ndue week: next one\n---\nhazel hinge"}
   ],
   "cases": [
     {"query": "banana", "paths": ["Banana.md"]},
@@ -51,6 +53,20 @@
     {"query": "-(apple pie)", "paths": []},
     {"query": "(-apple)", "paths": []},
     {"query": "banana OR (-apple)", "paths": []},
-    {"query": "pie (-cherry)", "paths": ["Apple.md"]}
+    {"query": "pie (-cherry)", "paths": ["Apple.md"]},
+    {"query": "[status]", "paths": ["Gate.md", "Hazel.md"]},
+    {"query": "[status:]", "paths": ["Gate.md", "Hazel.md"]},
+    {"query": "[STATUS:done]", "paths": ["Gate.md"]},
+    {"query": "[pages:12]", "paths": ["Gate.md"]},
+    {"query": "[read:true]", "paths": ["Gate.md"]},
+    {"query": "[day:2026-12-24]", "paths": ["Gate.md"]},
+    {"query": "[person:bo]", "paths": ["Hazel.md"]},
+    {"query": "[person:\"[[Anna]]\"]", "paths": ["Hazel.md"]},
+    {"query": "[übersicht:JA]", "paths": ["Hazel.md"]},
+    {"query": "[due week:next one]", "paths": ["Hazel.md"]},
+    {"query": "hinge -[status:done]", "paths": ["Hazel.md"]},
+    {"query": "[status:done] OR [person]", "paths": ["Gate.md", "Hazel.md"]},
+    {"query": "([pages] OR tag:#tea) hinge", "paths": ["Gate.md"]},
+    {"query": "-[status]", "paths": []}
   ]
 }

@@ -1,6 +1,6 @@
 # Bases
 
-A base shows your notes as a table, as cards or as a list: a reading list, your projects, your recipes. It reads the **properties** at the top of the notes, so there is nothing to keep in sync. The files are those of [Obsidian Bases](https://obsidian.md/help/bases); Nixe supports most of the format.
+A base shows your notes as a table, as cards, as a list or as a board: a reading list, your projects, your recipes. It reads the **properties** at the top of the notes, so there is nothing to keep in sync. The files are those of [Obsidian Bases](https://obsidian.md/help/bases); Nixe supports most of the format.
 
 <Screenshot src="base-table-dark.png" light="base-table-light.png" alt="A base of five books as a table with the columns file name, author, status and rating" caption="A base as a table (demo vault)." />
 
@@ -30,10 +30,29 @@ A base shows your notes as a table, as cards or as a list: a reading list, your 
 | Change a value | Click the cell. It is written into the note |
 | Add a note | **New note**. It gets the folder and the values the filters ask for |
 | Add a view | **+** beside the names of the views |
-| Show cards or a list | Right-click the name of a view, **Show as cards** or **Show as list** |
+| Show cards, a list or a board | Right-click the name of a view, **Show as cards**, **Show as list** or **Show as kanban** |
 | Edit the file itself | **Edit base** |
 
 <Screenshot src="base-cards-dark.png" light="base-cards-light.png" alt="The same base as cards: each book with a colored cover, its name, author and status" caption="The same notes as cards. A property gives the cover: an image, a web address or a color." />
+
+## A board
+
+A view of `type: kanban` shows the notes as cards in columns, one column per value of the property you group by:
+
+```yaml
+views:
+  - type: kanban
+    name: Board
+    groupBy: { property: status, direction: ASC }
+    groupOrder: [wish, reading, read]
+    image: note.cover
+    columnWidth: 240
+    order: [file.name, author]
+```
+
+<Screenshot src="base-kanban-dark.png" light="base-kanban-light.png" alt="A board of five books in the columns wish, reading and read, each card with a colored cover, its title and author" caption="Books as a board, one column per status." />
+
+`groupOrder` sets the order of the columns and hides the values it does not name; `null` is the column **No value**. The first entry of `order` is the title of a card. Unlike in Obsidian, you cannot drag cards or columns or create a note in a column yet, and you choose the property to group by in the file (**Edit base**). The column of notes without a value is called **No value** instead of **None**.
 
 All your bases are in the **Bases** view (`Ctrl/Cmd+Alt+B`).
 
@@ -185,6 +204,6 @@ Without `indentProperties` the values stand on one line, divided by `separator` 
 ## Good to know
 
 - A base without a filter shows **every** file, also images and PDFs.
-- A value in a table is edited; cards and lists are read only.
+- A value in a table is edited; cards, lists and boards are read only.
 - Regular expressions have no look-ahead and look-behind (`(?=…)`, `(?<=…)`), unlike those of Obsidian.
 - Summaries below a column are not supported yet. The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.

@@ -1,0 +1,25 @@
+# The example of the Obsidian help page "Bases syntax" for a kanban view, with a column for the
+# projects without a status, and a view with a column width and covers.
+views:
+  - type: kanban
+    name: Projects
+    groupBy:
+      property: note.status
+      direction: ASC
+    groupOrder:
+      - Planned
+      - In progress
+      - Done
+      - null
+  - type: kanban
+    name: Covers
+    columnWidth: 300
+    image: cover
+    imageFit: contain
+    imageAspectRatio: 0.6
+    groupBy:
+      property: note.status
+      direction: ASC
+    order:
+      - file.name
+      - owner

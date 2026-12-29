@@ -77,13 +77,20 @@ describe("BaseComponent formula cells", () => {
       ".card dd",
       { cards: { image: false, imageFit: "cover", imageAspectRatio: 1, cardSize: 200 } },
     ],
+    [
+      "kanban",
+      ".board-column dd",
+      { kanban: { image: false, imageFit: "cover", imageAspectRatio: 1, columnWidth: 300 } },
+    ],
     ["list", ".items li", { list: { markers: "bullet", indentProperties: false, separator: "," } }],
   ] as const)("shows the HTML of a formula in a %s and opens its links", async (_, place, kind) => {
     const source = '<b>bold</b> <a href="https://example.org">web</a> <a href="Emma">note</a>';
+    // The first value of a card on a board is its title.
+    const title = "kanban" in kind ? [{ type: "text" as const, value: "Title" }] : [];
     fakeBackend(async () => ({
       ...formulas,
-      columns: [{ id: "formula.x", label: "x" }],
-      rows: [{ ...formulas.rows[0]!, cells: [{ type: "html", value: source }] }],
+      columns: [...title.map(() => ({ id: "t", label: "t" })), { id: "formula.x", label: "x" }],
+      rows: [{ ...formulas.rows[0]!, cells: [...title, { type: "html", value: source }] }],
       ...kind,
     }));
     const view = render();
@@ -102,6 +109,6 @@ describe("BaseComponent formula cells", () => {
     cell.querySelector("b")!.click();
     await view.settle();
     const opened = view.tabs.openPreview.mock.calls.map(([path]) => path);
-    expect(opened.slice(1)).toEqual(place === ".card dd" ? ["/vault/Row.md"] : []);
+    expect(opened.slice(1)).toEqual(place.endsWith(" dd") ? ["/vault/Row.md"] : []);
   });
 });

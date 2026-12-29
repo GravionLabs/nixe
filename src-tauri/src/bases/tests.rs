@@ -1,8 +1,7 @@
-use std::fs;
-
 use chrono::TimeZone;
 use rusqlite::Connection;
 use serde_json::json;
+use std::fs;
 
 use super::*;
 use crate::{index, test_dir::TestDir};
@@ -10,6 +9,7 @@ mod access;
 mod collation;
 mod errors;
 mod html;
+mod kanban;
 mod list;
 mod list_functions;
 mod random;

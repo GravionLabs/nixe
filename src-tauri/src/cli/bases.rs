@@ -159,6 +159,7 @@ mod tests {
             grouping,
             cards: None,
             list: None,
+            kanban: None,
             unsupported: Vec::new(),
         }
     }

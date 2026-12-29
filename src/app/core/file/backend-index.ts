@@ -252,6 +252,17 @@ export interface BaseList {
   separator: string;
 }
 
+/** The settings of a `kanban` view (bases/kanban.rs `BaseKanban`). */
+export interface BaseKanban {
+  /** Whether the cards have a cover. */
+  image: boolean;
+  imageFit: "cover" | "contain";
+  /** The height of the cover as a multiple of its width. */
+  imageAspectRatio: number;
+  /** The width of a column in pixels. */
+  columnWidth: number;
+}
+
 /** One group of a grouped base table. */
 export interface BaseGroup {
   /** The value the rows of the group share. */
@@ -269,7 +280,7 @@ export interface BaseGrouping {
 /** A view of a `.base` file (bases/mod.rs `BaseView`). */
 export interface BaseView {
   name: string | null;
-  /** `table`, `cards`, `list`, … */
+  /** `table`, `cards`, `list`, `kanban`, … */
   type: string;
 }
 
@@ -290,6 +301,8 @@ export interface BaseResult {
   cards: BaseCards | null;
   /** Set for a view of type `list`. */
   list?: BaseList | null;
+  /** Set for a view of type `kanban`. */
+  kanban?: BaseKanban | null;
   /** Parts of the file that are not supported yet and therefore not applied. */
   unsupported: string[];
 }

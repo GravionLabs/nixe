@@ -26,7 +26,7 @@
     {
       "files": [
         "src/app/features/backlinks/backlinks.component.html",
-        "src/app/features/bases/base-cards.component.html",
+        "src/app/features/bases/base-card.component.html",
         "src/app/features/bases/base-cell.component.html",
         "src/app/features/composer/composer.component.html",
         "src/app/features/conflict-bar/conflict-merge.component.html",

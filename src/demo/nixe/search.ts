@@ -7,6 +7,7 @@ import {
   searchedExpr,
   searchTerms,
 } from "../../app/core/index/search-query";
+import { frontmatterOf, valueMatches } from "./properties";
 
 export const MAX_HITS = 50;
 
@@ -56,6 +57,14 @@ function tags(text: string): string[] {
   );
 }
 
+/** Whether a note has the property and the value; highlight files have no properties. */
+function hasProperty(note: DemoNote, name: string, value: string | null): boolean {
+  if (note.path.startsWith(".nixe/highlights/")) return false;
+  return Object.entries(frontmatterOf(note.text)).some(
+    ([key, found]) => key.toLowerCase() === name && (value === null || valueMatches(found, value)),
+  );
+}
+
 /** The line with the matches between `\u0001` and `\u0002`, null when it has none. */
 function mark(line: string, terms: SearchTerm[]): string | null {
   const haystack = words(line);
@@ -96,6 +105,8 @@ export function searchNotes(
           return file.includes(leaf.value);
         case "root":
           return leaf.value === root?.toLowerCase();
+        case "property":
+          return hasProperty(note, leaf.name, leaf.value);
         default:
           return false;
       }
