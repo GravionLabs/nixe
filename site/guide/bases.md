@@ -108,6 +108,26 @@ views:
     order: [file.name, author]
 ```
 
+### Totals below a table
+
+`summaries` of a table shows a value below a column. It counts the rows that are shown; in a
+grouped table each group heading has its own.
+
+```yaml
+# Books.base
+filters: file.hasTag("book")
+views:
+  - type: table
+    order: [file.name, price, finished]
+    summaries:
+      price: Sum
+      finished: Latest
+```
+
+The names are `Average`, `Min`, `Max`, `Sum`, `Median` and `Stddev` for numbers, `Range` for numbers
+and dates, `Earliest` and `Latest` for dates, `Checked` and `Unchecked` for checkboxes, and `Empty`,
+`Filled` and `Unique` for every value.
+
 ### Projects by state
 
 ```yaml
@@ -190,4 +210,4 @@ Without `indentProperties` the values stand on one line, divided by `separator` 
 - A base without a filter shows **every** file, also images and PDFs.
 - A value in a table is edited; cards, lists and boards are read only.
 - Regular expressions have no look-ahead and look-behind (`(?=…)`, `(?<=…)`), unlike those of Obsidian.
-- Summaries below a column are not supported yet. The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.
+- Summaries of your own, defined in `summaries` of the base, are not supported yet. The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.

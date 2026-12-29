@@ -43,6 +43,32 @@ describe("baseCompletions", () => {
     expect(r?.options.find((o) => o.label === "my rating")?.apply).toBe("my rating");
   });
 
+  it("offers the built-in names for a property below summaries of a view", () => {
+    const view = "views:\n  - type: table\n    summaries:\n";
+    const names = labels(at(`${view}      price: |`));
+    expect(names).toEqual([
+      "Average",
+      "Min",
+      "Max",
+      "Sum",
+      "Median",
+      "Stddev",
+      "Range",
+      "Earliest",
+      "Latest",
+      "Checked",
+      "Unchecked",
+      "Empty",
+      "Filled",
+      "Unique",
+    ]);
+    expect(labels(at(`${view}      type: |`))).toEqual(names);
+    expect(labels(at(`${view}      sta|`))).toEqual(
+      expect.arrayContaining(["status", "file.name"]),
+    );
+    expect(labels(at("summaries:\n  price: |"))).not.toContain("Average");
+  });
+
   it("offers the values of type", () => {
     expect(labels(at("views:\n  - type: |"))).toEqual(["table", "cards", "list", "kanban"]);
     expect(labels(at("views:\n  - type: list\n    markers: |"))).toEqual([
@@ -289,8 +315,9 @@ describe("baseDiagnostics", () => {
     expect(text.slice(d?.from, d?.to)).toBe("foo");
   });
 
-  it("warns for summaries and an unknown file field", () => {
-    const text = "summaries:\n  a: Sum\nviews:\n  - type: table\n    order:\n      - file.nope\n";
+  it("warns for summaries of the base, not of a view, and for an unknown file field", () => {
+    const text =
+      "summaries:\n  a: Sum\nviews:\n  - type: table\n    summaries:\n      a: Sum\n    order:\n      - file.nope\n";
     const found = baseDiagnostics(text);
     expect(found.map((d) => d.severity)).toEqual(["warning", "warning"]);
     expect(text.slice(found[0]?.from, found[0]?.to)).toBe("summaries");

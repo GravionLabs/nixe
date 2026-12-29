@@ -118,7 +118,8 @@ also for a group of `groupOrder` without rows; the group without a value is `No 
 
 `this` is the base file, as in its tab, and `format()` follows the language of the vault. Parts
 that are [not applied](bases.md#not-supported-yet) are named on stderr
-(`nixe: warning: Not supported yet, so not applied: summaries`) and the rows still print.
+(`nixe: warning: Not supported yet, so not applied: summaries`) and the rows still print. The text
+output does not show the [summaries](bases.md#summaries) of a view; `--json` has them.
 
 It exits with `1` for an unknown base (`Base not found: <file>`, also a name that several bases
 have) or view (`View not found: <view> in <path>`), a path outside the vault and an
@@ -506,6 +507,7 @@ it is in the note.
   "total": 1,
   "rows": [{ "path": "Meta.md", "cells": ["Meta", 3] }],
   "grouping": { "label": "published", "groups": [{ "value": true, "rows": 1 }] },
+  "summaries": [null, { "name": "Sum", "value": 3 }],
   "unsupported": []
 }
 ```
@@ -514,6 +516,8 @@ it is in the note.
 group) is the plain JSON value, `null` without one; a link is
 `{"text": "…", "path": "…", "url": null}` and a formula that fails `{"error": "<message>"}`.
 `grouping` is `null` without `groupBy`; the rows of its groups follow each other in `rows`.
+`summaries` is `null` when no column has a [summary](bases.md#summaries), else one entry per column:
+`null` or `{"name": "…", "value": …}` over all rows of the view, the value written like a cell.
 
 ### `eval`
 

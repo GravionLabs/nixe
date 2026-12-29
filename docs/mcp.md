@@ -85,7 +85,8 @@ is not):
   `nixe base --json` all of them.
 - **Groups**: when rows are cut, `rows` of a group counts the returned rows only, and the groups
   behind the last returned row are left out.
-- **Values** of a cell or group are cut at 200 characters: a longer text, the `text` and `url` of a
+- **Summaries**: `summaries` is over all `total` rows of the view, not only the returned ones.
+- **Values** of a cell, group or summary are cut at 200 characters: a longer text, the `text` and `url` of a
   link and the message of a failed formula end in `…`; a list keeps its first items that fit (joined
   with `, `) and ends with the item `…`; a longer mapping of the frontmatter becomes its cut JSON
   text. A `path` is never cut.

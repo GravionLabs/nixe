@@ -120,6 +120,7 @@ fn answer_of(cells: Vec<Vec<Value>>, groups: Option<&[(Value, usize)]>) -> Answe
                 })
                 .collect(),
         }),
+        summaries: None,
         unsupported: vec!["summaries".into()],
     }
 }
@@ -198,4 +199,24 @@ fn a_cap_cuts_long_values_of_cells_and_groups() {
         ]
     );
     assert_eq!(got.grouping.unwrap().groups[0].value, json!(cut));
+}
+
+#[test]
+fn a_cap_cuts_the_values_of_the_summaries_and_keeps_those_of_all_rows() {
+    let mut answer = answer_of(vec![Vec::new(); 3], None);
+    let summary = |value| {
+        Some(Summary {
+            name: "Sum".into(),
+            value,
+        })
+    };
+    answer.summaries = Some(vec![
+        None,
+        summary(json!("x".repeat(201))),
+        summary(json!(3)),
+    ]);
+    let got = cap(answer, 1).summaries.unwrap();
+    assert!(got[0].is_none());
+    let values: Vec<&Value> = got.iter().flatten().map(|s| &s.value).collect();
+    assert_eq!(values, [&json!(format!("{}…", "x".repeat(199))), &json!(3)]);
 }
