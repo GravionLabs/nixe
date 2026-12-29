@@ -9,6 +9,7 @@ mod access;
 mod collation;
 mod errors;
 mod html;
+mod image;
 mod kanban;
 mod list;
 mod list_functions;
@@ -1792,35 +1793,6 @@ fn covers_are_vault_images_web_addresses_or_colors() {
         assert_eq!(row.path, format!("notes/{name}.md"));
         assert_eq!(row.cover, wanted, "{cover}");
     }
-}
-
-#[test]
-fn a_cover_can_come_from_a_formula_with_a_link() {
-    let (_dir, conn) = covers(&[("a", "root")]);
-    let base = |formula: &str| {
-        format!("formulas:\n  c: '{formula}'\nviews:\n  - type: cards\n    image: formula.c\n")
-    };
-    let cover = |formula: &str| {
-        let result = query_now(&conn, &base(formula), None).unwrap();
-        result
-            .rows
-            .iter()
-            .find(|r| r.path == "notes/a.md")
-            .unwrap()
-            .cover
-            .clone()
-    };
-    let root = Some(BaseCover::Path("root.svg".into()));
-    assert_eq!(cover("cover + \".svg\""), root);
-    assert_eq!(cover("link(\"root.svg\")"), root);
-    assert_eq!(
-        cover("link(\"https://example.com/c.png\")"),
-        Some(BaseCover::Url("https://example.com/c.png".into()))
-    );
-    assert_eq!(cover("link(\"mailto:a@example.com\")"), None);
-    assert_eq!(cover("link(\"a\")"), None);
-    // A formula that fails leaves the card without a cover.
-    assert_eq!(cover("cover.abs()"), None);
 }
 
 #[test]

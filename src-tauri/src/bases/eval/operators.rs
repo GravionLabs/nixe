@@ -93,6 +93,7 @@ pub fn equal(left: &Value, right: &Value) -> bool {
         (Value::Link(link), Value::Text(text)) | (Value::Text(text), Value::Link(link)) => {
             link.listed && link.target == *text
         }
+        (Value::Image(a), Value::Image(b)) => a.text() == b.text(),
         _ => left == right,
     }
 }
