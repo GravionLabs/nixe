@@ -13,6 +13,7 @@ pub enum Global {
     Duration,
     Now,
     Today,
+    Random,
 }
 
 /// A function of a value.
@@ -62,6 +63,7 @@ const GLOBALS: &[(&str, Global, usize, usize)] = &[
     ("duration", Global::Duration, 1, 1),
     ("now", Global::Now, 0, 0),
     ("today", Global::Today, 0, 0),
+    ("random", Global::Random, 0, 0),
 ];
 
 /// Every function of a value: its name, then the fewest and most arguments.

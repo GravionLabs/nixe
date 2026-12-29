@@ -23,18 +23,18 @@ pub fn compile(
         Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
         Some(Value::Mapping(map)) if map.is_empty() => Ok(None),
         Some(Value::Sequence(list)) if list.is_empty() => Ok(None),
-        Some(value) => filter(value, 0, formulas)
+        Some(value) => filter(value, place, 0, formulas)
             .map(Some)
             .map_err(|e| format!("Invalid {place}: {e}")),
     }
 }
 
-fn filter(value: &Value, depth: usize, formulas: &Formulas) -> Result<Filter, String> {
+fn filter(value: &Value, place: &str, depth: usize, formulas: &Formulas) -> Result<Filter, String> {
     if depth > MAX_DEPTH {
         return Err("the groups are nested too deeply.".into());
     }
     match value {
-        Value::String(source) => expr::parse(source)
+        Value::String(source) => expr::parse(source, (place, source))
             .and_then(|expr| {
                 formulas.check(&expr)?;
                 Ok(Filter::Expr(expr, source.clone()))
@@ -66,7 +66,7 @@ fn filter(value: &Value, depth: usize, formulas: &Formulas) -> Result<Filter, St
             };
             entries
                 .iter()
-                .map(|entry| filter(entry, depth + 1, formulas))
+                .map(|entry| filter(entry, place, depth + 1, formulas))
                 .collect::<Result<_, _>>()
                 .map(group)
         }

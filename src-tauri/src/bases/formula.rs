@@ -57,7 +57,8 @@ impl Formulas {
             .zip(&mut errors)
             .map(|((name, source), error)| {
                 let parsed = match source {
-                    Some(source) => expr::parse(source).map_err(|e| format!("{e} in `{source}`")),
+                    Some(source) => expr::parse(source, ("formula", name))
+                        .map_err(|e| format!("{e} in `{source}`")),
                     None => Err("the expression must be a text".into()),
                 };
                 parsed

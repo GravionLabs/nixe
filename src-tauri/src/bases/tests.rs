@@ -9,6 +9,7 @@ use crate::{index, test_dir::TestDir};
 mod collation;
 mod errors;
 mod list_functions;
+mod random;
 mod this;
 
 /// The query with the real clock, for what does not depend on the time.

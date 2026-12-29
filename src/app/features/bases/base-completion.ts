@@ -78,6 +78,7 @@ const GLOBAL_FUNCTIONS: Record<string, string> = {
   duration: "(x)",
   now: "()",
   today: "()",
+  random: "()",
   min: "(a, b, …)",
   max: "(a, b, …)",
   link: "(path, [text])",

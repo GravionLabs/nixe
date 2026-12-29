@@ -2,10 +2,13 @@
 //! literals, note properties, `file.*` fields, `formula.*` properties, functions and operators.
 //! `value`, `index` and `acc` are names of their own only inside a list function, which the parser
 //! decides: a formula that is referred to there never sees them.
-//! Parsing checks every function name and its number of arguments.
+//! Parsing checks every function name and its number of arguments, and gives every call of
+//! `random()` a seed of its own.
 
 mod parser;
 mod tokens;
+
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::date::Part;
 use super::functions::{Global, Method};
@@ -138,6 +141,8 @@ pub enum Expr {
     /// A file function of the file of `this`; the arguments are those of the row.
     ThisCall(Function, Vec<Expr>),
     Global(Global, Vec<Expr>),
+    /// `random()`; the seed tells the calls apart.
+    Random(u64),
     Method(Box<Expr>, Method, Vec<Expr>),
     Each(Box<Each>),
     Local(Local),
@@ -164,7 +169,8 @@ impl Expr {
             | Expr::File(_)
             | Expr::This
             | Expr::ThisProperty(_)
-            | Expr::ThisFile(_) => {}
+            | Expr::ThisFile(_)
+            | Expr::Random(_) => {}
             Expr::List(items)
             | Expr::Call(_, items)
             | Expr::ThisCall(_, items)
@@ -193,13 +199,19 @@ impl Expr {
     }
 }
 
-/// Parses one expression; the error says what is wrong, without naming the expression.
-pub fn parse(source: &str) -> Result<Expr, String> {
+/// Parses one expression; the error says what is wrong, without naming the expression. `origin`
+/// names the formula or filter the expression is of, so that its calls of `random()` differ from
+/// those of every other one.
+pub fn parse(source: &str, origin: impl Hash) -> Result<Expr, String> {
+    let mut hasher = DefaultHasher::new();
+    origin.hash(&mut hasher);
     let mut parser = Parser {
         tokens: tokens(source)?,
         next: 0,
         depth: 0,
         locals: Locals::None,
+        origin: hasher.finish(),
+        randoms: 0,
     };
     let expr = parser.binary(0)?;
     match parser.peek() {
@@ -211,6 +223,10 @@ pub fn parse(source: &str) -> Result<Expr, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(source: &str) -> Result<Expr, String> {
+        super::parse(source, ())
+    }
 
     #[test]
     fn operators_bind_like_in_javascript() {
@@ -277,6 +293,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn every_call_of_random_and_every_origin_has_its_own_seed() {
+        let seeds = |origin: &str| match super::parse("[random(), random()]", origin).unwrap() {
+            Expr::List(items) => items,
+            other => panic!("{other:?}"),
+        };
+        let (a, b) = (seeds("a"), seeds("b"));
+        assert_ne!(a[0], a[1]);
+        assert_ne!(a[0], b[0]);
+        assert_eq!(a, seeds("a"));
+    }
+
     fn text(s: &str) -> Expr {
         Expr::Text(s.into())
     }
@@ -296,6 +324,7 @@ mod tests {
             ("'open\\", "not closed"),
             ("html('x')", "unknown function `html`"),
             ("today(1)", "`today` needs no arguments"),
+            ("random(1)", "`random` needs no arguments"),
             ("date()", "`date` needs exactly 1 argument"),
             ("created.format()", "`format` needs exactly 1 argument"),
             ("created.years", "unknown field `years`"),

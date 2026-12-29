@@ -112,6 +112,10 @@ describe("unknownFunctions", () => {
     ).toEqual([]);
   });
 
+  it("knows random", () => {
+    expect(unknownFunctions("random() < 0.5")).toEqual([]);
+  });
+
   it("accepts the supported functions and ignores texts", () => {
     expect(unknownFunctions('if(a.lower().contains("x(y)"), now(), file.hasTag("b"))')).toEqual([]);
   });

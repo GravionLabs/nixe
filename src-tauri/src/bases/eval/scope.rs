@@ -71,6 +71,17 @@ impl Context<'_> {
         })
     }
 
+    /// The positions of the items the list functions of the current formula or filter are at, the
+    /// outermost first.
+    pub(super) fn positions(&self) -> Vec<usize> {
+        let scopes = self.scopes.borrow();
+        scopes
+            .iter()
+            .skip(self.outer.get())
+            .map(|s| s.index)
+            .collect()
+    }
+
     /// The value of a name of the innermost list function.
     pub(super) fn local(&self, local: Local) -> Value {
         let scopes = self.scopes.borrow();
