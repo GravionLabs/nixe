@@ -10,6 +10,7 @@ use super::commands::IndexState;
 use super::query::Expr;
 use super::reader::Reader;
 use super::search::{self, SearchHit};
+#[cfg(desktop)]
 use crate::cli::CliError;
 use crate::command_error::{blocking_coded, CommandError, ErrorCode};
 
@@ -76,6 +77,7 @@ impl From<SearchError> for CommandError {
 }
 
 /// The command line: an expression that is none is a wrong argument.
+#[cfg(desktop)]
 impl From<SearchError> for CliError {
     fn from(error: SearchError) -> Self {
         match error {
