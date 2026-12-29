@@ -6,20 +6,16 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{params_from_iter, types::Value as Sql, Connection, Params};
 use serde::Serialize;
 
-use crate::diacritics::fold_match;
-
-pub use super::query::{parse_query, Expr, Leaf};
+pub use super::query::{parse_query, Expr, Leaf, Scope};
 use super::query_eval::matching;
 use super::read::value_matches;
 pub use super::search_run::{SearchError, Stop};
+use super::snippets::{snippets, Wanted};
+use super::text_match;
 use super::{tags::fold_case, NOT_HIGHLIGHT};
 
 /// Notes returned per search.
 pub const MAX_HITS: usize = 50;
-/// Snippets shown per note.
-const MAX_SNIPPETS: usize = 3;
-/// Characters kept around a match.
-const CONTEXT_CHARS: usize = 60;
 /// Order of the text hits, lower is better: BM25 with the weights of `title`, `aliases` and `body`.
 /// The weights are large so that a title or alias hit beats a term the body merely repeats.
 const RANK: &str = "bm25(notes_fts, 100.0, 50.0, 1.0)";
@@ -88,12 +84,12 @@ pub fn search_until(
     let Some(q) = parse_query(input).without_roots() else {
         return Ok(Vec::new());
     };
-    let terms = highlights(&q);
+    let wanted = Wanted::of(&q);
     candidates(conn, &q, None, Some(MAX_HITS), stop)?
         .into_iter()
         .map(|c| {
             stop.check()?;
-            Ok(hit(conn, &terms, c)?)
+            Ok(hit(conn, &wanted, c)?)
         })
         .collect()
 }
@@ -119,7 +115,7 @@ pub fn search_roots_until(
     stop: &Stop,
 ) -> Result<Vec<SearchHit>, SearchError> {
     let q = parse_query(input);
-    let terms = highlights(&q);
+    let wanted = Wanted::of(&q);
     let mut all: Vec<(usize, Candidate)> = Vec::new();
     for (i, root) in roots.iter().enumerate() {
         for c in candidates(root.conn, &q, Some(root.name), Some(MAX_HITS), stop)? {
@@ -137,7 +133,7 @@ pub fn search_roots_until(
         .map(|(i, c)| {
             stop.check()?;
             let root = &roots[i];
-            let mut h = hit(root.conn, &terms, c)?;
+            let mut h = hit(root.conn, &wanted, c)?;
             h.root = Some(root.name.to_string());
             h.root_path = Some(root.path.to_string());
             Ok(h)
@@ -197,7 +193,10 @@ fn candidates(
     let all = notes.keys().copied().collect();
     let found = matching(q, &all, |leaf, possible| {
         stop.check()?;
-        Ok::<_, SearchError>(answer(conn, &notes, root, leaf, possible)?)
+        match leaf {
+            Leaf::Scoped { scope, inner } => scoped(conn, *scope, inner, possible, stop),
+            _ => Ok(answer(conn, &notes, root, leaf, possible)?),
+        }
     })?;
     if found.is_empty() {
         return Ok(Vec::new());
@@ -246,7 +245,75 @@ fn answer(
         }
         Leaf::Root(_) => Ok(HashSet::new()),
         Leaf::Property { name, value } => with_property(conn, name, value.as_deref()),
+        Leaf::Scoped { .. } => unreachable!("`scoped` reads the notes of a scope"),
     }
+}
+
+/// The `possible` notes with a line or section that satisfies `inner`. FTS5 narrows them down
+/// first, so only the text of those it leaves over is read.
+fn scoped(
+    conn: &Connection,
+    scope: Scope,
+    inner: &Expr,
+    possible: &HashSet<i64>,
+    stop: &Stop,
+) -> Result<HashSet<i64>, SearchError> {
+    let mut found = HashSet::new();
+    for id in narrowed(conn, inner, possible)? {
+        stop.check()?;
+        if text_match::holds(scope, inner, &body(conn, id)?) {
+            found.insert(id);
+        }
+    }
+    Ok(found)
+}
+
+/// The `possible` notes that hold the words `expr` asks for anywhere; what it excludes does not
+/// narrow, as the word may stand in another line.
+fn narrowed(
+    conn: &Connection,
+    expr: &Expr,
+    possible: &HashSet<i64>,
+) -> rusqlite::Result<HashSet<i64>> {
+    Ok(match expr {
+        Expr::All(parts) => {
+            let mut left = possible.clone();
+            for part in parts {
+                left = narrowed(conn, part, &left)?;
+            }
+            left
+        }
+        Expr::Any(parts) => {
+            let mut found = HashSet::new();
+            for part in parts {
+                found.extend(narrowed(conn, part, possible)?);
+            }
+            found
+        }
+        Expr::Leaf(Leaf::Text(term)) if !term.ignored => ids(
+            conn,
+            "SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?1",
+            [&term.fts],
+        )?
+        .intersection(possible)
+        .copied()
+        .collect(),
+        Expr::Leaf(_) | Expr::Not(_) => possible.clone(),
+    })
+}
+
+/// The indexed text of a note.
+fn body(conn: &Connection, id: i64) -> rusqlite::Result<String> {
+    #[cfg(test)]
+    BODIES_READ.with(|n| n.set(n.get() + 1));
+    conn.prepare_cached("SELECT body FROM notes_fts WHERE rowid = ?1")?
+        .query_row([id], |r| r.get(0))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The notes whose text this thread has read.
+    pub(super) static BODIES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The notes with the property `name` and, when given, the `value`; highlight files have none.
@@ -335,28 +402,16 @@ fn ranked(
     rows.collect()
 }
 
-/// The words and phrases to mark in the hits of `q`.
-fn highlights(q: &Expr) -> Vec<String> {
-    q.terms().iter().map(|t| t.highlight.clone()).collect()
-}
-
-fn hit(conn: &Connection, terms: &[String], c: Candidate) -> rusqlite::Result<SearchHit> {
-    let (snippets, matches) = if terms.is_empty() {
+fn hit(conn: &Connection, wanted: &Wanted, c: Candidate) -> rusqlite::Result<SearchHit> {
+    let (snippets, matches) = if wanted.is_empty() {
         (Vec::new(), 0)
     } else {
-        let body: String =
-            conn.query_row("SELECT body FROM notes_fts WHERE rowid = ?1", [c.id], |r| {
-                r.get(0)
-            })?;
-        snippets(&body, terms)
+        snippets(&body(conn, c.id)?, wanted)
     };
     let (mut title, mut highlight) = (c.title, None);
     if super::is_highlight(&c.path) {
         // The hit names the source; a damaged file keeps its own name.
-        let body: String =
-            conn.query_row("SELECT body FROM notes_fts WHERE rowid = ?1", [c.id], |r| {
-                r.get(0)
-            })?;
+        let body = body(conn, c.id)?;
         let id = c
             .path
             .rsplit('/')
@@ -392,94 +447,4 @@ fn escape_like(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_")
-}
-
-/// The first lines of `body` containing a term, each shortened around its first match.
-fn snippets(body: &str, terms: &[String]) -> (Vec<SearchSnippet>, usize) {
-    let mut out = Vec::new();
-    let mut matches = 0;
-    for (i, line) in body.lines().enumerate() {
-        let chars: Vec<char> = line.chars().collect();
-        // The line as the index compares it, with the position of each char in the line.
-        let (folded, at): (Vec<char>, Vec<usize>) = chars
-            .iter()
-            .enumerate()
-            .filter_map(|(i, c)| Some((fold_match(*c)?, i)))
-            .unzip();
-        // A range ends before the next kept char, so it takes the marks of its last letter.
-        let position = |i: usize| at.get(i).copied().unwrap_or(chars.len());
-        let ranges: Vec<(usize, usize)> = match_ranges(&folded, terms)
-            .into_iter()
-            .map(|(s, e)| (position(s), position(e)))
-            .collect();
-        if ranges.is_empty() {
-            continue;
-        }
-        matches += 1;
-        if out.len() == MAX_SNIPPETS {
-            continue;
-        }
-        let start = ranges[0].0.saturating_sub(CONTEXT_CHARS);
-        let end = (ranges[0].1 + CONTEXT_CHARS * 2).min(chars.len());
-        let mut text = String::new();
-        if start > 0 {
-            text.push('…');
-        }
-        let mut pos = start;
-        for (s, e) in ranges.iter().filter(|(s, _)| *s >= start && *s < end) {
-            if *s < pos {
-                continue;
-            }
-            let e = (*e).min(end);
-            text.extend(&chars[pos..*s]);
-            text.push('\u{1}');
-            text.extend(&chars[*s..e]);
-            text.push('\u{2}');
-            pos = e;
-        }
-        text.extend(&chars[pos..end]);
-        if end < chars.len() {
-            text.push('…');
-        }
-        out.push(SearchSnippet {
-            line: i + 1,
-            text: text.trim().to_string(),
-        });
-    }
-    (out, matches)
-}
-
-/// Sorted, non-overlapping `[start, end)` char ranges where a term occurs in a folded line. A word
-/// term also matches as a prefix, like the FTS query does.
-fn match_ranges(line: &[char], terms: &[String]) -> Vec<(usize, usize)> {
-    let mut ranges: Vec<(usize, usize)> = Vec::new();
-    for term in terms {
-        let t: Vec<char> = term.chars().filter_map(fold_match).collect();
-        if t.is_empty() || t.len() > line.len() {
-            continue;
-        }
-        let mut i = 0;
-        while i + t.len() <= line.len() {
-            let word_start = i == 0 || !line[i - 1].is_alphanumeric();
-            if word_start && line[i..i + t.len()] == t[..] {
-                let mut end = i + t.len();
-                while end < line.len() && line[end].is_alphanumeric() && !term.contains(' ') {
-                    end += 1;
-                }
-                ranges.push((i, end));
-                i = end;
-            } else {
-                i += 1;
-            }
-        }
-    }
-    ranges.sort();
-    let mut merged: Vec<(usize, usize)> = Vec::new();
-    for r in ranges {
-        match merged.last_mut() {
-            Some(last) if r.0 < last.1 => last.1 = last.1.max(r.1),
-            _ => merged.push(r),
-        }
-    }
-    merged
 }

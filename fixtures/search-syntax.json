@@ -8,6 +8,10 @@
     {"path": "Fig.md", "text": "fig coffee f(x) #coffee"},
     {"path": "Gate.md", "text": "---\nstatus: Done\npages: 12\nread: true\nday: 2026-12-24\n---\ngate hinge"},
     {"path": "Hazel.md", "text": "---\nstatus:\nperson:\n  - \"[[Anna]]\"\n  - Bo\nÜbersicht: ja\ndue week: next one\n---\nhazel hinge"}
+,
+    {"path": "Iris.md", "text": "Iris mix the flour\nsieve"},
+    {"path": "Kiwi.md", "text": "Kiwi mix\nflour"},
+    {"path": "Lime.md", "text": "---\nnote: lynx\n---\n# Pets\nlynx dog\ncat\n```\n# no heading\n```\nÜber foo bar\n## More\nhorse"}
   ],
   "cases": [
     {"query": "banana", "paths": ["Banana.md"]},
@@ -67,6 +71,26 @@
     {"query": "hinge -[status:done]", "paths": ["Hazel.md"]},
     {"query": "[status:done] OR [person]", "paths": ["Gate.md", "Hazel.md"]},
     {"query": "([pages] OR tag:#tea) hinge", "paths": ["Gate.md"]},
-    {"query": "-[status]", "paths": []}
+    {"query": "-[status]", "paths": []},
+    {"query": "line:(mix flour)", "paths": ["Iris.md"]},
+    {"query": "line:mix", "paths": ["Iris.md", "Kiwi.md"]},
+    {"query": "line:\"mix the flour\"", "paths": ["Iris.md"]},
+    {"query": "line:(mix -flour)", "paths": ["Kiwi.md"]},
+    {"query": "line:((mix OR sieve) -the)", "paths": ["Iris.md", "Kiwi.md"]},
+    {"query": "line:(tag:fruit)", "paths": []},
+    {"query": "line:uber", "paths": ["Hazel.md", "Lime.md"]},
+    {"query": "line:foo-bar", "paths": ["Lime.md"]},
+    {"query": "section:(dog cat)", "paths": ["Lime.md"]},
+    {"query": "section:(cat über)", "paths": ["Lime.md"]},
+    {"query": "section:(dog horse)", "paths": []},
+    {"query": "section:(note pets)", "paths": []},
+    {"query": "mix -line:(mix flour)", "paths": ["Kiwi.md"]},
+    {"query": "line:(mix flour) OR tag:#tea", "paths": ["Iris.md", "Elder.md"]},
+    {"query": "line:(mix flour) sieve", "paths": ["Iris.md"]},
+    {"query": "[status] section:(gate hinge)", "paths": ["Gate.md"]},
+    {"query": "line:(-mix)", "paths": []},
+    {"query": "section:(-mix)", "paths": []},
+    {"query": "line: two", "paths": []},
+    {"query": "(line:) OR banana", "paths": ["Banana.md"]}
   ]
 }

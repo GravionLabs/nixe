@@ -1421,6 +1421,8 @@
     "search.operator.property": "Notizen mit einer Eigenschaft im Frontmatter, zum Beispiel [status]",
     "search.operator.propertyValue": "Notizen mit diesem Wert einer Eigenschaft, zum Beispiel [status:done]",
     "search.operator.phrase": "eine genaue Wortfolge",
+    "search.operator.line": "Notizen mit einer Zeile, die alle Begriffe enthält, zum Beispiel line:(Mehl mischen)",
+    "search.operator.section": "Notizen mit einem Abschnitt, von einer Überschrift bis zur nächsten, der alle Begriffe enthält",
     "search.operator.file": "Notizen, deren Dateiname den Text enthält, zum Beispiel file:meeting",
     "search.operator.or": "einer von zwei Begriffen, zum Beispiel Tee OR Kaffee",
     "search.operator.group": "Begriffe in Klammern gruppieren, zum Beispiel (Tee OR Kaffee) Kuchen",

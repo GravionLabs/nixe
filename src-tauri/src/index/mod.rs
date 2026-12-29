@@ -17,9 +17,11 @@ mod reader;
 mod scan;
 pub mod search;
 pub(crate) mod search_run;
+mod snippets;
 mod status;
 pub mod tags;
 pub mod tasks;
+mod text_match;
 mod vault_watch;
 pub mod watch;
 
@@ -268,6 +270,8 @@ mod tags_tests;
 mod task_filter_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_match_tests;
 #[cfg(test)]
 mod title_search_tests;
 #[cfg(test)]

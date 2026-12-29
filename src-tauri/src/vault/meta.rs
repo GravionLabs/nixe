@@ -19,6 +19,7 @@ mod blocks;
 mod code_lines;
 pub(in crate::vault) mod file_links;
 mod prose;
+pub(crate) mod sections;
 pub(in crate::vault) mod tags;
 mod targets;
 
@@ -309,7 +310,6 @@ fn push_unique(list: &mut Vec<String>, item: String) {
 
 // ---------------------------------------------------------------------------------------------
 // Body
-// ---------------------------------------------------------------------------------------------
 
 /// A task list item, the rule of `TASK_LINE` in `src/app/core/markdown/task-toggle.ts`.
 static TASK_LINE: LazyLock<Regex> = LazyLock::new(|| {
