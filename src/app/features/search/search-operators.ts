@@ -21,6 +21,10 @@ export function searchOperators(): readonly { insert: string; text: string }[] {
       insert: "-",
       text: $localize`:@@search.operator.exclude:without what follows, for example -draft or -tag:#old`,
     },
+    {
+      insert: "(",
+      text: $localize`:@@search.operator.group:group terms in parentheses, for example (tea OR coffee) cake`,
+    },
     { insert: '""', text: $localize`:@@search.operator.phrase:an exact phrase` },
   ];
 }

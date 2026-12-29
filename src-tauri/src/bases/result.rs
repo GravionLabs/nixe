@@ -3,7 +3,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{BaseCards, BaseCover};
+use super::{BaseCards, BaseCover, BaseList};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BaseColumn {
@@ -58,7 +58,7 @@ pub struct BaseGrouping {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BaseView {
     pub name: Option<String>,
-    /// `type`: `table`, `cards`, …
+    /// `type`: `table`, `cards`, `list`, …
     #[serde(rename = "type")]
     pub kind: String,
 }
@@ -73,6 +73,8 @@ pub struct BaseResult {
     pub grouping: Option<BaseGrouping>,
     /// Set for a view of type `cards`.
     pub cards: Option<BaseCards>,
+    /// Set for a view of type `list`.
+    pub list: Option<BaseList>,
     /// The parts of the file that are not supported yet and therefore not applied.
     pub unsupported: Vec<String>,
 }

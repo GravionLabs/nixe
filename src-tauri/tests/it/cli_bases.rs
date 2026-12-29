@@ -87,6 +87,28 @@ fn base_prints_the_grouped_view_of_the_fixture_as_text_and_json() {
 }
 
 #[test]
+fn base_prints_a_list_view_like_a_table_with_the_same_keys() {
+    let view = "name: V\n    order: [file.name, rating]\n    markers: number\n";
+    let source = format!("views:\n  - type: list\n    {view}");
+    let table = format!("views:\n  - type: table\n    {view}");
+    let base = vault_of(
+        "base-list",
+        &[
+            ("A.md", "---\nrating: 4\n---\n"),
+            ("List.base", &source),
+            ("Table.base", &table),
+        ],
+    );
+    let listed = in_vault(&base, &["base", "List"]).unwrap();
+    assert_eq!(listed, in_vault(&base, &["base", "Table"]).unwrap());
+    assert!(listed.contains("A\t4\n"), "{listed}");
+    let got: Value =
+        serde_json::from_str(&in_vault(&base, &["base", "List", "--json"]).unwrap()).unwrap();
+    let keys: Vec<&String> = got.as_object().unwrap().keys().collect();
+    assert!(!keys.iter().any(|key| *key == "list"), "{keys:?}");
+}
+
+#[test]
 fn base_answers_this_cells_and_the_default_view() {
     let base = vault_of(
         "base-cells",
@@ -182,7 +204,7 @@ fn base_fails_with_the_message_of_what_is_wrong() {
         "base-fail",
         &[
             ("Broken.base", "views: [\n"),
-            ("List.base", "views:\n  - type: list\n    name: L\n"),
+            ("Map.base", "views:\n  - type: map\n    name: M\n"),
             ("Filter.base", "filters: nope()\nviews:\n  - type: table\n"),
             ("a/Twin.base", "views: []\n"),
             ("b/Twin.base", "views: []\n"),
@@ -192,13 +214,13 @@ fn base_fails_with_the_message_of_what_is_wrong() {
     assert_eq!(message(&["base", "Nope"]), "Base not found: Nope");
     assert_eq!(message(&["base", "Twin"]), "Base not found: Twin");
     assert_eq!(
-        message(&["base", "list", "--view", "X"]),
-        "View not found: X in List.base"
+        message(&["base", "map", "--view", "X"]),
+        "View not found: X in Map.base"
     );
     assert!(message(&["base", "Broken"]).starts_with("Invalid YAML: "));
-    assert!(message(&["base", "List"]).starts_with("Views of type \"list\""));
+    assert!(message(&["base", "Map"]).starts_with("Views of type \"map\""));
     assert!(message(&["base", "Filter"]).contains("filters"));
-    for outside in ["/List.base", "../List"] {
+    for outside in ["/Map.base", "../Map"] {
         assert_eq!(
             message(&["base", outside]),
             format!("{outside}: the path is outside the vault")

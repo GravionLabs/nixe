@@ -1,10 +1,11 @@
-import type { BaseSort, TaskFilter } from "../../app/core/file/backend";
+import type { TaskFilter } from "../../app/core/file/backend";
 // The answers of the demo backend (#400, #403): the commands the app calls when it starts, opens a
 // vault, shows a note and edits it, and those of the Git views, the workspaces and the terminal. A command that is not answered here fails the run with its name
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
 import { openPath, revealItemInDir } from "../tauri/opener";
 import type { MindMapStart, OwnLocations, Workspace } from "../../app/core/file/backend";
+import { baseAnswers } from "./bases";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { FIXED } from "./fixed";
@@ -295,13 +296,7 @@ export function createNixeDemo(): NixeDemo {
       strOrNull(a, "property") === null
         ? vault.properties(strOrNull(a, "folder"))
         : vault.propertyValues(str(a, "property"), strOrNull(a, "folder")),
-    base_views: (a) => vault.baseViews(str(a, "source")),
-    base_query: (a) =>
-      vault.baseQuery(
-        str(a, "source"),
-        (a?.["view"] as number | null | undefined) ?? null,
-        (a?.["sort"] as BaseSort | null | undefined) ?? null,
-      ),
+    ...baseAnswers(vault),
     link_reader_notes: () => vault.linkReaderNotes(),
     tasks: (a) => vault.tasks(a?.["filter"] as TaskFilter | undefined),
     // The demo makes no archive copies.

@@ -23,6 +23,8 @@ Above the results you see how many there are. Sort them by **Relevance**, **Name
 | `path:Projects/` | Notes in the folder and below |
 | `file:meeting` | Notes whose file name contains *meeting*, upper or lower case |
 | `tea OR coffee` | Notes with either one. `OR` is written in capitals |
+| `(tea OR coffee) cake` | Parentheses group: notes with *cake* and with *tea* or *coffee* |
+| `-(rye bread)` | Without the notes that have both words; `-(rye OR bread)` leaves out those with either |
 | `bread -rye` | Notes with *bread*, without those that have a word starting with *rye* |
 | `-"sour dough"` `-tag:#old` `-path:Archive/` | Without the phrase, the tag or the folder |
 
@@ -33,9 +35,13 @@ tag:#recipe path:Kitchen/ "no knead"
 bread OR focaccia tag:#recipe -path:Archive/
 ```
 
-`OR` joins the two words or phrases next to it: `flour water OR milk` finds notes with *flour* and with *water* or *milk*. Next to `tag:`, `path:`, `file:` or `root:` it is a normal word, and so are a lower-case `or`, `AND`, `NOT` and parentheses.
+`OR` joins the two terms next to it, which can be words, phrases, `tag:`, `path:`, `file:`, `root:` or groups: `flour water OR milk` finds notes with *flour* and with *water* or *milk*, and `tag:#tea OR tag:#coffee` finds either tag. At the start or the end, or next to a term with a minus, it is a normal word, and so are a lower-case `or`, `AND` and `NOT`.
 
-A search needs something to look for: one that only excludes, such as `-draft`, finds nothing.
+Parentheses group terms, and groups can hold groups: `(flour water) OR milk` finds notes with both *flour* and *water*, or with *milk*. A `(` starts a group only at the start of a term, so `f(x)` stays text. A group you have not closed yet ends with the query.
+
+Earlier versions read parentheses as text: now `-(a b)` excludes both words together, `(a b) OR c` joins the group, and `OR` next to `tag:`, `path:`, `file:` or `root:` is no word any more. Obsidian differs: there `a b OR c` means (*a* and *b*) or *c*; here it means *a* and (*b* or *c*).
+
+A search needs something to look for: one that a note without any of its terms would match, such as `-draft` or `-(rye bread)`, finds nothing.
 
 The **?** button lists these operators; click one to add it to the field. Clicking a `#tag` in a note also searches for it, and so does the [Tags view](./tags).
 
@@ -126,6 +132,6 @@ nixe search 'tag:#recipe path:Kitchen/'  # with operators
 |---|---|
 | **Indexing the vault…** | Nixe reads your notes. Wait a moment |
 | **The vault index is not available.** | Reopen the vault. If it stays, look in the log (**Show log**) |
-| **Add a term to look for** | The search only excludes. Add a word or a filter |
+| **Add a term to look for** | The search only excludes. Add a word or a filter outside the minus |
 | **No results** for a word you know is there | Words match from their start: `ake` does not find *bake*. Check `tag:` and `path:` too |
 | The save button is greyed out | The search field is empty |

@@ -8,6 +8,7 @@ use super::*;
 use crate::{index, test_dir::TestDir};
 mod collation;
 mod errors;
+mod list;
 mod list_functions;
 mod random;
 mod this;
@@ -652,11 +653,10 @@ fn the_first_table_view_or_the_named_one_is_shown() {
         query_now(&conn, source, Some("B")).unwrap().view.as_deref(),
         Some("B")
     );
-    let cards = query_now(&conn, source, Some("C")).unwrap();
-    assert!(cards.cards.is_some());
-    let list = "views:\n  - { type: list, name: L }\n";
-    let list = query_now(&conn, list, Some("L")).unwrap_err();
-    assert!(list.contains("\"list\" are not supported"), "{list}");
+    assert!(query_now(&conn, source, Some("C")).unwrap().cards.is_some());
+    let map = "views:\n  - { type: map, name: L }\n";
+    let map = query_now(&conn, map, Some("L")).unwrap_err();
+    assert!(map.contains("\"map\" are not supported"), "{map}");
     let missing = query_now(&conn, source, Some("D")).unwrap_err();
     assert_eq!(missing, "The base no longer has this view.");
 }
@@ -664,8 +664,8 @@ fn the_first_table_view_or_the_named_one_is_shown() {
 #[test]
 fn a_base_without_a_table_view_and_invalid_yaml_are_errors() {
     let (_dir, conn) = indexed();
-    let list = query_now(&conn, "views:\n  - type: list\n", None).unwrap_err();
-    assert!(list.contains("\"list\""), "{list}");
+    let map = query_now(&conn, "views:\n  - type: map\n", None).unwrap_err();
+    assert!(map.contains("\"map\""), "{map}");
     assert_eq!(
         query_now(&conn, "", None).unwrap_err(),
         "The base defines no view."

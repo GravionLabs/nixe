@@ -89,14 +89,6 @@ fn or_is_a_plain_word_elsewhere() {
         ("OR", r#""OR"*"#),
         ("OR b", r#""OR"* "b"*"#),
         ("a OR", r#""a"* "OR"*"#),
-        ("tag:x OR b", r#""OR"* "b"*"#),
-        ("a OR tag:x", r#""a"* "OR"*"#),
-        ("a OR path:x", r#""a"* "OR"*"#),
-        ("path:x OR b", r#""OR"* "b"*"#),
-        ("a OR root:x", r#""a"* "OR"*"#),
-        ("root:x OR b", r#""OR"* "b"*"#),
-        ("a OR file:x", r#""a"* "OR"*"#),
-        ("file:x OR b", r#""OR"* "b"*"#),
         ("a OR -b", r#""a"* "OR"*"#),
         ("-a OR b", r#""OR"* "b"*"#),
         ("a - OR b", r#""a"* "OR"* "b"*"#),
@@ -112,7 +104,7 @@ fn other_fts_syntax_is_not_interpreted() {
         ("col:x", r#""col:x"*"#),
         ("a AND b", r#""a"* "AND"* "b"*"#),
         ("a NOT b", r#""a"* "NOT"* "b"*"#),
-        ("(a) b*", r#""(a)"* "b*"*"#),
+        ("f(x) b*", r#""f(x)"* "b*"*"#),
         ("a - b", r#""a"* "b"*"#),
     ] {
         assert_eq!(fts(query).as_deref(), Some(expected), "{query}");
@@ -123,8 +115,8 @@ fn other_fts_syntax_is_not_interpreted() {
 fn no_input_breaks_the_match_expression() {
     let (_root, conn) = vault("q-junk");
     let parts = [
-        "a", "OR", "-", "\"", "(", ")", "*", ":", "^", "+", "{", "}", "NEAR(", "NOT", "AND",
-        "title:", "tag:", "file:", "\0", "\\", "'", ",", " ",
+        "a", "OR", "-", "\"", "(", ")", "((", "-(", "()", "*", ":", "^", "+", "{", "}", "NEAR(",
+        "NOT", "AND", "title:", "tag:", "file:", "\0", "\\", "'", ",", " ",
     ];
     for x in parts {
         for y in parts {
@@ -324,4 +316,85 @@ fn parse_query_returns_an_expression() {
         ])
     );
     assert_eq!(parse_query("  "), Expr::All(Vec::new()));
+}
+
+#[test]
+fn parentheses_group_and_nest() {
+    let word = |w: &str| {
+        Expr::Leaf(Leaf::Text(Term {
+            fts: format!("\"{w}\"*"),
+            highlight: w.into(),
+            ignored: false,
+        }))
+    };
+    let tag = |t: &str| Expr::Leaf(Leaf::Tag(t.into()));
+    let not = |part| Expr::Not(Box::new(part));
+    let (a, b, c, d) = (|| word("a"), || word("b"), || word("c"), || word("d"));
+    let all = Expr::All;
+    let any = Expr::Any;
+    for (query, parts) in [
+        ("(a OR b) c", vec![any(vec![a(), b()]), c()]),
+        ("(a b) OR c", vec![any(vec![all(vec![a(), b()]), c()])]),
+        (
+            "((a OR b) c) OR d",
+            vec![any(vec![all(vec![any(vec![a(), b()]), c()]), d()])],
+        ),
+        ("-(a b)", vec![not(all(vec![a(), b()]))]),
+        ("-(a OR b)", vec![not(any(vec![a(), b()]))]),
+        ("a b OR c", vec![a(), any(vec![b(), c()])]),
+        ("tag:x OR tag:y", vec![any(vec![tag("x"), tag("y")])]),
+        ("(a) OR tag:x", vec![any(vec![a(), tag("x")])]),
+        ("a ()", vec![a()]),
+        ("a -() (( ))", vec![a()]),
+        ("(a OR b", vec![any(vec![a(), b()])]),
+        ("a (b -", vec![a(), b()]),
+    ] {
+        assert_eq!(parse_query(query), Expr::All(parts), "{query}");
+    }
+}
+
+#[test]
+fn a_parenthesis_inside_a_term_is_text() {
+    for (query, expected) in [
+        ("f(x)", r#""f(x)"*"#),
+        ("NEAR(c d)", r#""NEAR(c"* "d)"*"#),
+        (r#""(a b)""#, r#""(a b)""#),
+        ("(f(x) b)", r#""f(x)"* "b"*"#),
+        ("(NEAR(c d)) e", r#""e"* "NEAR(c"* "d)"*"#),
+        ("a)", r#""a)"*"#),
+        ("(a OR) b", r#""b"* "a"* "OR"*"#),
+        ("(OR b)", r#""OR"* "b"*"#),
+        ("a OR ()", r#""a"* "OR"*"#),
+        ("a OR -(b)", r#""a"* "OR"*"#),
+        ("-(a) OR b", r#""OR"* "b"*"#),
+    ] {
+        let q = parse_query(query);
+        let words: Vec<&str> = q.terms().iter().map(|t| t.fts.as_str()).collect();
+        assert_eq!(words.join(" "), expected, "{query}");
+    }
+}
+
+#[test]
+fn many_parentheses_do_not_overflow_the_stack() {
+    let (_root, conn) = vault("q-deep");
+    for query in [
+        format!("{}apple", "(".repeat(10_000)),
+        format!("{}apple{}", "-(a ".repeat(10_000), ")".repeat(10_000)),
+        "(a OR ".repeat(10_000),
+    ] {
+        assert!(search(&conn, &query).is_ok());
+    }
+    assert_eq!(
+        paths(&conn, &format!("{}banana", "(".repeat(10_000))),
+        ["Banana.md"]
+    );
+}
+
+#[test]
+fn a_query_satisfied_without_its_terms_finds_nothing() {
+    let (_root, conn) = vault("q-negated");
+    for query in ["-(apple pie)", "(-apple)", "apple OR (-banana)"] {
+        assert!(paths(&conn, query).is_empty(), "{query}");
+    }
+    assert_eq!(terms("pie -(apple cherry)"), ["pie"]);
 }

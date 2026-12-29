@@ -78,11 +78,11 @@ export interface DuplicateView {
   name: string;
 }
 
-/** Sets the `type` of a view: a table or cards. */
+/** Sets the `type` of a view: a table, cards or a list. */
 export interface SetViewType {
   kind: "setViewType";
   view: number;
-  type: "table" | "cards";
+  type: "table" | "cards" | "list";
 }
 
 /** Removes a view; the last one stays. */

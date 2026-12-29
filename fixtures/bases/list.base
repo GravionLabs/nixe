@@ -1,0 +1,33 @@
+filters:
+  and:
+    - file.hasTag("book")
+views:
+  - type: list
+    name: Reading list
+    order:
+      - file.name
+      - note.author
+      - note.rating
+    sort:
+      - property: file.name
+        direction: ASC
+    markers: bullet
+    indentProperties: true
+    separator: ","
+  - type: list
+    name: By status
+    groupBy:
+      property: note.status
+      direction: ASC
+    limit: 5
+    order:
+      - note.author
+      - file.name
+    markers: number
+    indentProperties: false
+    separator: " -"
+  - type: list
+    name: Titles
+    order:
+      - file.name
+    markers: none

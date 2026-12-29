@@ -1,7 +1,12 @@
 // The search of the demo backend: the rules of the core (src-tauri/src/index/query.rs) over the
 // text of the notes. No ranking: the hits keep the order of the notes.
 import type { SearchTerm } from "../../app/core/index/search-query";
-import { looksForSomething, parseSearchQuery } from "../../app/core/index/search-query";
+import {
+  parseSearchQuery,
+  satisfies,
+  searchedExpr,
+  searchTerms,
+} from "../../app/core/index/search-query";
 
 export const MAX_HITS = 50;
 
@@ -71,32 +76,30 @@ export function searchNotes(
   input: string,
   root: string | null,
 ): (DemoNote & { snippets: { line: number; text: string }[] })[] {
-  const query = parseSearchQuery(input);
-  if (!looksForSomething(query, root !== null)) return [];
-  if (root !== null) {
-    const names = (list: string[]): boolean => list.includes(root.toLowerCase());
-    if ((query.roots.length && !names(query.roots)) || names(query.not.roots)) return [];
-  }
-  const terms = query.groups.flat();
+  const expr = searchedExpr(parseSearchQuery(input), root !== null);
+  if (!expr) return [];
+  const terms = searchTerms(expr);
   return notes.flatMap((note) => {
     const haystack = words(`${note.title}\n${note.text}`);
-    const has = (term: SearchTerm): boolean => ranges(haystack, term).length > 0;
     const noted = tags(note.text);
-    const tagged = (tag: string): boolean =>
-      noted.some((t) => t === tag || t.startsWith(`${tag}/`));
     const path = note.path.toLowerCase();
-    const under = (prefix: string): boolean => path.startsWith(prefix.toLowerCase());
     const file = path.slice(path.lastIndexOf("/") + 1);
-    const named = (part: string): boolean => file.includes(part);
-    const matches =
-      query.groups.every((group) => group.some(has)) &&
-      query.tags.every(tagged) &&
-      query.paths.every(under) &&
-      query.files.every(named) &&
-      !query.not.terms.some(has) &&
-      !query.not.tags.some(tagged) &&
-      !query.not.paths.some(under) &&
-      !query.not.files.some(named);
+    const matches = satisfies(expr, (leaf) => {
+      switch (leaf.kind) {
+        case "text":
+          return !!leaf.term.ignored || ranges(haystack, leaf.term).length > 0;
+        case "tag":
+          return noted.some((t) => t === leaf.value || t.startsWith(`${leaf.value}/`));
+        case "path":
+          return path.startsWith(leaf.value.toLowerCase());
+        case "file":
+          return file.includes(leaf.value);
+        case "root":
+          return leaf.value === root?.toLowerCase();
+        default:
+          return false;
+      }
+    });
     if (!matches) return [];
     const snippets = note.text.split("\n").flatMap((line, i) => {
       const text = terms.length ? mark(line, terms) : null;

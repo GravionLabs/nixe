@@ -185,9 +185,12 @@ export class TagsService {
       const holds = (text: string) => parseSearchQuery(text).tags.includes(wanted);
       query = current;
       if (!holds(current)) {
-        query = withOperator(current, operator);
-        // A quote left open would take the operator into its phrase.
-        if (!holds(query)) query = withOperator(`${current.trimEnd()}"`, operator);
+        // An open quote or group would take the operator into it.
+        const { closer } = parseSearchQuery(current);
+        const closed = closer ? `${current.trimEnd()}${closer}` : current;
+        query = withOperator(closed, operator);
+        // A last `OR` would join the operator: in a group it stays a word.
+        if (!holds(query)) query = withOperator(`(${closed.trimEnd()})`, operator);
       }
     }
     this.shell.show("search");
