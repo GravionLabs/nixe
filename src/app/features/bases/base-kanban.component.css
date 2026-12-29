@@ -67,9 +67,11 @@
 }
 
 .board-column.drop-target {
-  outline: 2px solid var(--h-primary-color);
-  outline-offset: var(--h-space-1);
+  /* No `outline`: that is the focus ring of styles.scss. Outside the column, so that no card covers it. */
   border-radius: var(--h-border-radius-sm);
+  box-shadow:
+    0 0 0 var(--h-space-1) var(--h-content-background),
+    0 0 0 calc(var(--h-space-1) + 2px) var(--h-primary-color);
 }
 
 .drag-label {
