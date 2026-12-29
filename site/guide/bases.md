@@ -128,6 +128,19 @@ The names are `Average`, `Min`, `Max`, `Sum`, `Median` and `Stddev` for numbers,
 and dates, `Earliest` and `Latest` for dates, `Checked` and `Unchecked` for checkboxes, and `Empty`,
 `Filled` and `Unique` for every value.
 
+A summary of your own is an expression over `values`, the values of the column:
+
+```yaml
+# Books.base
+summaries:
+  customAverage: 'values.mean().round(3)'
+views:
+  - type: table
+    order: [file.name, rating]
+    summaries:
+      rating: customAverage
+```
+
 ### Projects by state
 
 ```yaml
@@ -226,4 +239,4 @@ Without `indentProperties` the values stand on one line, divided by `separator` 
 - A base without a filter shows **every** file, also images and PDFs.
 - A value in a table is edited; cards, lists and boards are read only.
 - Regular expressions have no look-ahead and look-behind (`(?=…)`, `(?<=…)`), unlike those of Obsidian.
-- Summaries of your own, defined in `summaries` of the base, are not supported yet. The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.
+- The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.

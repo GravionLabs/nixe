@@ -186,7 +186,18 @@ pub fn method(receiver: Value, method: Method, args: &[Value], now: Now) -> Resu
             Value::List(items) => list_method(items, method, args),
             other => string_method(other, method, args),
         },
-        Method::Join | Method::Flat | Method::Unique | Method::Sort => match receiver {
+        Method::Join
+        | Method::Flat
+        | Method::Unique
+        | Method::Sort
+        | Method::Mean
+        | Method::Sum
+        | Method::Min
+        | Method::Max
+        | Method::Median
+        | Method::Stddev
+        | Method::Earliest
+        | Method::Latest => match receiver {
             Value::Null => Ok(Value::Null),
             Value::List(items) => list_method(items, method, args),
             other => Err(unavailable(name_of(method), &other)),

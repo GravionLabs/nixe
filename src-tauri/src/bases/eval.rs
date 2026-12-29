@@ -112,6 +112,8 @@ pub struct Context<'a> {
     formulas: &'a Formulas,
     /// The current time and the locale of `format()`.
     now: Now,
+    /// `values` of a summary formula.
+    column: Option<&'a Value>,
     /// The file of `this`; without one `this` has no value.
     this: Option<&'a NoteFile>,
     /// The formulas evaluated on this note so far, by index.
@@ -148,6 +150,7 @@ impl<'a> Context<'a> {
             resolver,
             formulas,
             now,
+            column: None,
             this: None,
             values: RefCell::default(),
             kept: Cell::new(0),
@@ -155,6 +158,12 @@ impl<'a> Context<'a> {
             outer: Cell::new(0),
             work,
         }
+    }
+
+    /// The same context with `values` as the `values` of a summary formula.
+    pub fn with_values(mut self, values: &'a Value) -> Self {
+        self.column = Some(values);
+        self
     }
 
     /// The same context with `this` as the file of `this`.
@@ -302,6 +311,7 @@ impl<'a> Context<'a> {
             Expr::Number(n) => Value::Number(*n),
             Expr::Bool(b) => Value::Bool(*b),
             Expr::Local(local) => self.local(*local),
+            Expr::Values => self.column.cloned().unwrap_or(Value::Null),
             Expr::Random(seed) => self.random(*seed),
             Expr::Property(name) => self.property(name).map_or(Value::Null, property_value),
             Expr::File(field) => self.field(*field),
