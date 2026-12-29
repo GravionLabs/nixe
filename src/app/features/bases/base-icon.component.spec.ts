@@ -78,4 +78,18 @@ describe("BaseIconComponent", () => {
     expect(svg()).toHaveLength(0);
     expect(el.textContent!.trim()).toBe("nothing-here");
   });
+
+  it("shows the name when the icons cannot be loaded", async () => {
+    vi.resetModules();
+    vi.doMock("lucide", () => {
+      throw new Error("chunk not found");
+    });
+    try {
+      const { el, svg } = await render("star");
+      expect(svg()).toHaveLength(0);
+      expect(el.textContent!.trim()).toBe("star");
+    } finally {
+      vi.doUnmock("lucide");
+    }
+  });
 });
