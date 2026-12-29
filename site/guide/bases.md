@@ -1,6 +1,6 @@
 # Bases
 
-A base shows your notes as a table or as cards: a reading list, your projects, your recipes. It reads the **properties** at the top of the notes, so there is nothing to keep in sync. The files are those of [Obsidian Bases](https://obsidian.md/help/bases); Nixe supports most of the format.
+A base shows your notes as a table, as cards or as a list: a reading list, your projects, your recipes. It reads the **properties** at the top of the notes, so there is nothing to keep in sync. The files are those of [Obsidian Bases](https://obsidian.md/help/bases); Nixe supports most of the format.
 
 <Screenshot src="base-table-dark.png" light="base-table-light.png" alt="A base of five books as a table with the columns file name, author, status and rating" caption="A base as a table (demo vault)." />
 
@@ -30,7 +30,7 @@ A base shows your notes as a table or as cards: a reading list, your projects, y
 | Change a value | Click the cell. It is written into the note |
 | Add a note | **New note**. It gets the folder and the values the filters ask for |
 | Add a view | **+** beside the names of the views |
-| Show cards | Right-click the name of a view, **Show as cards** |
+| Show cards or a list | Right-click the name of a view, **Show as cards** or **Show as list** |
 | Edit the file itself | **Edit base** |
 
 <Screenshot src="base-cards-dark.png" light="base-cards-light.png" alt="The same base as cards: each book with a colored cover, its name, author and status" caption="The same notes as cards. A property gives the cover: an image, a web address or a color." />
@@ -135,8 +135,25 @@ views:
     order: [file.name, price, pages, formula.per_page]
 ```
 
+### A compact reading list
+
+A list shows one line per note: the first property of `order`, then the others.
+
+```yaml
+# Reading.base
+filters: file.hasTag("book")
+views:
+  - type: list
+    name: To read
+    markers: number        # bullet, number or none
+    indentProperties: true # each further property on its own line
+    order: [file.name, author]
+```
+
+Without `indentProperties` the values stand on one line, divided by `separator` (a comma).
+
 ## Good to know
 
 - A base without a filter shows **every** file, also images and PDFs.
-- A value in a table is edited; cards are read only.
+- A value in a table is edited; cards and lists are read only.
 - Summaries below a column are not supported yet. The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.

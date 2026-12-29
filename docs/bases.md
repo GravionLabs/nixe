@@ -1,6 +1,6 @@
 # Bases
 
-A `.base` file shows the files of the vault, notes and attachments, as a table or as [cards](#cards). The format is the one of
+A `.base` file shows the files of the vault, notes and attachments, as a table, as [cards](#cards) or as a [list](#list). The format is the one of
 [Obsidian Bases](https://obsidian.md/help/bases/syntax); Nixe supports a first part of it. The tab of
 a base [edits its YAML](#editing-the-yaml), where a base is [extended](#extending-a-base), and the table [edits](#editing-cells) the properties of
 the notes. A note can [show a base](#bases-in-notes) of its own or [embed](#embedding-a-base-file) a
@@ -93,7 +93,7 @@ the [Bases view](#the-bases-view); the click on the row still opens the view.
 While typing, the editor completes and checks the YAML (`features/bases/base-completion.ts`):
 
 - Completion (after a character, or Ctrl+Space) offers the keys of a base and of a view (`filters`,
-  `formulas`, `properties`, `views`, `type`, `name`, `order`, `sort`, `groupBy`, …), the values of `type`, the property
+  `formulas`, `properties`, `views`, `type`, `name`, `order`, `sort`, `groupBy`, …), the values of `type`, `markers` and the like, the property
   names of the vault and the `file.` fields in `order` and in expressions, and the functions with their signature
   (`file.hasTag("a", "b")`, `if(condition, then, [else])`, and after a dot the functions of a value). Inside `filter`, `map` and `reduce`
   it offers [`value`, `index` and `acc`](#expressions-for-each-item). In an
@@ -147,7 +147,7 @@ already. A click on an entry, or the arrow keys and Enter (ArrowDown moves from 
 the list), appends it to the `order` of the shown view. A view without `order` gets
 `[file.name, <chosen>]`, a base without `views` a table view with that `order`. A property whose name
 starts with `file.`, `formula.` or `note.` is written as `note.<name>`. The **+** is not offered in a
-cards view, a `base` block or an embed.
+cards or list view, a `base` block or an embed.
 
 The change is written into the text of the file: only the lines of `order` change (a new line in a
 list written `- a`, a new entry in `[a, b]`); comments, the order and quoting of the keys, unknown
@@ -187,7 +187,7 @@ the way with the keyboard only. The last column cannot be hidden (the entry is d
 refuses it); a hidden column is added again with the **+**. A view without `order` shows only
 `file.name`, so there is nothing to hide or move until a column is added. A list with a comment
 inside is refused as a whole, with the message and **Edit base** of the other writes. None of this is
-offered in a cards view, a `base` block or an embed.
+offered in a cards or list view, a `base` block or an embed.
 
 ### Adding a filter
 
@@ -311,7 +311,8 @@ In the tab of a `.base` file the switcher is also the editor of the list (not in
   first, so the new one is the second.
 - The menu of a view (right click on it, the menu key or Shift+F10 on the switcher, or **…** after
   it, which belongs to the shown view) has **Rename**, **Duplicate** (a copy after the view, named
-  `<name> 2`, in rename), **Show as table** / **Show as cards** (the `type` of the view) and
+  `<name> 2`, in rename), **Show as table**, **Show as cards** and **Show as list** (every type but the current one;
+  only the value of `type` changes) and
   **Delete**. The last view cannot be deleted.
 - Rename takes Enter or leaving the field, Escape cancels; an empty name and the name of another
   view are refused with the reason, the field stays open.
@@ -392,7 +393,7 @@ embed of a `.base` file, as a widget with the base:
   in the widget. A cell of the note you are editing changes the text of the editor (the frontmatter),
   together with your unsaved changes, and saves it.
 - With the cursor or a selection in the block, its source shows. Move there with the keyboard, or
-  click the widget outside its table, cards and view switcher (its header line, or the message of an
+  click the widget outside its table, cards, list and view switcher (its header line, or the message of an
   error). The definition is changed in the source only.
 - The chosen view and a clicked sort stay while the note is shown, also while the source shows or
   the widget is scrolled out of sight; editing the block or opening another note drops them. A widget
@@ -404,7 +405,7 @@ embed of a `.base` file, as a widget with the base:
 ## What is shown
 
 The tab shows one view at a time, at first the first view of type `table`, without one the first
-view. A view has one row (or [card](#cards)) per
+view. A view has one row (or [card](#cards), or [list item](#list)) per
 file of the vault that matches the [filters](#filters), sorted by path unless the view
 [sorts](#sorting) them. As in Obsidian, these are all files, not only the notes: attachments (images,
 PDFs, …) and `.base` files are rows too, so a base without filters shows every file and
@@ -440,7 +441,7 @@ The table follows changes in the vault, those of the `.base` file included.
 ## Views
 
 The switcher in the header lists all views of the base by `name`, in the order of the file (a view
-without a name as `View 2`, by its place). `table` and [`cards`](#cards) views can be shown; another
+without a name as `View 2`, by its place). `table`, [`cards`](#cards) and [`list`](#list) views can be shown; another
 type shows a message and the switcher stays. The chosen view belongs to the tab and follows the view by its name
 when the file changes; when it is gone, the first table view shows again, without the sort of a
 clicked header.
@@ -523,7 +524,7 @@ a choice of the moment: it is not written, and switching the view drops it.
 ## Editing cells
 
 In a table (in the tab of a `.base` file and in the [live preview](#in-the-live-preview)), a cell
-of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards) and every cell of a file that is no note.
+of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards), [lists](#list) and every cell of a file that is no note.
 
 A click on a cell shows its input; a checkbox is switched at once. Enter or leaving the cell takes
 the value, Escape drops it.
@@ -942,12 +943,44 @@ Other keys are ignored. Other view types, a form that changes the definition (on
 [`nixe bases` and `nixe base`](cli.md#bases), an agent with the [MCP tools](mcp.md#tools) `bases`
 and `base_rows`. [Editing](#editing-cells) of values is limited to the cells of a table.
 
+## List
+
+A view of `type: list` shows one list item per file. The first entry of `order` is the main text of
+the item: `file.name` opens the file, a link opens its target, as in a table. When it has no value
+for a file, the name of the file shows and opens the file. [Filters](#filters), `sort`, `groupBy`,
+`groupOrder` and `limit` apply as in a table; a group has its heading with the number of its rows
+above its items. A list has no headers to click, so only the saved sort applies. The values are
+read-only, and a list looks the same in the tab, a `base` block, an embed, the reading view and the
+live preview.
+
+```yaml
+views:
+  - type: list
+    name: Reading list
+    markers: number
+    indentProperties: true
+    order: [file.name, author, rating]
+```
+
+| Key of the view | Meaning |
+| --- | --- |
+| `markers` | `bullet` (also when empty or left out), `number` (starting at 1 in each group) or `none` |
+| `indentProperties` | `true`: each further entry of `order` with a value is an indented item with its header and value. `false` (default): the values follow the main text on the same line |
+| `separator` | The text between the values on one line, `,` when left out. A blank is put after a separator that does not end with one. Not used with `indentProperties: true` |
+
+A value that is missing leaves no empty place. Another value of one of the three keys is an error
+that names the key; other view types ignore them. The
+[help page](https://obsidian.md/help/bases/views/list) of Obsidian names the settings, not the keys;
+these follow bases saved by Obsidian, for example
+[this one](https://github.com/aarnphm/aarnphm.github.io/blob/main/content/ideas.base).
+
 ## Errors
 
 The tab shows a message instead of the table for invalid YAML, a file whose keys have the wrong
 shape (also a wrong `sort`, `groupBy`, `groupOrder` or `limit` of the shown view, and a wrong
-`image`, `imageFit`, `imageAspectRatio` or `cardSize` of a cards view), a file without a view, a view
-that is no `table` or `cards`, a base outside the open vault (in a
+`image`, `imageFit`, `imageAspectRatio` or `cardSize` of a cards view, or a wrong `markers`,
+`indentProperties` or `separator` of a list view), a file without a view, a view
+that is no `table`, `cards` or `list`, a base outside the open vault (in a
 further folder of the workspace) and when the vault index is not available. A failed read or query is
 written to the log.
 
@@ -973,7 +1006,8 @@ state and chooses the component of the view. What it needs for that lives beside
 | `base-embed.ts` | the `.base` file a note embeds |
 | `base-rows.ts`, `base-view-choice.ts` | the rows of the result, and which view is shown |
 | `base-table.component.ts` | the table: the headers with their menu and **+**, the cells, the name of a new note |
-| `base-cards.component.ts`, `base-value.component.ts`, `base-covers.ts` | the cards, a value of a cell or card, the covers |
+| `base-cards.component.ts`, `base-value.component.ts`, `base-covers.ts` | the cards, a value of a cell, card or list item, the covers |
+| `base-list.component.ts`, `base-list.ts` | the list, and the items it makes of the rows |
 | `base-views.ts` | the view switcher: add, rename, duplicate, type and delete |
 | `base-sorting.ts`, `base-column-arrange.ts`, `base-column-picker.ts` | the column headers: sort, hide and move, add |
 | `base-filtering.ts` | what the filter bar shows and writes |
@@ -998,7 +1032,7 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 | `mod.rs` | the entry of the module: the columns of a view, `views` |
 | `query.rs`, `key.rs`, `arrange.rs` | the query of a view, its sort and group keys, sorting and grouping |
 | `result.rs`, `cell.rs` | the answer types, the cells |
-| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs` | the file, its filters, its formulas, the settings of a cards view |
+| `parse.rs`, `filter.rs`, `formula.rs`, `cards.rs`, `list.rs` | the file, its filters, its formulas, the settings of a cards and a list view |
 | `expr.rs`, `expr/` | the expressions: the tree, the tokens, the parser |
 | `eval.rs`, `eval/` | the evaluation, with the operators, the `file.` fields and functions, links, the items of the list functions and the bound on their work (`scope.rs`) |
 | `functions.rs`, `functions/` | the functions: the table of their names and argument counts (`table.rs`), one file each for global ones and those of a text, a list, a number and a date |

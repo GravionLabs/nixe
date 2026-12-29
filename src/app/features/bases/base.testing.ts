@@ -21,6 +21,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseCardsComponent } from "./base-cards.component";
 import { BaseCellComponent } from "./base-cell.component";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
+import { BaseListComponent } from "./base-list.component";
 import { BaseSourceComponent } from "./base-source.component";
 import { BaseTableComponent } from "./base-table.component";
 import { BaseValueComponent } from "./base-value.component";
@@ -40,6 +41,7 @@ export function overrideBaseComponents(): void {
     BaseCardsComponent,
     BaseCellComponent,
     BaseFilterBarComponent,
+    BaseListComponent,
     BaseSourceComponent,
     BaseTableComponent,
     BaseValueComponent,

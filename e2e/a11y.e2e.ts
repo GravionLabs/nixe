@@ -27,7 +27,7 @@ const phoneNote = async (page: Page): Promise<void> => {
   await expect(page.locator("app-note-bar")).toBeVisible();
 };
 
-/** Two books and their base with a table and a cards view; the demo vault has no base. */
+/** Two books and their base with a table, a cards and a list view; the demo vault has no base. */
 const BOOKS: Record<string, string> = {
   "Books.base": `filters: type == "book"
 views:
@@ -37,6 +37,9 @@ views:
   - type: cards
     name: Shelf
     image: note.cover
+    order: [file.name, author]
+  - type: list
+    name: Reading list
     order: [file.name, author]
 `,
   "Books/Emma.md": `---\ntype: book\nauthor: Jane Austen\ncover: "#7a5c99"\n---\n\n# Emma\n`,
@@ -197,6 +200,12 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     await page.getByText("Shelf", { exact: true }).click();
     const cards = page.getByRole("region", { name: "Books.base" });
     await expect(cards.getByRole("article")).toHaveCount(2);
+  },
+  "base-list": async (page) => {
+    await openBase(page);
+    await page.getByText("Reading list", { exact: true }).click();
+    const list = page.getByRole("region", { name: "Books.base" });
+    await expect(list.getByRole("listitem")).toHaveCount(2);
   },
   "vault-health": async (page) => {
     await ready(page, { fake: true, script: { ...FAKE_VAULT, vault_health: HEALTH } });

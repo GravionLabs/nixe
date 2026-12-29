@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { VaultGraph } from "../../app/core/file/backend";
 import { LOG_COMMAND } from "../../app/core/log/command-log";
+import { demoBaseQuery, demoBaseViews } from "./bases";
 import { HOME_NOTE, NOTES, TIME, VAULT } from "./data";
 import { createNixeDemo } from "./demo";
 import { EXCLUDED } from "./excluded";
@@ -117,7 +118,8 @@ describe("DemoVault", () => {
   });
 
   it("answers a base with the notes and their properties", () => {
-    const result = vault().baseQuery(
+    const result = demoBaseQuery(
+      vault(),
       "filters: x\nviews:\n  - type: table\n    order: [file.name, note.status, formula.f]\n",
       null,
       null,
@@ -128,7 +130,7 @@ describe("DemoVault", () => {
       { type: "text", value: "active" },
     ]);
     expect(result.unsupported).toEqual(["filters"]);
-    expect(() => vault().baseQuery("views: [{ type: cards }]", null, null)).toThrow(
+    expect(() => demoBaseQuery(vault(), "views: [{ type: cards }]", null, null)).toThrow(
       "no table view",
     );
   });
@@ -136,22 +138,24 @@ describe("DemoVault", () => {
   it("lists the views of a base and answers the chosen one, sorted by a clicked column", () => {
     const source =
       "views:\n  - { type: cards, name: C }\n  - { type: table, name: T, order: [file.name] }\n";
-    expect(vault().baseViews(source)).toEqual([
+    expect(demoBaseViews(source)).toEqual([
       { name: "C", type: "cards" },
       { name: "T", type: "table" },
     ]);
-    const names = vault()
-      .baseQuery(source, 1, { property: "file.name", direction: "DESC" })
-      .rows.map((r) => String(r.cells[0]!.value));
+    const names = demoBaseQuery(vault(), source, 1, {
+      property: "file.name",
+      direction: "DESC",
+    }).rows.map((r) => String(r.cells[0]!.value));
     expect(names).toEqual([...names].sort((a, b) => b.localeCompare(a)));
-    expect(() => vault().baseQuery(source, 0, null)).toThrow("no table view");
+    expect(() => demoBaseQuery(vault(), source, 0, null)).toThrow("no table view");
   });
 
   it("answers a cards view of a base with a type filter: the settings and the covers (#1322)", () => {
     const v = emptyVault();
     v.write(`${VAULT}/Emma.md`, '---\ntype: book\ncover: "#ff8800"\n---\n');
     v.write(`${VAULT}/Plain.md`, "---\ntype: book\n---\n");
-    const result = v.baseQuery(
+    const result = demoBaseQuery(
+      v,
       'filters: type == "book"\nviews:\n  - { type: cards, image: note.cover, cardSize: 160 }\n',
       0,
       null,
@@ -163,6 +167,27 @@ describe("DemoVault", () => {
       cardSize: 160,
     });
     expect(result.rows.map((r) => r.cover)).toEqual([{ type: "color", value: "#ff8800" }, null]);
+  });
+
+  it("answers a list view with its settings, grouped by a property (#2144)", () => {
+    const v = emptyVault();
+    v.write(`${VAULT}/Emma.md`, "---\nstatus: open\n---\n");
+    v.write(`${VAULT}/Dune.md`, "---\nstatus: done\n---\n");
+    v.write(`${VAULT}/Plain.md`, "Text\n");
+    const result = demoBaseQuery(
+      v,
+      "views:\n  - { type: list, markers: number, groupBy: { property: status } }\n",
+      null,
+      null,
+    );
+    expect(result.list).toEqual({ markers: "number", indentProperties: false, separator: "," });
+    expect(result.cards).toBeNull();
+    expect(result.rows.map((r) => r.path)).toEqual(["Dune.md", "Emma.md", "Plain.md"]);
+    expect(result.grouping?.groups.map((g) => [g.value.value, g.rows])).toEqual([
+      ["done", 1],
+      ["open", 1],
+      [null, 1],
+    ]);
   });
 
   it("finds the notes by a property and its value, as the index (#826)", () => {
@@ -202,7 +227,7 @@ describe("DemoVault", () => {
       path: first.path,
       created: false,
     });
-    const row = v.baseQuery(JSON.stringify(linksBase), null, null).rows[0]!;
+    const row = demoBaseQuery(v, JSON.stringify(linksBase), null, null).rows[0]!;
     expect(row.path).toBe("Links/Recipes/example.com-new.md");
   });
 
@@ -212,7 +237,7 @@ describe("DemoVault", () => {
       `${v.root}/Links/A.md`,
       "---\ntype: link\nstatus: unread\nimage: https://example.com/a.png\n---\n",
     );
-    const result = v.baseQuery(JSON.stringify(linksBase), null, null);
+    const result = demoBaseQuery(v, JSON.stringify(linksBase), null, null);
     expect(result.rows.map((r) => r.path)).toEqual(["Links/A.md"]);
     expect(result.rows[0]!.cover).toEqual({ type: "url", value: "https://example.com/a.png" });
     expect(result.unsupported).toEqual([]);
