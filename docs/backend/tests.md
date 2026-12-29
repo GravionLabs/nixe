@@ -35,7 +35,7 @@ The unit tests use a fake renderer. The web views are checked with a built app b
 - `scripts/pdf-export-e2e.mjs`: the silent PDF of `nixe export`, on Linux, macOS and Windows.
 - `scripts/link-archive-e2e.mjs`, run by the former: the PDF and the DOM of a saved link on Linux, macOS and Windows and its screenshot on macOS and Windows (`AppRenderer` of `links/render.rs`). It serves a page 3000 CSS pixels high on `127.0.0.1` and checks that each DOM holds the text that the script of the page wrote, that each PDF has at least two pages and that each PNG is at least twice as high as wide and holds the colored block of the bottom of the page; on Windows each PNG is 1280 pixels wide.
 
-A debug build renders from the command line for it: with `NIXE_RENDER_E2E=<url>` and `NIXE_RENDER_E2E_OUT=<folder>` it starts without its main window, renders the page twice in one process (`page.pdf`, `page-2.pdf`, on macOS also `page.png`, `page-2.png`) and ends, with exit code 1 and the reason on stderr when a render failed. The code is behind `cfg(debug_assertions)`: a release build ignores both variables.
+A debug build renders from the command line for it: with `NIXE_RENDER_E2E=<url>` and `NIXE_RENDER_E2E_OUT=<folder>` it starts without its main window, renders the page twice in one process (`page.pdf`, `page-2.pdf`, on macOS and Windows also `page.png`, `page-2.png`) and ends, with exit code 1 and the reason on stderr when a render failed. The code is behind `cfg(debug_assertions)`: a release build ignores both variables.
 
 ## Start check of the built app
 
