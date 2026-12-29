@@ -1,15 +1,14 @@
-//! The tokens of a search query: words, the parentheses of groups and scopes, and property
-//! filters.
+//! The tokens of a search query: words, the parentheses of groups, scopes and task operators, and
+//! property filters.
 
 use super::{Leaf, Scope, MAX_DEPTH};
 use crate::index::tags::fold_case;
 
 pub(super) enum Token {
-    /// The start of a group; `negated` when a minus leads it, `scope` when `line:` or
-    /// `section:` does.
+    /// The start of a group; `negated` when a minus leads it, `lead` when an operator does.
     Open {
         negated: bool,
-        scope: Option<Scope>,
+        lead: Option<Lead>,
     },
     /// The end of the last open group.
     Close,
@@ -27,16 +26,25 @@ pub(super) struct Word {
     pub(super) quoted: bool,
     /// The word had a leading minus.
     pub(super) negated: bool,
-    /// The word stands behind `line:` or `section:`, without parentheses.
-    pub(super) scope: Option<Scope>,
+    /// The operator the word stands behind, without parentheses.
+    pub(super) lead: Option<Lead>,
     /// The word stands behind or inside them: an operand is text.
     pub(super) literal: bool,
+}
+
+/// An operator that leads a word, a phrase or a group.
+#[derive(Clone, Copy)]
+pub(super) enum Lead {
+    /// `line:` or `section:`.
+    Piece(Scope),
+    /// `task:` (`None`), `task-todo:` (`Some(false)`) or `task-done:` (`Some(true)`).
+    Task(Option<bool>),
 }
 
 /// An opening parenthesis that no closing one has answered yet.
 enum Paren {
     Group,
-    /// The group of `line:(` or `section:(`.
+    /// The group of an operator, such as `line:(` or `task:(`.
     Scope,
     /// Below [`MAX_DEPTH`] groups.
     Dropped,
@@ -51,23 +59,29 @@ fn separates(c: char) -> bool {
     c.is_whitespace() || c == '\0'
 }
 
-/// The `line:` or `section:` at `chars`, which then has passed it; `None` before a blank, the end
+/// The operator of [`Lead`] at `chars`, which then has passed it; `None` before a blank, the end
 /// or, inside a group, its `)`: there it is a word.
-fn scope_operator(chars: &mut Chars, in_group: bool) -> Option<Scope> {
-    [("line:", Scope::Line), ("section:", Scope::Section)]
-        .into_iter()
-        .find_map(|(name, scope)| {
-            let mut rest = chars.clone();
-            if !name.chars().all(|c| rest.next_if_eq(&c).is_some()) {
-                return None;
-            }
-            let &next = rest.peek()?;
-            if separates(next) || (next == ')' && in_group) {
-                return None;
-            }
-            *chars = rest;
-            Some(scope)
-        })
+fn lead_operator(chars: &mut Chars, in_group: bool) -> Option<Lead> {
+    [
+        ("line:", Lead::Piece(Scope::Line)),
+        ("section:", Lead::Piece(Scope::Section)),
+        ("task:", Lead::Task(None)),
+        ("task-todo:", Lead::Task(Some(false))),
+        ("task-done:", Lead::Task(Some(true))),
+    ]
+    .into_iter()
+    .find_map(|(name, lead)| {
+        let mut rest = chars.clone();
+        if !name.chars().all(|c| rest.next_if_eq(&c).is_some()) {
+            return None;
+        }
+        let &next = rest.peek()?;
+        if separates(next) || (next == ')' && in_group) {
+            return None;
+        }
+        *chars = rest;
+        Some(lead)
+    })
 }
 
 /// The property filter after a `[`, which `chars` then has passed; `None` when the bracket stays
@@ -118,8 +132,8 @@ fn filter_part(chars: &mut Chars, is_value: bool) -> Option<(String, char)> {
 
 /// Splits on whitespace; a `"…"` text (also directly after an operator or a minus) is one word.
 /// A `(` groups and a `[` opens a property filter at the start of a term only, and a `)` ends a
-/// group unless it answers a `(` inside a word. `line:` and `section:` at the start of a term
-/// lead what follows; inside them there is no filter and no further scope.
+/// group unless it answers a `(` inside a word. The operators of [`Lead`] at the start of a term
+/// lead what follows; inside them there is no filter and no further such operator.
 pub(super) fn tokenize(input: &str) -> Vec<Token> {
     let mut out = Vec::new();
     let mut parens: Vec<Paren> = Vec::new();
@@ -164,17 +178,17 @@ pub(super) fn tokenize(input: &str) -> Vec<Token> {
             parens.last(),
             Some(Paren::Group | Paren::Scope | Paren::Dropped)
         );
-        let scope = ((at_start || negated) && !in_scope)
-            .then(|| scope_operator(&mut chars, in_group))
+        let lead = ((at_start || negated) && !in_scope)
+            .then(|| lead_operator(&mut chars, in_group))
             .flatten();
-        if (at_start || negated || scope.is_some()) && chars.next_if_eq(&'(').is_some() {
+        if (at_start || negated || lead.is_some()) && chars.next_if_eq(&'(').is_some() {
             if depth < MAX_DEPTH {
                 depth += 1;
-                parens.push(match scope {
+                parens.push(match lead {
                     Some(_) => Paren::Scope,
                     None => Paren::Group,
                 });
-                out.push(Token::Open { negated, scope });
+                out.push(Token::Open { negated, lead });
             } else {
                 parens.push(Paren::Dropped);
             }
@@ -183,7 +197,7 @@ pub(super) fn tokenize(input: &str) -> Vec<Token> {
         }
         let starts_term = at_start || negated;
         at_start = false;
-        let literal = in_scope || scope.is_some();
+        let literal = in_scope || lead.is_some();
         if starts_term && !literal && chars.peek() == Some(&'[') {
             let mut rest = chars.clone();
             rest.next();
@@ -223,7 +237,7 @@ pub(super) fn tokenize(input: &str) -> Vec<Token> {
             text,
             quoted,
             negated,
-            scope,
+            lead,
             literal,
         }));
     }

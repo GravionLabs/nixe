@@ -178,3 +178,39 @@ describe("line: and section:", () => {
     expect(terms("line: two section:")).toEqual(["line:", "two", "section:"]);
   });
 });
+
+describe("task:, task-todo: and task-done:", () => {
+  const expr = (input: string): unknown => parseSearchQuery(input).expr;
+  const task = (done: boolean | null, inner: unknown): unknown => ({
+    kind: "all",
+    parts: [{ kind: "task", done, inner }],
+  });
+  const any = { kind: "all", parts: [] };
+
+  it("reads the state and what a task has to hold", () => {
+    const call = { kind: "text", term: { text: "call", phrase: false } };
+    expect(expr("task:Call")).toEqual(task(null, call));
+    expect(expr("task-todo:(call)")).toEqual(task(false, call));
+    expect(expr("task-done:call")).toEqual(task(true, call));
+  });
+
+  it("asks for any task with empty quotes", () => {
+    expect(expr('task:""')).toEqual(task(null, any));
+    expect(expr('task-done:"')).toEqual(task(true, any));
+    expect(parseSearchQuery('task:"').closer).toBe('"');
+  });
+
+  it("keeps the operator before a blank as a word", () => {
+    expect(searchTerms(parseSearchQuery("task: milk task-todo:").expr).map((t) => t.text)).toEqual([
+      "task:",
+      "milk",
+      "task-todo:",
+    ]);
+  });
+
+  it("asks for a term when a task operator only excludes", () => {
+    expect(onlyExcludes('-task-todo:""', false)).toBe(true);
+    expect(onlyExcludes("task:(-a)", false)).toBe(true);
+    expect(onlyExcludes('b -task-todo:""', false)).toBe(false);
+  });
+});

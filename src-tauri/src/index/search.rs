@@ -11,8 +11,8 @@ use super::query_eval::matching;
 use super::read::value_matches;
 pub use super::search_run::{SearchError, Stop};
 use super::snippets::{snippets, Wanted};
-use super::text_match;
 use super::{tags::fold_case, NOT_HIGHLIGHT};
+use super::{tasks, text_match};
 
 /// Notes returned per search.
 pub const MAX_HITS: usize = 50;
@@ -195,6 +195,7 @@ fn candidates(
         stop.check()?;
         match leaf {
             Leaf::Scoped { scope, inner } => scoped(conn, *scope, inner, possible, stop),
+            Leaf::Task { done, inner } => tasks::notes_with(conn, *done, inner, stop),
             _ => Ok(answer(conn, &notes, root, leaf, possible)?),
         }
     })?;
@@ -245,7 +246,9 @@ fn answer(
         }
         Leaf::Root(_) => Ok(HashSet::new()),
         Leaf::Property { name, value } => with_property(conn, name, value.as_deref()),
-        Leaf::Scoped { .. } => unreachable!("`scoped` reads the notes of a scope"),
+        Leaf::Scoped { .. } | Leaf::Task { .. } => {
+            unreachable!("`candidates` answers scopes and task operators itself")
+        }
     }
 }
 
@@ -406,7 +409,8 @@ fn hit(conn: &Connection, wanted: &Wanted, c: Candidate) -> rusqlite::Result<Sea
     let (snippets, matches) = if wanted.is_empty() {
         (Vec::new(), 0)
     } else {
-        snippets(&body(conn, c.id)?, wanted)
+        let marked = tasks::matching_lines(conn, c.id, &wanted.tasks)?;
+        snippets(&body(conn, c.id)?, wanted, &marked)
     };
     let (mut title, mut highlight) = (c.title, None);
     if super::is_highlight(&c.path) {

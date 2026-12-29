@@ -1,4 +1,5 @@
-//! Whether a query expression is true for a piece of text: a line or a section of a note. Words
+//! Whether a query expression is true for a piece of text: a line or a section of a note, or the
+//! text of a task. Words
 //! are compared as the FTS5 tokenizer of the index does. No I/O.
 
 use std::ops::Range;
@@ -71,6 +72,12 @@ fn found<'a>(haystack: &'a [Word], term: &Term) -> impl Iterator<Item = Range<us
 pub(super) fn matches(expr: &Expr, lines: &[&str]) -> bool {
     let haystack: Vec<Word> = lines.iter().flat_map(|line| words(line)).collect();
     !haystack.is_empty() && satisfies(expr, &haystack)
+}
+
+/// Whether the text of a task satisfies `expr`; an empty one asks for any task, also one without
+/// a word.
+pub(super) fn task_matches(expr: &Expr, text: &str) -> bool {
+    matches!(expr, Expr::All(parts) if parts.is_empty()) || matches(expr, &[text])
 }
 
 fn satisfies(expr: &Expr, haystack: &[Word]) -> bool {

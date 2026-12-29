@@ -1,6 +1,7 @@
 //! The syntax of a search query: words, phrases, `OR`, a leading minus, parentheses, the
 //! operands `tag:`, `path:`, `file:` and `root:`, the property filters `[name]` and
-//! `[name:value]` and the scopes `line:` and `section:`. Everything else is text: every word and phrase is quoted before
+//! `[name:value]`, the scopes `line:` and `section:` and the task operators `task:`,
+//! `task-todo:` and `task-done:`. Everything else is text: every word and phrase is quoted before
 //! it reaches FTS5, so no input can break a `MATCH` expression.
 
 /// What a query asks of a note: leaves, combined.
@@ -37,6 +38,13 @@ pub enum Leaf {
         scope: Scope,
         inner: Box<Expr>,
     },
+    /// `task:`, `task-todo:` or `task-done:`: the text of one task satisfies `inner`, whose leaves
+    /// are all [`Leaf::Text`]. An empty [`Expr::All`] asks for any task.
+    Task {
+        /// Open tasks only (`Some(false)`), done ones only (`Some(true)`) or both.
+        done: Option<bool>,
+        inner: Box<Expr>,
+    },
 }
 
 /// The pieces of a note a [`Leaf::Scoped`] asks about.
@@ -59,14 +67,14 @@ pub struct Term {
 }
 
 impl Expr {
-    /// The words and phrases the query looks for, also inside `line:` and `section:`: those that
-    /// are not below a "not".
+    /// The words and phrases the query looks for, also inside `line:`, `section:` and `task:`:
+    /// those that are not below a "not".
     pub fn terms(&self) -> Vec<&Term> {
         self.leaves()
             .into_iter()
             .flat_map(|leaf| match leaf {
                 Leaf::Text(term) => vec![term],
-                Leaf::Scoped { inner, .. } => inner.terms(),
+                Leaf::Scoped { inner, .. } | Leaf::Task { inner, .. } => inner.terms(),
                 _ => Vec::new(),
             })
             .collect()
@@ -100,7 +108,7 @@ impl Expr {
 
 mod tokens;
 
-use tokens::{tokenize, Token, Word};
+use tokens::{tokenize, Lead, Token, Word};
 
 /// Groups nested deeper than this are not opened: their parentheses say nothing.
 const MAX_DEPTH: usize = 64;
@@ -134,7 +142,8 @@ fn text_term(token: &Word) -> Option<Term> {
 /// either, parentheses group, and `tag:#name`, `path:folder/`, `file:name` and `root:name` (a
 /// workspace root; `root:"two words"`) narrow the result, as `[property]` and `[property:value]`
 /// do. `line:` and `section:` before a word, a phrase or a group ask for one line or section that
-/// satisfies it, where operands are text. A leading minus excludes what follows it.
+/// satisfies it, where operands are text. `task:`, `task-todo:` (open) and `task-done:` (done) do the
+/// same for the text of one task, and `""` asks for any. A leading minus excludes what follows it.
 /// A group that is not closed ends with the query.
 pub fn parse_query(input: &str) -> Expr {
     let mut tokens = tokenize(input).into_iter().peekable();
@@ -161,7 +170,7 @@ fn sequence(tokens: &mut Tokens, has_or: &mut bool) -> Vec<Expr> {
                 if joinable
                     && !word.quoted
                     && !word.negated
-                    && word.scope.is_none()
+                    && word.lead.is_none()
                     && word.text == "OR" =>
             {
                 let next = tokens.next_if(|t| {
@@ -231,23 +240,30 @@ fn sequence(tokens: &mut Tokens, has_or: &mut bool) -> Vec<Expr> {
 /// What the term or group starting with `token` asks; `None` when it says nothing.
 fn part(token: Token, tokens: &mut Tokens, has_or: &mut bool) -> Option<Expr> {
     let (expr, negated) = match token {
-        Token::Open { negated, scope } => {
+        Token::Open { negated, lead } => {
             let mut parts = sequence(tokens, has_or);
             let expr = match parts.len() {
                 0 => return None,
                 1 => parts.remove(0),
                 _ => Expr::All(parts),
             };
-            (scoped(scope, expr), negated)
+            (led(lead, expr), negated)
         }
         Token::Word(word) => {
-            let leaf = match text_term(&word) {
-                Some(term) => Leaf::Text(term),
-                None => (!word.quoted && !word.literal)
-                    .then(|| operand(&word.text))
-                    .flatten()?,
+            let any_task = matches!(word.lead, Some(Lead::Task(_)))
+                && word.quoted
+                && word.text.trim().is_empty();
+            let expr = if any_task {
+                Expr::All(Vec::new())
+            } else {
+                Expr::Leaf(match text_term(&word) {
+                    Some(term) => Leaf::Text(term),
+                    None => (!word.quoted && !word.literal)
+                        .then(|| operand(&word.text))
+                        .flatten()?,
+                })
             };
-            (scoped(word.scope, Expr::Leaf(leaf)), word.negated)
+            (led(word.lead, expr), word.negated)
         }
         Token::Filter { leaf, negated } => (Expr::Leaf(leaf), negated),
         Token::Close => return None,
@@ -259,15 +275,20 @@ fn part(token: Token, tokens: &mut Tokens, has_or: &mut bool) -> Option<Expr> {
     })
 }
 
-/// `expr` asked of one line or section, when a `scope` leads it.
-fn scoped(scope: Option<Scope>, expr: Expr) -> Expr {
-    match scope {
-        Some(scope) => Expr::Leaf(Leaf::Scoped {
+/// `expr` asked of one line, section or task, when an operator leads it.
+fn led(lead: Option<Lead>, expr: Expr) -> Expr {
+    let inner = |expr| Box::new(expr);
+    Expr::Leaf(match lead {
+        Some(Lead::Piece(scope)) => Leaf::Scoped {
             scope,
-            inner: Box::new(expr),
-        }),
-        None => expr,
-    }
+            inner: inner(expr),
+        },
+        Some(Lead::Task(done)) => Leaf::Task {
+            done,
+            inner: inner(expr),
+        },
+        None => return expr,
+    })
 }
 
 /// Whether `expr` is a leaf of one kind, or alternatives of it.
@@ -294,7 +315,7 @@ fn ignore_wordless(expr: &mut Expr) {
         Expr::Leaf(Leaf::Text(term)) => {
             term.ignored = !term.highlight.chars().any(char::is_alphanumeric);
         }
-        Expr::Leaf(Leaf::Scoped { inner, .. }) => ignore_wordless(inner),
+        Expr::Leaf(Leaf::Scoped { inner, .. } | Leaf::Task { inner, .. }) => ignore_wordless(inner),
         Expr::Leaf(_) | Expr::Not(_) => {}
     }
 }

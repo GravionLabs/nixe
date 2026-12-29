@@ -11,7 +11,9 @@
 ,
     {"path": "Iris.md", "text": "Iris mix the flour\nsieve"},
     {"path": "Kiwi.md", "text": "Kiwi mix\nflour"},
-    {"path": "Lime.md", "text": "---\nnote: lynx\n---\n# Pets\nlynx dog\ncat\n```\n# no heading\n```\nÜber foo bar\n## More\nhorse"}
+    {"path": "Lime.md", "text": "---\nnote: lynx\n---\n# Pets\nlynx dog\ncat\n```\n# no heading\n```\nÜber foo bar\n## More\nhorse"},
+    {"path": "Mango.md", "text": "Mango\n- [ ] call the shop\n- [x] email Bo\n- [/] juggle mango"},
+    {"path": "Nut.md", "text": "Nut\n> 1. [X] call Ann\n- [ ] shop holiday\n```\n- [ ] fenced nut\n```\n%%\n- [ ] hidden nut\n%%\n- [ ] shown %%secret%% nut"}
   ],
   "cases": [
     {"query": "banana", "paths": ["Banana.md"]},
@@ -91,6 +93,33 @@
     {"query": "line:(-mix)", "paths": []},
     {"query": "section:(-mix)", "paths": []},
     {"query": "line: two", "paths": []},
-    {"query": "(line:) OR banana", "paths": ["Banana.md"]}
+    {"query": "(line:) OR banana", "paths": ["Banana.md"]},
+    {"query": "task:call", "paths": ["Mango.md", "Nut.md"]},
+    {"query": "task:\"call the shop\"", "paths": ["Mango.md"]},
+    {"query": "task:(call shop)", "paths": ["Mango.md"]},
+    {"query": "task:(holiday Ann)", "paths": []},
+    {"query": "task:(call OR holiday)", "paths": ["Mango.md", "Nut.md"]},
+    {"query": "task:(call -shop)", "paths": ["Nut.md"]},
+    {"query": "task:((email OR holiday) -bo)", "paths": ["Nut.md"]},
+    {"query": "task-todo:call", "paths": ["Mango.md"]},
+    {"query": "task-done:call", "paths": ["Nut.md"]},
+    {"query": "task-done:email", "paths": ["Mango.md"]},
+    {"query": "task:\"\"", "paths": ["Mango.md", "Nut.md"]},
+    {"query": "task-todo:\"\"", "paths": ["Mango.md", "Nut.md"]},
+    {"query": "task-done:\"\"", "paths": ["Mango.md", "Nut.md"]},
+    {"query": "task:juggle", "paths": []},
+    {"query": "task:fenced", "paths": []},
+    {"query": "task:hidden", "paths": []},
+    {"query": "task:secret", "paths": []},
+    {"query": "task:(shown nut)", "paths": ["Nut.md"]},
+    {"query": "mango -task-todo:\"\"", "paths": []},
+    {"query": "hinge -task-todo:\"\"", "paths": ["Gate.md", "Hazel.md"]},
+    {"query": "-task-todo:\"\"", "paths": []},
+    {"query": "task:\"\" -task-done:email", "paths": ["Nut.md"]},
+    {"query": "task-done:email OR tag:#tea", "paths": ["Mango.md", "Elder.md"]},
+    {"query": "task:(-call)", "paths": []},
+    {"query": "task: two", "paths": []},
+    {"query": "(task:) OR banana", "paths": ["Banana.md"]},
+    {"query": "task:(tag:fruit)", "paths": []}
   ]
 }
