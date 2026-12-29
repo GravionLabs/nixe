@@ -19,7 +19,8 @@ pub struct BaseColumn {
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct BaseCell {
     /// `text`, `number`, `checkbox`, `date`, `list`, `link` (`text`, `path`, `url`), `html`
-    /// (its source, not cleaned) or `error` (the message).
+    /// (its source, not cleaned), `image` (`text`, `image`: what can be loaded) or `error` (the
+    /// message).
     #[serde(rename = "type")]
     pub kind: Option<String>,
     pub value: Value,

@@ -90,6 +90,7 @@ const GLOBAL_FUNCTIONS: Record<string, string> = {
   link: "(path, [text])",
   html: "(text)",
   escapeHTML: "(text)",
+  image: "(x)",
 };
 
 /** The functions of a value (`x.lower()`), with their signature. */

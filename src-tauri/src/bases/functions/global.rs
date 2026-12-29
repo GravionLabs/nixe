@@ -52,7 +52,7 @@ pub fn global(function: Global, args: Vec<Value>, now: Now) -> Result<Value, Str
                 .reduce(pick)
                 .map_or(Value::Null, Value::Number))
         }
-        Global::If | Global::Link | Global::Random => Ok(Value::Null),
+        Global::If | Global::Link | Global::Image | Global::Random => Ok(Value::Null),
     }
 }
 

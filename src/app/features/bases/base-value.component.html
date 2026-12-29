@@ -39,6 +39,14 @@
     (openedUrl)="openedUrl.emit($event)"
     (beside)="beside.emit()"
   />
+} @else if (cell.image && failed() !== cell && address(cell.image); as src) {
+  <img
+    class="image"
+    loading="lazy"
+    [src]="src"
+    [alt]="name(cell.image!)"
+    (error)="failed.set(cell)"
+  />
 } @else {
   {{ cell.text }}
 }
