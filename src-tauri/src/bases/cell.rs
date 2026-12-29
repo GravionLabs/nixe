@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::eval::{self, Context};
 use super::functions;
 use super::result::BaseCell;
+use super::summary::Values;
 use super::Source;
 use crate::index::read::NoteFile;
 
@@ -28,23 +29,46 @@ pub(super) fn shown_name(file: &NoteFile) -> String {
     path.rsplit_once('/').map_or(path, |(_, name)| name).into()
 }
 
-/// `room` is what is left of `MAX_FORMULA_CELLS`.
-pub(super) fn cell(context: &Context, source: &Source, room: &mut usize) -> BaseCell {
+/// `room` is what is left of `MAX_FORMULA_CELLS`. With `kept` the value of the cell is added to it,
+/// for the summary of the column.
+pub(super) fn cell(
+    context: &Context,
+    source: &Source,
+    room: &mut usize,
+    kept: Option<&mut Values>,
+) -> BaseCell {
+    let keep = |value: &dyn Fn() -> Result<eval::Value, String>| {
+        if let Some(kept) = kept {
+            kept.push(value());
+        }
+    };
     match source {
-        Source::FileName => typed("text", Value::String(shown_name(context.note))),
-        Source::File(field) => value_cell(context.field(*field)),
-        Source::Note(name) => context
-            .property(name)
-            .map_or_else(BaseCell::default, |p| typed(&p.kind, p.value.clone())),
+        Source::FileName => {
+            let name = shown_name(context.note);
+            keep(&|| Ok(eval::Value::Text(name.clone())));
+            typed("text", Value::String(name))
+        }
+        Source::File(field) => {
+            let value = context.field(*field);
+            keep(&|| Ok(value.clone()));
+            value_cell(value)
+        }
+        Source::Note(name) => {
+            let property = context.property(name);
+            keep(&|| Ok(property.map_or(eval::Value::Null, eval::property_value)));
+            property.map_or_else(BaseCell::default, |p| typed(&p.kind, p.value.clone()))
+        }
         // An error stays in its cell.
         Source::Formula(name) => {
-            formula_cell(context, name, room).unwrap_or_else(|error| typed("error", error.into()))
+            let value = formula_value(context, name, room);
+            keep(&|| value.clone());
+            value.map_or_else(BaseCell::error, value_cell)
         }
     }
 }
 
-/// The cell of the formula `name`; an error once the formula cells of the table are too large.
-fn formula_cell(context: &Context, name: &str, room: &mut usize) -> Result<BaseCell, String> {
+/// The value of the formula `name`; an error once the formula cells of the table are too large.
+fn formula_value(context: &Context, name: &str, room: &mut usize) -> Result<eval::Value, String> {
     let full = || "the formula values of the table are too large".to_string();
     if *room == 0 {
         return Err(full());
@@ -57,7 +81,7 @@ fn formula_cell(context: &Context, name: &str, room: &mut usize) -> Result<BaseC
             return Err(full());
         }
     }
-    Ok(value_cell(value))
+    Ok(value)
 }
 
 /// The cell of the value of a `file.` field or of a formula.

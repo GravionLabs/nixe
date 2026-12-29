@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use super::read::is_hidden;
-use crate::bases::{self, BaseCell, BaseResult, BaseView};
+use crate::bases::{self, BaseCell, BaseResult, BaseSummary, BaseView};
 use crate::moment::Now;
 use crate::vault::resolve::{refuse_outside, resolve_link};
 
@@ -49,6 +49,12 @@ pub(crate) struct Grouping {
     pub groups: Vec<Group>,
 }
 
+#[derive(Debug, Serialize)]
+pub(crate) struct Summary {
+    pub name: String,
+    pub value: Value,
+}
+
 /// One view of a base with plain JSON values (`docs/cli.md`).
 #[derive(Debug, Serialize)]
 pub(crate) struct Answer {
@@ -58,6 +64,8 @@ pub(crate) struct Answer {
     pub total: usize,
     pub rows: Vec<Row>,
     pub grouping: Option<Grouping>,
+    /// One entry per column, over all rows of the view.
+    pub summaries: Option<Vec<Option<Summary>>>,
     pub unsupported: Vec<String>,
 }
 
@@ -244,11 +252,21 @@ pub(crate) fn plain_answer(path: String, result: BaseResult) -> Answer {
                 })
                 .collect(),
         }),
+        summaries: result
+            .summaries
+            .map(|columns| columns.into_iter().map(|c| c.map(plain_summary)).collect()),
         unsupported: result.unsupported,
     }
 }
 
-/// `answer` with its first `limit` rows and every value of a cell or group cut at `MAX_CHARS`.
+fn plain_summary(summary: BaseSummary) -> Summary {
+    Summary {
+        value: cell_json(&summary.value),
+        name: summary.name,
+    }
+}
+
+/// `answer` with its first `limit` rows and every value of a cell, group or summary cut at `MAX_CHARS`.
 /// `total` stays the number of rows of the view. The groups behind the last returned row of a cut
 /// answer are left out.
 pub(crate) fn cap(mut answer: Answer, limit: usize) -> Answer {
@@ -275,6 +293,9 @@ pub(crate) fn cap(mut answer: Answer, limit: usize) -> Answer {
             .groups
             .iter_mut()
             .for_each(|group| cap_value(&mut group.value));
+    }
+    for summary in answer.summaries.iter_mut().flatten().flatten() {
+        cap_value(&mut summary.value);
     }
     answer
 }

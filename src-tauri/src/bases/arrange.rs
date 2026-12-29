@@ -108,7 +108,7 @@ fn sort_key(value: &Yaml, place: &str) -> Result<SortKey, String> {
 }
 
 /// Whether there is nothing to order a row by: no value, an empty text or an empty list.
-fn is_missing(value: &Value) -> bool {
+pub(super) fn is_missing(value: &Value) -> bool {
     match value {
         Value::Null => true,
         Value::Text(_) | Value::Html(_) | Value::Image(_) => {

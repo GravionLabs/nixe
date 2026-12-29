@@ -15,6 +15,7 @@ mod list;
 mod list_functions;
 mod random;
 mod regex;
+mod summary;
 mod this;
 
 /// The query with the real clock, for what does not depend on the time.
@@ -280,14 +281,10 @@ fn unsupported_parts_are_named_and_not_applied() {
 summaries: { custom: 'values.mean()' }
 views:
   - type: table
-    summaries: { rating: Average }
     order: [file.unknown, rating]
 "#;
     let result = query_now(&conn, source, None).unwrap();
-    assert_eq!(
-        result.unsupported,
-        ["summaries", "view summaries", "column file.unknown"]
-    );
+    assert_eq!(result.unsupported, ["summaries", "column file.unknown"]);
     assert_eq!(ids(&result), ["rating"]);
     assert_eq!(result.rows.len(), 3);
 }

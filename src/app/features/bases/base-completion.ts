@@ -5,6 +5,7 @@ import { isPair, isScalar, parseDocument, visit } from "yaml";
 
 import { listNames } from "./base-list-names";
 import { maskPatterns } from "./base-patterns";
+import { SUMMARY_NAMES } from "./base-summary-names";
 
 /**
  * Completion and diagnostics for the YAML of a base (#1021). Both are pure functions over the text,
@@ -261,6 +262,13 @@ export function baseCompletions(
   const parent = where.chain[0] ?? null;
 
   const inValue = colon >= 0;
+  // Below `summaries` of a view a key is a property, whatever it is called.
+  if (parent === "summaries" && where.chain.includes("views")) {
+    const options = inValue
+      ? SUMMARY_NAMES.map((name) => ({ label: name, type: "enum" }))
+      : [...properties.map((p) => propertyOption(p, false)), ...fileOptions()];
+    return { from, options };
+  }
   const enumValues = where.key !== null && inValue ? ENUM_VALUES[where.key] : undefined;
   if (enumValues) {
     return { from, options: enumValues.map((v) => ({ label: v, type: "enum" })) };
@@ -362,7 +370,7 @@ export function baseCompletionSource(properties: () => readonly string[]) {
   };
 }
 
-/** Keys of the base and of a view that are read but not applied (docs/bases.md, Not supported yet). */
+/** Keys of the base that are read but not applied (docs/bases.md, Not supported yet). */
 const UNSUPPORTED_KEYS = new Set(["summaries"]);
 
 /** The `file.` fields a column can show; others are read but not applied. */
@@ -430,9 +438,11 @@ export function baseDiagnostics(text: string): BaseDiagnostic[] {
   if (doc.errors.length > 0 && doc.contents === null) return result;
 
   visit(doc, {
-    Pair(_key, pair: Pair) {
+    Pair(_key, pair: Pair, path) {
       const key = isScalar(pair.key) ? String(pair.key.value) : null;
-      if (key && UNSUPPORTED_KEYS.has(key) && isScalar(pair.key) && pair.key.range) {
+      // Only those of the base itself: a view applies its own.
+      const ofBase = !path.some((p) => isPair(p));
+      if (key && ofBase && UNSUPPORTED_KEYS.has(key) && isScalar(pair.key) && pair.key.range) {
         result.push({
           from: pair.key.range[0],
           to: pair.key.range[1],

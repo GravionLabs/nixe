@@ -51,8 +51,8 @@ pub struct View {
     pub markers: Option<Value>,
     pub indent_properties: Option<Value>,
     pub separator: Option<Value>,
-    /// The keys of the view that are there but not applied yet.
-    pub unsupported: Vec<&'static str>,
+    /// `summaries` as written; read (`summary`) for a shown table view only.
+    pub summaries: Option<Value>,
 }
 
 /// Reads the source of a `.base` file; the error is the message the tab shows.
@@ -112,10 +112,7 @@ fn view(value: &Value) -> Result<View, String> {
         markers: map.get("markers").cloned(),
         indent_properties: map.get("indentProperties").cloned(),
         separator: map.get("separator").cloned(),
-        unsupported: is_set(map.get("summaries"))
-            .then_some("view summaries")
-            .into_iter()
-            .collect(),
+        summaries: map.get("summaries").cloned(),
     })
 }
 
@@ -222,12 +219,12 @@ unknown: { nested: true }
         assert_eq!(table.kind, "table");
         assert_eq!(table.name.as_deref(), Some("My table"));
         assert_eq!(table.order, ["file.name", "note.age"]);
-        assert_eq!(table.unsupported, ["view summaries"]);
+        assert!(table.summaries.is_some());
         assert_eq!(table.limit, Some(Value::from(10)));
         assert!(table.sort.is_some() && table.group_by.is_some() && table.group_order.is_some());
         assert_eq!(table.filters, Some(Value::from("status != \"done\"")));
         assert_eq!(base.views[1].kind, "cards");
-        assert!(base.views[1].order.is_empty() && base.views[1].unsupported.is_empty());
+        assert!(base.views[1].order.is_empty() && base.views[1].summaries.is_none());
     }
 
     #[test]
