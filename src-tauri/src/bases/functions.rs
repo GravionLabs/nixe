@@ -47,7 +47,7 @@ fn nested_size(value: &Value, depth: usize) -> Result<usize, String> {
         return Err(too_large());
     }
     Ok(match value {
-        Value::Text(s) | Value::Html(s) => s.len(),
+        Value::Text(s) | Value::Html(s) | Value::Icon(s) => s.len(),
         // The source and what it names.
         Value::Image(image) => image.source.len() + image.text().len(),
         Value::List(items) => items.iter().try_fold(0, |sum, item| {
@@ -101,6 +101,7 @@ fn type_name(value: &Value) -> &'static str {
         Value::Link(_) => "link",
         Value::Html(_) => "html",
         Value::Image(_) => "image",
+        Value::Icon(_) => "icon",
     }
 }
 
@@ -119,8 +120,8 @@ pub fn text_of(value: &Value) -> String {
         Value::Bool(b) => b.to_string(),
         // Without the sign of a negative zero.
         Value::Number(n) => (n + 0.0).to_string(),
-        // HTML is its source.
-        Value::Text(s) | Value::Html(s) => s.clone(),
+        // HTML is its source, an icon its name.
+        Value::Text(s) | Value::Html(s) | Value::Icon(s) => s.clone(),
         Value::Image(image) => image.text().to_string(),
         Value::Date(date) => date.text().unwrap_or_default(),
         Value::Duration(duration) => duration.text(),

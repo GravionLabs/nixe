@@ -23,6 +23,7 @@ import { BaseKanbanComponent } from "./base-kanban.component";
 import { BaseCellComponent } from "./base-cell.component";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { BaseHtmlComponent } from "./base-html.component";
+import { BaseIconComponent } from "./base-icon.component";
 import { BaseListComponent } from "./base-list.component";
 import { BaseSourceComponent } from "./base-source.component";
 import { BaseTableComponent } from "./base-table.component";
@@ -46,6 +47,7 @@ export function overrideBaseComponents(): void {
     BaseCellComponent,
     BaseFilterBarComponent,
     BaseHtmlComponent,
+    BaseIconComponent,
     BaseListComponent,
     BaseSourceComponent,
     BaseTableComponent,

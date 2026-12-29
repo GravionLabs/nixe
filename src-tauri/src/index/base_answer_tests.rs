@@ -249,3 +249,10 @@ fn an_image_is_its_path_or_address_in_json_and_text() {
     assert_eq!(cell_json(&image), json!("art/a.png"));
     assert_eq!(cell_text(&image), "art/a.png");
 }
+
+#[test]
+fn an_icon_is_its_name_in_json_and_text() {
+    let icon = cell("icon", json!("arrow-right"));
+    assert_eq!(cell_json(&icon), json!("arrow-right"));
+    assert_eq!(cell_text(&icon), "arrow-right");
+}

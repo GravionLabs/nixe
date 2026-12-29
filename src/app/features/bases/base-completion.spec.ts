@@ -150,6 +150,12 @@ describe("baseCompletions", () => {
     expect(unknownFunctions("image(cover)")).toEqual([]);
   });
 
+  it("offers and knows icon()", () => {
+    const options = at("formulas:\n  x: |")?.options ?? [];
+    expect(options.find((o) => o.label === "icon")?.detail).toBe("(name)");
+    expect(unknownFunctions('icon("star")')).toEqual([]);
+  });
+
   it("offers matches after a pattern", () => {
     const options = at("formulas:\n  x: /a/.|")?.options ?? [];
     expect(options.find((o) => o.label === "matches")?.detail).toBe("(text)");

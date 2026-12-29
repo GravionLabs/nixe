@@ -22,6 +22,7 @@ pub fn global(function: Global, args: Vec<Value>, now: Now) -> Result<Value, Str
         Global::Number => number(args.next().unwrap_or(Value::Null)),
         Global::Date => date(args.next().unwrap_or(Value::Null)),
         Global::Duration => duration(args.next().unwrap_or(Value::Null)),
+        Global::Icon => icon(args.next().unwrap_or(Value::Null)),
         Global::Html => html(args.next().unwrap_or(Value::Null)),
         Global::EscapeHtml => escape_html(args.next().unwrap_or(Value::Null)),
         Global::Now => Ok(Date::at(now.millis).map_or(Value::Null, Value::Date)),
@@ -53,6 +54,19 @@ pub fn global(function: Global, args: Vec<Value>, now: Now) -> Result<Value, Str
                 .map_or(Value::Null, Value::Number))
         }
         Global::If | Global::Link | Global::Image | Global::Random => Ok(Value::Null),
+    }
+}
+
+/// `icon(name)`: the icon of that name. The frontend knows which names there are.
+fn icon(value: Value) -> Result<Value, String> {
+    match value {
+        Value::Null => Ok(Value::Null),
+        Value::Text(name) => bounded(Value::Icon(name)),
+        Value::Icon(_) => Ok(value),
+        other => Err(format!(
+            "`icon` takes a text, found a {}",
+            type_name(&other)
+        )),
     }
 }
 

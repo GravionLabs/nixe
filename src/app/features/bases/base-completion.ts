@@ -91,6 +91,7 @@ const GLOBAL_FUNCTIONS: Record<string, string> = {
   html: "(text)",
   escapeHTML: "(text)",
   image: "(x)",
+  icon: "(name)",
 };
 
 /** The functions of a value (`x.lower()`), with their signature. */

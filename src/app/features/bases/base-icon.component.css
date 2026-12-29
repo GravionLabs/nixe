@@ -1,0 +1,23 @@
+/* A box of the size of a letter, also while the icons load. */
+:host {
+  display: inline-block;
+  min-width: 1em;
+  line-height: 1;
+  vertical-align: -0.125em;
+}
+
+:host(.text) {
+  display: inline;
+  line-height: inherit;
+  vertical-align: baseline;
+}
+
+:host svg {
+  display: block;
+}
+
+/* In a card the icon lies above the overlay that opens the note, so that its tooltip shows. */
+:host-context(dd) {
+  position: relative;
+  z-index: 1;
+}

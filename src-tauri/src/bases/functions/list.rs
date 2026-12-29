@@ -99,19 +99,20 @@ pub fn identity(value: &Value) -> String {
         Value::Text(s) | Value::Html(s) => format!("text {s:?}"),
         // Images are the same when they name the same.
         Value::Image(image) => format!("image {:?}", image.text()),
+        Value::Icon(name) => format!("icon {name:?}"),
         other => format!("{other:?}"),
     }
 }
 
 /// The order of `sort`: smallest first. Different types are grouped (booleans, numbers, dates,
-/// durations, texts, HTML and images, links, the rest, missing values); what has no order keeps its place.
+/// durations, texts, HTML, images and icons, links, the rest, missing values); what has no order keeps its place.
 pub fn ascending(a: &Value, b: &Value) -> Ordering {
     let rank = |value: &Value| match value {
         Value::Bool(_) => 0,
         Value::Number(_) => 1,
         Value::Date(_) => 2,
         Value::Duration(_) => 3,
-        Value::Text(_) | Value::Html(_) | Value::Image(_) => 4,
+        Value::Text(_) | Value::Html(_) | Value::Image(_) | Value::Icon(_) => 4,
         Value::Link(_) => 5,
         Value::List(_) | Value::Object(_) => 6,
         Value::Null => 7,

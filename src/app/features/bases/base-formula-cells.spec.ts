@@ -135,4 +135,43 @@ describe("BaseComponent formula cells", () => {
     expect(img.getAttribute("src")).toBe(address);
     expect(img.getAttribute("alt")).toBe("a.png");
   });
+
+  it.each([
+    ["table", "tbody td", {}],
+    [
+      "cards",
+      ".card dd",
+      { cards: { image: false, imageFit: "cover", imageAspectRatio: 1, cardSize: 200 } },
+    ],
+    ["list", ".items li", { list: { markers: "bullet", indentProperties: false, separator: "," } }],
+  ] as const)("shows the icon of a formula in a %s", async (_, place, kind) => {
+    fakeBackend(async () => ({
+      ...formulas,
+      columns: [{ id: "formula.x", label: "x" }],
+      rows: [{ ...formulas.rows[0]!, cells: [{ type: "icon", value: "arrow-right" }] }],
+      ...kind,
+    }));
+    const view = render();
+    await view.settle();
+    await vi.waitFor(async () => {
+      await view.settle();
+      expect(view.el.querySelector(`${place} app-base-icon svg`)).not.toBeNull();
+    });
+    const icon = view.el.querySelector(`${place} app-base-icon`)!;
+    expect(icon.getAttribute("aria-label")).toBe("arrow-right");
+  });
+
+  it("opens the note of a card with a click on its icon", async () => {
+    fakeBackend(async () => ({
+      ...formulas,
+      columns: [{ id: "formula.x", label: "x" }],
+      rows: [{ ...formulas.rows[0]!, cells: [{ type: "icon", value: "star" }] }],
+      cards: { image: false, imageFit: "cover", imageAspectRatio: 1, cardSize: 200 },
+    }));
+    const view = render();
+    await view.settle();
+    view.el.querySelector<HTMLElement>(".card dd app-base-icon")!.click();
+    await view.settle();
+    expect(view.tabs.openPreview).toHaveBeenCalledWith("/vault/Row.md");
+  });
 });
