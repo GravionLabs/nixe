@@ -3,14 +3,13 @@
 //! `value`, `index` and `acc` are names of their own only inside a list function, which the parser
 //! decides: a formula that is referred to there never sees them.
 //! Parsing checks every function name and its number of arguments, and gives every call of
-//! `random()` a seed of its own.
+//! `random()` a seed of its own; whether a value has a field or an item is decided for each note.
 
 mod parser;
 mod tokens;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use super::date::Part;
 use super::functions::{Global, Method};
 use super::regex::{Pattern, Patterns};
 use parser::{Locals, Parser};
@@ -168,10 +167,10 @@ pub enum Expr {
     Each(Box<Each>),
     Search(Box<Search>),
     Local(Local),
-    /// `.length` of a value.
-    Length(Box<Expr>),
-    /// A field of a date, like `.year`.
-    Part(Box<Expr>, Part),
+    /// A field of a value by its name, like `.year` or `.city`.
+    Field(Box<Expr>, String),
+    /// `value[key]`: an item of a list or a field.
+    Item(Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
     Negate(Box<Expr>),
     Binary(Op, Box<Expr>, Box<Expr>),
@@ -219,10 +218,8 @@ impl Expr {
                     }
                 }
             }
-            Expr::Length(inner) | Expr::Part(inner, _) | Expr::Not(inner) | Expr::Negate(inner) => {
-                inner.formulas(names)
-            }
-            Expr::Binary(_, left, right) => {
+            Expr::Field(inner, _) | Expr::Not(inner) | Expr::Negate(inner) => inner.formulas(names),
+            Expr::Binary(_, left, right) | Expr::Item(left, right) => {
                 left.formulas(names);
                 right.formulas(names);
             }
@@ -306,11 +303,14 @@ mod tests {
         }
         assert_eq!(
             parse("a.trim().length"),
-            Ok(Expr::Length(Box::new(Expr::Method(
-                Box::new(Expr::Property("a".into())),
-                Method::Trim,
-                vec![],
-            ))))
+            Ok(Expr::Field(
+                Box::new(Expr::Method(
+                    Box::new(Expr::Property("a".into())),
+                    Method::Trim,
+                    vec![],
+                )),
+                "length".into()
+            ))
         );
         assert_eq!(
             parse("max(1, 2)"),
@@ -345,6 +345,42 @@ mod tests {
     }
 
     #[test]
+    fn reads_fields_and_items() {
+        let property = |name: &str| Box::new(Expr::Property(name.into()));
+        let city = Expr::Field(property("address"), "city".into());
+        for source in [
+            "address.city",
+            "note.address.city",
+            "note[\"address\"].city",
+        ] {
+            assert_eq!(parse(source), Ok(city.clone()), "{source}");
+        }
+        assert_eq!(
+            parse("address[\"city\"]"),
+            Ok(Expr::Item(property("address"), Box::new(text("city"))))
+        );
+        assert_eq!(
+            parse("tags[0][n]"),
+            Ok(Expr::Item(
+                Box::new(Expr::Item(property("tags"), Box::new(Expr::Number(0.0)))),
+                property("n")
+            ))
+        );
+        assert_eq!(
+            parse("file.properties.status"),
+            Ok(Expr::Field(
+                Box::new(Expr::File(Field::Properties)),
+                "status".into()
+            ))
+        );
+        // Formulas inside are found.
+        let mut names = Vec::new();
+        let expr = parse("formula.a.b[formula.c]").unwrap();
+        expr.formulas(&mut names);
+        assert_eq!(names, ["a", "c"]);
+    }
+
+    #[test]
     fn errors_say_what_is_wrong() {
         for (source, wanted) in [
             ("", "unexpected end"),
@@ -362,7 +398,6 @@ mod tests {
             ("random(1)", "`random` needs no arguments"),
             ("date()", "`date` needs exactly 1 argument"),
             ("created.format()", "`format` needs exactly 1 argument"),
-            ("created.years", "unknown field `years`"),
             ("status.containz('x')", "unknown function `containz`"),
             ("status.contains()", "`contains` needs exactly 1 argument"),
             ("status.lower(1)", "`lower` needs no arguments"),
@@ -377,18 +412,20 @@ mod tests {
             ("tags.filter()", "`filter` needs exactly 1 argument"),
             ("tags.map(value, 1)", "`map` needs exactly 1 argument"),
             ("tags.reduce(acc)", "`reduce` needs exactly 2 arguments"),
-            ("tags.map(value.name)", "unknown field `name`"),
             ("filter(value)", "unknown function `filter`"),
             ("file.hasTags('x')", "unknown function `file.hasTags`"),
             ("note.lower()", "unknown function `note.lower`"),
-            ("status.size", "unknown field `size`"),
             ("formula", "expected `formula.name`"),
             ("formula.x()", "unknown function `formula.x`"),
             ("file.sise > 1", "unknown field `file.sise`"),
             ("file", "expected `file.`"),
             ("note", "expected `note.name`"),
             ("note[1]", "expected `note.name`"),
-            ("tags[0]", "only supported after `note`"),
+            ("tags[", "unexpected end"),
+            ("tags[]", "unexpected `]`"),
+            ("tags[0", "expected `]` at the end"),
+            ("tags[0, 1]", "expected `]`, found `,`"),
+            ("address.city()", "unknown function `city`"),
             ("this.", "expected a name after `this.`"),
             ("this.file.hasTag()", "at least one argument"),
             ("this.file.nope", "unknown field `file.nope`"),

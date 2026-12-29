@@ -2,7 +2,6 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use super::super::date::Part;
 use super::super::functions::{Global, Method};
 use super::super::regex::Patterns;
 use super::tokens::{describe, Token};
@@ -119,43 +118,38 @@ impl Parser<'_> {
         Ok(expr)
     }
 
-    /// A primary expression and the fields and functions of its value.
+    /// A primary expression and the fields, items and functions of its value.
     fn postfix(&mut self) -> Result<Expr, String> {
         let mut expr = self.primary()?;
-        while self.eat(".") {
+        loop {
+            if self.eat("[") {
+                let key = self.binary(0)?;
+                self.expect("]")?;
+                expr = Expr::Item(Box::new(expr), Box::new(key));
+                continue;
+            }
+            if !self.eat(".") {
+                return Ok(expr);
+            }
             let Some(Token::Name(name)) = self.take() else {
                 return Err("syntax error: expected a name after `.`".into());
             };
-            expr = if self.eat("(") {
-                if matches!(name.as_str(), "filter" | "map" | "reduce") {
-                    self.each(expr, &name)?
-                } else if self.at_pattern_argument(&name) {
-                    self.search(expr, &name)?
-                } else {
-                    if name == "matches" {
-                        return Err(
-                            "`matches` is a function of a pattern: `/a/.matches(text)`".into()
-                        );
-                    }
-                    let (method, min, max) = Method::from_name(&name)
-                        .ok_or_else(|| format!("unknown function `{name}`"))?;
-                    let args = self.arguments(&name, min, max)?;
-                    Expr::Method(Box::new(expr), method, args)
-                }
-            } else if name == "length" {
-                Expr::Length(Box::new(expr))
-            } else if let Some(part) = Part::from_name(&name) {
-                Expr::Part(Box::new(expr), part)
+            expr = if !self.eat("(") {
+                Expr::Field(Box::new(expr), name)
+            } else if matches!(name.as_str(), "filter" | "map" | "reduce") {
+                self.each(expr, &name)?
+            } else if self.at_pattern_argument(&name) {
+                self.search(expr, &name)?
             } else {
-                return Err(format!("unknown field `{name}`"));
+                if name == "matches" {
+                    return Err("`matches` is a function of a pattern: `/a/.matches(text)`".into());
+                }
+                let (method, min, max) =
+                    Method::from_name(&name).ok_or_else(|| format!("unknown function `{name}`"))?;
+                let args = self.arguments(&name, min, max)?;
+                Expr::Method(Box::new(expr), method, args)
             };
         }
-        if self.eat("[") {
-            return Err(
-                "syntax error: access by `[…]` is only supported after `note` and `formula`".into(),
-            );
-        }
-        Ok(expr)
     }
 
     /// The list function `name` of `list`, after its `(`. Only its first argument is evaluated

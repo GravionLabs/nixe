@@ -1,6 +1,21 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import {
+  acceptCompletion,
+  autocompletion,
+  completionStatus,
+  currentCompletions,
+  startCompletion,
+} from "@codemirror/autocomplete";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { baseCompletions, baseDiagnostics, unknownFunctions } from "./base-completion";
+import {
+  baseCompletions,
+  baseCompletionSource,
+  baseDiagnostics,
+  unknownFunctions,
+} from "./base-completion";
 
 const props = ["status", "my rating", "author"];
 
@@ -118,6 +133,77 @@ describe("baseCompletions", () => {
   });
 });
 
+// What the editor really shows: CodeMirror filters the options by the text from `from` on.
+describe("baseCompletionSource in an editor", () => {
+  let view: EditorView | undefined;
+  afterEach(() => view?.destroy());
+
+  function editor(expression: string) {
+    const doc = `formulas:\n  x: ${expression}`;
+    view = new EditorView({
+      parent: document.body,
+      state: EditorState.create({
+        doc,
+        selection: { anchor: doc.length },
+        extensions: autocompletion({
+          override: [baseCompletionSource(() => props)],
+          activateOnTypingDelay: 0,
+          interactionDelay: 0,
+        }),
+      }),
+    });
+    return view;
+  }
+  const shown = (v: EditorView) => currentCompletions(v.state).map((o) => o.label);
+  function type(v: EditorView, text: string) {
+    for (const insert of text) {
+      const from = v.state.selection.main.head;
+      v.dispatch({
+        changes: { from, insert },
+        selection: { anchor: from + 1 },
+        userEvent: "input.type",
+      });
+    }
+  }
+
+  it.each([
+    ["address.", ["keys", "values"]],
+    ["address.ke", ["keys"]],
+    ["tags[0].", ["keys", "values"]],
+    ["tags[0].ke", ["keys"]],
+    ["file.properties.", ["keys", "values"]],
+    ["status.lo", ["lower"]],
+    ["file.ba", ["file.backlinks"]],
+  ])("shows after `%s` the options %j", async (expression, wanted) => {
+    const v = editor(expression);
+    startCompletion(v);
+    await vi.waitFor(() => expect(shown(v)).toEqual(expect.arrayContaining(wanted)));
+  });
+
+  it("keeps the value when a function of it is accepted", async () => {
+    const v = editor("address.ke");
+    startCompletion(v);
+    await vi.waitFor(() => expect(shown(v)[0]).toBe("keys"));
+    expect(acceptCompletion(v)).toBe(true);
+    expect(v.state.doc.toString()).toBe("formulas:\n  x: address.keys(");
+  });
+
+  it.each([
+    ["", "address.ke", "keys"],
+    ["", "file.properties.va", "values"],
+    ["", "file.ba", "file.backlinks"],
+    ["address.city", ".lo", "lower"],
+  ])("shows while `%s` is typed on with `%s` the option %s", async (start, typed, wanted) => {
+    const v = editor(start);
+    // One key at a time, each after the list of the one before it.
+    for (const key of typed) {
+      type(v, key);
+      await vi.waitFor(() => expect(completionStatus(v.state)).not.toBe("pending"));
+    }
+    await vi.waitFor(() => expect(shown(v)).toContain(wanted));
+  });
+});
+
 describe("unknownFunctions", () => {
   it("finds an unknown global, method and file function", () => {
     const names = unknownFunctions('foo(1) && a.bar() && file.hasTags("x")').map((f) => f.name);
@@ -132,6 +218,23 @@ describe("unknownFunctions", () => {
 
   it("knows random", () => {
     expect(unknownFunctions("random() < 0.5")).toEqual([]);
+  });
+
+  it("accepts the access to items and fields", () => {
+    const text = [
+      "tags[0].lower()",
+      'file.name.split(" - ")[1].trim()',
+      'address["city"].keys()',
+      "note.address.values()",
+      "file.properties.keys()",
+      "file.properties.isEmpty()",
+      "address.file.lower()",
+      'this["x"].keys()',
+      'this.file.hasTag("a")',
+      "tags.map(value.endTime.lower())",
+    ].join(" && ");
+    expect(unknownFunctions(text)).toEqual([]);
+    expect(baseDiagnostics(`formulas:\n  x: ${JSON.stringify(text)}\n`)).toEqual([]);
   });
 
   it("accepts the supported functions and ignores texts", () => {
