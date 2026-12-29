@@ -14,7 +14,6 @@ vi.mock("@tauri-apps/api/core", () => ({
     command === "terminal_set_enabled" ? args?.enabled === true && (await ask()) : undefined,
   ),
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
 
 import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";

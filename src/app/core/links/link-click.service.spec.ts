@@ -7,9 +7,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-const openUrl = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
+import { OpenerFake } from "../../../testing/dialog-fake";
+import { OpenerService } from "../dialog/opener.service";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
@@ -24,12 +24,16 @@ const ops = { createNoteForLink: vi.fn(async () => {}) };
 
 beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
+let opener: OpenerFake;
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  opener = new OpenerFake();
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: OpenerService, useValue: opener },
       { provide: DocumentService, useValue: { wikiRoot: () => null } },
       { provide: TabsService, useValue: tabs },
       { provide: VaultOpsService, useValue: ops },
@@ -123,7 +127,7 @@ describe("LinkClickService", () => {
     TestBed.inject(WorkspaceService).vaultFiles = signal(["setup.command"]) as never;
     await click(link);
     expect(openPath).not.toHaveBeenCalled();
-    expect(openUrl).not.toHaveBeenCalled();
+    expect(opener.urls).toEqual([]);
     expect(tabs.openPreview).not.toHaveBeenCalled();
     await click(link, { readingView: true });
     expect(openPath).toHaveBeenCalledWith(expect.stringContaining("setup.command"));
@@ -131,11 +135,11 @@ describe("LinkClickService", () => {
 
   it("leaves a web book to the system browser outside the reading view", async () => {
     await click('<a href="https://example.com/b.epub">x</a>');
-    expect(openUrl).toHaveBeenCalledWith("https://example.com/b.epub");
+    expect(opener.urls).toEqual(["https://example.com/b.epub"]);
   });
 
   it("reports an opener that fails", async () => {
-    openUrl.mockRejectedValueOnce(new Error("denied"));
+    vi.spyOn(opener, "openUrl").mockRejectedValueOnce(new Error("denied"));
     const { notify } = await click('<a href="https://example.com">x</a>');
     expect(notify).toHaveBeenCalledWith(expect.stringContaining("denied"));
   });

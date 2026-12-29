@@ -1,6 +1,6 @@
 import { Injectable, inject } from "@angular/core";
-import { ask } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import type {
   LinkMoveRequest,
   LinkMoves,
@@ -34,6 +34,7 @@ export const NEW_BASE = "views:\n  - type: table\n    name: Table\n    order:\n 
 /** Creating, renaming and deleting notes and folders of the vault, and keeping the UI in step. */
 @Injectable({ providedIn: "root" })
 export class VaultOpsService {
+  private readonly dialog = inject(DialogService);
   private readonly workspace = inject(WorkspaceService);
   private readonly doc = inject(DocumentService);
   private readonly editor = inject(EditorService);
@@ -108,7 +109,7 @@ export class VaultOpsService {
         backend.pathExists(joinPath(vault, to)),
       ]);
       if (!oldHere || newHere) continue;
-      const yes = await ask(
+      const yes = await this.dialog.ask(
         $localize`:@@workspace.roleRename.message:Rename the folder ${from}:from: to ${to}:to:?`,
         {
           title: $localize`:@@workspace.roleRename.title:Rename folder`,
@@ -254,7 +255,8 @@ export class VaultOpsService {
     await this.editor.handle?.flush();
     const folder = await backend.isDir(path);
     const changes = await backend.relinkPreview(path, to).catch(() => [] as RelinkChange[]);
-    if (changes.length > 0 && !(await confirmRelink(changes, "Rename", folder))) return path;
+    if (changes.length > 0 && !(await confirmRelink(this.dialog, changes, "Rename", folder)))
+      return path;
     const operation = await this.apply(path, to);
     await this.changed();
     this.undo.offer(operation);
@@ -270,7 +272,8 @@ export class VaultOpsService {
     await this.editor.handle?.flush();
     const changes = await backend.relinkPreview(path, to).catch(() => [] as RelinkChange[]);
     const verb = dirname(path) === dirname(to) ? "Rename" : "Move";
-    if (changes.length > 0 && !(await confirmRelink(changes, verb, false))) return false;
+    if (changes.length > 0 && !(await confirmRelink(this.dialog, changes, verb, false)))
+      return false;
     await before();
     const operation = await this.apply(path, to);
     await this.changed();
@@ -306,7 +309,8 @@ export class VaultOpsService {
         changes.set(c.path, c);
       }
     }
-    if (changes.size > 0 && !(await confirmRelink([...changes.values()], "Move"))) return [];
+    if (changes.size > 0 && !(await confirmRelink(this.dialog, [...changes.values()], "Move")))
+      return [];
     const last = () => backend.lastVaultOperation().catch(() => null);
     const before = await last();
     let made: VaultOperation | null = null;
@@ -373,7 +377,7 @@ export class VaultOpsService {
           changes.set(c.path, known ? { ...c, links: known.links + c.links } : c);
         }
       }
-      if (changes.size > 0 && !(await confirmRelink([...changes.values()], "Move"))) {
+      if (changes.size > 0 && !(await confirmRelink(this.dialog, [...changes.values()], "Move"))) {
         return null;
       }
     }
@@ -418,10 +422,7 @@ export class VaultOpsService {
     }
   }
 
-  /**
-   * Renames on disk and brings the bookmarks and the tabs along. Returns the commit of the
-   * rename, `null` when it made none.
-   */
+  /** Renames on disk; bookmarks and tabs follow. Returns the commit, `null` when none was made. */
   private async apply(path: string, to: string): Promise<VaultOperation | null> {
     // Every tab of the entry writes its text first: none may write it to the old path afterwards.
     await this.tabs.flushFiles(path);

@@ -4,6 +4,8 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { setHxPlatform } from "@gravionlabs/helix-app";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { DialogFake } from "../../../testing/dialog-fake";
+import { DialogService } from "../dialog/dialog.service";
 import { SavedSearchesService } from "../index/saved-searches.service";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
@@ -26,12 +28,6 @@ import { noteCommands } from "./note.commands";
 import { viewCommands } from "./view.commands";
 import { windowCommands } from "./window.commands";
 import { DEFAULT_TOOLBAR_COMMANDS, TOOLBAR_SEPARATOR } from "../settings/toolbar-core";
-
-const dialog = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", async (original) => ({
-  ...(await original<object>()),
-  open: dialog.open,
-}));
 
 describe("the commands of the app by topic", () => {
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
@@ -349,24 +345,27 @@ describe("the commands of the app by topic", () => {
         run: (action: () => Promise<unknown>) => action().catch((e: unknown) => errors.push(e)),
       },
     });
+    const dialog = new DialogFake();
+    const open = vi.spyOn(dialog, "open");
+    TestBed.overrideProvider(DialogService, { useValue: dialog });
     const command = TestBed.runInInjectionContext(formatCommands).find(
       (c) => c.id === "insert-attachment",
     )!;
 
-    dialog.open.mockResolvedValueOnce(null);
+    open.mockResolvedValueOnce(null);
     await command.run();
     expect(attachPaths).not.toHaveBeenCalled();
 
-    dialog.open.mockResolvedValueOnce(["/a.png", "/b.pdf"]);
+    open.mockResolvedValueOnce(["/a.png", "/b.pdf"] as never);
     await command.run();
-    expect(dialog.open).toHaveBeenLastCalledWith({ multiple: true, directory: false });
+    expect(open).toHaveBeenLastCalledWith({ multiple: true, directory: false });
     expect(attachPaths).toHaveBeenCalledExactlyOnceWith(["/a.png", "/b.pdf"], {
       belowFrontmatter: true,
     });
 
     const failure = new Error("no space");
     attachPaths.mockRejectedValueOnce(failure);
-    dialog.open.mockResolvedValueOnce(["/a.png"]);
+    open.mockResolvedValueOnce(["/a.png"] as never);
     await command.run();
     expect(errors).toEqual([failure]);
   });

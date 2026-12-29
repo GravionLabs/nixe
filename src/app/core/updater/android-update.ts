@@ -1,8 +1,8 @@
 import { Injectable, inject } from "@angular/core";
 import type { HxUpdateBackend, HxUpdateInfo } from "@gravionlabs/helix-app";
 import { defaultUpdateBackend } from "@gravionlabs/helix-tauri";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { OpenerService } from "../dialog/opener.service";
 import { detectAppOs } from "../appearance/app-os";
 import { backend } from "../file/backend";
 import { commandErrorMessage } from "../i18n/command-error";
@@ -13,6 +13,7 @@ import { commandErrorMessage } from "../i18n/command-error";
  */
 @Injectable({ providedIn: "root" })
 export class AndroidUpdateBackend implements HxUpdateBackend {
+  private readonly opener = inject(OpenerService);
   private apk: string | null = null;
 
   async check(): Promise<HxUpdateInfo | null> {
@@ -26,7 +27,7 @@ export class AndroidUpdateBackend implements HxUpdateBackend {
 
   /** Opens the link to the APK of the release found last, in the browser. */
   async install(): Promise<void> {
-    if (this.apk) await openUrl(this.apk);
+    if (this.apk) await this.opener.openUrl(this.apk);
   }
 
   async relaunch(): Promise<void> {}

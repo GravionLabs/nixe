@@ -117,7 +117,7 @@ describe("ScriptResultComponent", () => {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true });
     web!.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-    expect(openUrl).toHaveBeenCalledWith("https://example.com");
+    expect(openUrl).toHaveBeenCalledWith("https://example.com", undefined);
     note!.click();
     await fixture.whenStable();
     expect(openPreview).toHaveBeenCalledWith("/v/Home.md", { anchor: null });

@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
-import { open } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import type { ProfileInfo, ProfileReport } from "../file/backend";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -25,6 +25,7 @@ function uiLanguage(): string {
  */
 @Injectable({ providedIn: "root" })
 export class NewVaultService {
+  private readonly dialog = inject(DialogService);
   private readonly workspace = inject(WorkspaceService);
   private readonly doc = inject(DocumentService);
   private readonly settings = inject(SettingsService);
@@ -144,7 +145,7 @@ export class NewVaultService {
   }
 
   async chooseFolder(): Promise<void> {
-    const picked = await open({ directory: true, multiple: false });
+    const picked = await this.dialog.open({ directory: true, multiple: false });
     if (typeof picked !== "string") return;
     this.folder.set(picked);
     await this.refresh();

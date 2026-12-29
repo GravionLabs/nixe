@@ -1,6 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from "@angular/core";
-import { ask } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { backend } from "../file/backend";
 import { joinPath } from "../markdown/paths";
@@ -46,6 +46,7 @@ export function lockHasOldSource(text: string): boolean {
  */
 @Injectable({ providedIn: "root" })
 export class VaultSkillsService {
+  private readonly dialog = inject(DialogService);
   private readonly workspace = inject(WorkspaceService);
   private readonly terminal = inject(TerminalService);
   private readonly commands = inject(CommandRegistry);
@@ -99,7 +100,7 @@ export class VaultSkillsService {
   }
 
   private async offerSetup(moved: boolean): Promise<void> {
-    const yes = await ask(moved ? vaultSetupMovedOffer() : vaultSetupOffer(), {
+    const yes = await this.dialog.ask(moved ? vaultSetupMovedOffer() : vaultSetupOffer(), {
       title: $localize`:@@workspace.skills.title:Update vault skills`,
       okLabel: $localize`:@@workspace.skills.ok:Start Claude`,
       cancelLabel: $localize`:@@workspace.skills.cancel:Not now`,

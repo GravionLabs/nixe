@@ -1,11 +1,19 @@
+import { Injector, runInInjectionContext } from "@angular/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-
+import { DialogFake } from "../../../testing/dialog-fake";
 import { fakeBackend } from "../../../testing/fake-backend";
 import type { FakeBackend } from "../../../testing/fake-backend";
+import { DialogService } from "../dialog/dialog.service";
 import { backend } from "./backend";
-import { DocumentService, MAX_HISTORY } from "./document.service";
+import { DocumentService, MARKDOWN_FILTER, MAX_HISTORY } from "./document.service";
+
+const dialog = new DialogFake();
+const newDocumentService = (): DocumentService =>
+  runInInjectionContext(
+    Injector.create({ providers: [{ provide: DialogService, useValue: dialog }] }),
+    () => new DocumentService(),
+  );
 
 let fake: FakeBackend;
 let files: Map<string, string>;
@@ -26,7 +34,7 @@ describe("DocumentService writing", () => {
   beforeEach(() => disk({ "/v/a.md": "old" }));
 
   async function opened(): Promise<DocumentService> {
-    const doc = new DocumentService();
+    const doc = newDocumentService();
     await doc.open("/v/a.md");
     return doc;
   }
@@ -153,6 +161,26 @@ describe("DocumentService writing", () => {
   });
 });
 
+describe("DocumentService open dialog", () => {
+  beforeEach(() => disk({ "/v/a.md": "text" }));
+
+  it("opens the chosen Markdown file, nothing on cancel", async () => {
+    const doc = newDocumentService();
+    dialog.path = null;
+    await doc.openWithDialog();
+    expect(doc.path()).toBeNull();
+
+    dialog.path = "/v/a.md";
+    await doc.openWithDialog();
+    expect(doc.path()).toBe("/v/a.md");
+    expect(dialog.opened.at(-1)).toEqual({
+      multiple: false,
+      directory: false,
+      filters: [MARKDOWN_FILTER],
+    });
+  });
+});
+
 describe("DocumentService history", () => {
   let line: number | null;
   beforeEach(() =>
@@ -163,7 +191,7 @@ describe("DocumentService history", () => {
 
   async function doc(): Promise<DocumentService> {
     line = 1;
-    const d = new DocumentService();
+    const d = newDocumentService();
     d.positionHook = () => line;
     await d.open("/v/a.md");
     return d;

@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
-import { open } from "@tauri-apps/plugin-dialog";
 
+import { DialogService } from "../dialog/dialog.service";
 import type { RootArg, VariableChoice, Workspace, WorkspaceRoot } from "../file/backend";
 import { backend } from "../file/backend";
 import { CommandRegistry } from "../commands/command-registry";
@@ -67,6 +67,7 @@ export function defaultWorkspaceName(workspace: Workspace): string {
  */
 @Injectable({ providedIn: "root" })
 export class WorkspacesService {
+  private readonly dialog = inject(DialogService);
   private readonly workspace = inject(WorkspaceService);
   private readonly commands = inject(CommandRegistry);
 
@@ -183,7 +184,7 @@ export class WorkspacesService {
 
   /** Asks for a folder and adds it as a root. */
   async addFolderWithDialog(): Promise<void> {
-    const selected = await open({ directory: true, multiple: false });
+    const selected = await this.dialog.open({ directory: true, multiple: false });
     if (typeof selected !== "string") return;
     // A folder below a variable offers the variable form; the absolute path stays the default.
     const choices = await backend.workspaceVariableChoices(selected);
