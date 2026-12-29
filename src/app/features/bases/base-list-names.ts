@@ -4,6 +4,8 @@
  * innermost list function counts.
  */
 
+import { maskPatterns } from "./base-patterns";
+
 const ITEM_NAMES = ["value", "index"];
 const LIST_FUNCTIONS: Record<string, readonly string[]> = {
   filter: ITEM_NAMES,
@@ -21,10 +23,10 @@ function unquoted(value: string): string {
 
 /**
  * The names that stand for the item at the end of `before`, the start of a YAML value that holds an
- * expression; empty outside of the list functions and inside a text.
+ * expression; empty outside of the list functions and inside a text or a pattern.
  */
 export function listNames(before: string): readonly string[] {
-  const expression = unquoted(before);
+  const expression = maskPatterns(unquoted(before));
   // The names inside each open bracket (those of the last one hold at the end), and whether it is
   // the one of a list function: its second argument has the names around it again.
   const open: (readonly string[])[] = [[]];

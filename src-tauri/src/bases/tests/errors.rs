@@ -58,3 +58,15 @@ fn the_error_of_the_views_of_an_invalid_base_is_a_base_error() {
     assert_eq!(error.code, ErrorCode::Base);
     assert!(!error.detail.is_empty());
 }
+
+#[test]
+fn the_message_of_an_unknown_formula_is_cut() {
+    let (_dir, conn) = library();
+    let source = format!(
+        "views:\n  - type: table\n    order: ['formula.{}']\n",
+        "x".repeat(10_000)
+    );
+    let result = query_now(&conn, &source, None).unwrap();
+    let message = format!("unknown formula `{}…`", "x".repeat(40));
+    assert_eq!(result.rows[0].cells[0], cell("error", json!(message)));
+}

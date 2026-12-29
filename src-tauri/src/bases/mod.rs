@@ -2,7 +2,8 @@
 //! (`list`). The file is parsed (`parse`) and its view answered from the vault index; the frontend only renders it.
 //! The rows are the files (notes and others; hidden files are none) that match the filters
 //! (`filter`, `expr`, `eval`, `functions`) of base and view. The `formulas` (`formula`) are columns
-//! and values; dates and durations are in `date`, the clock comes with the query. `query` answers a
+//! and values; dates and durations are in `date`, regular expressions in `regex`, the clock comes with
+//! the query. `query` answers a
 //! view: `key` and `arrange` sort and group, `cell` builds the cells of the types in `result`.
 
 mod arrange;
@@ -19,6 +20,7 @@ mod key;
 mod list;
 mod parse;
 mod query;
+mod regex;
 mod result;
 
 pub use arrange::SortKey;
