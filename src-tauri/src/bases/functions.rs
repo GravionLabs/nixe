@@ -6,6 +6,7 @@ mod access;
 mod date;
 mod global;
 mod html;
+mod image;
 mod list;
 mod number;
 pub mod pattern;
@@ -17,6 +18,7 @@ use crate::moment::Now;
 pub use access::{field, item};
 use date::date_method;
 pub use global::{global, link};
+pub use image::image;
 use list::list_method;
 pub use list::{ascending, identity};
 use number::number_method;
@@ -46,6 +48,8 @@ fn nested_size(value: &Value, depth: usize) -> Result<usize, String> {
     }
     Ok(match value {
         Value::Text(s) | Value::Html(s) => s.len(),
+        // The source and what it names.
+        Value::Image(image) => image.source.len() + image.text().len(),
         Value::List(items) => items.iter().try_fold(0, |sum, item| {
             Ok::<_, String>(sum + 1 + nested_size(item, depth + 1)?)
         })?,
@@ -96,6 +100,7 @@ fn type_name(value: &Value) -> &'static str {
         Value::Object(_) => "object",
         Value::Link(_) => "link",
         Value::Html(_) => "html",
+        Value::Image(_) => "image",
     }
 }
 
@@ -116,6 +121,7 @@ pub fn text_of(value: &Value) -> String {
         Value::Number(n) => (n + 0.0).to_string(),
         // HTML is its source.
         Value::Text(s) | Value::Html(s) => s.clone(),
+        Value::Image(image) => image.text().to_string(),
         Value::Date(date) => date.text().unwrap_or_default(),
         Value::Duration(duration) => duration.text(),
         Value::List(items) => items.iter().map(text_of).collect::<Vec<_>>().join(", "),
