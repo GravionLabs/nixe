@@ -11,18 +11,12 @@ vi.mock("@tauri-apps/api/core", () => ({
   }),
 }));
 const openPath = vi.fn();
-const openUrl = vi.fn();
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openPath: (p: string) => openPath(p),
-  openUrl: (u: string) => openUrl(u),
-  revealItemInDir: vi.fn(),
-}));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
 
 import { isEpubPath, isRemoteEpubUrl } from "../../core/markdown/paths";
 import { EditorComponent } from "../editor/editor.component";
 import { ViewerComponent } from "../viewer/viewer.component";
 import { linkClicksOf, readerTabsOf, wikilinkClick } from "../../../testing/link-click-stand";
+import { OpenerFake } from "../../../testing/dialog-fake";
 
 describe("isEpubPath", () => {
   it("is true for .epub in any case, false for other files", () => {
@@ -49,6 +43,7 @@ describe("isRemoteEpubUrl", () => {
 function stand(over: Record<string, unknown> = {}, component: any = ViewerComponent) {
   const self: any = Object.create(component.prototype);
   Object.assign(self, {
+    opener: new OpenerFake(),
     notify: { emit: vi.fn() },
     failed: { emit: vi.fn() },
     books: { open: vi.fn(async () => undefined) },
@@ -81,7 +76,6 @@ async function click(self: any, href: string): Promise<void> {
 beforeEach(() => {
   files.clear();
   openPath.mockClear();
-  openUrl.mockClear();
 });
 
 describe("a link to an .epub in the viewer", () => {
@@ -155,14 +149,14 @@ describe("a link to an https .epub", () => {
     const self = stand();
     await click(self, "https://example.org/Book.epub");
     expect(self.books.open).toHaveBeenCalledWith("https://example.org/Book.epub");
-    expect(openUrl).not.toHaveBeenCalled();
+    expect(self.opener.urls).toEqual([]);
   });
 
   it("leaves other web links to the browser (viewer)", async () => {
     const self = stand();
     await click(self, "https://example.org/page");
     expect(self.books.open).not.toHaveBeenCalled();
-    expect(openUrl).toHaveBeenCalledWith("https://example.org/page");
+    expect(self.opener.urls).toEqual(["https://example.org/page"]);
   });
 
   it("shows the refusal of the download (viewer)", async () => {
@@ -182,7 +176,7 @@ describe("a link to an https .epub", () => {
       false,
     );
     expect(self.books.open).toHaveBeenCalledWith("https://example.org/Book.epub");
-    expect(openUrl).not.toHaveBeenCalled();
+    expect(self.opener.urls).toEqual([]);
   });
 });
 

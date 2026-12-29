@@ -83,10 +83,50 @@
     ]
   },
   "overrides": [
+    // The services of core/dialog/ are the only way to the dialog and the opener plugin
+    // (docs/frontend/README.md). A later override replaces the options of no-restricted-imports, so
+    // each of the three below lists all that holds for its files. The probes stand in for a file of
+    // src/app/ and of core in src/testing/lint-probe.spec.ts.
     {
-      // Dependencies point from features to core only (docs/frontend/README.md). The probe stands in
-      // for a file of core in src/testing/lint-probe.spec.ts.
+      "files": ["src/app/**/*.ts", "src/testing/lint-probe/plugin-import-probe.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@tauri-apps/plugin-dialog", "@tauri-apps/plugin-opener"],
+                "message": "Only DialogService and OpenerService (src/app/core/dialog/) import these plugins: inject them, and provide the fakes of src/testing/dialog-fake.ts in a spec."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Dependencies point from features to core only (docs/frontend/README.md).
       "files": ["src/app/core/**/*.ts", "src/testing/lint-probe/core-import-probe.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/features/**"],
+                "message": "core must not import from features: dependencies point from features to core only. Move what core needs to src/app/core/."
+              },
+              {
+                "group": ["@tauri-apps/plugin-dialog", "@tauri-apps/plugin-opener"],
+                "message": "Only DialogService and OpenerService (src/app/core/dialog/) import these plugins: inject them, and provide the fakes of src/testing/dialog-fake.ts in a spec."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // The two services and their specs, the one place that imports the plugins.
+      "files": ["src/app/core/dialog/{dialog,opener}.service{,.spec}.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",

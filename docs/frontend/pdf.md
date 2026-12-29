@@ -188,7 +188,7 @@ viewer gets it as `linkService`. It holds the link rules of ADR 0013:
 - **Inside the document:** a link to a page and a named destination jump there
   (`goToDestination` of PDF.js); the field follows.
 - **Out of the app:** an `http`, `https` or `mailto` link opens through the system opener
-  (`openUrl` of `@tauri-apps/plugin-opener`, `openablePdfUrl`). Its tooltip shows the URL without a
+  (`OpenerService.openUrl`, `openablePdfUrl`). Its tooltip shows the URL without a
   user name and password.
 - **Nothing:** every other scheme (`ftp`, `tel`, …) gets no `href` and a tooltip *Not opened: …*;
   PDF.js itself drops `file:`, `javascript:` and launch actions.

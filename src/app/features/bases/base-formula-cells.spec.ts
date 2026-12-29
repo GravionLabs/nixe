@@ -1,12 +1,9 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { openUrl } from "@tauri-apps/plugin-opener";
 import type { BaseResult } from "../../core/file/backend";
 import { fakeBackend, initBaseTests, render } from "./base.testing";
 
@@ -46,10 +43,6 @@ describe("BaseComponent formula cells", () => {
     return { ...view, buttons };
   }
 
-  beforeEach(() => {
-    vi.mocked(openUrl).mockReset().mockResolvedValue(undefined);
-  });
-
   it("shows the error of a cell in that cell and the other cells beside it", async () => {
     const view = await shown();
     expect(view.cells()).toEqual([
@@ -66,12 +59,12 @@ describe("BaseComponent formula cells", () => {
     expect(view.tabs.openPreview).toHaveBeenCalledWith("/vault/books/Emma.md");
     view.buttons[1]!.click();
     await view.settle();
-    expect(openUrl).toHaveBeenCalledWith("https://example.org");
+    expect(view.opener.urls).toEqual(["https://example.org"]);
   });
 
   it("shows a notice when an address cannot be opened", async () => {
-    vi.mocked(openUrl).mockRejectedValue("not allowed");
     const view = await shown();
+    vi.spyOn(view.opener, "openUrl").mockRejectedValue("not allowed");
     view.buttons[1]!.click();
     await view.settle();
     expect(view.tabs.notice()).toBe("not allowed");

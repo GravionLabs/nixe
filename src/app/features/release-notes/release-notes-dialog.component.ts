@@ -1,8 +1,8 @@
 import { Component, computed, inject } from "@angular/core";
 import { DomSanitizer } from "@angular/platform-browser";
 import { HxButton, HxDialog } from "@gravionlabs/helix-ui";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { OpenerService } from "../../core/dialog/opener.service";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
 import { ReleaseNotesService } from "../../core/updater/release-notes.service";
@@ -42,6 +42,7 @@ export const RELEASES_URL = "https://github.com/GravionLabs/nixe/releases";
 })
 export class ReleaseNotesDialogComponent {
   protected readonly releaseNotes = inject(ReleaseNotesService);
+  private readonly opener = inject(OpenerService);
   private readonly markdown = inject(MarkdownService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly actions = inject(AppActionsService);
@@ -80,6 +81,6 @@ export class ReleaseNotesDialogComponent {
   }
 
   private open(url: string): void {
-    void this.actions.run(() => openUrl(url));
+    void this.actions.run(() => this.opener.openUrl(url));
   }
 }

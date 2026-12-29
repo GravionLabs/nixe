@@ -5,8 +5,7 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const openUrl = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+const opener = new OpenerFake();
 
 import { backend } from "../../core/file/backend";
 import type { SkillInfo } from "../../core/file/backend";
@@ -18,6 +17,8 @@ import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { SkillDetailComponent } from "./skill-detail.component";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { OpenerFake } from "../../../testing/dialog-fake";
 
 const FILE = ".agents/skills/vault-clip/SKILL.md";
 const skill = (over: Partial<SkillInfo> = {}): SkillInfo => ({
@@ -62,6 +63,7 @@ beforeEach(() => {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+{ provide: OpenerService, useValue: opener },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v"), vaultFiles: signal([]) } },
       { provide: TabsService, useValue: tabsStub },
       { provide: SettingsService, useValue: { skillAgent: signal("claude") } },
@@ -162,7 +164,7 @@ describe("SkillDetailComponent", () => {
     ["examples", ".examples .md a"],
     ["instructions", ".instructions-md a"],
   ])("a relative and a web link in the %s do not navigate", async (_place, selector) => {
-    openUrl.mockClear();
+    opener.urls.length = 0;
     tabsStub.openPreview.mockClear();
     const links = "[x](other.md) [web](https://example.com)\n";
     examplesText = links;
@@ -178,7 +180,7 @@ describe("SkillDetailComponent", () => {
     });
     expect(relative).toBe(true);
     expect(web).toBe(true);
-    expect(openUrl).toHaveBeenCalledWith("https://example.com", undefined);
+    expect(opener.urls).toEqual(["https://example.com"]);
     await vi.waitFor(() =>
       expect(tabsStub.openPreview).toHaveBeenCalledWith("/v/.agents/skills/vault-clip/other.md", {
         anchor: null,
@@ -190,7 +192,7 @@ describe("SkillDetailComponent", () => {
     ["examples", ".examples .md a"],
     ["instructions", ".instructions-md a"],
   ])("a link to a local file in the %s opens nothing", async (_place, selector) => {
-    openUrl.mockClear();
+    opener.urls.length = 0;
     tabsStub.openPreview.mockClear();
     examplesText = skillText = "[run](setup.command)\n";
     const { fixture, el } = await detail();
@@ -201,7 +203,7 @@ describe("SkillDetailComponent", () => {
     await vi.waitFor(() => expect(backend.isFile).toHaveBeenCalled());
     await settle(fixture);
     expect(backend.openFile).not.toHaveBeenCalled();
-    expect(openUrl).not.toHaveBeenCalled();
+    expect(opener.urls).toEqual([]);
     expect(tabsStub.openPreview).not.toHaveBeenCalled();
   });
 

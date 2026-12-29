@@ -4,10 +4,7 @@ import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-import { ask } from "@tauri-apps/plugin-dialog";
 import { parse } from "yaml";
 import { fakeFile, initBaseTests, menuItem, render } from "./base.testing";
 
@@ -28,7 +25,6 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
-    vi.mocked(ask).mockReset();
     document.body.querySelectorAll("hx-menu, .cdk-overlay-container").forEach((e) => e.remove());
   });
 
@@ -80,8 +76,8 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
 
   it("renames, keeps the field open for a name that is empty or taken, and Escape cancels", async () => {
     const disk = fakeDisk();
-    vi.mocked(ask).mockResolvedValue(true);
     const view = render();
+    view.dialogs.yes = true;
     await view.settle();
     await menu(view, "Rename");
 
@@ -101,13 +97,13 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
 
   it("rewrites the embeds of a renamed view after the confirmation that lists the notes", async () => {
     const disk = fakeDisk();
-    vi.mocked(ask).mockResolvedValue(true);
     const view = render();
+    view.dialogs.yes = true;
     await view.settle();
     await menu(view, "Rename");
     await type(view, "Everything");
 
-    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("• Note.md (2)");
+    expect(view.dialogs.asked[0]!.message).toContain("• Note.md (2)");
     expect(disk.text).toContain("    name: Everything\n");
     expect(disk.others["/vault/Note.md"]).toBe(
       "Intro\n![[Library.base#Everything]] and [[Library.base#Everything|the list]] [[Other.base#All]]\n",
@@ -117,8 +113,8 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
 
   it("leaves the notes alone when the user declines, and the view too", async () => {
     const disk = fakeDisk();
-    vi.mocked(ask).mockResolvedValue(false);
     const view = render();
+    view.dialogs.yes = false;
     await view.settle();
     await menu(view, "Rename");
     await type(view, "Everything");
@@ -135,7 +131,7 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
     await menu(view, "Rename");
     links.length = 0;
     await type(view, "Everything");
-    expect(ask).not.toHaveBeenCalled();
+    expect(view.dialogs.asked).toEqual([]);
     expect(disk.text).toContain("name: Everything");
   });
 
@@ -195,26 +191,26 @@ describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
 
   it("deletes a view; the embedded one is named first", async () => {
     const disk = fakeDisk();
-    vi.mocked(ask).mockResolvedValue(true);
     const view = render();
+    view.dialogs.yes = true;
     await view.settle();
     await menu(view, "Delete");
 
-    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("• Note.md");
+    expect(view.dialogs.asked[0]!.message).toContain("• Note.md");
     expect(disk.text).toBe("views:\n  - type: table\n    name: Second\n");
   });
 
   it("keeps a view the user does not want deleted, and asks for none that is not embedded", async () => {
     const disk = fakeDisk();
-    vi.mocked(ask).mockResolvedValue(false);
     const view = render();
+    view.dialogs.yes = false;
     await view.settle();
     await menu(view, "Delete");
     expect(disk.writes).toEqual([]);
 
     links.length = 0;
     await menu(view, "Delete");
-    expect(ask).toHaveBeenCalledTimes(1);
+    expect(view.dialogs.asked).toHaveLength(1);
     expect(disk.text).toBe("views:\n  - type: table\n    name: Second\n");
   });
 

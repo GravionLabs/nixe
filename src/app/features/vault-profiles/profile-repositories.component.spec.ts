@@ -7,8 +7,6 @@ import { HxConfirmationService } from "@gravionlabs/helix-ui";
 import { type Mock, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 import type { RepositoryReview } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";

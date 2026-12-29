@@ -7,9 +7,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-const openUrl = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+const opener = new OpenerFake();
 
 import { backend } from "../../core/file/backend";
 import { LinkClickService } from "../../core/links/link-click.service";
@@ -18,6 +16,8 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { DiffComponent } from "./diff.component";
+import { OpenerService } from "../../core/dialog/opener.service";
+import { OpenerFake } from "../../../testing/dialog-fake";
 
 function render(
   oldText: string | null,
@@ -27,6 +27,7 @@ function render(
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: OpenerService, useValue: opener },
       { provide: MarkdownService, useValue: { render: (t: string) => `<p>${t}</p>` } },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
     ],
@@ -86,10 +87,11 @@ describe("DiffComponent", () => {
 
     function links(markup: string) {
       openPreview.mockClear();
-      openUrl.mockClear();
+      opener.urls.length = 0;
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
+          { provide: OpenerService, useValue: opener },
           { provide: MarkdownService, useValue: { render: () => markup } },
           {
             provide: WorkspaceService,
@@ -125,7 +127,7 @@ describe("DiffComponent", () => {
     it("opens a web link in the system browser", () => {
       const click = links('<a href="https://example.com">web</a>');
       expect(click().defaultPrevented).toBe(true);
-      expect(openUrl).toHaveBeenCalledWith("https://example.com", undefined);
+      expect(opener.urls).toEqual(["https://example.com"]);
     });
 
     it("keeps the target of a wikilink through Angular's sanitizer", async () => {
@@ -148,7 +150,7 @@ describe("DiffComponent", () => {
       await handled.mock.results[0]!.value;
       expect(isFile).toHaveBeenCalledWith("/vault/folder/setup.command");
       expect(openPath).not.toHaveBeenCalled();
-      expect(openUrl).not.toHaveBeenCalled();
+      expect(opener.urls).toEqual([]);
       expect(openPreview).not.toHaveBeenCalled();
     });
 
@@ -156,7 +158,7 @@ describe("DiffComponent", () => {
       const click = links('<a href="ftp://example.com/x">x</a>');
       const openPath = vi.spyOn(backend, "openFile");
       expect(click().defaultPrevented).toBe(true);
-      expect(openUrl).not.toHaveBeenCalled();
+      expect(opener.urls).toEqual([]);
       expect(openPath).not.toHaveBeenCalled();
     });
   });
