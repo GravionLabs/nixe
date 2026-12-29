@@ -1980,6 +1980,8 @@
     "search.operator.or": "either of two terms, for example tea OR coffee",
     "search.operator.exclude": "without what follows, for example -draft or -tag:#old",
     "search.operator.group": "group terms in parentheses, for example (tea OR coffee) cake",
+    "search.operator.line": "notes with a line that holds all terms, for example line:(mix flour)",
+    "search.operator.section": "notes with a section, from one heading to the next, that holds all terms",
     "search.operator.phrase": "an exact phrase",
     "search.operator.property": "notes with a property in the frontmatter, for example [status]",
     "search.operator.propertyValue": "notes with this value of a property, for example [status:done]",

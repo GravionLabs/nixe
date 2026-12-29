@@ -18,8 +18,8 @@ pub struct BaseColumn {
 /// A value of a row; both are `None` when there is no value.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct BaseCell {
-    /// `text`, `number`, `checkbox`, `date`, `list`, `link` (`text`, `path`, `url`) or `error`
-    /// (the message).
+    /// `text`, `number`, `checkbox`, `date`, `list`, `link` (`text`, `path`, `url`), `html`
+    /// (its source, not cleaned) or `error` (the message).
     #[serde(rename = "type")]
     pub kind: Option<String>,
     pub value: Value,

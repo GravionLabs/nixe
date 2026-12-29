@@ -19,6 +19,8 @@ Above the results you see how many there are. Sort them by **Relevance**, **Name
 | `bake` | Notes with a word that starts with *bake*: bake, baker, bakery |
 | `bake bread` | Notes with both words |
 | `"sourdough bread"` | The exact phrase |
+| `line:(mix flour)` | Notes where one line has both words; `line:mix` and `line:"mix the flour"` need no parentheses |
+| `section:(dog cat)` | Notes where one section has both words |
 | `tag:#recipe` | Notes with the tag, also `#recipe/bread` |
 | `path:Projects/` | Notes in the folder and below |
 | `file:meeting` | Notes whose file name contains *meeting*, upper or lower case |
@@ -42,6 +44,12 @@ bread OR focaccia tag:#recipe -path:Archive/
 Parentheses group terms, and groups can hold groups: `(flour water) OR milk` finds notes with both *flour* and *water*, or with *milk*. A `(` starts a group only at the start of a term, so `f(x)` stays text. A group you have not closed yet ends with the query.
 
 Earlier versions read parentheses as text: now `-(a b)` excludes both words together, `(a b) OR c` joins the group, and `OR` next to `tag:`, `path:`, `file:` or `root:` is no word any more. Obsidian differs: there `a b OR c` means (*a* and *b*) or *c*; here it means *a* and (*b* or *c*).
+
+### Lines and sections
+
+`line:(mix flour)` asks for both words on one line, `section:(dog cat)` for both in one section: a heading with the text up to the next heading, or the text before the first heading. The frontmatter is in no section, and a `#` line in a code block is no heading. Inside the parentheses, words, phrases, `OR`, the minus and groups work as elsewhere: `line:(rye -wheat)` needs a line with *rye* and without *wheat*. `tag:`, `path:` and the other operators are plain text there. `-line:(a b)` leaves out the notes where one line has both. The hit shows the lines that fit.
+
+Earlier versions read `line:word` as the words *line word*, and `section:word` likewise; in quotes (`"line word"`) you still find them.
 
 ### Properties
 

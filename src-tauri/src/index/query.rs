@@ -1,6 +1,6 @@
 //! The syntax of a search query: words, phrases, `OR`, a leading minus, parentheses, the
-//! operands `tag:`, `path:`, `file:` and `root:` and the property filters `[name]` and
-//! `[name:value]`. Everything else is text: every word and phrase is quoted before
+//! operands `tag:`, `path:`, `file:` and `root:`, the property filters `[name]` and
+//! `[name:value]` and the scopes `line:` and `section:`. Everything else is text: every word and phrase is quoted before
 //! it reaches FTS5, so no input can break a `MATCH` expression.
 
 /// What a query asks of a note: leaves, combined.
@@ -31,6 +31,20 @@ pub enum Leaf {
         name: String,
         value: Option<String>,
     },
+    /// `line:` or `section:`: one piece of the note satisfies `inner`, whose leaves are all
+    /// [`Leaf::Text`].
+    Scoped {
+        scope: Scope,
+        inner: Box<Expr>,
+    },
+}
+
+/// The pieces of a note a [`Leaf::Scoped`] asks about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Line,
+    /// A heading with the text up to the next one; see `meta::sections`.
+    Section,
 }
 
 /// A word or phrase as it enters a `MATCH` expression and as it is highlighted.
@@ -45,12 +59,25 @@ pub struct Term {
 }
 
 impl Expr {
-    /// The words and phrases the query looks for: those that are not below a "not".
+    /// The words and phrases the query looks for, also inside `line:` and `section:`: those that
+    /// are not below a "not".
     pub fn terms(&self) -> Vec<&Term> {
+        self.leaves()
+            .into_iter()
+            .flat_map(|leaf| match leaf {
+                Leaf::Text(term) => vec![term],
+                Leaf::Scoped { inner, .. } => inner.terms(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
+    /// The leaves that are not below a "not".
+    pub fn leaves(&self) -> Vec<&Leaf> {
         match self {
-            Expr::All(parts) | Expr::Any(parts) => parts.iter().flat_map(Expr::terms).collect(),
-            Expr::Leaf(Leaf::Text(term)) => vec![term],
-            Expr::Leaf(_) | Expr::Not(_) => Vec::new(),
+            Expr::All(parts) | Expr::Any(parts) => parts.iter().flat_map(Expr::leaves).collect(),
+            Expr::Leaf(leaf) => vec![leaf],
+            Expr::Not(_) => Vec::new(),
         }
     }
 
@@ -71,40 +98,12 @@ impl Expr {
     }
 }
 
+mod tokens;
+
+use tokens::{tokenize, Token, Word};
+
 /// Groups nested deeper than this are not opened: their parentheses say nothing.
 const MAX_DEPTH: usize = 64;
-
-enum Token {
-    /// The start of a group; `negated` when a minus leads it.
-    Open {
-        negated: bool,
-    },
-    /// The end of the last open group.
-    Close,
-    /// A property filter; `negated` when a minus leads it.
-    Filter {
-        leaf: Leaf,
-        negated: bool,
-    },
-    Word(Word),
-}
-
-struct Word {
-    text: String,
-    /// The word was written in quotes: a phrase, never an operator.
-    quoted: bool,
-    /// The word had a leading minus.
-    negated: bool,
-}
-
-/// An opening parenthesis that no closing one has answered yet.
-enum Paren {
-    Group,
-    /// Below [`MAX_DEPTH`] groups.
-    Dropped,
-    /// Inside a word, such as `f(x)`: its closing parenthesis is text too.
-    Text,
-}
 
 type Tokens = std::iter::Peekable<std::vec::IntoIter<Token>>;
 
@@ -118,10 +117,8 @@ fn text_term(token: &Word) -> Option<Term> {
             ignored: false,
         });
     }
-    if ["tag:", "path:", "file:", "root:"]
-        .iter()
-        .any(|op| token.text.starts_with(op))
-    {
+    let is_operand = |op: &&str| token.text.starts_with(*op);
+    if !token.literal && ["tag:", "path:", "file:", "root:"].iter().any(is_operand) {
         return None;
     }
     let word = token.text.replace('"', "");
@@ -136,7 +133,8 @@ fn text_term(token: &Word) -> Option<Term> {
 /// text"` matches exactly as a phrase, an upper-case `OR` between two terms or groups asks for
 /// either, parentheses group, and `tag:#name`, `path:folder/`, `file:name` and `root:name` (a
 /// workspace root; `root:"two words"`) narrow the result, as `[property]` and `[property:value]`
-/// do. A leading minus excludes what follows it.
+/// do. `line:` and `section:` before a word, a phrase or a group ask for one line or section that
+/// satisfies it, where operands are text. A leading minus excludes what follows it.
 /// A group that is not closed ends with the query.
 pub fn parse_query(input: &str) -> Expr {
     let mut tokens = tokenize(input).into_iter().peekable();
@@ -159,11 +157,17 @@ fn sequence(tokens: &mut Tokens, has_or: &mut bool) -> Vec<Expr> {
     while let Some(token) = tokens.next() {
         match &token {
             Token::Close => break,
-            Token::Word(word) if joinable && !word.quoted && !word.negated && word.text == "OR" => {
+            Token::Word(word)
+                if joinable
+                    && !word.quoted
+                    && !word.negated
+                    && word.scope.is_none()
+                    && word.text == "OR" =>
+            {
                 let next = tokens.next_if(|t| {
                     matches!(
                         t,
-                        Token::Open { negated: false }
+                        Token::Open { negated: false, .. }
                             | Token::Filter { negated: false, .. }
                             | Token::Word(Word { negated: false, .. })
                     )
@@ -188,7 +192,7 @@ fn sequence(tokens: &mut Tokens, has_or: &mut bool) -> Vec<Expr> {
         }
         let negated = matches!(
             token,
-            Token::Open { negated: true }
+            Token::Open { negated: true, .. }
                 | Token::Filter { negated: true, .. }
                 | Token::Word(Word { negated: true, .. })
         );
@@ -227,21 +231,23 @@ fn sequence(tokens: &mut Tokens, has_or: &mut bool) -> Vec<Expr> {
 /// What the term or group starting with `token` asks; `None` when it says nothing.
 fn part(token: Token, tokens: &mut Tokens, has_or: &mut bool) -> Option<Expr> {
     let (expr, negated) = match token {
-        Token::Open { negated } => {
+        Token::Open { negated, scope } => {
             let mut parts = sequence(tokens, has_or);
             let expr = match parts.len() {
                 0 => return None,
                 1 => parts.remove(0),
                 _ => Expr::All(parts),
             };
-            (expr, negated)
+            (scoped(scope, expr), negated)
         }
         Token::Word(word) => {
             let leaf = match text_term(&word) {
                 Some(term) => Leaf::Text(term),
-                None => (!word.quoted).then(|| operand(&word.text)).flatten()?,
+                None => (!word.quoted && !word.literal)
+                    .then(|| operand(&word.text))
+                    .flatten()?,
             };
-            (Expr::Leaf(leaf), word.negated)
+            (scoped(word.scope, Expr::Leaf(leaf)), word.negated)
         }
         Token::Filter { leaf, negated } => (Expr::Leaf(leaf), negated),
         Token::Close => return None,
@@ -251,6 +257,17 @@ fn part(token: Token, tokens: &mut Tokens, has_or: &mut bool) -> Option<Expr> {
     } else {
         expr
     })
+}
+
+/// `expr` asked of one line or section, when a `scope` leads it.
+fn scoped(scope: Option<Scope>, expr: Expr) -> Expr {
+    match scope {
+        Some(scope) => Expr::Leaf(Leaf::Scoped {
+            scope,
+            inner: Box::new(expr),
+        }),
+        None => expr,
+    }
 }
 
 /// Whether `expr` is a leaf of one kind, or alternatives of it.
@@ -277,6 +294,7 @@ fn ignore_wordless(expr: &mut Expr) {
         Expr::Leaf(Leaf::Text(term)) => {
             term.ignored = !term.highlight.chars().any(char::is_alphanumeric);
         }
+        Expr::Leaf(Leaf::Scoped { inner, .. }) => ignore_wordless(inner),
         Expr::Leaf(_) | Expr::Not(_) => {}
     }
 }
@@ -297,148 +315,4 @@ fn operand(token: &str) -> Option<Leaf> {
         (file.to_lowercase(), Leaf::File)
     };
     (!value.is_empty()).then(|| leaf(value))
-}
-
-/// A NUL counts as whitespace: FTS5 would read it as the end of the expression.
-fn separates(c: char) -> bool {
-    c.is_whitespace() || c == '\0'
-}
-
-type Chars<'a> = std::iter::Peekable<std::str::Chars<'a>>;
-
-/// The property filter after a `[`, which `chars` then has passed; `None` when the bracket stays
-/// text. A filter has a name, no `[` outside quotes, and a blank, `)` or the end after its `]`.
-fn property(chars: &mut Chars) -> Option<Leaf> {
-    let mut rest = chars.clone();
-    let (name, end) = filter_part(&mut rest, false)?;
-    let value = match end {
-        ':' => filter_part(&mut rest, true)?.0,
-        _ => String::new(),
-    };
-    if name.is_empty() || rest.peek().is_some_and(|&c| !separates(c) && c != ')') {
-        return None;
-    }
-    *chars = rest;
-    Some(Leaf::Property {
-        name: super::tags::fold_case(&name),
-        value: (!value.is_empty()).then(|| super::tags::fold_case(&value)),
-    })
-}
-
-/// The name or the value of a filter, without the blanks around it, and the character that ends it:
-/// `]`, or the first `:` after a name. A value in quotes may hold `]`, `:` and `[`.
-fn filter_part(chars: &mut Chars, is_value: bool) -> Option<(String, char)> {
-    let mut text = String::new();
-    while let Some(c) = chars.next() {
-        match c {
-            ']' => return Some((text.trim().to_string(), c)),
-            ':' if !is_value => return Some((text.trim().to_string(), c)),
-            '[' | '\0' => return None,
-            '"' if is_value && text.trim().is_empty() => {
-                let mut quoted = String::new();
-                loop {
-                    match chars.next()? {
-                        '"' => break,
-                        '\0' => return None,
-                        c => quoted.push(c),
-                    }
-                }
-                while chars.next_if(|c| c.is_whitespace()).is_some() {}
-                return (chars.next()? == ']').then_some((quoted, ']'));
-            }
-            _ => text.push(c),
-        }
-    }
-    None
-}
-
-/// Splits on whitespace; a `"…"` text (also directly after an operator or a minus) is one word.
-/// A `(` groups and a `[` opens a property filter at the start of a term only, and a `)` ends a
-/// group unless it answers a `(` inside a word.
-fn tokenize(input: &str) -> Vec<Token> {
-    let mut out = Vec::new();
-    let mut parens: Vec<Paren> = Vec::new();
-    let mut depth = 0;
-    let mut at_start = true;
-    let mut chars = input.chars().peekable();
-    while let Some(&c) = chars.peek() {
-        if separates(c) {
-            chars.next();
-            at_start = true;
-            continue;
-        }
-        if c == ')' && matches!(parens.last(), Some(Paren::Group | Paren::Dropped)) {
-            chars.next();
-            at_start = false;
-            if let Some(Paren::Group) = parens.pop() {
-                depth -= 1;
-                out.push(Token::Close);
-            }
-            continue;
-        }
-        let negated = c == '-';
-        if negated {
-            chars.next();
-            // A minus right before the end of a group excludes nothing.
-            if chars.peek() == Some(&')')
-                && matches!(parens.last(), Some(Paren::Group | Paren::Dropped))
-            {
-                continue;
-            }
-        }
-        if (at_start || negated) && chars.next_if_eq(&'(').is_some() {
-            if depth < MAX_DEPTH {
-                depth += 1;
-                parens.push(Paren::Group);
-                out.push(Token::Open { negated });
-            } else {
-                parens.push(Paren::Dropped);
-            }
-            at_start = true;
-            continue;
-        }
-        let starts_term = at_start || negated;
-        at_start = false;
-        if starts_term && chars.peek() == Some(&'[') {
-            let mut rest = chars.clone();
-            rest.next();
-            if let Some(leaf) = property(&mut rest) {
-                chars = rest;
-                out.push(Token::Filter { leaf, negated });
-                continue;
-            }
-        }
-        let quoted = chars.next_if_eq(&'"').is_some();
-        let mut text = String::new();
-        if quoted {
-            text.extend(chars.by_ref().take_while(|&c| c != '"' && c != '\0'));
-        } else {
-            while let Some(&c) = chars.peek() {
-                if separates(c) {
-                    break;
-                }
-                match (c, parens.last()) {
-                    ('(', _) => parens.push(Paren::Text),
-                    (')', Some(Paren::Text)) => {
-                        parens.pop();
-                    }
-                    (')', Some(_)) => break,
-                    _ => {}
-                }
-                chars.next();
-                if c == '"' && text.ends_with(':') {
-                    // `root:"two words"`: the quoted text belongs to the operator.
-                    text.extend(chars.by_ref().take_while(|&c| c != '"' && c != '\0'));
-                    break;
-                }
-                text.push(c);
-            }
-        }
-        out.push(Token::Word(Word {
-            text,
-            quoted,
-            negated,
-        }));
-    }
-    out
 }

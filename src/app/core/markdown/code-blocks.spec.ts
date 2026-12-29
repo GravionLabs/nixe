@@ -32,6 +32,13 @@ describe("decorateCodeBlocks", () => {
     expect(root.querySelector(".code-lang")).toBeNull();
   });
 
+  it("leaves the HTML of a base alone", () => {
+    const root = document.createElement("article");
+    root.innerHTML = '<div class="base-block"><pre>x</pre></div>';
+    decorateCodeBlocks(root);
+    expect(root.querySelector(".code-copy")).toBeNull();
+  });
+
   it("is idempotent", () => {
     const root = mount("```ts\nx\n```\n");
     decorateCodeBlocks(root);

@@ -95,19 +95,21 @@ pub fn identity(value: &Value) -> String {
             format!("list [{}]", items.join(","))
         }
         Value::Number(n) => format!("number {}", n + 0.0),
+        // HTML is the same as the text of its source.
+        Value::Text(s) | Value::Html(s) => format!("text {s:?}"),
         other => format!("{other:?}"),
     }
 }
 
 /// The order of `sort`: smallest first. Different types are grouped (booleans, numbers, dates,
-/// durations, texts, links, the rest, missing values); what has no order keeps its place.
+/// durations, texts and HTML, links, the rest, missing values); what has no order keeps its place.
 pub fn ascending(a: &Value, b: &Value) -> Ordering {
     let rank = |value: &Value| match value {
         Value::Bool(_) => 0,
         Value::Number(_) => 1,
         Value::Date(_) => 2,
         Value::Duration(_) => 3,
-        Value::Text(_) => 4,
+        Value::Text(_) | Value::Html(_) => 4,
         Value::Link(_) => 5,
         Value::List(_) | Value::Object(_) => 6,
         Value::Null => 7,

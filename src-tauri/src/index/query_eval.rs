@@ -25,6 +25,8 @@ fn holds_without_terms(expr: &Expr) -> bool {
         Expr::All(parts) => parts.iter().all(holds_without_terms),
         Expr::Any(parts) => parts.iter().any(holds_without_terms),
         Expr::Not(part) => !holds_without_terms(part),
+        // `line:(-a)` only excludes, as `(-a)` does.
+        Expr::Leaf(Leaf::Scoped { inner, .. }) => holds_without_terms(inner),
         Expr::Leaf(_) => false,
     }
 }

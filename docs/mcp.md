@@ -57,7 +57,7 @@ All tools are read-only (`readOnlyHint`), except `clip_link`, which exists only 
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `search` | `query` | Notes matching, best first, with matching lines (as `nixe search`). The query takes the [same syntax](cli.md#query-syntax): `OR`, parentheses that group, a leading `-` to exclude, `file:`, `tag:`, `path:`, `"a phrase"`, `[property]` and `[property:value]`. Also finds highlights by quote or comment: the hit has `highlight` (`id`, `kind`, `root`, `path` of the source) and the highlight file as `path`; `read_note` of that path returns quote, comment and source ([highlights.md](highlights.md#index-and-search-828)). |
+| `search` | `query` | Notes matching, best first, with matching lines (as `nixe search`). The query takes the [same syntax](cli.md#query-syntax): `OR`, parentheses that group, a leading `-` to exclude, `file:`, `tag:`, `path:`, `line:(a b)`, `section:(a b)`, `"a phrase"`, `[property]` and `[property:value]`. Also finds highlights by quote or comment: the hit has `highlight` (`id`, `kind`, `root`, `path` of the source) and the highlight file as `path`; `read_note` of that path returns quote, comment and source ([highlights.md](highlights.md#index-and-search-828)). |
 | `backlinks` | `note` | Links pointing to the note. |
 | `outgoing_links` | `note` | Links, embeds and Markdown links in the note with resolved targets. |
 | `tags` | none | Every tag with its note count. |
@@ -85,7 +85,7 @@ is not):
   `nixe base --json` all of them.
 - **Groups**: when rows are cut, `rows` of a group counts the returned rows only, and the groups
   behind the last returned row are left out.
-- **Values** of a cell or group are cut at 200 characters: a longer text, the `text` and `url` of a
+- **Values** of a cell or group are cut at 200 characters: a longer text (also the source of [HTML](bases.md#html)), the `text` and `url` of a
   link and the message of a failed formula end in `…`; a list keeps its first items that fit (joined
   with `, `) and ends with the item `…`; a longer mapping of the frontmatter becomes its cut JSON
   text. A `path` is never cut.

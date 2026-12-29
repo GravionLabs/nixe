@@ -33,6 +33,8 @@ The app's Search view, the graph filter, `nixe search` and the MCP `search` shar
 | `(a b)`, `(a OR b)` | A group: `(a b) OR c` finds notes with both `a` and `b`, or with `c`. Groups nest |
 | `-(a b)`, `-(a OR b)` | Leaves out the notes with both; with either |
 | `-word`, `-"a phrase"` | Leaves out the notes with it |
+| `line:(a b)`, `line:word`, `line:"a phrase"` | Notes with one line that satisfies the group, word or phrase |
+| `section:(a b)` | Notes with one section that satisfies it: a heading with the text up to the next heading of any level, or the text before the first heading |
 | `tag:#name`, `-tag:#name` | Notes with (without) the tag or a tag nested below it |
 | `path:dir/`, `-path:dir/` | Notes (not) below the vault-relative prefix |
 | `file:name`, `-file:name` | Notes whose file name, without its folder, (does not) contain `name`, any case |
@@ -40,8 +42,17 @@ The app's Search view, the graph filter, `nixe search` and the MCP `search` shar
 | `[name]`, `[name:]` | Notes with the frontmatter property, also when its value is empty |
 | `[name:value]`, `-[name:value]` | Notes whose property (does not) equal `value` as text (text, number, `true` or `false`, date `2026-12-24`) or whose list has such an item |
 
-A query that a note without any of its terms would satisfy finds nothing: `-a`, `-(a b)`, `(-a)` or
-`a OR (-b)`.
+A query that a note without any of its terms would satisfy finds nothing: `-a`, `-(a b)`, `(-a)`,
+`a OR (-b)` or `line:(-a)`.
+
+`line:` and `section:` stand at the start of a term; before a blank, the end or the `)` of a group
+they are a word. Inside their parentheses words, phrases, `OR`, the minus and nested groups work;
+`line:(a -b)` needs a line with `a` and without `b`, and an operand or filter there is text. Words
+compare as in the rest of the search: by their start, without regard to case and accents. The
+frontmatter is in no section (its lines count for `line:`), and a `#` line in a code block or a
+comment is no heading. A hit shows the lines that satisfy `line:`, and the lines with a term in the
+sections that satisfy `section:`. These searches read the text of the notes that hold the words.
+`-line:(a b)` leaves out the notes where one line holds both.
 
 `(` opens a group only at the start of a term: at the start of the query, after a blank, a minus or
 another `(`. So `f(x)`, `NEAR(c d)` and a parenthesis inside quotes are text. A group that is not
@@ -58,6 +69,9 @@ have no properties, and a query of properties alone lists the notes by path, wit
 the end of the query or of a group and next to a term or group with a leading minus. Everything else
 is text too: a lower-case `or`, an `OR` inside a phrase, `AND`, `NOT`, `col:x` and `*` never reach
 FTS5 as syntax. There are no regular expressions.
+
+Changed with the scopes: `line:word` and `section:word` looked for the words *line word* and
+*section word* before; in quotes (`"line word"`) they still do. Obsidian has `block:` too.
 
 Changed with the property filters: `[x]` or `[done]` looked for a word before; the word is found
 without the brackets or in quotes. Obsidian has more here: `[name:null]`, `<` and `>`, and `OR`
@@ -111,7 +125,7 @@ files and files that `.gitignore` excludes are not listed.
 
 The text is a header line with the column labels and one line per row, the cells separated by a tab
 (not aligned; `column -t -s $'\t'` aligns them). Lists are joined with `, `, a link shows its
-text, a checkbox is `true` or `false`, a missing value is empty and a formula that fails is
+text, [HTML](bases.md#html) its source, a checkbox is `true` or `false`, a missing value is empty and a formula that fails is
 `Error: <message>`. A control character in a cell or a label, such as a tab or a line break, becomes
 a space. In a grouped view a line `<label>: <value> (<rows>)` stands before the rows of each group,
 also for a group of `groupOrder` without rows; the group without a value is `No value`.

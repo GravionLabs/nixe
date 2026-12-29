@@ -3,6 +3,7 @@
 use super::super::date::{Date, Duration};
 use super::super::eval::{bare_target, Link, Value};
 use super::super::formula::clip;
+use super::html::{escape_html, html};
 use super::{bounded, list_of, text_of, type_name, unavailable, Global};
 use crate::{moment::Now, vault::resolve::Resolver};
 
@@ -21,6 +22,8 @@ pub fn global(function: Global, args: Vec<Value>, now: Now) -> Result<Value, Str
         Global::Number => number(args.next().unwrap_or(Value::Null)),
         Global::Date => date(args.next().unwrap_or(Value::Null)),
         Global::Duration => duration(args.next().unwrap_or(Value::Null)),
+        Global::Html => html(args.next().unwrap_or(Value::Null)),
+        Global::EscapeHtml => escape_html(args.next().unwrap_or(Value::Null)),
         Global::Now => Ok(Date::at(now.millis).map_or(Value::Null, Value::Date)),
         Global::Today => Ok(Date::at(now.millis)
             .and_then(Date::day)
