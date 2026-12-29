@@ -1,10 +1,13 @@
 //! `task:`, `task-todo:` and `task-done:` (#2140).
 
+use std::cell::Cell;
+use std::time::Instant;
+
 use rusqlite::Connection;
 
 use super::query::{Expr, Leaf};
 use super::search::{parse_query, search, search_until};
-use super::search_run::{SearchError, Searches};
+use super::search_run::{SearchError, Stop, LIMIT};
 use super::tests::{run, setup, write, Vault};
 
 fn vault(name: &str) -> (Vault, Connection) {
@@ -147,10 +150,21 @@ fn the_operators_combine_with_others_and_the_minus() {
 
 #[test]
 fn a_task_search_stops_between_two_tasks() {
-    let (_root, conn) = vault("q-task-stop");
-    let searches = Searches::default();
-    let stop = searches.next();
-    searches.next();
-    let found = search_until(&conn, "task:call", &stop);
-    assert!(matches!(found, Err(SearchError::Stopped)), "{found:?}");
+    // One note: the check before its hit alone stays inside the limit.
+    let (root, mut conn) = setup("q-task-stop");
+    write(&root, "a.md", "- [ ] x\n- [ ] x");
+    run(&mut conn, &root);
+    // The clock passes the limit after the leaf and the first task were checked.
+    let calls = Cell::new(0);
+    let start = Instant::now();
+    let stop = Stop::limited_by(move || {
+        calls.set(calls.get() + 1);
+        if calls.get() > 3 {
+            start + LIMIT * 2
+        } else {
+            start
+        }
+    });
+    let ended = search_until(&conn, "task:x", &stop);
+    assert!(matches!(ended, Err(SearchError::TooLong)), "{ended:?}");
 }
