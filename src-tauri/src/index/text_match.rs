@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use super::query::{Expr, Leaf, Scope, Term};
+use super::query::{Expr, Leaf, Pattern, Scope, Term};
 use crate::diacritics::fold_match;
 use crate::vault::meta::sections::sections;
 
@@ -68,10 +68,51 @@ fn found<'a>(haystack: &'a [Word], term: &Term) -> impl Iterator<Item = Range<us
     })
 }
 
-/// Whether the text of `lines` satisfies `expr`; a text without a word satisfies nothing.
+/// Whether the text of `lines` satisfies `expr`; a text without a word satisfies nothing but an
+/// expression.
 pub(super) fn matches(expr: &Expr, lines: &[&str]) -> bool {
     let haystack: Vec<Word> = lines.iter().flat_map(|line| words(line)).collect();
-    !haystack.is_empty() && satisfies(expr, &haystack)
+    if haystack.is_empty() && expr.patterns().is_empty() {
+        return false;
+    }
+    let text = if expr.has_pattern() {
+        lines.join("\n")
+    } else {
+        String::new()
+    };
+    satisfies(expr, &haystack, &text)
+}
+
+/// Where the matches of `pattern` in `text` start: the 0-based line and the `[start, end)` char
+/// range in it, which ends with the line at the latest.
+pub(super) fn pattern_ranges(pattern: &Pattern, text: &str) -> Vec<(usize, (usize, usize))> {
+    let mut out = Vec::new();
+    let mut lines = text.split_inclusive('\n');
+    let (mut line, mut first_byte, mut next_byte) = (0, 0, 0);
+    let mut content = "";
+    // The chars of the line before `byte`, counted on from match to match.
+    let (mut byte, mut chars) = (0, 0);
+    for found in pattern.find(text) {
+        while found.start >= next_byte {
+            let Some(whole) = lines.next() else {
+                return out;
+            };
+            line += 1;
+            first_byte = next_byte;
+            next_byte += whole.len();
+            content = whole.trim_end_matches(['\r', '\n']);
+            (byte, chars) = (0, 0);
+        }
+        let mut position = |at: usize| {
+            let at = (at - first_byte).min(content.len());
+            chars += content[byte..at].chars().count();
+            byte = at;
+            chars
+        };
+        let start = position(found.start);
+        out.push((line - 1, (start, position(found.end))));
+    }
+    out
 }
 
 /// Whether the text of a task satisfies `expr`; an empty one asks for any task, also one without
@@ -80,13 +121,14 @@ pub(super) fn task_matches(expr: &Expr, text: &str) -> bool {
     matches!(expr, Expr::All(parts) if parts.is_empty()) || matches(expr, &[text])
 }
 
-fn satisfies(expr: &Expr, haystack: &[Word]) -> bool {
+fn satisfies(expr: &Expr, haystack: &[Word], text: &str) -> bool {
     match expr {
-        Expr::All(parts) => parts.iter().all(|p| satisfies(p, haystack)),
-        Expr::Any(parts) => parts.iter().any(|p| satisfies(p, haystack)),
-        Expr::Not(part) => !satisfies(part, haystack),
+        Expr::All(parts) => parts.iter().all(|p| satisfies(p, haystack, text)),
+        Expr::Any(parts) => parts.iter().any(|p| satisfies(p, haystack, text)),
+        Expr::Not(part) => !satisfies(part, haystack, text),
+        Expr::Leaf(Leaf::Regex(pattern)) => pattern.is_match(text),
         Expr::Leaf(Leaf::Text(term)) => term.ignored || found(haystack, term).next().is_some(),
-        // A scope holds text only.
+        // A scope holds text and expressions only.
         Expr::Leaf(_) => false,
     }
 }

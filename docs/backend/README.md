@@ -193,7 +193,7 @@ its body only.
 
 A query is an expression (`index/query.rs`, its tokens in `index/query/tokens.rs`: all of, any of,
 not, and the leaves text term, `tag:`, `path:`, `file:`, `root:`, property filter, `line:` or
-`section:`, and the task operators, the last two kinds holding an expression of text terms). Parentheses nest groups in it, at most 64 deep;
+`section:`, and the task operators, the last two kinds holding an expression of text terms and regular expressions, and `/regex/`). Parentheses nest groups in it, at most 64 deep;
 `src/app/core/index/search-query.ts` reads the same syntax in the frontend, and
 `fixtures/search-syntax.json` checks that both agree. `index/query_eval.rs` answers each leaf with a set of note ids and
 combines the sets; `index/search.rs` reads the set of one leaf from SQLite and ranks the notes found
@@ -204,6 +204,12 @@ For `line:` and `section:` the index has neither lines nor sections: `index/sear
 notes with FTS5 (what is excluded does not narrow), reads the text of those left and asks
 `index/text_match.rs`, which compares words as the tokenizer does. `vault/meta/sections.rs` cuts a
 note at its headings, and `index/snippets.rs` marks the lines of the hits.
+
+A `/regex/` leaf (`index/query/pattern.rs`) is compiled once when the query is read, with the
+`regex` crate; `^` and `$` are line bounds, also before `\r\n`. An expression that is none ends the
+search as `SearchError::Invalid` (command error `invalid-search`, param `reason`) before any note is
+read. The leaf reads the text of the notes still possible, so `parse_query` puts the parts that hold
+one behind all others, and `Stop` is asked before each note.
 
 For `task:`, `task-todo:` and `task-done:` no note is read: `index/tasks.rs` asks `text_match.rs`
 about the `text` of each row of `tasks` in the wanted state.

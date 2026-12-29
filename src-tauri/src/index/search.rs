@@ -70,8 +70,8 @@ struct Candidate {
 }
 
 /// Notes matching `query`, best first, with up to three matching lines each.
-pub fn search(conn: &Connection, input: &str) -> rusqlite::Result<Vec<SearchHit>> {
-    search_until(conn, input, &Stop::never()).map_err(SearchError::of_unlimited)
+pub fn search(conn: &Connection, input: &str) -> Result<Vec<SearchHit>, SearchError> {
+    search_until(conn, input, &Stop::never())
 }
 
 /// `search` that `stop` may end between two notes.
@@ -84,6 +84,7 @@ pub fn search_until(
     let Some(q) = parse_query(input).without_roots() else {
         return Ok(Vec::new());
     };
+    SearchError::check_patterns(&q)?;
     let wanted = Wanted::of(&q);
     candidates(conn, &q, None, Some(MAX_HITS), stop)?
         .into_iter()
@@ -104,8 +105,8 @@ pub struct SearchRoot<'a> {
 /// Notes of all `roots` matching `input`, best first (the rank of the FTS index decides, ties go
 /// by root order and path), at most `MAX_HITS`; each hit names its root. A `root:` operand keeps
 /// only the roots it names. Snippets are cut for the winners only.
-pub fn search_roots(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<SearchHit>> {
-    search_roots_until(roots, input, &Stop::never()).map_err(SearchError::of_unlimited)
+pub fn search_roots(roots: &[SearchRoot], input: &str) -> Result<Vec<SearchHit>, SearchError> {
+    search_roots_until(roots, input, &Stop::never())
 }
 
 /// `search_roots` that `stop` may end between two notes.
@@ -115,6 +116,7 @@ pub fn search_roots_until(
     stop: &Stop,
 ) -> Result<Vec<SearchHit>, SearchError> {
     let q = parse_query(input);
+    SearchError::check_patterns(&q)?;
     let wanted = Wanted::of(&q);
     let mut all: Vec<(usize, Candidate)> = Vec::new();
     for (i, root) in roots.iter().enumerate() {
@@ -152,8 +154,8 @@ pub struct GraphMatch {
 /// Every note of `roots` matching `input`, without a limit and without snippets (#1225), in the
 /// syntax of `search_roots`. Hidden files (highlight files included) are no notes here.
 #[cfg(test)]
-pub fn matching_notes(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<GraphMatch>> {
-    matching_notes_until(roots, input, &Stop::never()).map_err(SearchError::of_unlimited)
+pub fn matching_notes(roots: &[SearchRoot], input: &str) -> Result<Vec<GraphMatch>, SearchError> {
+    matching_notes_until(roots, input, &Stop::never())
 }
 
 /// `matching_notes` that `stop` may end.
@@ -163,6 +165,7 @@ pub fn matching_notes_until(
     stop: &Stop,
 ) -> Result<Vec<GraphMatch>, SearchError> {
     let q = parse_query(input);
+    SearchError::check_patterns(&q)?;
     let mut out = Vec::new();
     for (i, root) in roots.iter().enumerate() {
         out.extend(
@@ -196,6 +199,7 @@ fn candidates(
         match leaf {
             Leaf::Scoped { scope, inner } => scoped(conn, *scope, inner, possible, stop),
             Leaf::Task { done, inner } => tasks::notes_with(conn, *done, inner, stop),
+            Leaf::Regex(pattern) => read_where(conn, possible, stop, |text| pattern.is_match(text)),
             _ => Ok(answer(conn, &notes, root, leaf, possible)?),
         }
     })?;
@@ -246,8 +250,8 @@ fn answer(
         }
         Leaf::Root(_) => Ok(HashSet::new()),
         Leaf::Property { name, value } => with_property(conn, name, value.as_deref()),
-        Leaf::Scoped { .. } | Leaf::Task { .. } => {
-            unreachable!("`candidates` answers scopes and task operators itself")
+        Leaf::Regex(_) | Leaf::Scoped { .. } | Leaf::Task { .. } => {
+            unreachable!("`candidates` answers what reads text itself")
         }
     }
 }
@@ -261,10 +265,23 @@ fn scoped(
     possible: &HashSet<i64>,
     stop: &Stop,
 ) -> Result<HashSet<i64>, SearchError> {
+    let left = narrowed(conn, inner, possible)?;
+    read_where(conn, &left, stop, |text| {
+        text_match::holds(scope, inner, text)
+    })
+}
+
+/// The notes of `ids` whose text `holds`; `stop` may end it between two notes.
+fn read_where(
+    conn: &Connection,
+    ids: &HashSet<i64>,
+    stop: &Stop,
+    holds: impl Fn(&str) -> bool,
+) -> Result<HashSet<i64>, SearchError> {
     let mut found = HashSet::new();
-    for id in narrowed(conn, inner, possible)? {
+    for &id in ids {
         stop.check()?;
-        if text_match::holds(scope, inner, &body(conn, id)?) {
+        if holds(&body(conn, id)?) {
             found.insert(id);
         }
     }

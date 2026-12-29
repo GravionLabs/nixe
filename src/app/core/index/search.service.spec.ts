@@ -54,6 +54,16 @@ describe("SearchService", () => {
   const tooLong = { code: "search-too-long", params: {}, detail: "the search took longer" };
   const hit = { path: "a.md", title: "a", modified: 0, matches: 0, snippets: [] };
 
+  it("names the reason of a regular expression that is none (#2141)", async () => {
+    vi.spyOn(backend, "searchNotes").mockRejectedValueOnce({
+      code: "invalid-search",
+      params: { reason: "unclosed group" },
+      detail: "invalid regular expression: unclosed group",
+    });
+    await search.setQuery("/a(/");
+    expect(search.problem()).toBe("The regular expression is not valid: unclosed group");
+  });
+
   it("names a search that took too long, and no other failure (#2138)", async () => {
     const searchNotes = vi.spyOn(backend, "searchNotes").mockRejectedValueOnce(tooLong);
     await search.setQuery("tea");

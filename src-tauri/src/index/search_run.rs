@@ -7,8 +7,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::commands::IndexState;
+use super::query::Expr;
 use super::reader::Reader;
 use super::search::{self, SearchHit};
+use crate::cli::CliError;
 use crate::command_error::{blocking_coded, CommandError, ErrorCode};
 
 /// How long a search of the app, the graph filter, a mind map or MCP may run.
@@ -23,16 +25,17 @@ pub enum SearchError {
     Stopped,
     /// It ran longer than `LIMIT`.
     TooLong,
+    /// A `/regular expression/` of the query is none, with the reason of the regex crate.
+    Invalid(String),
 }
 
 impl SearchError {
-    /// The error of a search without `Stop`, which only the index can end.
-    pub(super) fn of_unlimited(self) -> rusqlite::Error {
-        match self {
-            SearchError::Index(e) => e,
-            SearchError::Stopped | SearchError::TooLong => {
-                unreachable!("nothing stops an unlimited search")
-            }
+    /// An error for an expression of `q` that cannot be searched for; asked before any note is
+    /// read.
+    pub(super) fn check_patterns(q: &Expr) -> Result<(), SearchError> {
+        match q.pattern_error() {
+            Some(reason) => Err(SearchError::Invalid(reason.to_string())),
+            None => Ok(()),
         }
     }
 }
@@ -45,6 +48,7 @@ impl std::fmt::Display for SearchError {
             SearchError::TooLong => {
                 write!(f, "the search took longer than {} seconds", LIMIT.as_secs())
             }
+            SearchError::Invalid(reason) => write!(f, "invalid regular expression: {reason}"),
         }
     }
 }
@@ -64,6 +68,20 @@ impl From<SearchError> for CommandError {
             SearchError::Index(_) => CommandError::classify(&detail),
             SearchError::Stopped => CommandError::coded(ErrorCode::Cancelled, detail),
             SearchError::TooLong => CommandError::coded(ErrorCode::SearchTooLong, detail),
+            SearchError::Invalid(reason) => {
+                CommandError::coded(ErrorCode::InvalidSearch, detail).with("reason", &reason)
+            }
+        }
+    }
+}
+
+/// The command line: an expression that is none is a wrong argument.
+impl From<SearchError> for CliError {
+    fn from(error: SearchError) -> Self {
+        match error {
+            SearchError::Index(e) => e.into(),
+            SearchError::Invalid(_) => CliError::Usage(error.to_string()),
+            other => CliError::Failed(other.to_string()),
         }
     }
 }

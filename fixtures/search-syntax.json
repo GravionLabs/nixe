@@ -120,6 +120,26 @@
     {"query": "task:(-call)", "paths": []},
     {"query": "task: two", "paths": []},
     {"query": "(task:) OR banana", "paths": ["Banana.md"]},
-    {"query": "task:(tag:fruit)", "paths": []}
+    {"query": "task:(tag:fruit)", "paths": []},
+    {"query": "/che+rry/", "paths": ["dir/Cherry.md"]},
+    {"query": "/APPLE pie/", "paths": ["Apple.md"]},
+    {"query": "/Iris/", "paths": ["Iris.md"]},
+    {"query": "/pages: \\d{2}/", "paths": ["Gate.md"]},
+    {"query": "/^flour$/", "paths": ["Kiwi.md"]},
+    {"query": "/(banana|elder) (bread|tea)/", "paths": ["Banana.md", "Elder.md"]},
+    {"query": "/\"Anna/", "paths": []},
+    {"query": "/\"\\[\\[Anna\\]\\]\"/", "paths": ["Hazel.md"]},
+    {"query": "pie -/juice/", "paths": ["Apple.md"]},
+    {"query": "-/juice/", "paths": []},
+    {"query": "/sieve/ OR banana", "paths": ["Banana.md", "Iris.md"]},
+    {"query": "(/#fruit/ tag:#fruit/sweet)", "paths": ["Apple.md"]},
+    {"query": "line:(/^mix/ flour)", "paths": []},
+    {"query": "line:(/flour$/ mix)", "paths": ["Iris.md"]},
+    {"query": "section:/^lynx dog$/", "paths": ["Lime.md"]},
+    {"query": "task-todo:/^call/", "paths": ["Mango.md"]},
+    {"query": "task-done:/bo$/", "paths": ["Mango.md"]},
+    {"query": "/a\\/b/ OR banana", "paths": ["Banana.md"]},
+    {"query": "/open", "paths": []},
+    {"query": "and/or", "paths": []}
   ]
 }

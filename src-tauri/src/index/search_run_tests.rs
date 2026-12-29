@@ -85,6 +85,9 @@ fn each_end_of_a_search_has_its_code() {
     let code = |e: SearchError| CommandError::from(e).code;
     assert_eq!(code(SearchError::Stopped), ErrorCode::Cancelled);
     assert_eq!(code(SearchError::TooLong), ErrorCode::SearchTooLong);
+    let invalid = CommandError::from(SearchError::Invalid("unclosed group".into()));
+    assert_eq!(invalid.code, ErrorCode::InvalidSearch);
+    assert_eq!(invalid.params["reason"], "unclosed group");
     let broken = SearchError::from(rusqlite::Error::InvalidQuery);
     assert_eq!(code(broken), ErrorCode::Unknown);
     assert_eq!(

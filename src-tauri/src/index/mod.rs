@@ -257,6 +257,8 @@ mod query_eval_tests;
 #[cfg(test)]
 mod query_tests;
 #[cfg(test)]
+mod regex_search_tests;
+#[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]
 mod schema_tests;

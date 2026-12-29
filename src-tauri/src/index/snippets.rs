@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use super::query::{Expr, Leaf, Scope};
+use super::query::{Expr, Leaf, Pattern, Scope};
 use super::search::SearchSnippet;
 use super::text_match;
 use crate::diacritics::fold_match;
@@ -17,6 +17,8 @@ const CONTEXT_CHARS: usize = 60;
 pub(super) struct Wanted<'a> {
     /// The words and phrases asked of the whole note.
     terms: Vec<String>,
+    /// The expressions asked of the whole note.
+    patterns: Vec<&'a Pattern>,
     /// The `line:` and `section:` parts that are not below a "not".
     scopes: Vec<(Scope, &'a Expr)>,
     /// The task operators that are not below a "not": the state they ask for and their expression.
@@ -27,12 +29,14 @@ impl<'a> Wanted<'a> {
     pub(super) fn of(q: &'a Expr) -> Self {
         let mut wanted = Self {
             terms: Vec::new(),
+            patterns: Vec::new(),
             scopes: Vec::new(),
             tasks: Vec::new(),
         };
         for leaf in q.leaves() {
             match leaf {
                 Leaf::Text(term) => wanted.terms.push(term.highlight.clone()),
+                Leaf::Regex(pattern) => wanted.patterns.push(pattern),
                 Leaf::Scoped { scope, inner } => wanted.scopes.push((*scope, inner)),
                 Leaf::Task { done, inner } => wanted.tasks.push((*done, inner)),
                 _ => {}
@@ -42,22 +46,37 @@ impl<'a> Wanted<'a> {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.terms.is_empty() && self.scopes.is_empty() && self.tasks.is_empty()
+        self.terms.is_empty()
+            && self.patterns.is_empty()
+            && self.scopes.is_empty()
+            && self.tasks.is_empty()
     }
 
-    /// The char ranges of the scoped terms by 0-based line: in the lines that satisfy a `line:`,
-    /// and in the lines of the sections that satisfy a `section:`.
-    fn scoped_ranges(&self, body: &str) -> HashMap<usize, Vec<(usize, usize)>> {
+    /// The char ranges by 0-based line of the expressions, and of what is asked of a scope: in the
+    /// lines that satisfy a `line:`, and in the lines of the sections that satisfy a `section:`.
+    /// A range is empty where a match starts at the end of its line.
+    fn line_ranges(&self, body: &str) -> HashMap<usize, Vec<(usize, usize)>> {
         let mut out: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+        for pattern in &self.patterns {
+            for (line, range) in text_match::pattern_ranges(pattern, body) {
+                out.entry(line).or_default().push(range);
+            }
+        }
         if self.scopes.is_empty() {
             return out;
         }
         let lines: Vec<&str> = body.lines().collect();
         for (scope, inner) in &self.scopes {
-            let terms = inner.terms();
+            let (terms, patterns) = (inner.terms(), inner.patterns());
             for piece in text_match::pieces(*scope, body) {
                 if !text_match::matches(inner, &lines[piece.clone()]) {
                     continue;
+                }
+                let text = lines[piece.clone()].join("\n");
+                for pattern in &patterns {
+                    for (line, range) in text_match::pattern_ranges(pattern, &text) {
+                        out.entry(piece.start + line).or_default().push(range);
+                    }
                 }
                 for i in piece {
                     let found = text_match::ranges(&terms, lines[i]);
@@ -71,12 +90,24 @@ impl<'a> Wanted<'a> {
     }
 }
 
-/// The char ranges of the terms of `expr` in a task line, behind its checkbox.
+/// The char ranges of the terms and expressions of `expr` in a task line, behind its checkbox.
 fn task_ranges(expr: &Expr, line: &str) -> Vec<(usize, usize)> {
     // Quote and list markers hold no `]`, so the first one closes the checkbox.
     let checkbox = line.chars().position(|c| c == ']').unwrap_or(0);
     let mut found = text_match::ranges(&expr.terms(), line);
     found.retain(|&(start, _)| start > checkbox);
+    // An expression is asked of the text of the task, so `^` stands right behind the checkbox.
+    let behind: String = line.chars().skip(checkbox + 1).collect();
+    let text = behind.trim_start();
+    let offset = line.chars().count() - text.chars().count();
+    for pattern in expr.patterns() {
+        let ranges = text_match::pattern_ranges(pattern, text);
+        found.extend(
+            ranges
+                .into_iter()
+                .map(|(_, (s, e))| (s + offset, e + offset)),
+        );
+    }
     found
 }
 
@@ -87,7 +118,7 @@ pub(super) fn snippets(
     wanted: &Wanted,
     tasks: &[(usize, &Expr)],
 ) -> (Vec<SearchSnippet>, usize) {
-    let scoped = wanted.scoped_ranges(body);
+    let by_line = wanted.line_ranges(body);
     let mut out = Vec::new();
     let mut matches = 0;
     for (i, line) in body.lines().enumerate() {
@@ -104,14 +135,16 @@ pub(super) fn snippets(
             .into_iter()
             .map(|(s, e)| (position(s), position(e)))
             .collect();
-        ranges.extend(scoped.get(&i).into_iter().flatten().copied());
-        let mut task = false;
+        let found = by_line.get(&i);
+        ranges.extend(found.into_iter().flatten().filter(|(s, e)| s < e));
+        // Listed also without a mark: a task asked for, or a match that starts at the line end.
+        let mut listed = found.is_some();
         for (_, expr) in tasks.iter().filter(|(at, _)| *at == i + 1) {
-            task = true;
+            listed = true;
             ranges.extend(task_ranges(expr, line));
         }
         let ranges = merged(ranges);
-        if ranges.is_empty() && !task {
+        if ranges.is_empty() && !listed {
             continue;
         }
         matches += 1;
@@ -120,7 +153,9 @@ pub(super) fn snippets(
         }
         let first = ranges.first().copied().unwrap_or_default();
         let start = first.0.saturating_sub(CONTEXT_CHARS);
-        let end = (first.1 + CONTEXT_CHARS * 2).min(chars.len());
+        // A long match, as of an expression, does not lengthen the snippet without end.
+        let shown = first.1.min(first.0 + CONTEXT_CHARS * 2);
+        let end = (shown + CONTEXT_CHARS * 2).min(chars.len());
         let mut text = String::new();
         if start > 0 {
             text.push('…');

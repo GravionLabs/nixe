@@ -214,3 +214,37 @@ describe("task:, task-todo: and task-done:", () => {
     expect(onlyExcludes('b -task-todo:""', false)).toBe(false);
   });
 });
+
+describe("regular expressions", () => {
+  const patterns = (input: string): string[] => {
+    const found = (e: SearchExpr): string[] => {
+      if (e.kind === "all" || e.kind === "any") return e.parts.flatMap(found);
+      if (e.kind === "not") return found(e.part);
+      if ("inner" in e) return found(e.inner);
+      return e.kind === "regex" ? [e.pattern] : [];
+    };
+    return found(parseSearchQuery(input).expr);
+  };
+
+  it.each([
+    [String.raw`/\d{4}/`, [String.raw`\d{4}`]],
+    ['/a b "c" (d)/', ['a b "c" (d)']],
+    [String.raw`/a\/b/`, [String.raw`a\/b`]],
+    ["-/x/", ["x"]],
+    ["line:/a/", ["a"]],
+    ["(/a/) OR /OR/", ["a", "OR"]],
+  ])("reads an expression in %s", (input, expected) => {
+    expect(patterns(input)).toEqual(expected);
+  });
+
+  it.each(["/usr/bin/", "1/2", "and/or", "/open", '"/a/"', "path:/a/", "/a/b"])(
+    "keeps %s as text",
+    (input) => {
+      expect(patterns(input)).toEqual([]);
+    },
+  );
+
+  it("is no word the query highlights", () => {
+    expect(searchTerms(parseSearchQuery("/a/").expr)).toEqual([]);
+  });
+});

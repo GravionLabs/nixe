@@ -24,6 +24,7 @@ Above the results you see how many there are. Sort them by **Relevance**, **Name
 | `task:(call bank)` | Notes where one [task](#tasks) has both words; `task:call` and `task:"call the bank"` need no parentheses |
 | `task-todo:call` `task-done:call` | The same among open or done tasks only |
 | `task:""` `task-todo:""` `task-done:""` | Notes with any task, any open one or any done one |
+| `/colou?r/` | Notes whose text matches the [regular expression](#regular-expressions) |
 | `tag:#recipe` | Notes with the tag, also `#recipe/bread` |
 | `path:Projects/` | Notes in the folder and below |
 | `file:meeting` | Notes whose file name contains *meeting*, upper or lower case |
@@ -59,6 +60,16 @@ Earlier versions read `line:word` as the words *line word*, and `section:word` l
 `task:(call OR email)` asks for one task whose text matches: a list item with `[ ]` (open) or `[x]` (done), as in the Tasks view. Words in two different tasks do not count, and neither do code blocks, `%%comments%%` or other marks such as `[/]`. `task-todo:` looks at open tasks only and `task-done:` at done ones; `""` asks for any such task. Inside the parentheses the same rules hold as for lines. `-task-todo:""` leaves out the notes with an open task; like every minus it needs something to look for beside it, such as `tag:#project -task-todo:""`. The hit shows the lines of the tasks, and a click opens the note there.
 
 Earlier versions read `task:call` as the words *task call*; in quotes (`"task call"`) you still find them.
+
+### Regular expressions
+
+A term between two slashes is a regular expression over the text of a note: `/\d{4}-\d{2}-\d{2}/` finds dates such as 2026-12-24. The frontmatter counts, the title does not. Upper or lower case does not matter unless the expression says `(?-i)`, and `^` and `$` stand for the start and the end of a line. It may hold blanks, quotes and parentheses; write `\/` for a slash. It combines with everything else: `-/x/`, `/a/ OR b`, `tag:#x /a/`, `line:(/a/ b)`, `section:/a/` and `task-todo:/a/`. The hit shows the lines where a match starts.
+
+A slash opens an expression only at the start of a term and when the closing slash is followed by a blank, `)` or the end, so `/usr/bin/`, `1/2`, `and/or` and `/open` stay text.
+
+If the expression is not valid, too large, or uses a backreference or look-around, the reason shows under the search field and nothing is found.
+
+Earlier versions read `/word/` as the word *word*; to find it, type it without the slashes. Obsidian differs: there are no backreferences, no look-around and no `path:/…/` here. [Replace](#replace-in-the-whole-vault) reads the search field literally or with its own **Regex** switch and does not strip the slashes.
 
 ### Properties
 
@@ -159,6 +170,7 @@ nixe search 'tag:#recipe path:Kitchen/'  # with operators
 |---|---|
 | **Indexing the vault…** | Nixe reads your notes. Wait a moment |
 | **The vault index is not available.** | Reopen the vault. If it stays, look in the log (**Show log**) |
+| **The regular expression is not valid: …** | Correct the expression between the slashes; the text after the colon says what is wrong |
 | **The search took too long. Add a word or a filter.** | The search was ended after 10 seconds. Narrow it with another word, `tag:` or `path:` |
 | **Add a term to look for** | The search only excludes. Add a word or a filter outside the minus |
 | **No results** for a word you know is there | Words match from their start: `ake` does not find *bake*. Check `tag:` and `path:` too |
