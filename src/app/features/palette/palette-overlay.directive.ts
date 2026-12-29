@@ -36,6 +36,17 @@ export class PaletteOverlayDirective {
   private moved = false;
 
   constructor() {
+    // On each opening, as the picker exists from the start of the app: the selection starts anew, and the
+    // window may have another width by now.
+    afterRenderEffect(() => {
+      if (!this.palette.visible()) return;
+      this.moved = false;
+      // The phone layout (#152), also an iPhone in landscape: the list leaves room for the keyboard.
+      const mobile = isMobileLayout(window.innerWidth, detectPlatform(navigator.userAgent));
+      const style = document.documentElement.style;
+      if (mobile) style.setProperty("--h-command-palette-max-height", "calc(100dvh - 10rem)");
+      else style.removeProperty("--h-command-palette-max-height");
+    });
     afterRenderEffect((onCleanup) => {
       const internals = this.component as unknown as {
         picker: () => HxQuickPick | undefined;
@@ -45,11 +56,6 @@ export class PaletteOverlayDirective {
       const element = internals.pickerElement()?.nativeElement;
       if (!picker || !element) return;
       this.moved = false;
-      // The phone layout (#152), also an iPhone in landscape: the list leaves room for the keyboard.
-      const mobile = isMobileLayout(window.innerWidth, detectPlatform(navigator.userAgent));
-      const style = document.documentElement.style;
-      if (mobile) style.setProperty("--h-command-palette-max-height", "calc(100dvh - 10rem)");
-      else style.removeProperty("--h-command-palette-max-height");
       const onKey = (event: Event) => {
         if (MOVE_KEYS.has((event as KeyboardEvent).key)) this.moved = true;
       };

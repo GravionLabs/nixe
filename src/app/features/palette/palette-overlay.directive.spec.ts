@@ -89,6 +89,9 @@ describe("PaletteOverlayDirective", () => {
   afterEach(() => {
     fixture.destroy();
     document.body.replaceChildren();
+    document.documentElement.removeAttribute("style");
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   const input = () => document.querySelector<HTMLInputElement>("hx-quick-pick input")!;
@@ -124,5 +127,37 @@ describe("PaletteOverlayDirective", () => {
     notes.set([match("Alpha")]);
     await fixture.whenStable();
     expect(selected()).toBe("Create “alph”");
+  });
+
+  it("selects the first row again when the palette opens again", async () => {
+    notes.set([match("Alpha"), match("Beta")]);
+    const palette = TestBed.inject(PaletteService);
+    palette.open();
+    await fixture.whenStable();
+    await press("ArrowDown");
+    expect(selected()).toContain("Beta");
+    palette.close();
+    await fixture.whenStable();
+    palette.open();
+    await fixture.whenStable();
+    expect(selected()).toContain("Alpha");
+  });
+
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15";
+  const DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15";
+
+  it.each([
+    ["leaves room for the keyboard on an iPhone in landscape", IPHONE, 900, "calc(100dvh - 10rem)"],
+    ["leaves room for the keyboard in a narrow window", DESKTOP, 400, "calc(100dvh - 10rem)"],
+    ["keeps the height of Helix in a wide desktop window", DESKTOP, 1200, ""],
+  ])("%s", async (_name, userAgent, width, height) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    vi.stubGlobal("innerWidth", width);
+    TestBed.inject(PaletteService).open();
+    await fixture.whenStable();
+    expect(input()).not.toBeNull();
+    expect(document.documentElement.style.getPropertyValue("--h-command-palette-max-height")).toBe(
+      height,
+    );
   });
 });
