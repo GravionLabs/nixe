@@ -42,7 +42,21 @@
   font-size: var(--h-font-size-sm);
 }
 
+.card-head {
+  display: flex;
+  align-items: flex-start;
+}
+
+/* Above the overlay of the title. */
+.card-menu {
+  position: relative;
+  z-index: 1;
+  flex: none;
+}
+
 .card-title {
+  flex: 1;
+  min-width: 0;
   justify-content: flex-start;
   /* The overlay below reaches past the box of the title. */
   position: static;
