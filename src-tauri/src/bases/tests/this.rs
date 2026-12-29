@@ -1,6 +1,7 @@
 //! `this`, and the links it is compared with.
 
 use super::*;
+use rusqlite::Connection;
 
 /// A vault with a note and a base that both are linked to, for `this`.
 fn this_vault() -> (TestDir, Connection) {
