@@ -4,9 +4,10 @@ use std::sync::mpsc;
 use std::sync::Mutex;
 
 use super::*;
+use crate::index::commands::{search_workspace_in, RootArg};
 use crate::index::mind_map::{build_until, Start};
 use crate::index::search::{matching_notes_until, search_roots_until, SearchRoot};
-use crate::index::{open, read, scan};
+use crate::index::{index_path, open, read, scan};
 use crate::test_dir::TestDir;
 
 /// A vault of the notes `a.md`, `b.md` and `c.md` with the word `tea`, and its index.
@@ -137,6 +138,63 @@ fn a_newer_search_ends_the_running_one_before_its_next_note_and_tags_do_not_wait
         assert_eq!(newer.join().unwrap().unwrap().len(), 3);
     });
     assert_eq!(held.reads.load(Ordering::SeqCst), 3, "no later note");
+}
+
+#[test]
+fn a_newer_search_ends_a_workspace_search_before_its_next_note() {
+    let dir = TestDir::new("nixe-search-run-");
+    indexed(&dir);
+    let vault = dir.join("vault");
+    let data_dir = dir.join("data");
+    let index = index_path(&data_dir, &vault);
+    scan(&mut open(&index).unwrap(), &vault, |_| {}).unwrap();
+    let roots = [RootArg {
+        path: vault.to_string_lossy().into_owned(),
+        name: "Notes".into(),
+    }];
+    let searches = Searches::default();
+    // Read 1 sets the deadline, 2 is the check of the term, 3 of the first note.
+    let (clock, held) = held_clock(3);
+    let older = searches.next_by(clock);
+
+    std::thread::scope(|threads| {
+        let (data_dir, roots) = (&data_dir, &roots);
+        let older = threads.spawn(move || search_workspace_in(data_dir, roots, "tea", &older));
+        held.inside.recv_timeout(LIMIT).unwrap();
+
+        let _newer = searches.next();
+        held.release.send(()).unwrap();
+
+        assert!(matches!(older.join().unwrap(), Err(SearchError::Stopped)));
+    });
+    assert_eq!(held.reads.load(Ordering::SeqCst), 3, "no later note");
+}
+
+/// The text of the function `name` in `source`, up to the brace that closes it.
+fn function<'a>(source: &'a str, name: &str) -> &'a str {
+    let at = source.find(&format!("fn {name}(")).expect(name);
+    let line = &source[source[..at].rfind('\n').map_or(0, |i| i + 1)..];
+    let indent = &line[..line.len() - line.trim_start().len()];
+    let end = source[at..].find(&format!("\n{indent}}}")).expect(name);
+    &source[at..at + end]
+}
+
+/// The commands need an `AppHandle` and the MCP tool takes no clock, so their sources show the
+/// `Stop` they give the search: a newer search and the limit for what the user types, the limit
+/// for the others.
+#[test]
+fn every_search_of_the_app_and_of_mcp_takes_its_stop() {
+    let commands = include_str!("commands.rs");
+    let mcp = include_str!("../mcp.rs");
+    for (source, name, stop) in [
+        (commands, "search_notes", "state.searches.next()"),
+        (commands, "search_workspace", "state.searches.next()"),
+        (commands, "graph_matches", "Stop::limited()"),
+        (commands, "mind_map", "Stop::limited()"),
+        (mcp, "search", "Stop::limited()"),
+    ] {
+        assert!(function(source, name).contains(stop), "{name}: no {stop}");
+    }
 }
 
 #[test]
