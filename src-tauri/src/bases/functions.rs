@@ -2,6 +2,7 @@
 //! follow JavaScript. A function of a missing value, or with a missing argument, has no value; a
 //! value of a type the function does not take is an error.
 
+mod access;
 mod date;
 mod global;
 mod list;
@@ -12,8 +13,8 @@ mod text;
 
 use super::eval::Value;
 use crate::moment::Now;
+pub use access::{field, item};
 use date::date_method;
-pub use date::part;
 pub use global::{global, link};
 use list::list_method;
 pub use list::{ascending, identity};
@@ -120,16 +121,6 @@ pub fn text_of(value: &Value) -> String {
     }
 }
 
-/// `.length`: the characters of a text, the items of a list.
-pub fn length(value: &Value) -> Result<Value, String> {
-    match value {
-        Value::Null => Ok(Value::Null),
-        Value::Text(s) => Ok(Value::Number(s.chars().count() as f64)),
-        Value::List(items) => Ok(Value::Number(items.len() as f64)),
-        other => Err(unavailable("length", other)),
-    }
-}
-
 /// `receiver.method(args)`; the parser checked the number of arguments.
 pub fn method(receiver: Value, method: Method, args: &[Value], now: Now) -> Result<Value, String> {
     match method {
@@ -148,7 +139,20 @@ pub fn method(receiver: Value, method: Method, args: &[Value], now: Now) -> Resu
             Value::Text(s) => Ok(Value::Bool(s.is_empty())),
             Value::Number(_) | Value::Date(_) => Ok(Value::Bool(false)),
             Value::List(items) => Ok(Value::Bool(items.is_empty())),
+            Value::Object(entries) => Ok(Value::Bool(entries.is_empty())),
             other => Err(unavailable("isEmpty", &other)),
+        },
+        Method::Keys | Method::Values => match receiver {
+            Value::Null => Ok(Value::Null),
+            Value::Object(entries) => {
+                let keys = method == Method::Keys;
+                list_of(
+                    entries
+                        .into_iter()
+                        .map(|(key, value)| Ok(if keys { Value::Text(key) } else { value })),
+                )
+            }
+            other => Err(unavailable(name_of(method), &other)),
         },
         Method::Abs | Method::Ceil | Method::Floor | Method::Round | Method::ToFixed => {
             number_method(receiver, method, args)

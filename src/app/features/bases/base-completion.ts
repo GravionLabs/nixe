@@ -112,6 +112,8 @@ const METHODS: Record<string, string> = {
   flat: "()",
   unique: "()",
   sort: "()",
+  keys: "()",
+  values: "()",
   filter: "(expression)",
   map: "(expression)",
   reduce: "(expression, start)",
@@ -278,7 +280,7 @@ export function baseCompletions(
       where.item &&
       (parent === "filters" || parent === "and" || parent === "or" || parent === "not")
     ) {
-      return { from, options: expressionOptions(word, properties, listNames(valueText)) };
+      return expressionCompletions(pos, word, properties, listNames(valueText));
     }
     if (parent === "sort") return { from, options: keyOptions(SORT_KEYS) };
     if (parent === "formulas") return null;
@@ -291,13 +293,31 @@ export function baseCompletions(
     return null;
   }
 
-  if (where.key !== null && EXPRESSION_KEYS.has(where.key)) {
-    return { from, options: expressionOptions(word, properties, listNames(valueText)) };
-  }
-  if (parent === "formulas" || parent === "filters" || GROUP_KEYS.includes(parent ?? "")) {
-    return { from, options: expressionOptions(word, properties, listNames(valueText)) };
+  if (
+    (where.key !== null && EXPRESSION_KEYS.has(where.key)) ||
+    parent === "formulas" ||
+    parent === "filters" ||
+    GROUP_KEYS.includes(parent ?? "")
+  ) {
+    return expressionCompletions(pos, word, properties, listNames(valueText));
   }
   return null;
+}
+
+/**
+ * The completions of an expression that ends in `word`. CodeMirror matches the labels with the text
+ * from `from` on, so the functions of a value start after the dot and leave the value itself.
+ */
+function expressionCompletions(
+  pos: number,
+  word: string,
+  properties: readonly string[],
+  names: readonly string[],
+): BaseCompletions {
+  const options = expressionOptions(word, properties, names);
+  const ofValue = options[0]?.type === "method";
+  const length = ofValue ? word.length - word.lastIndexOf(".") - 1 : word.length;
+  return { from: pos - length, options };
 }
 
 /**
@@ -309,7 +329,7 @@ function expressionOptions(
   properties: readonly string[],
   names: readonly string[],
 ): Completion[] {
-  if (word.startsWith("file.")) return [...fileOptions(), ...fileFunctionOptions()];
+  if (/^file\.\w*$/.test(word)) return [...fileOptions(), ...fileFunctionOptions()];
   if (word.includes(".")) return methodOptions();
   return [
     ...names.map((name) => ({
@@ -331,7 +351,10 @@ export function baseCompletionSource(properties: () => readonly string[]) {
     if (!result) return null;
     // Typing a key or a name needs at least one character; Ctrl+Space shows all.
     if (!context.explicit && result.from === context.pos) return null;
-    return { from: result.from, options: result.options, validFor: /^[\w.]*$/ };
+    // A dot asks again, as the options after it are others; those of `file.` are already there.
+    const afterDot = context.state.sliceDoc(result.from - 1, result.from) === ".";
+    const validFor = afterDot ? /^\w*$/ : /^(file\.)?\w*$/;
+    return { from: result.from, options: result.options, validFor };
   };
 }
 
@@ -371,8 +394,9 @@ export function unknownFunctions(written: string): { from: number; to: number; n
       if (!dotted) {
         known = name in GLOBAL_FUNCTIONS;
       } else {
-        const receiver = /([\w]+)\s*$/.exec(expression.slice(0, k))?.[1];
-        known = receiver === "file" ? name in FILE_FUNCTIONS : name in METHODS;
+        // `file.` and `this.file.`; a field called `file` of an object is a value like another.
+        const ofFile = /(?<!\.\s*|\w)(?:this\s*\.\s*)?file\s*$/.test(expression.slice(0, k));
+        known = ofFile ? name in FILE_FUNCTIONS : name in METHODS;
       }
       if (!known) found.push({ from: start, to: i, name });
       continue;
