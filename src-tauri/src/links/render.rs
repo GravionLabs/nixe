@@ -151,12 +151,19 @@ impl AppRenderer {
         };
         #[cfg(not(target_os = "macos"))]
         let _ = screenshot;
+        #[cfg(windows)]
+        let (builder, download) = windows::cancel_downloads(builder);
         let window = builder
             .build()
             .map_err(|e| RenderError::Failed(e.to_string()))?;
         match rx.recv_timeout(LOAD_TIMEOUT) {
             Ok(()) => {
                 std::thread::sleep(SETTLE);
+                #[cfg(windows)]
+                if let Err(e) = windows::check_loaded(&window, url, &download) {
+                    let _ = window.destroy();
+                    return Err(e);
+                }
                 Ok(window)
             }
             Err(_) => {
