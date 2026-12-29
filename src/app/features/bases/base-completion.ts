@@ -109,6 +109,8 @@ const METHODS: Record<string, string> = {
   flat: "()",
   unique: "()",
   sort: "()",
+  keys: "()",
+  values: "()",
   filter: "(expression)",
   map: "(expression)",
   reduce: "(expression, start)",
@@ -306,7 +308,7 @@ function expressionOptions(
   properties: readonly string[],
   names: readonly string[],
 ): Completion[] {
-  if (word.startsWith("file.")) return [...fileOptions(), ...fileFunctionOptions()];
+  if (/^file\.\w*$/.test(word)) return [...fileOptions(), ...fileFunctionOptions()];
   if (word.includes(".")) return methodOptions();
   return [
     ...names.map((name) => ({
@@ -367,8 +369,9 @@ export function unknownFunctions(expression: string): { from: number; to: number
       if (!dotted) {
         known = name in GLOBAL_FUNCTIONS;
       } else {
-        const receiver = /([\w]+)\s*$/.exec(expression.slice(0, k))?.[1];
-        known = receiver === "file" ? name in FILE_FUNCTIONS : name in METHODS;
+        // `file.` and `this.file.`; a field called `file` of an object is a value like another.
+        const ofFile = /(?<!\.\s*|\w)(?:this\s*\.\s*)?file\s*$/.test(expression.slice(0, k));
+        known = ofFile ? name in FILE_FUNCTIONS : name in METHODS;
       }
       if (!known) found.push({ from: start, to: i, name });
       continue;

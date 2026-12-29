@@ -256,8 +256,8 @@ impl<'a> Context<'a> {
             Expr::Each(each) => self.eval_each(each),
             Expr::List(_) | Expr::Call(..) | Expr::Global(..) => self.eval_call(expr),
             Expr::Method(..) | Expr::This | Expr::ThisCall(..) => self.eval_other(expr),
-            Expr::Length(inner) => functions::length(&self.eval(inner)?),
-            Expr::Part(inner, part) => functions::part(&self.eval(inner)?, *part),
+            Expr::Field(inner, name) => functions::field(self.eval(inner)?, name),
+            Expr::Item(inner, key) => functions::item(self.eval(inner)?, self.eval(key)?),
             Expr::Not(inner) => Ok(Value::Bool(!self.eval(inner)?.is_true())),
             Expr::Negate(inner) => Ok(match self.eval(inner)? {
                 Value::Number(n) => Value::Number(-n),

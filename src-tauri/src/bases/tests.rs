@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::*;
 use crate::{index, test_dir::TestDir};
+mod access;
 mod collation;
 mod errors;
 mod list;
@@ -1351,7 +1352,6 @@ fn wrong_dates_and_lists_are_errors_of_the_cell() {
         ("date(1)", "`date` is not available on a number"),
         ("duration(\"1 eon\")", "`duration` cannot read \"1 eon\""),
         ("duration(1)", "`duration` is not available on a number"),
-        ("marks.year", "`year` is not available on a list"),
         ("marks.format(\"Y\")", "`format` is not available on a list"),
         ("due.format(1)", "`format` takes a text, found a number"),
         (

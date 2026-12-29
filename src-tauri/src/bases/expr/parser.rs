@@ -1,6 +1,5 @@
 //! The parser: the tokens of an expression as its tree.
 
-use super::super::date::Part;
 use super::super::functions::{Global, Method};
 use super::tokens::{describe, Token};
 use super::{Each, Expr, Field, Function, ListFunction, Local, Op};
@@ -107,36 +106,33 @@ impl Parser {
         Ok(expr)
     }
 
-    /// A primary expression and the fields and functions of its value.
+    /// A primary expression and the fields, items and functions of its value.
     fn postfix(&mut self) -> Result<Expr, String> {
         let mut expr = self.primary()?;
-        while self.eat(".") {
+        loop {
+            if self.eat("[") {
+                let key = self.binary(0)?;
+                self.expect("]")?;
+                expr = Expr::Item(Box::new(expr), Box::new(key));
+                continue;
+            }
+            if !self.eat(".") {
+                return Ok(expr);
+            }
             let Some(Token::Name(name)) = self.take() else {
                 return Err("syntax error: expected a name after `.`".into());
             };
-            expr = if self.eat("(") {
-                if matches!(name.as_str(), "filter" | "map" | "reduce") {
-                    self.each(expr, &name)?
-                } else {
-                    let (method, min, max) = Method::from_name(&name)
-                        .ok_or_else(|| format!("unknown function `{name}`"))?;
-                    let args = self.arguments(&name, min, max)?;
-                    Expr::Method(Box::new(expr), method, args)
-                }
-            } else if name == "length" {
-                Expr::Length(Box::new(expr))
-            } else if let Some(part) = Part::from_name(&name) {
-                Expr::Part(Box::new(expr), part)
+            expr = if !self.eat("(") {
+                Expr::Field(Box::new(expr), name)
+            } else if matches!(name.as_str(), "filter" | "map" | "reduce") {
+                self.each(expr, &name)?
             } else {
-                return Err(format!("unknown field `{name}`"));
+                let (method, min, max) =
+                    Method::from_name(&name).ok_or_else(|| format!("unknown function `{name}`"))?;
+                let args = self.arguments(&name, min, max)?;
+                Expr::Method(Box::new(expr), method, args)
             };
         }
-        if self.eat("[") {
-            return Err(
-                "syntax error: access by `[…]` is only supported after `note` and `formula`".into(),
-            );
-        }
-        Ok(expr)
     }
 
     /// The list function `name` of `list`, after its `(`. Only its first argument is evaluated

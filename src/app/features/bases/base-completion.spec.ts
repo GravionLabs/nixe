@@ -56,6 +56,15 @@ describe("baseCompletions", () => {
     expect(labels(at("formulas:\n  x: status.lo|"))).toContain("lower");
   });
 
+  it.each(["address.", "tags[0].", "file.properties."])(
+    "offers `keys` and `values` after `%s`",
+    (receiver) => {
+      expect(labels(at(`formulas:\n  x: ${receiver}|`))).toEqual(
+        expect.arrayContaining(["keys", "values"]),
+      );
+    },
+  );
+
   it("offers the file fields after file.", () => {
     expect(labels(at("formulas:\n  x: file.ba|"))).toContain("file.backlinks");
   });
@@ -118,6 +127,23 @@ describe("unknownFunctions", () => {
     expect(
       unknownFunctions("a.filter(value > 1).map(value + index).reduce(acc + value, null)"),
     ).toEqual([]);
+  });
+
+  it("accepts the access to items and fields", () => {
+    const text = [
+      "tags[0].lower()",
+      'file.name.split(" - ")[1].trim()',
+      'address["city"].keys()',
+      "note.address.values()",
+      "file.properties.keys()",
+      "file.properties.isEmpty()",
+      "address.file.lower()",
+      'this["x"].keys()',
+      'this.file.hasTag("a")',
+      "tags.map(value.endTime.lower())",
+    ].join(" && ");
+    expect(unknownFunctions(text)).toEqual([]);
+    expect(baseDiagnostics(`formulas:\n  x: ${JSON.stringify(text)}\n`)).toEqual([]);
   });
 
   it("accepts the supported functions and ignores texts", () => {
