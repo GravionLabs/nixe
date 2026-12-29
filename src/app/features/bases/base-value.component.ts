@@ -18,5 +18,7 @@ export class BaseValueComponent {
   @Output() readonly opened = new EventEmitter<string>();
   /** An address outside the app was chosen. */
   @Output() readonly openedUrl = new EventEmitter<string>();
+  /** A click on HTML beside its links. */
+  @Output() readonly beside = new EventEmitter<void>();
   protected readonly text = baseText;
 }

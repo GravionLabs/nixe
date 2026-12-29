@@ -1040,6 +1040,8 @@ the cell shows something else than the note says.
   `position` but `static` and `relative`. Markdown in it is not read.
 - **Size**: nothing shows outside the cell, card or item. What is wider than 40rem (in a card: than
   the card) or higher than 20rem scrolls inside.
+- **In a card** a click on it beside a link opens the file of the card, but the summary of a
+  `<details>` only folds. Its text cannot be selected, and an audio or a video has no working controls.
 - **Images** load as in the note of the row: a path from its folder, a leading `/` from the vault
   root, else resolved like a link; a web image over `https:`; nothing from a server path
   (`\\server\share`).

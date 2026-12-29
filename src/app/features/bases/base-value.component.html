@@ -37,6 +37,7 @@
     [value]="html"
     (opened)="opened.emit($event)"
     (openedUrl)="openedUrl.emit($event)"
+    (beside)="beside.emit()"
   />
 } @else {
   {{ cell.text }}

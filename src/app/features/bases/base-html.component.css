@@ -27,12 +27,15 @@
   color: var(--nixe-link-color);
 }
 
-/* In a card a click beside a link reaches the overlay that opens the note. */
+/* In a card a click beside a link opens the note (`BaseHtmlComponent.beside`). The box lies above the
+   overlay of the card, so that it scrolls, and takes over what the overlay does to text. */
 :host-context(app-base-cards) .html {
-  pointer-events: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-:host-context(app-base-cards) .html ::ng-deep a,
-:host-context(app-base-cards) .html ::ng-deep summary {
-  pointer-events: auto;
+/* These would keep the click for themselves. */
+:host-context(app-base-cards) .html ::ng-deep :is([type="checkbox"], audio, video) {
+  pointer-events: none;
 }

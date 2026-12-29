@@ -96,5 +96,12 @@ describe("BaseComponent formula cells", () => {
     await view.settle();
     expect(view.opener.urls).toEqual(["https://example.org"]);
     expect(view.tabs.openPreview).toHaveBeenCalledWith("/vault/books/Emma.md");
+    expect(view.tabs.openPreview).toHaveBeenCalledTimes(1);
+
+    // Beside a link the HTML is part of the card, which opens its note.
+    cell.querySelector("b")!.click();
+    await view.settle();
+    const opened = view.tabs.openPreview.mock.calls.map(([path]) => path);
+    expect(opened.slice(1)).toEqual(place === ".card dd" ? ["/vault/Row.md"] : []);
   });
 });

@@ -35,6 +35,8 @@ export class BaseHtmlComponent {
   @Output() readonly opened = new EventEmitter<string>();
   /** An address outside the app was chosen. */
   @Output() readonly openedUrl = new EventEmitter<string>();
+  /** A click on nothing that has an action of its own, as a link or the summary of details has. */
+  @Output() readonly beside = new EventEmitter<void>();
 
   protected readonly source = computed(() => this.shown().source);
   /** The file of the row, whose links and images these are; null without a vault. */
@@ -65,7 +67,11 @@ export class BaseHtmlComponent {
   /** A click or the middle button on a link: the webview never follows it itself. */
   protected follow(event: Event): void {
     const link = linkOf(event);
-    if (!link) return;
+    if (!link) {
+      if (event.type === "click" && !(event.target as Element).closest("summary"))
+        this.beside.emit();
+      return;
+    }
     event.preventDefault();
     // The live preview and the reading view would open the link as one of their note.
     event.stopPropagation();

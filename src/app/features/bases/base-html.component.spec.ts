@@ -147,4 +147,21 @@ describe("BaseHtmlComponent", () => {
     expect({ opened, urls }).toEqual({ opened: [], urls: [] });
     expect(press(el, el.querySelector("i")!)).toEqual({ followed: true, heard: true });
   });
+
+  it.each([
+    ["i", 0, 1],
+    ["i", 1, 0],
+    ["i", 2, 0],
+    ["a b", 0, 0],
+    ["summary b", 0, 0],
+    ["details p", 0, 1],
+  ])("tells of a click on %s with button %i: %i times", (selector, button, times) => {
+    const { fixture, el } = render(
+      `${link("https://example.com")}<i>text</i><details><summary><b>more</b></summary><p>x</p></details>`,
+    );
+    const beside = vi.fn();
+    fixture.componentInstance.beside.subscribe(beside);
+    press(el, el.querySelector(selector)!, button);
+    expect(beside).toHaveBeenCalledTimes(times);
+  });
 });

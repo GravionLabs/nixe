@@ -87,7 +87,7 @@
   text-align: left;
 }
 
-/* The whole card opens the note; the links of its values lie above. */
+/* The whole card opens the note; the links and the HTML of its values lie above. */
 .card-title::after {
   content: "";
   position: absolute;

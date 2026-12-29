@@ -53,6 +53,7 @@
                       [cell]="property.cell"
                       (opened)="opened.emit($event)"
                       (openedUrl)="openedUrl.emit($event)"
+                      (beside)="opened.emit(row.path)"
                     />
                   </dd>
                 </div>
