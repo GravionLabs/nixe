@@ -14,7 +14,8 @@ const MANIFEST = ["--manifest-path", `${DIR}/Cargo.toml`];
 const CRATE_EMBEDS =
   String.raw`src/app/core/export/export-core\.ts|src/app/features/links/links-base\.json` +
   String.raw`|docs/backend/tauri-commands\.md|docs/vault-git\.md|schemas/vault-(profile|config)\.schema\.json` +
-  String.raw`|skills/vault/vault-setup/assets/standard-roles\.json`;
+  String.raw`|skills/vault/vault-setup/assets/standard-roles\.json` +
+  String.raw`|fixtures/search-syntax\.json`;
 const CRATE_INPUT = new RegExp(`^(${DIR}/|(${CRATE_EMBEDS})$)`);
 
 function git(...args: string[]): string {

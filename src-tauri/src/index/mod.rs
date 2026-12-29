@@ -260,6 +260,8 @@ mod schema_tests;
 #[cfg(test)]
 mod snippet_tests;
 #[cfg(test)]
+mod syntax_tests;
+#[cfg(test)]
 mod tags_tests;
 #[cfg(test)]
 mod task_filter_tests;

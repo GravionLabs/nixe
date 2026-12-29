@@ -192,7 +192,9 @@ highlight file is indexed with
 its body only.
 
 A query is an expression (`index/query.rs`: all of, any of, not, and the leaves text term, `tag:`,
-`path:`, `file:` and `root:`). `index/query_eval.rs` answers each leaf with a set of note ids and
+`path:`, `file:` and `root:`). Parentheses nest groups in it, at most 64 deep;
+`src/app/core/index/search-query.ts` reads the same syntax in the frontend, and
+`fixtures/search-syntax.json` checks that both agree. `index/query_eval.rs` answers each leaf with a set of note ids and
 combines the sets; `index/search.rs` reads the set of one leaf from SQLite and ranks the notes found
 in one `bm25` statement over all terms that are not below a "not". A query that a note without any of
 its terms would satisfy finds nothing.
