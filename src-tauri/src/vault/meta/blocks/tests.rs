@@ -271,3 +271,60 @@ fn many_definitions_and_a_long_title_are_read_quickly() {
     assert_eq!(extract(&open).tags, ["x"]);
     assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
 }
+
+/// As above, the results are those of the reader.
+#[test]
+fn an_underlined_comment_line_is_a_heading_before_indented_code() {
+    for underline in ["===", "--"] {
+        for text in [
+            format!("%%c%%\n{underline}\n    #work"),
+            format!("> %%c%%\n> {underline}\n>     #work"),
+            format!("- %%c%%\n  {underline}\n      #work"),
+            format!("[a]: b\n%%c%%\n{underline}\n    #work"),
+            format!("%%c%%\nmore\n{underline}\n    #work"),
+            format!("%%\nnote\n%%\n{underline}\n    #work"),
+        ] {
+            assert!(extract(&text).tags.is_empty(), "{text}");
+        }
+    }
+}
+
+/// As above, the results are those of the reader.
+#[test]
+fn a_comment_line_without_an_underline_stays_a_comment() {
+    for text in [
+        "%%c%%\n#work",
+        "%%c%%\ntext #work",
+        "%%c%%\n\n===\n#work",
+        // The underline is not in the quote, so it is no underline of this line.
+        "> %%c%%\n===\n\n#work",
+        "> %%c%%\n---\n#work",
+    ] {
+        assert_eq!(extract(text).tags, ["work"], "{text}");
+    }
+}
+
+/// As above, the results are those of the reader.
+#[test]
+fn a_tag_in_an_underlined_comment_heading_or_behind_its_code_is_found() {
+    for underline in ["===", "--"] {
+        for text in [
+            format!("%%c%% #work\n{underline}"),
+            format!("%%c%%\n#work\n{underline}"),
+            format!("%%c%%\n{underline}\n#work"),
+            format!("%%c%%\n{underline}\n    code\n\n#work"),
+            format!("> %%c%%\n> {underline}\n>     code\n> #work"),
+        ] {
+            assert_eq!(extract(&text).tags, ["work"], "{text}");
+        }
+    }
+}
+
+#[test]
+fn many_comment_lines_are_read_quickly() {
+    let start = std::time::Instant::now();
+    let many = "%%c%%\n".repeat(20_000);
+    assert_eq!(extract(&format!("{many}#x\n\n===")).tags, ["x"]);
+    assert!(extract(&format!("{many}===\n    #x")).tags.is_empty());
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+}

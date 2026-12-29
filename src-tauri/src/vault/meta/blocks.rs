@@ -30,8 +30,10 @@ pub(super) enum Kind {
     Html,
     /// A row of a table: each cell is a text of its own that is no definition.
     Row,
-    /// It is empty, a rule, the underline of a heading or the line below the header of a table.
+    /// It is empty, a rule or the line below the header of a table.
     Ends,
+    /// The underline of a heading.
+    Underline,
     /// Fenced or indented code.
     Code,
     /// A line of a `%%comment%%` that no paragraph holds, so it is no Markdown.
@@ -73,6 +75,9 @@ pub(super) struct Blocks {
     in_comment: bool,
     /// The line before holds nothing but the marker of an item.
     empty_item: bool,
+    /// The next line that is empty or may underline a heading, as the number of lines below it,
+    /// and whether it may underline one; found once, so that many comment lines stay quick.
+    underline: Option<(usize, bool)>,
 }
 
 /// The block that a line may end.
@@ -169,7 +174,7 @@ impl Blocks {
             Open::Paragraph | Open::MaybeDefinition => {
                 let is_paragraph = matches!(open, Open::Paragraph);
                 if is_paragraph && is_in_item && !is_far && is_underline(content) {
-                    return Some(Kind::Ends);
+                    return Some(Kind::Underline);
                 }
                 let before = match is_paragraph {
                     true => Before::Paragraph,
@@ -277,7 +282,11 @@ impl Blocks {
             Kind::OpensHtml
         } else if is_heading(content) {
             Kind::Alone
-        } else if content.starts_with("%%") && trim(&mask(content, &mut false).plain).is_empty() {
+        } else if content.starts_with("%%")
+            && trim(&mask(content, &mut false).plain).is_empty()
+            // The reader tries the underlined heading before the comment block.
+            && !self.is_underlined(content, following, in_comment)
+        {
             self.in_comment = true;
             Kind::Ends
         } else {
@@ -287,6 +296,43 @@ impl Blocks {
             };
             Kind::Starts
         }
+    }
+
+    /// Whether the paragraph that would start with `content` ends in the underline of a heading.
+    fn is_underlined(&mut self, content: &str, following: &[&str], in_comment: bool) -> bool {
+        if !self.sees_underline(following) {
+            return false;
+        }
+        let mut ahead = self.clone();
+        ahead.open = Open::Paragraph;
+        let mut open = in_comment;
+        mask(content, &mut open);
+        for (n, line) in following.iter().enumerate() {
+            // As in `definition_lines`.
+            let below = following.get(n + 1..n + 2).unwrap_or_default();
+            let found = ahead.next(line, below, open);
+            if found.kind != Kind::Continues {
+                return found.kind == Kind::Underline;
+            }
+            mask(&line[found.end..], &mut open);
+        }
+        false
+    }
+
+    /// Whether a line that may underline a heading comes in `following` before an empty one.
+    fn sees_underline(&mut self, following: &[&str]) -> bool {
+        if let Some((below, is_one)) = self.underline {
+            if below < following.len() {
+                return is_one;
+            }
+        }
+        let found = following.iter().enumerate().find_map(|(n, line)| {
+            let content = trim(line.trim_start_matches([' ', '\t', '>']));
+            let is_one = is_underline(content);
+            (is_one || content.is_empty()).then_some((following.len() - n - 1, is_one))
+        });
+        self.underline = found.or(Some((0, false)));
+        found.is_some_and(|(_, is_one)| is_one)
     }
 
     /// The number of lines of the link definition that starts with `content`, 0 when it is none.

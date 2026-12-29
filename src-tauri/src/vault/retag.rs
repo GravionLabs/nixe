@@ -375,4 +375,6 @@ pub fn rename_tag(
 }
 
 #[cfg(test)]
+mod comment_tests;
+#[cfg(test)]
 mod tests;
