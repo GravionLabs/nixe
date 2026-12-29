@@ -32,6 +32,14 @@ export function searchOperators(): readonly SearchOperator[] {
       insert: "(",
       text: $localize`:@@search.operator.group:group terms in parentheses, for example (tea OR coffee) cake`,
     },
+    {
+      insert: "line:(",
+      text: $localize`:@@search.operator.line:notes with a line that holds all terms, for example line:(mix flour)`,
+    },
+    {
+      insert: "section:(",
+      text: $localize`:@@search.operator.section:notes with a section, from one heading to the next, that holds all terms`,
+    },
     { insert: '""', text: $localize`:@@search.operator.phrase:an exact phrase` },
     {
       insert: "[",

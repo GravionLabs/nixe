@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SearchExpr } from "./search-query";
-import { onlyExcludes, parseSearchQuery, tagOperator } from "./search-query";
+import { onlyExcludes, parseSearchQuery, searchTerms, tagOperator } from "./search-query";
 
 /** The expression of a query in short: `&(a |(b c))`, `-a`, `tag=x`. */
 const shape = (expr: SearchExpr): string => {
@@ -155,5 +155,26 @@ describe("property filters", () => {
     '"see [a] here"',
   ])("keeps %s as text", (query) => {
     expect(JSON.stringify(parseSearchQuery(query))).not.toContain("property");
+  });
+});
+
+describe("line: and section:", () => {
+  const terms = (query: string): string[] =>
+    searchTerms(parseSearchQuery(query).expr).map((t) => t.text);
+
+  it("asks for a term when a scope only excludes", () => {
+    expect(onlyExcludes("line:(-a)", false)).toBe(true);
+    expect(onlyExcludes("-line:(a)", false)).toBe(true);
+    expect(onlyExcludes("b line:(-a)", false)).toBe(false);
+  });
+
+  it("reads operands inside as text and closes an open group", () => {
+    expect(terms("section:(tag:x [a]) line:y")).toEqual(["tag:x", "[a]", "y"]);
+    expect(parseSearchQuery("line:(a tag:#t").tags).toEqual([]);
+    expect(parseSearchQuery('line:("a').closer).toBe('")');
+  });
+
+  it("stays a word before a blank or the end", () => {
+    expect(terms("line: two section:")).toEqual(["line:", "two", "section:"]);
   });
 });

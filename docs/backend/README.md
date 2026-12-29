@@ -191,13 +191,19 @@ fold case and diacritics like the tokenizer (`diacritics::fold_match`), so `uber
 highlight file is indexed with
 its body only.
 
-A query is an expression (`index/query.rs`: all of, any of, not, and the leaves text term, `tag:`,
-`path:`, `file:` and `root:`). Parentheses nest groups in it, at most 64 deep;
+A query is an expression (`index/query.rs`, its tokens in `index/query/tokens.rs`: all of, any of,
+not, and the leaves text term, `tag:`, `path:`, `file:`, `root:`, property filter and `line:` or
+`section:`, which hold an expression of text terms). Parentheses nest groups in it, at most 64 deep;
 `src/app/core/index/search-query.ts` reads the same syntax in the frontend, and
 `fixtures/search-syntax.json` checks that both agree. `index/query_eval.rs` answers each leaf with a set of note ids and
 combines the sets; `index/search.rs` reads the set of one leaf from SQLite and ranks the notes found
 in one `bm25` statement over all terms that are not below a "not". A query that a note without any of
 its terms would satisfy finds nothing.
+
+For `line:` and `section:` the index has neither lines nor sections: `index/search.rs` narrows the
+notes with FTS5 (what is excluded does not narrow), reads the text of those left and asks
+`index/text_match.rs`, which compares words as the tokenizer does. `vault/meta/sections.rs` cuts a
+note at its headings, and `index/snippets.rs` marks the lines of the hits.
 
 The
 schema version is `PRAGMA user_version`; a different version, or a file that is not a database,
