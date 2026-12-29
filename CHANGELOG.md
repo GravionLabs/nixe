@@ -5,6 +5,59 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.63.0] — 2026-12-29
+
+### Bug Fixes
+- **vault**: Keep indented code behind an underlined comment line from a tag rename (#2134)
+- **deps**: Raise domutils to 4.1.2 in the app and the site (#2184)
+- **ratchets**: No nested repetition in the date format pattern (#2191)
+
+
+### Features
+- **daily**: Weekly and monthly notes in the configuration and as nixe weekly and nixe monthly (#2118)
+- **health**: Weekly and monthly notes are no orphans (#2123)
+- **cli**: Nixe bases and nixe base print the bases and the rows of a view (#2122)
+- **daily**: Commands to open this week's and this month's note (#2124)
+- **index**: Counts of nested tags for the Tags view (#2120)
+- **mcp**: Read-only tools for the bases and the rows of a view (#2125)
+- **settings**: Weekly and monthly notes in the vault configuration form (#2126)
+- **tags**: Tags view with all tags as a tree and a click that searches (#2127)
+- **tags**: Sort and filter the Tags view (#2130)
+- **vault**: Take over the weekly and monthly settings of Periodic Notes (#2128)
+- **daily**: Go from a daily note to its week and month, and to the note before and after (#2129)
+- **mobile**: Tags section in the drawer of the phone (#2132)
+- **vault**: Rename a tag in every note as one operation (#2131)
+- **tags**: Rename a tag from its menu in the Tags view (#2157)
+- **bases**: The list functions filter, map and reduce (#2165)
+- **bases**: List view (#2168)
+- **search**: Parentheses group the terms of a search (#2166)
+- **bases**: Regular expressions in filters and formulas (#2167)
+- **bases**: Access to items of a list and fields of an object (#2170)
+- **search**: A newer search stops the running one, and none runs longer than 10 seconds (#2171)
+- **bases**: Random() in filters and formulas (#2169)
+- **search**: [property] and [property:value] filter by the frontmatter (#2173)
+- **bases**: Kanban view with one column per group (#2172)
+- **bases**: Html() shows sanitized HTML in a view (#2174)
+- **search**: Line: and section: find terms that stand together (#2175)
+- **bases**: Built-in summaries below the columns of a table (#2179)
+- **bases**: Image() shows an image in a view (#2178)
+- **search**: Task:, task-todo: and task-done: search the tasks (#2180)
+- **bases**: Choose the property a kanban board groups by (#2177)
+- **bases**: Summary formulas defined in the base (#2181)
+- **bases**: Move a card to another kanban column by dragging or from its menu (#2176)
+- **bases**: Icon() shows a Lucide icon in a view (#2183)
+- **search**: /regular expressions/ in the vault search (#2182)
+
+
+### Refactoring
+- **core**: Core uses the services for dialogs and opener (#2094)
+- **ui**: Features use the services for dialogs and opener (#2159)
+- **bases**: Make room in the core of the bases below the file-size limit (#2160)
+- **search**: The core reads a query as an expression and combines sets of notes (#2162)
+- **bases**: The table of a base is a component of its own (#2161)
+- **palette**: The overlay is the Helix command palette (#2163)
+
+
 ## [1.62.0] — 2026-12-28
 
 ### Bug Fixes
