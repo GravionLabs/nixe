@@ -5,6 +5,31 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.64.0] — 2026-12-30
+
+### Bug Fixes
+- **links**: A page that does not load and a download give no copy on Windows (#2195)
+- **deps**: Zbus 5.19.2 and zvariant 5.15.2 for RUSTSEC-2026-0740/0741 (#2201)
+- **ios**: Delete a token GitHub rejects and log where the token came from (#2197)
+- **test**: Name no token in the message of a no-token-logged assertion (#2205)
+
+
+### Documentation
+- **ios**: Name the 1Password item of the signing values (#2207)
+
+
+### Features
+- **links**: PDF and reader text of a saved link on Windows (#2194)
+- **links**: Screenshot of a saved link on Windows (#2196)
+- **git**: Copy the sign-in code to the clipboard before the browser opens (#2199)
+- **ios**: Share images into the inbox from the share sheet (#2203)
+- **ios**: Scan documents into the inbox (#2204)
+
+
+### Refactoring
+- **links**: Split links/render.rs to make room for Windows (#2192)
+
+
 ## [1.63.0] — 2026-12-29
 
 ### Bug Fixes
