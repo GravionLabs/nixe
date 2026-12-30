@@ -683,18 +683,21 @@ native host above.
 Android writes the same queue from its own share target
 ([android.md](android.md#share-to-nixe)); the entry format and the app's side below hold for both.
 
-On the iPhone, "Share → Nixe" in the share sheet of Safari or another app saves a link (#945).
+On the iPhone, "Share → Nixe" in the share sheet of Safari or another app saves a link (#945) or up
+to 20 images, which arrive shrunk in the inbox (#1398).
 Two processes take part: the share extension (`src-tauri/gen/apple/ShareExtension/`, bundle id
 `dev.nixe.app.share`) and the app. Both have the app group `group.dev.nixe.app` in their
 entitlements; the queue is the folder `share-queue/` in its container.
 
 - **Extension:** it takes the shared `http(s)` URL (a URL item, or a text that is one URL) and
   the title the sharing app gives (`attributedTitle`, else `attributedContentText`) and writes
-  one entry per URL as `<milliseconds>-<uuid>.json`, first under `.partial` and then renamed, so
+  one entry per URL as `<milliseconds>-<index>-<uuid>.json`, first under `.partial` and then renamed, so
   the app never reads half an entry. It shows no view and closes at once; the page is not
-  fetched there.
+  fetched there. A shared image (up to 20 per share, `NSExtensionActivationSupportsImageWithMaxCount`)
+  is copied as its file (`loadFileRepresentation`, never decoded: the extension has little memory)
+  to `<id>.image` and gets an `image` entry of version 2; an image over 50 MB is skipped.
 - **Entry, version 1:** `{"version": 1, "url": "…", "title": "…", "shared": "<RFC 3339>"}`;
-  `title` and `shared` may be missing. A link; the iOS extension writes only this.
+  `title` and `shared` may be missing. A link; the iOS extension writes it for links.
 - **Entry, version 2:** `{"version": 2, "kind": "…", …}`, for writers that share more than links.
   `shared` may be missing everywhere.
 
