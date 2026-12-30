@@ -1,5 +1,5 @@
 import { inject } from "@angular/core";
-import { isMobileOs } from "../appearance/appearance-core";
+import { detectPlatform, isMobileOs } from "../appearance/appearance-core";
 import { newLinkCommand } from "../links/new-link.command";
 import { PaletteService } from "./palette.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
@@ -108,6 +108,15 @@ export function fileCommands(): Command[] {
       title: $localize`:@@command.photoToInbox:Photo to inbox`,
       when: inVault,
       run: () => photoInbox.pick(),
+    },
+    {
+      id: "scan-to-inbox",
+      icon: "M5 3h10l4 4v14H5zM8 12h8M8 16h8M3 8V3h5M21 16v5h-5",
+      group: "File",
+      title: $localize`:@@command.scanDocument:Scan document`,
+      // The document camera of VisionKit (#1399).
+      when: () => inVault() && detectPlatform(navigator.userAgent) === "ios",
+      run: () => photoInbox.scan(),
     },
     newLinkCommand(newLink, linksView, inVault),
     ...linkCommands(linkActions),

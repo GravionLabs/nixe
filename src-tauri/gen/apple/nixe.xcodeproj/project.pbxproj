@@ -21,6 +21,7 @@
 		CEA4E49CA36798E2BFF1ED03 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 39BBF52A8CDD33BA652F7521 /* Security.framework */; };
 		F0417BB386A01D8D5AD9B758 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4AB1E487333129053D8CA980 /* Metal.framework */; };
 		FD5AE1B1D91CDC057386368A /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = E09EA952BEE548A05695131E /* main.mm */; };
+		CFF412B7DC2A657418CCB5BC /* DocumentScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F464D675504EBAC3555B995 /* DocumentScanner.swift */; };
 		A113F10FFB1358DA7BCA79D8 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C71CE3A2B9047F464D52E9D7 /* ShareViewController.swift */; };
 		09F6EC1A679596B814912EF7 /* ShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = DB8D90D737C87EFAAF5CA661 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5E0C1A7B93D24F6A8B1C4D01 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5E0C1A7B93D24F6A8B1C4D02 /* PrivacyInfo.xcprivacy */; };
@@ -76,6 +77,7 @@
 		B6080FBDAAEB21F871FA38D6 /* cli_install.rs */ = {isa = PBXFileReference; path = cli_install.rs; sourceTree = "<group>"; };
 		BE509CD5FE7458994CFE31A0 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		E09EA952BEE548A05695131E /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		2F464D675504EBAC3555B995 /* DocumentScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentScanner.swift; sourceTree = "<group>"; };
 		C71CE3A2B9047F464D52E9D7 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		7F77FD317F2826DFA8254009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		058763D25E8900EC3424A148 /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
@@ -117,6 +119,7 @@
 		27339D0C9ACB3F74BF1DA3CD /* nixe */ = {
 			isa = PBXGroup;
 			children = (
+				2F464D675504EBAC3555B995 /* DocumentScanner.swift */,
 				E09EA952BEE548A05695131E /* main.mm */,
 				2AC27159E349318B5C3BE0CF /* bindings */,
 			);
@@ -339,6 +342,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CFF412B7DC2A657418CCB5BC /* DocumentScanner.swift in Sources */,
 				FD5AE1B1D91CDC057386368A /* main.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

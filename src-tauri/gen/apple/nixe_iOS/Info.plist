@@ -19,7 +19,7 @@
 	<key>CFBundleVersion</key>
 	<string>0.1.0</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Nixe takes photos for the inbox of your vault.</string>
+	<string>Nixe takes photos and scans documents for the inbox of your vault.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Nixe connects to Git servers in your local network to sync your vault.</string>
 	<key>UIFileSharingEnabled</key>

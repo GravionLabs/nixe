@@ -168,6 +168,7 @@ desktop report_export_note
 resolve_conflict
 save_attachment
 save_to_inbox
+document_scanner::scan_document
 set_folder_role
 set_inbox_convert
 set_menu_shortcuts

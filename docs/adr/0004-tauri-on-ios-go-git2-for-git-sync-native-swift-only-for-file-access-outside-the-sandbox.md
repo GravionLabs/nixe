@@ -59,6 +59,11 @@ notes, iPad, sync conflicts on a device, background behavior, and Git over SSH.
    the iOS MVP: the MVP vault is a clone inside the container. Keychain access does not need
    Swift, and neither do Git, the index or the editor. The share sheet was not tested and stays
    open until M009 is planned.
+   Amendment of 2026-12-30 (#1399, owner decision): Swift is also used for an Apple UI that has
+   no Rust binding, when a hand-written `objc2` binding would leave its calls unchecked by any
+   compiler. The first is the document camera of VisionKit (`DocumentScanner.swift`, one C
+   function called from `document_scanner.rs`); the share extension (#945) is Swift as well. The
+   logic (names, saving, conversion) stays in the Rust core.
 5. **Follow-ups, not decided here:**
    - Sync today aborts a rebase on a conflict. ADR 0003 asks for conflict copies; that is a
      task of M003.

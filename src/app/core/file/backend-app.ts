@@ -4,7 +4,7 @@ import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { ScriptReason } from "../scripts/script-reason";
 import type { CssFile } from "../appearance/appearance-core";
 import type { Period } from "../daily/period-core";
-import type { DailyNotesConfig } from "./backend-vault";
+import type { Attached, DailyNotesConfig } from "./backend-vault";
 
 /** A declared input of an agent script. */
 export interface ScriptInput {
@@ -326,6 +326,8 @@ export const appBackend = {
   takePendingFile: () => invoke<string | null>("take_pending_file"),
   /** How many shared entries wait to be saved into a vault; 0 without a share queue. */
   shareQueuePending: () => invoke<number>("share_queue_pending"),
+  /** *Scan document* (#1399, iOS only): the saved pages, one per page; `null` when cancelled. */
+  scanDocument: () => invoke<Attached[] | null>("scan_document"),
   /**
    * The bytes of an `.epub` book (#486). The Rust side returns it only from the vault or from one
    * of `roots`, the roots of the open workspace, and refuses a book over its size limit.

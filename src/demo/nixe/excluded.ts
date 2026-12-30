@@ -58,6 +58,7 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   report_export_note: DISK,
   export_site: DISK,
   relocate_vault: "called on iOS only, where the demo does not run",
+  scan_document: "called on iOS only, where the demo does not run",
   "plugin:system-bars|setStyle": "called on Android only, where the demo does not run",
   android_release_check: "called on Android only, where the demo does not run",
   release_notes: NETWORK,
