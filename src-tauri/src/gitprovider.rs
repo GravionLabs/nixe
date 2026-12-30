@@ -14,6 +14,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 
 pub mod device;
@@ -29,6 +30,33 @@ pub const GITHUB_HOST: &str = "github.com";
 pub const GITHUB_CLIENT_ID: &str = "Ov23liTMtxWnxRevPpIj";
 /// Event with the one-time code of a running web login (payload: the code as string).
 pub const CODE_EVENT: &str = "git-provider-code";
+
+/// The payload of [`CODE_EVENT`]: the one-time code and whether it is on the clipboard (#2198).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct CodeShown {
+    pub code: String,
+    pub copied: bool,
+}
+
+/// Puts the code on the clipboard, then shows it. Called before the browser opens, so the user
+/// only pastes it there. A failed copy is logged without the code and shows the code as before.
+fn offer_code(
+    code: &str,
+    copy: impl FnOnce(&str) -> Result<(), String>,
+    show: &mut dyn FnMut(CodeShown),
+) {
+    let copied = match copy(code) {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn!("sign-in: the code could not be copied: {e}");
+            false
+        }
+    };
+    show(CodeShown {
+        code: code.to_owned(),
+        copied,
+    });
+}
 /// Error text of a login the user cancelled.
 pub const CANCELLED: &str = "cancelled";
 /// Error text when `gh` is not installed.
@@ -338,7 +366,7 @@ pub fn git_provider_available() -> bool {
 }
 
 /// Signs in to `host` through `gh`, or the device flow where `gh` is missing, and stores the token
-/// in the keychain. The one-time code of a web login comes as `CODE_EVENT`. Returns `taken-over` (the token of a signed-in `gh` was copied) or `logged-in`. Errors: `cancelled`, or a plain message.
+/// in the keychain. The one-time code of a web login goes to the clipboard and then comes as `CODE_EVENT` ([`CodeShown`]), before the browser opens. Returns `taken-over` (the token of a signed-in `gh` was copied) or `logged-in`. Errors: `cancelled`, or a plain message.
 #[tauri::command]
 pub async fn git_provider_login(
     app: AppHandle,
@@ -356,7 +384,14 @@ pub async fn git_provider_login(
             }
         });
         let mut emit = |code: &str| {
-            let _ = app.emit(CODE_EVENT, code.to_owned());
+            let copy = |code: &str| {
+                app.clipboard()
+                    .write_text(code.to_owned())
+                    .map_err(|e| e.to_string())
+            };
+            offer_code(code, copy, &mut |shown| {
+                let _ = app.emit(CODE_EVENT, shown);
+            });
         };
         sign_in(
             choose(&gh, &device),

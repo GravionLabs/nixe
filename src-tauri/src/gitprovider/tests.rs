@@ -286,3 +286,49 @@ fn the_code_is_found_in_the_gh_output() {
         None
     );
 }
+
+#[test]
+fn the_code_is_copied_before_it_is_shown() {
+    let steps = std::cell::RefCell::new(Vec::new());
+    offer_code(
+        "WXYZ-2198",
+        |code| {
+            steps.borrow_mut().push(format!("copy {code}"));
+            Ok(())
+        },
+        &mut |shown| steps.borrow_mut().push(format!("show {shown:?}")),
+    );
+    assert_eq!(
+        steps.into_inner(),
+        [
+            "copy WXYZ-2198".to_owned(),
+            format!(
+                "show {:?}",
+                CodeShown {
+                    code: "WXYZ-2198".into(),
+                    copied: true
+                }
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_failed_copy_still_shows_the_code_and_logs_no_code() {
+    crate::logging::capture::install();
+    let mut shown = None;
+    offer_code("QRST-2198", |_| Err("no pasteboard".into()), &mut |s| {
+        shown = Some(s)
+    });
+    assert_eq!(
+        shown,
+        Some(CodeShown {
+            code: "QRST-2198".into(),
+            copied: false
+        })
+    );
+    assert!(crate::logging::capture::contains(
+        "sign-in: the code could not be copied: no pasteboard"
+    ));
+    assert!(!crate::logging::capture::contains("QRST-2198"));
+}

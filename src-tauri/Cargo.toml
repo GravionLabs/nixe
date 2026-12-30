@@ -34,6 +34,8 @@ tauri-build = { version = "2", features = [] }
 # move to one. Raised by hand with the crates below that follow it (`.github/renovate.json5`).
 tauri = { version = "~2.13.1", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-opener = "2"
+# The sign-in code goes to the clipboard on every platform (#2198); the desktop also reads it.
+tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-dialog = "2"
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
@@ -88,7 +90,6 @@ rmcp = { version = "3.10", default-features = false, features = ["client", "tran
 tokio = { version = "1", features = ["rt", "macros", "process"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
-tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-global-shortcut = "2"
 # The trash of the system, for a deleted own vault profile (#1242).
 trash = "5.2"
