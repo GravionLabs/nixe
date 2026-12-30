@@ -7,13 +7,14 @@
 //! file, so the page has no IPC, and it has its own data store (a private session), so it shares
 //! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView
 //! (macOS) makes the screenshot with `takeSnapshot` and the PDF with the silent print of
-//! `pdf_print`; both also give the DOM of the page, for the reader text. The rest is not wired
-//! yet, a format that a platform cannot render is logged and skipped.
+//! `pdf_print`; WebView2 (Windows) makes the screenshot with the DevTools protocol and the PDF as
+//! macOS does. All
+//! three give the DOM of the page, for the reader text. A format that a platform cannot render
+//! is logged and skipped.
 //!
 //! A debug build can render one page from the command line, for `scripts/link-archive-e2e.mjs`
 //! ([`e2e`]).
 
-use crate::command_error::CommandError;
 use std::fmt;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -31,16 +32,18 @@ const VIEWPORT_HEIGHT: f64 = 800.0;
 const SETTLE: Duration = Duration::from_millis(1500);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(60);
-/// The screenshot of macOS cuts a higher page here, so the web view stays within what it can draw.
-#[cfg(any(target_os = "macos", test))]
+/// The screenshot of macOS and Windows cuts a higher page here, so the web view stays within what
+/// it can draw.
+#[cfg(any(target_os = "macos", windows, test))]
 const MAX_SNAPSHOT_HEIGHT: f64 = 16384.0;
 /// Time for the layout after the web view got the height of the page, also for images that load
 /// only when they come into view.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 const RELAYOUT: Duration = Duration::from_millis(1000);
-/// Where the window of a screenshot is on macOS: outside every screen. WKWebView draws no more
-/// than the first viewport of a hidden window, also after the view got the height of the page.
-#[cfg(target_os = "macos")]
+/// Where the window of a screenshot is on macOS and Windows: outside every screen. WKWebView
+/// draws no more than the first viewport of a hidden window, also after the view got the height of
+/// the page.
+#[cfg(any(target_os = "macos", windows))]
 const OFF_SCREEN: f64 = -30000.0;
 /// The label prefix of the render windows; no capability file names it.
 pub const WINDOW_PREFIX: &str = "link-render";
@@ -79,19 +82,13 @@ impl Format {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenderError {
-    /// The platform has no way to make this format (yet).
-    #[cfg_attr(
-        all(any(target_os = "linux", target_os = "macos"), not(test)),
-        expect(dead_code, reason = "both web views make both formats and the DOM")
-    )]
-    Unsupported(String),
     Failed(String),
 }
 
 impl fmt::Display for RenderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RenderError::Unsupported(m) | RenderError::Failed(m) => f.write_str(m),
+            RenderError::Failed(m) => f.write_str(m),
         }
     }
 }
@@ -120,7 +117,8 @@ impl AppRenderer {
         Self { app }
     }
 
-    /// `screenshot`: the window is for a screenshot, which on macOS needs it to be drawn.
+    /// `screenshot`: the window is for a screenshot, which on macOS and Windows needs it to be
+    /// drawn.
     fn load(&self, url: &str, screenshot: bool) -> Result<tauri::WebviewWindow, RenderError> {
         use std::sync::atomic::{AtomicU32, Ordering};
         static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -155,14 +153,29 @@ impl AppRenderer {
         } else {
             builder
         };
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
         let _ = screenshot;
+        #[cfg(windows)]
+        let (builder, download) = windows::cancel_downloads(builder);
         let window = builder
             .build()
             .map_err(|e| RenderError::Failed(e.to_string()))?;
+        // Not through the builder: it drops a position outside every screen on Windows.
+        #[cfg(windows)]
+        if screenshot {
+            if let Err(e) = self::windows::show_off_screen(&window) {
+                let _ = window.destroy();
+                return Err(e);
+            }
+        }
         match rx.recv_timeout(LOAD_TIMEOUT) {
             Ok(()) => {
                 std::thread::sleep(SETTLE);
+                #[cfg(windows)]
+                if let Err(e) = windows::check_loaded(&window, url, &download) {
+                    let _ = window.destroy();
+                    return Err(e);
+                }
                 Ok(window)
             }
             Err(_) => {
@@ -191,7 +204,7 @@ impl Renderer for AppRenderer {
             }
         };
         // The DOM first: a print can change the page.
-        let dom = dom.then(|| ask(&window, platform::capture_dom));
+        let dom = dom.then(|| capture_dom(&window));
         let files = formats
             .iter()
             .map(|format| (*format, capture(&window, *format)))
@@ -201,7 +214,14 @@ impl Renderer for AppRenderer {
     }
 }
 
+/// The HTML of the loaded page. Blocks, so it must not run on the main thread.
+#[cfg(not(windows))]
+fn capture_dom(window: &tauri::WebviewWindow) -> Result<String, RenderError> {
+    ask(window, platform::capture_dom)
+}
+
 /// One format of the loaded page. Blocks, so it must not run on the main thread.
+#[cfg(not(windows))]
 fn capture(window: &tauri::WebviewWindow, format: Format) -> Result<Vec<u8>, RenderError> {
     // Both take more than one step on macOS: the silent print of the export answers by itself and
     // prints into a file, the snapshot needs the height of the page first.
@@ -212,7 +232,7 @@ fn capture(window: &tauri::WebviewWindow, format: Format) -> Result<Vec<u8>, Ren
             Format::Pdf => printed_pdf(window),
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     {
         ask(window, move |webview, reply| {
             platform::capture(webview, format, reply)
@@ -237,7 +257,7 @@ fn ask<T: Send + 'static>(
 
 /// The height of the web view for the screenshot: the whole page, at least the viewport and at
 /// most [`MAX_SNAPSHOT_HEIGHT`].
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", windows, test))]
 fn snapshot_height(document: f64) -> f64 {
     document.ceil().clamp(VIEWPORT_HEIGHT, MAX_SNAPSHOT_HEIGHT)
 }
@@ -260,7 +280,7 @@ fn full_page_png(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> 
 }
 
 /// The A4 PDF of the page through a temporary file: the archive queue wants the bytes.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn printed_pdf(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -278,152 +298,15 @@ fn printed_pdf(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
 #[cfg(debug_assertions)]
 pub mod e2e;
 
-/// What the New Link dialog asks for; a blank description leaves the one of the page.
-fn link_request(
-    url: String,
-    tags: Vec<String>,
-    folder: Option<String>,
-    description: Option<String>,
-) -> super::ClipRequest {
-    super::ClipRequest {
-        url: url.trim().to_string(),
-        tags,
-        folder,
-        description: description
-            .map(|d| d.split_whitespace().collect::<Vec<_>>().join(" "))
-            .filter(|d| !d.is_empty()),
-        ..super::ClipRequest::default()
-    }
-}
-
-/// Saves the page of `url` as a link note (the New Link dialog) like `nixe clip` and returns as
-/// soon as the note is written; the copies of `links.archive` are made by the queue of the app
-/// (`links::queue`). A URL that is saved already gives that note (`created: false`); a page that
-/// cannot be fetched is saved with the URL (`fetchError`).
-#[tauri::command]
-pub async fn clip_link(
-    app: AppHandle,
-    root: String,
-    url: String,
-    tags: Vec<String>,
-    folder: Option<String>,
-    description: Option<String>,
-) -> Result<super::LinkSaved, CommandError> {
-    use tauri::Manager;
-    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    app.state::<crate::access::Access>()
-        .folder(std::path::Path::new(&root))?;
-    crate::command_error::blocking(move || {
-        let (mut saved, deferred) = super::save_link(
-            std::path::Path::new(&root),
-            &data_dir,
-            link_request(url, tags, folder, description),
-            &chrono::Local::now().fixed_offset(),
-            &super::fetch::fetch,
-        )
-        .map_err(|e| e.to_string())?;
-        super::queue::hand_over(&app, &mut saved, deferred);
-        Ok(saved)
-    })
-    .await
-}
-
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 type Reply = mpsc::Sender<Result<Vec<u8>, RenderError>>;
+#[cfg(not(windows))]
 type DomReply = mpsc::Sender<Result<String, RenderError>>;
 
 #[cfg(target_os = "linux")]
-mod platform {
-    use super::{DomReply, Format, RenderError, Reply};
-    use javascriptcore::ValueExt;
-    use webkit2gtk::{
-        PrintOperation, PrintOperationExt, SnapshotOptions, SnapshotRegion, WebViewExt,
-    };
-
-    /// Runs on the main thread: the HTML of the page as it stands now, after its scripts ran. The
-    /// script runs in the page, which has no IPC; the result comes back through WebKit.
-    pub fn capture_dom(webview: tauri::webview::PlatformWebview, reply: DomReply) {
-        webview.inner().evaluate_javascript(
-            "document.documentElement.outerHTML",
-            None,
-            None,
-            gtk::gio::Cancellable::NONE,
-            move |result| {
-                let _ = reply.send(
-                    result
-                        .map_err(|e| RenderError::Failed(e.to_string()))
-                        .and_then(|value| {
-                            value
-                                .is_string()
-                                .then(|| value.to_str().to_string())
-                                .ok_or_else(|| RenderError::Failed("the page has no DOM".into()))
-                        }),
-                );
-            },
-        );
-    }
-
-    /// Runs on the main thread; the answer comes through `reply` when WebKit is done.
-    pub fn capture(webview: tauri::webview::PlatformWebview, format: Format, reply: Reply) {
-        let view = webview.inner();
-        match format {
-            Format::Screenshot => view.snapshot(
-                SnapshotRegion::FullDocument,
-                SnapshotOptions::NONE,
-                gtk::gio::Cancellable::NONE,
-                move |result| {
-                    let _ = reply.send(
-                        result
-                            .map_err(|e| RenderError::Failed(e.to_string()))
-                            .and_then(png),
-                    );
-                },
-            ),
-            Format::Pdf => pdf(&view, reply),
-        }
-    }
-
-    fn png(surface: gtk::cairo::Surface) -> Result<Vec<u8>, RenderError> {
-        let failed = |e: String| RenderError::Failed(e);
-        let image = gtk::cairo::ImageSurface::try_from(surface)
-            .map_err(|_| failed("the snapshot is not an image".into()))?;
-        let mut bytes = Vec::new();
-        image
-            .write_to_png(&mut bytes)
-            .map_err(|e| failed(e.to_string()))?;
-        Ok(bytes)
-    }
-
-    /// WebKitGTK prints through GTK; the print settings name a file, no dialog opens.
-    fn pdf(view: &webkit2gtk::WebView, reply: Reply) {
-        let path = std::env::temp_dir().join(format!(
-            "nixe-render-{}-{:?}.pdf",
-            std::process::id(),
-            std::time::Instant::now()
-        ));
-        let path = path.to_string_lossy().replace(' ', "_");
-        let settings = gtk::PrintSettings::new();
-        // Without a printer WebKit takes the default printer of the system, and fails without one.
-        // The name of the printer of the file backend is translated by GTK.
-        settings.set_printer(&gtk::glib::dgettext(Some("gtk30"), "Print to File"));
-        settings.set("output-uri", Some(&format!("file://{path}")));
-        settings.set("output-file-format", Some("pdf"));
-        settings.set_paper_size(&gtk::PaperSize::new(Some("iso_a4")));
-        let operation = PrintOperation::new(view);
-        operation.set_print_settings(&settings);
-        let (done, failed) = (reply.clone(), reply);
-        let file = path.clone();
-        operation.connect_finished(move |_| {
-            let bytes = std::fs::read(&file).map_err(|e| RenderError::Failed(e.to_string()));
-            let _ = std::fs::remove_file(&file);
-            let _ = done.send(bytes);
-        });
-        operation.connect_failed(move |_, e| {
-            let _ = failed.send(Err(RenderError::Failed(e.to_string())));
-        });
-        operation.print();
-    }
-}
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
 
 #[cfg(target_os = "macos")]
 mod platform {
@@ -564,202 +447,17 @@ mod platform {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-mod platform {
-    use super::{DomReply, Format, RenderError, Reply};
+#[cfg(any(windows, test))]
+mod devtools;
 
-    pub fn capture_dom(_: tauri::webview::PlatformWebview, reply: DomReply) {
-        let _ = reply.send(Err(RenderError::Unsupported(
-            "the rendered page is not available on this platform yet".into(),
-        )));
-    }
-
-    /// Both formats of WebView2 (`CapturePreview`, `PrintToPdf`) are not wired yet: the format is
-    /// `unavailable` with this reason (`links::queue`).
-    pub fn capture(_: tauri::webview::PlatformWebview, format: Format, reply: Reply) {
-        let _ = reply.send(Err(RenderError::Unsupported(format!(
-            "{} is not available on this platform yet",
-            format.name()
-        ))));
-    }
-}
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "WebView2 is a COM API, the window styles are Win32"
+)]
+mod windows;
+#[cfg(windows)]
+use self::windows::{capture, capture_dom};
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::links::fetch::Page;
-    use crate::links::{ClipError, ClipRequest, LinkSaved};
-    use crate::test_dir::TestDir;
-
-    fn page(_: &str) -> Result<Page, String> {
-        Ok(Page {
-            bytes: br#"<html><head><title>Page title</title><meta name="description" content="Of the page"></head><body><p>Hello there, this is a page with some text.</p></body></html>"#.to_vec(),
-            content_type: Some("text/html".into()),
-        })
-    }
-
-    fn down(_: &str) -> Result<Page, String> {
-        Err("network unreachable".into())
-    }
-
-    fn save(
-        root: &std::path::Path,
-        request: ClipRequest,
-        fetcher: crate::links::fetch::Fetcher,
-    ) -> Result<LinkSaved, ClipError> {
-        let now = chrono::DateTime::parse_from_rfc3339("2026-11-29T09:30:00+01:00").unwrap();
-        let data = root.with_extension("data");
-        crate::links::save_link(root, &data, request, &now, fetcher).map(|(saved, _)| saved)
-    }
-
-    #[test]
-    fn the_dialog_saves_into_the_collection_with_its_tags_and_description() {
-        let root = TestDir::nested("nixe-newlink-", "vault");
-        let request = link_request(
-            " https://example.com/a ".into(),
-            vec!["#reading".into()],
-            Some("Links/Recipes".into()),
-            Some("My own\nwords".into()),
-        );
-        let saved = save(&root, request.clone(), &page).unwrap();
-        assert!(saved.created);
-        assert_eq!(saved.fetch_error, None);
-        assert!(saved.path.ends_with("/Links/Recipes/Page title.md"));
-        let text = std::fs::read_to_string(&saved.path).unwrap();
-        assert!(text.contains("https://example.com/a"), "{text}");
-        assert!(text.contains("reading"), "{text}");
-        assert!(text.contains("My own words"), "{text}");
-        assert!(!text.contains("Of the page"), "{text}");
-        assert!(text.contains("## Archive"), "{text}");
-
-        let again = save(&root, request, &page).unwrap();
-        assert!(!again.created);
-        assert_eq!(again.path, saved.path);
-    }
-
-    #[test]
-    fn a_blank_description_keeps_the_one_of_the_page() {
-        let root = TestDir::nested("nixe-newlink-", "vault");
-        let url = "https://example.com/b".to_string();
-        let request = link_request(url, Vec::new(), None, Some("  ".into()));
-        let saved = save(&root, request, &page).unwrap();
-        let text = std::fs::read_to_string(&saved.path).unwrap();
-        assert!(text.contains("Of the page"), "{text}");
-    }
-
-    #[test]
-    fn without_network_the_note_holds_the_url_and_no_reader_text() {
-        let root = TestDir::nested("nixe-newlink-", "vault");
-        std::fs::create_dir_all(root.join(".nixe")).unwrap();
-        let config = r#"{"links":{"archive":["html"]}}"#;
-        std::fs::write(root.join(".nixe/config.json"), config).unwrap();
-        let url = "https://example.com/c".to_string();
-        let request = link_request(url, vec!["later".into()], None, None);
-        let saved = save(&root, request, &down).unwrap();
-        assert!(saved.created);
-        assert_eq!(saved.fetch_error.as_deref(), Some("network unreachable"));
-        let text = std::fs::read_to_string(&saved.path).unwrap();
-        assert!(text.contains("https://example.com/c"), "{text}");
-        assert!(text.contains("later"), "{text}");
-        assert!(!text.contains("## Archive"), "{text}");
-        assert!(!root.join("Links/.archive").exists());
-    }
-
-    #[test]
-    fn an_invalid_url_is_an_error_and_writes_nothing() {
-        let root = TestDir::nested("nixe-newlink-", "vault");
-        let url = "file:///etc/passwd".to_string();
-        let request = link_request(url, Vec::new(), None, None);
-        let error = save(&root, request, &page).unwrap_err();
-        assert!(matches!(error, ClipError::Url(_)));
-        assert!(!root.join("Links").exists());
-    }
-
-    /// Answers every render with the same result.
-    #[cfg(debug_assertions)]
-    struct Fixed(Result<Vec<u8>, RenderError>);
-
-    #[cfg(debug_assertions)]
-    impl Renderer for Fixed {
-        fn render(&self, _: &str, formats: &[Format], dom: bool) -> Rendered {
-            let html = self.0.clone().map(|_| "<html></html>".to_string());
-            Rendered {
-                files: formats.iter().map(|f| (*f, self.0.clone())).collect(),
-                dom: dom.then_some(html),
-            }
-        }
-    }
-
-    #[cfg(debug_assertions)]
-    #[test]
-    fn the_command_line_render_needs_the_url_and_the_folder() {
-        let value = |v: &str| Some(std::ffi::OsString::from(v));
-        let request = e2e::Request::new(value("http://127.0.0.1:1/"), value("out")).unwrap();
-        assert_eq!(request.url, "http://127.0.0.1:1/");
-        assert_eq!(request.out, std::path::PathBuf::from("out"));
-        assert_eq!(e2e::Request::new(value("http://x/"), None), None);
-        assert_eq!(e2e::Request::new(None, value("out")), None);
-        assert_eq!(e2e::Request::new(value(""), value("out")), None);
-        assert_eq!(e2e::Request::new(value("http://x/"), value("")), None);
-    }
-
-    #[cfg(debug_assertions)]
-    #[test]
-    fn the_command_line_render_writes_the_files_of_both_renders() {
-        let dir = TestDir::new("nixe-render-e2e-");
-        let out = dir.join("out");
-        e2e::write(&Fixed(Ok(b"%PDF-x".to_vec())), "http://x/", &out).unwrap();
-        for name in ["page", "page-2"] {
-            for format in e2e::FORMATS {
-                let file = out.join(format!("{name}.{}", format.extension()));
-                assert_eq!(std::fs::read(file).unwrap(), b"%PDF-x");
-            }
-            let dom = std::fs::read_to_string(out.join(format!("{name}.html"))).unwrap();
-            assert_eq!(dom, "<html></html>");
-        }
-        let failed = Fixed(Err(RenderError::Failed("no page".into())));
-        let error = e2e::write(&failed, "http://x/", &dir.join("none")).unwrap_err();
-        let first = e2e::FORMATS[0].name();
-        assert_eq!(error, format!("{first}: no page"));
-    }
-
-    #[test]
-    fn the_settings_name_their_formats() {
-        assert_eq!(Format::from_setting("screenshot"), Some(Format::Screenshot));
-        assert_eq!(Format::from_setting("pdf"), Some(Format::Pdf));
-        assert_eq!(Format::from_setting("html"), None);
-        assert_eq!(Format::Screenshot.extension(), "png");
-        assert_eq!(Format::Pdf.extension(), "pdf");
-    }
-
-    #[test]
-    fn the_snapshot_covers_the_page_up_to_its_limit() {
-        assert_eq!(snapshot_height(3000.0), 3000.0);
-        assert_eq!(snapshot_height(3000.2), 3001.0);
-        assert_eq!(snapshot_height(120.0), VIEWPORT_HEIGHT);
-        assert_eq!(snapshot_height(100_000.0), 16384.0);
-    }
-
-    /// The render window has no IPC: no capability file may name its label (#461).
-    #[test]
-    fn no_capability_reaches_the_render_windows() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
-        let mut seen = 0;
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
-            let json: serde_json::Value = serde_json::from_str(&text).unwrap();
-            seen += 1;
-            assert!(json.get("webviews").is_none(), "{text}");
-            for window in json["windows"].as_array().into_iter().flatten() {
-                let pattern = window.as_str().unwrap();
-                let label = format!("{WINDOW_PREFIX}-0");
-                let hit = match pattern.strip_suffix('*') {
-                    Some(prefix) => label.starts_with(prefix),
-                    None => pattern == label,
-                };
-                assert!(!hit, "{pattern} reaches the render window");
-            }
-        }
-        assert!(seen > 0);
-    }
-}
+mod tests;

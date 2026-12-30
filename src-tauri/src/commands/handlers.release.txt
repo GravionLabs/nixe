@@ -29,7 +29,7 @@ desktop links::batch::move_links_batch
 desktop links::batch::trash_links_batch
 desktop links::batch::restore_links_batch
 desktop links::queue::link_archive_states
-desktop links::render::clip_link
+desktop links::clip_command::clip_link
 desktop links::queue::archive_link_again
 desktop print_export_pdf
 desktop scripts::script_run
@@ -168,6 +168,7 @@ desktop report_export_note
 resolve_conflict
 save_attachment
 save_to_inbox
+document_scanner::scan_document
 set_folder_role
 set_inbox_convert
 set_menu_shortcuts

@@ -2,6 +2,11 @@ use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 fn main() {
+    // The C function of `DocumentScanner.swift` (#1399) is in the app target, so only the app
+    // resolves it: an iOS artifact linked here (the cdylib) may leave it undefined.
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("ios") {
+        println!("cargo:rustc-link-arg=-Wl,-U,_nixe_scan_document");
+    }
     embed_profiles();
     embed_skill_names();
     // The ACL of the app-internal plugin of the system bars (#1533): the permission of its one

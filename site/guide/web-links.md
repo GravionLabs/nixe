@@ -152,8 +152,8 @@ A page can change or go offline. Nixe can keep a copy of it next to the note:
 | Copy | What it is | Made by |
 |---|---|---|
 | `html` | The page as one file, with its pictures | The app and `nixe clip` |
-| `screenshot` | A picture of the whole page | The app on macOS and Linux |
-| `pdf` | The page as a PDF | The app on macOS and Linux |
+| `screenshot` | A picture of the whole page | The app on macOS, Linux and Windows |
+| `pdf` | The page as a PDF | The app on macOS, Linux and Windows |
 
 Copies are off at first. To turn them on:
 
@@ -191,4 +191,4 @@ To take them out, run **Export links as bookmarks…** and import the file into 
 | A badge is struck through | That copy could not be made. Its tooltip says why |
 | A badge has a spinner | The copy is still being made |
 | A click on a badge says the file is missing | The copy was made on another computer. Run **Archive again** |
-| The page has no reader text | The page builds its text with scripts. On macOS and Linux the app tries again from the shown page (up to 5 MB); otherwise open the original |
+| The page has no reader text | The page builds its text with scripts. The desktop app tries again from the shown page (up to 5 MB); otherwise open the original |

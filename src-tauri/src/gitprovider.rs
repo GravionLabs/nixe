@@ -14,6 +14,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 
 pub mod device;
@@ -29,6 +30,33 @@ pub const GITHUB_HOST: &str = "github.com";
 pub const GITHUB_CLIENT_ID: &str = "Ov23liTMtxWnxRevPpIj";
 /// Event with the one-time code of a running web login (payload: the code as string).
 pub const CODE_EVENT: &str = "git-provider-code";
+
+/// The payload of [`CODE_EVENT`]: the one-time code and whether it is on the clipboard (#2198).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct CodeShown {
+    pub code: String,
+    pub copied: bool,
+}
+
+/// Puts the code on the clipboard, then shows it. Called before the browser opens, so the user
+/// only pastes it there. A failed copy is logged without the code and shows the code as before.
+fn offer_code(
+    code: &str,
+    copy: impl FnOnce(&str) -> Result<(), String>,
+    show: &mut dyn FnMut(CodeShown),
+) {
+    let copied = match copy(code) {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn!("sign-in: the code could not be copied: {e}");
+            false
+        }
+    };
+    show(CodeShown {
+        code: code.to_owned(),
+        copied,
+    });
+}
 /// Error text of a login the user cancelled.
 pub const CANCELLED: &str = "cancelled";
 /// Error text when `gh` is not installed.
@@ -314,6 +342,10 @@ fn sign_in_steps(
         }
     };
     tokens.store.set(host, &token)?;
+    // A sign-in whose token cannot be read back is no success (#1492): the next sync would fail.
+    if tokens.store.get(host)?.as_deref() != Some(token.as_str()) {
+        return Err(format!("the token for {host} was not stored"));
+    }
     Ok(outcome)
 }
 
@@ -334,7 +366,7 @@ pub fn git_provider_available() -> bool {
 }
 
 /// Signs in to `host` through `gh`, or the device flow where `gh` is missing, and stores the token
-/// in the keychain. The one-time code of a web login comes as `CODE_EVENT`. Returns `taken-over` (the token of a signed-in `gh` was copied) or `logged-in`. Errors: `cancelled`, or a plain message.
+/// in the keychain. The one-time code of a web login goes to the clipboard and then comes as `CODE_EVENT` ([`CodeShown`]), before the browser opens. Returns `taken-over` (the token of a signed-in `gh` was copied) or `logged-in`. Errors: `cancelled`, or a plain message.
 #[tauri::command]
 pub async fn git_provider_login(
     app: AppHandle,
@@ -352,7 +384,14 @@ pub async fn git_provider_login(
             }
         });
         let mut emit = |code: &str| {
-            let _ = app.emit(CODE_EVENT, code.to_owned());
+            let copy = |code: &str| {
+                app.clipboard()
+                    .write_text(code.to_owned())
+                    .map_err(|e| e.to_string())
+            };
+            offer_code(code, copy, &mut |shown| {
+                let _ = app.emit(CODE_EVENT, shown);
+            });
         };
         sign_in(
             choose(&gh, &device),
@@ -371,272 +410,4 @@ pub fn git_provider_cancel() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::credentials::{MemoryStore, TokenStore};
-    use std::cell::{Cell, RefCell};
-
-    /// github.com only.
-    fn sign_in_with(
-        provider: &dyn GitProvider,
-        store: &dyn TokenStore,
-        on_code: &mut dyn FnMut(&str),
-        cancel: &AtomicBool,
-    ) -> Result<SignInOutcome, String> {
-        let hosts = &Hosts::default();
-        sign_in(provider, Tokens { hosts, store }, on_code, cancel)
-    }
-
-    struct Fake {
-        installed: bool,
-        token: RefCell<Option<String>>,
-        /// What a login does: set the token, or fail with this text.
-        login: Result<&'static str, &'static str>,
-        logins: Cell<u32>,
-    }
-
-    impl Fake {
-        fn new(
-            installed: bool,
-            token: Option<&str>,
-            login: Result<&'static str, &'static str>,
-        ) -> Self {
-            Self {
-                installed,
-                token: RefCell::new(token.map(str::to_owned)),
-                login,
-                logins: Cell::new(0),
-            }
-        }
-    }
-
-    impl GhRunner for &Fake {
-        fn available(&self) -> bool {
-            self.installed
-        }
-        fn auth_token(&self, _host: &str) -> Option<String> {
-            self.token.borrow().clone()
-        }
-        fn auth_login(
-            &self,
-            _host: &str,
-            on_code: &mut dyn FnMut(&str),
-            _cancel: &AtomicBool,
-        ) -> Result<(), String> {
-            self.logins.set(self.logins.get() + 1);
-            on_code("ABCD-1234");
-            match self.login {
-                Ok(t) => {
-                    *self.token.borrow_mut() = Some(t.to_owned());
-                    Ok(())
-                }
-                Err(e) => Err(e.to_owned()),
-            }
-        }
-    }
-
-    fn run(fake: &Fake, store: &MemoryStore) -> (Result<SignInOutcome, String>, Vec<String>) {
-        let provider = GitHubCli::new("github.com", fake);
-        let mut codes = Vec::new();
-        let result = sign_in_with(
-            &provider,
-            store,
-            &mut |c| codes.push(c.to_owned()),
-            &AtomicBool::new(false),
-        );
-        (result, codes)
-    }
-
-    #[test]
-    fn a_signed_in_gh_gives_its_token_without_a_login() {
-        let fake = Fake::new(true, Some("tok"), Err("unused"));
-        let store = MemoryStore::default();
-        let (result, codes) = run(&fake, &store);
-        assert_eq!(result, Ok(SignInOutcome::TakenOver));
-        assert!(codes.is_empty());
-        assert_eq!(fake.logins.get(), 0);
-        assert_eq!(store.get("github.com").unwrap().as_deref(), Some("tok"));
-    }
-
-    #[test]
-    fn a_signed_out_gh_runs_the_login_and_shows_the_code() {
-        let fake = Fake::new(true, None, Ok("fresh"));
-        let store = MemoryStore::default();
-        let (result, codes) = run(&fake, &store);
-        assert_eq!(result, Ok(SignInOutcome::LoggedIn));
-        assert_eq!(codes, vec!["ABCD-1234"]);
-        assert_eq!(store.get("github.com").unwrap().as_deref(), Some("fresh"));
-    }
-
-    #[test]
-    fn the_outcome_is_serialized_as_its_kebab_case_name() {
-        assert_eq!(
-            serde_json::to_string(&SignInOutcome::TakenOver).unwrap(),
-            "\"taken-over\""
-        );
-        assert_eq!(
-            serde_json::to_string(&SignInOutcome::LoggedIn).unwrap(),
-            "\"logged-in\""
-        );
-    }
-
-    #[test]
-    fn a_cancelled_login_stores_nothing() {
-        let fake = Fake::new(true, None, Err(CANCELLED));
-        let store = MemoryStore::default();
-        let (result, _) = run(&fake, &store);
-        assert_eq!(result, Err("cancelled".to_owned()));
-        assert_eq!(store.get("github.com").unwrap(), None);
-    }
-
-    #[test]
-    fn a_login_that_ends_without_a_token_stores_nothing() {
-        struct NoToken;
-        impl GhRunner for NoToken {
-            fn available(&self) -> bool {
-                true
-            }
-            fn auth_token(&self, _: &str) -> Option<String> {
-                None
-            }
-            fn auth_login(
-                &self,
-                _: &str,
-                _: &mut dyn FnMut(&str),
-                _: &AtomicBool,
-            ) -> Result<(), String> {
-                Ok(())
-            }
-        }
-        let store = MemoryStore::default();
-        let provider = GitHubCli::new("github.com", NoToken);
-        let result = sign_in_with(&provider, &store, &mut |_| {}, &AtomicBool::new(false));
-        assert!(result.is_err());
-        assert_eq!(store.get("github.com").unwrap(), None);
-    }
-
-    #[test]
-    fn a_missing_gh_explains_how_to_install_it() {
-        let fake = Fake::new(false, None, Err("unused"));
-        let store = MemoryStore::default();
-        let (result, _) = run(&fake, &store);
-        let message = result.unwrap_err();
-        assert!(message.contains("https://cli.github.com"));
-        assert_eq!(fake.logins.get(), 0);
-        assert_eq!(store.get("github.com").unwrap(), None);
-    }
-
-    #[test]
-    fn the_sign_in_logs_its_steps_and_never_the_token() {
-        crate::logging::capture::install();
-        let fake = Fake::new(true, Some("tok-t410-taken"), Err("unused"));
-        let store = MemoryStore::default();
-        run(&fake, &store).0.unwrap();
-        assert!(crate::logging::capture::contains(
-            "sign-in: github-cli is used"
-        ));
-        assert!(crate::logging::capture::contains(
-            "token of github-cli taken over"
-        ));
-        assert!(crate::logging::capture::contains(
-            "token stored for github.com"
-        ));
-
-        let fake = Fake::new(true, None, Ok("tok-t410-login"));
-        run(&fake, &MemoryStore::default()).0.unwrap();
-        assert!(crate::logging::capture::contains("web login started"));
-
-        let fake = Fake::new(true, None, Err("the GitHub CLI sign-in failed"));
-        run(&fake, &MemoryStore::default()).0.unwrap_err();
-        assert!(crate::logging::capture::contains(
-            "sign-in: failed for github.com: the GitHub CLI sign-in failed"
-        ));
-
-        let cancel = AtomicBool::new(true);
-        let fake = Fake::new(true, None, Ok("tok-t410-x"));
-        let provider = GitHubCli::new("github.com", &fake);
-        sign_in_with(&provider, &MemoryStore::default(), &mut |_| {}, &cancel).unwrap_err();
-        assert!(crate::logging::capture::contains("sign-in: cancelled"));
-
-        run(
-            &Fake::new(false, None, Err("unused")),
-            &MemoryStore::default(),
-        )
-        .0
-        .unwrap_err();
-        assert!(crate::logging::capture::contains("sign-in: failed"));
-
-        for secret in ["tok-t410-taken", "tok-t410-login", "tok-t410-x"] {
-            assert!(
-                !crate::logging::capture::contains(secret),
-                "{secret} was logged"
-            );
-        }
-    }
-
-    #[test]
-    fn the_token_is_not_in_an_error_text() {
-        let fake = Fake::new(true, Some("s3cret"), Err("unused"));
-        struct Failing;
-        impl TokenStore for Failing {
-            fn get(&self, _: &str) -> Result<Option<String>, String> {
-                Ok(None)
-            }
-            fn set(&self, _: &str, _: &str) -> Result<(), String> {
-                Err("keychain locked".into())
-            }
-            fn delete(&self, _: &str) -> Result<(), String> {
-                Ok(())
-            }
-        }
-        let provider = GitHubCli::new("github.com", &fake);
-        let err =
-            sign_in_with(&provider, &Failing, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
-        assert!(!err.contains("s3cret"));
-    }
-
-    #[test]
-    fn an_unconfigured_host_is_refused_and_a_configured_one_works() {
-        let fake = Fake::new(true, Some("tok"), Err("unused"));
-        let store = MemoryStore::default();
-        let provider = GitHubCli::new("ghe.example.com", &fake);
-        let sign_in_to = |hosts: &Hosts| {
-            let store = &store;
-            let tokens = Tokens { hosts, store };
-            sign_in(&provider, tokens, &mut |_| {}, &AtomicBool::new(false))
-        };
-        assert_eq!(
-            sign_in_to(&Hosts::default()),
-            Err("this host is not configured".into())
-        );
-        assert_eq!(store.get("ghe.example.com").unwrap(), None);
-        assert_eq!(
-            sign_in_to(&Hosts::new(&["GHE.example.com".into()], "")),
-            Ok(SignInOutcome::TakenOver)
-        );
-        assert_eq!(
-            store.get("ghe.example.com").unwrap().as_deref(),
-            Some("tok")
-        );
-    }
-
-    #[test]
-    fn the_provider_names_itself_and_its_host() {
-        let fake = Fake::new(true, None, Err("unused"));
-        let provider = GitHubCli::new("github.com", &fake);
-        assert_eq!(provider.id(), "github-cli");
-        assert_eq!(provider.host(), "github.com");
-    }
-
-    #[test]
-    fn the_code_is_found_in_the_gh_output() {
-        assert_eq!(
-            find_code("! First copy your one-time code: 1A2B-3C4D").as_deref(),
-            Some("1A2B-3C4D")
-        );
-        assert_eq!(
-            find_code("Press Enter to open github.com in your browser..."),
-            None
-        );
-    }
-}
+mod tests;

@@ -46,6 +46,7 @@ export class PhotoInboxComponent {
   constructor() {
     const host = this.host;
     // On iOS the picker offers the camera and the photo library.
+    const detachScanner = this.photoInbox.attachScanner(() => void this.scanDocument());
     const detach = this.photoInbox.attach(() => {
       if (detectPlatform(navigator.userAgent) !== "android") return this.input()?.click();
       // The sheet would open over the drawer the command can come from.
@@ -58,6 +59,7 @@ export class PhotoInboxComponent {
     host.addEventListener("change", rejected, { capture: true });
     inject(DestroyRef).onDestroy(() => {
       detach();
+      detachScanner();
       host.removeEventListener("change", rejected, { capture: true });
     });
   }
@@ -105,14 +107,45 @@ export class PhotoInboxComponent {
         );
       }
     }
-    if (saved.length === 0) return;
-    for (const warning of collectAttached(saved).warnings) this.failed.emit(warning);
     const count = saved.length;
-    this.warned.emit(
+    await this.report(
+      saved,
       pluralForm(count) === "one"
         ? $localize`:@@mobile.photo.saved.one:${count}:count: photo saved to the inbox`
         : $localize`:@@mobile.photo.saved.other:${count}:count: photos saved to the inbox`,
     );
+  }
+
+  /**
+   * Scans pages with the document camera of iOS into the inbox (#1399), one image per page, and says how
+   * many arrived. A cancel says nothing; a failure says why.
+   */
+  protected async scanDocument(): Promise<void> {
+    this.drawer.close();
+    let saved: Attached[] | null;
+    try {
+      saved = await backend.scanDocument();
+    } catch (err) {
+      this.failed.emit(
+        $localize`:@@mobile.scan.failed:The scan was not saved: ${commandErrorMessage(err)}:reason:`,
+      );
+      return;
+    }
+    if (saved === null) return;
+    const count = saved.length;
+    await this.report(
+      saved,
+      pluralForm(count) === "one"
+        ? $localize`:@@mobile.scan.saved.one:${count}:count: page saved to the inbox`
+        : $localize`:@@mobile.scan.saved.other:${count}:count: pages saved to the inbox`,
+    );
+  }
+
+  /** Names the files that were not shrunk, says what arrived and shows them in the tree. */
+  private async report(saved: Attached[], message: string): Promise<void> {
+    if (saved.length === 0) return;
+    for (const warning of collectAttached(saved).warnings) this.failed.emit(warning);
+    this.warned.emit(message);
     await this.workspace.reloadTree().catch(() => undefined);
   }
 }

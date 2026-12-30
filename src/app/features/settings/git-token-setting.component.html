@@ -76,10 +76,20 @@
       </div>
       @if (gh.busy()) {
         <p class="notice">
-          @if (gh.code(); as code) {
-            <ng-container i18n="@@settings.token.code"
-              >Enter this code in the browser: <strong>{{ code }}</strong></ng-container
-            >
+          @if (gh.code(); as shown) {
+            @if (shown.copied) {
+              <ng-container
+                i18n="
+                  Shown during the GitHub sign-in; the code is on the
+                  clipboard@@settings.token.copied"
+                >The code is copied: paste it in the browser:
+                <strong>{{ shown.code }}</strong></ng-container
+              >
+            } @else {
+              <ng-container i18n="@@settings.token.code"
+                >Enter this code in the browser: <strong>{{ shown.code }}</strong></ng-container
+              >
+            }
           } @else {
             <ng-container i18n="@@settings.token.waiting">Waiting for GitHub…</ng-container>
           }

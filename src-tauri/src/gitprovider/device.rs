@@ -529,7 +529,7 @@ mod tests {
         for secret in ["tok-t354", "dev-t354", "WXYZ-0354", GITHUB_CLIENT_ID] {
             assert!(
                 !crate::logging::capture::contains(secret),
-                "{secret} was logged"
+                "a secret was logged (the message names none, for CodeQL)"
             );
         }
     }

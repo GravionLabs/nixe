@@ -67,8 +67,16 @@ included, stay out of the tree. A tap on an image opens it in an image tab
 ([frontend](frontend/README.md#inbox-images-and-the-image-tab)). A hidden-file pattern of the user that
 matches the folder name or an image name still applies.
 
-Code: `attachments::save_to_inbox` (command `save_to_inbox`),
-`PhotoInboxComponent` (the file input and the Android sheet, always in the app) and `PhotoInboxService` (what the command calls).
+On iOS the command *Scan document* (`scan-to-inbox`, in a vault: the palette and the *Inbox* group of the
+drawer of the phone layout; #1399) opens the document camera of iOS, which finds the edges of a page and
+straightens it. Each scanned page goes into the inbox like a photo, as `Scan YYYYMMDDHHmmss – Seite 01.jpg`
+(`Page` outside a German vault, as for a scanned PDF): handed over losslessly and converted once
+([ios.md](ios.md#document-scanner)). A toast says how many pages arrived; a cancel writes nothing and
+says nothing, a failure is shown and writes nothing.
+
+Code: `attachments::save_to_inbox` (command `save_to_inbox`), `document_scanner` (command
+`scan_document`), `PhotoInboxComponent` (the file input, the Android sheet and the scan, always in the
+app) and `PhotoInboxService` (what the commands call).
 
 ## Shared text and images
 

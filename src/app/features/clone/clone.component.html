@@ -99,10 +99,21 @@
           @if (git.ghSigningIn()) {
             <div class="gh actions">
               <span>
-                @if (git.ghCode(); as code) {
-                  <ng-container i18n="@@clone.gh.code"
-                    >Enter this code in the browser: <strong>{{ code }}</strong></ng-container
-                  >
+                @if (git.ghCode(); as shown) {
+                  @if (shown.copied) {
+                    <ng-container
+                      i18n="
+                        Shown during the GitHub sign-in; the code is on the
+                        clipboard@@clone.gh.copied"
+                      >The code is copied: paste it in the browser:
+                      <strong>{{ shown.code }}</strong></ng-container
+                    >
+                  } @else {
+                    <ng-container i18n="@@clone.gh.code"
+                      >Enter this code in the browser:
+                      <strong>{{ shown.code }}</strong></ng-container
+                    >
+                  }
                 } @else {
                   <ng-container i18n="@@clone.gh.waiting">Waiting for GitHub…</ng-container>
                 }

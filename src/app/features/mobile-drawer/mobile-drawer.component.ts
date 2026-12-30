@@ -18,7 +18,7 @@ import {
 } from "@gravionlabs/helix-app";
 import { HxListRow, HxSelectButton, HxSelectButtonOption } from "@gravionlabs/helix-ui";
 
-import { isMobileOs } from "../../core/appearance/appearance-core";
+import { detectPlatform, isMobileOs } from "../../core/appearance/appearance-core";
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
@@ -105,6 +105,8 @@ export class MobileDrawerComponent {
 
   /** False on iOS and Android, which have no folder picker. */
   protected readonly picksFolder = !isMobileOs();
+  /** The document camera of *Scan document* exists on iOS only (#1399). */
+  protected readonly scans = detectPlatform(navigator.userAgent) === "ios";
 
   protected readonly savedText = $localize`:@@app.saved:Saved`;
 

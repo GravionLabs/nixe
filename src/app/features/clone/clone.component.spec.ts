@@ -17,7 +17,11 @@ import { CloneComponent } from "./clone.component";
 function render(
   prompt: { reason: "required" | "failed"; host: string } | null = null,
   cloning = false,
-  gh = { available: false, signingIn: false, code: null as string | null },
+  gh = {
+    available: false,
+    signingIn: false,
+    code: null as { code: string; copied: boolean } | null,
+  },
   state = { error: "", canStart: !cloning },
 ) {
   const clone = {
@@ -415,12 +419,24 @@ describe("CloneComponent", () => {
     expect(el.querySelector("[role=status]")?.textContent).toContain("Signed in to");
   });
 
+  it("says that the code is copied when the backend put it on the clipboard", () => {
+    const { el } = render(prompt, false, {
+      available: true,
+      signingIn: true,
+      code: { code: "WXYZ-2198", copied: true },
+    });
+    const text = el.querySelector(".gh")?.textContent ?? "";
+    expect(text).toContain("The code is copied: paste it in the browser");
+    expect(text).toContain("WXYZ-2198");
+  });
+
   it("shows the one-time code and can cancel", () => {
     const { git, el } = render(prompt, false, {
       available: true,
       signingIn: true,
-      code: "ABCD-1234",
+      code: { code: "ABCD-1234", copied: false },
     });
+    expect(el.querySelector(".gh")?.textContent).toContain("Enter this code in the browser");
     expect(el.querySelector(".gh")?.textContent).toContain("ABCD-1234");
     expect(signInButton(el)!.getAttribute("aria-busy")).toBe("true");
     (el.querySelector(".gh button") as HTMLElement).click();

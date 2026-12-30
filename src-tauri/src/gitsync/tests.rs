@@ -1,6 +1,7 @@
 use super::*;
 use crate::command_error::{CommandError, ErrorCode};
 use crate::credentials::TokenStore as _;
+use crate::gitprovider::Hosts;
 use crate::test_dir::TestDir;
 use std::fs;
 
@@ -363,8 +364,8 @@ fn github_remote_without_token_asks_for_one_and_skips_the_operation() {
 }
 
 /// A store with `token` for github.com.
-fn stored(token: &str) -> credentials::MemoryStore {
-    let store = credentials::MemoryStore::default();
+fn stored(token: &str) -> crate::credentials::MemoryStore {
+    let store = crate::credentials::MemoryStore::default();
     store.set("github.com", token).unwrap();
     store
 }
@@ -400,6 +401,8 @@ fn rejected_token_asks_again_without_leaking_it() {
     assert_eq!(error.code, ErrorCode::AuthFailed);
     assert_eq!(error.params["host"], "github.com");
     assert_eq!(error.detail, "auth-failed:github.com");
+    // The rejected token is gone, so the next sync asks for a sign-in (#1492).
+    assert_eq!(store.get("github.com").unwrap(), None);
 }
 
 #[test]
@@ -415,6 +418,8 @@ fn other_failures_keep_their_message() {
     });
     let error = result.unwrap_err();
     assert_eq!(error.detail, "network down");
+    // Only a rejection deletes the token.
+    assert_eq!(store.get("github.com").unwrap().as_deref(), Some("secret"));
     assert_eq!(
         error.code,
         ErrorCode::Unknown,

@@ -34,6 +34,8 @@ tauri-build = { version = "2", features = [] }
 # move to one. Raised by hand with the crates below that follow it (`.github/renovate.json5`).
 tauri = { version = "~2.13.1", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-opener = "2"
+# The sign-in code goes to the clipboard on every platform (#2198); the desktop also reads it.
+tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-dialog = "2"
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
@@ -88,7 +90,6 @@ rmcp = { version = "3.10", default-features = false, features = ["client", "tran
 tokio = { version = "1", features = ["rt", "macros", "process"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
-tauri-plugin-clipboard-manager = "2.5"
 tauri-plugin-global-shortcut = "2"
 # The trash of the system, for a deleted own vault profile (#1242).
 trash = "5.2"
@@ -115,8 +116,12 @@ security-framework = "3"
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 # The silent PDF export (#599): `PrintToPdf` of the WebView2 that Tauri uses.
+# The DOM of a saved link (#2187): a DevTools method of the same WebView2.
 webview2-com = "0.39"
 windows-core = "0.62"
+# The window of the screenshot of a link note (#2189): shown off the screen without focus. The
+# version of `tauri`, whose `hwnd` it takes.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 # The silent PDF export (#599): the print operation of the WKWebView that Tauri uses.
 # The screenshot of a link note (#1239): `takeSnapshot` of the same view, the PNG through AppKit.

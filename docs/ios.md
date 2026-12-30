@@ -14,7 +14,7 @@ The app reaches testers through TestFlight:
 ## First start
 
 - The start page offers `Clone vault`, `Open file` and the vaults in Documents (`device_vaults`). While they are listed it shows a skeleton; without one it names `Clone vault` as the next step, and a failed listing shows the error with `Retry`.
-- `Clone vault` asks for the repository URL only; the core clones into `<Documents>/<repository name>`. A private repository needs a sign-in to GitHub first. On iOS the sign-in is the one-time code of the device flow, the token goes into the Keychain ([architecture](architecture.md#cross-cutting-concerns)): a generic password of the service `dev.nixe.app.git`, one per host, in the access group `group.dev.nixe.app` (the app group of app and share extension) and readable after the first unlock (`kSecAttrAccessibleAfterFirstUnlock`), so it survives an update of the app and a sync while the device is locked ([#1457](https://github.com/GravionLabs/nixe/issues/1457)). A token stored by a build before that (default access group of the app, readable only while unlocked) is moved into the app group on its first read; a failed move keeps it where it was.
+- `Clone vault` asks for the repository URL only; the core clones into `<Documents>/<repository name>`. A private repository needs a sign-in to GitHub first. On iOS the sign-in is the one-time code of the device flow; the app puts the code on the clipboard before Safari opens, so it is only pasted there ([#2198](https://github.com/GravionLabs/nixe/issues/2198)). The token goes into the Keychain ([architecture](architecture.md#cross-cutting-concerns)): a generic password of the service `dev.nixe.app.git`, one per host, in the access group `group.dev.nixe.app` (the app group of app and share extension) and readable after the first unlock (`kSecAttrAccessibleAfterFirstUnlock`), so it survives an update of the app and a sync while the device is locked ([#1457](https://github.com/GravionLabs/nixe/issues/1457)). A token stored by a build before that (default access group of the app, readable only while unlocked) is moved into the app group on its first read; a failed move keeps it where it was.
 - The app starts with the last vault, else with the start page.
 - A vault is a folder in the Documents folder of the app, visible in the Files app under "On My iPhone > Nixe" ([#1249](https://github.com/GravionLabs/nixe/issues/1249)).
 - iOS may move the app container with an update. A remembered vault below an old `Documents` folder is looked for below the current one (`relocate_vault`); the recent vaults and the tabs of the vault follow.
@@ -85,6 +85,11 @@ There is **no guaranteed background sync**. iOS gives a background app little ti
 in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
 Changes made on the phone reach the remote with the next sync that completes.
 
+Each read of the token logs where it came from: `read from the app group`, `read from an earlier build,
+moved to the app group` (or `not moved`) or none stored. When GitHub rejects the token, it is deleted in
+every access group and the next sync leads to *Sign in to GitHub*
+([vault-git.md](vault-git.md#a-token-the-server-rejects), #1492).
+
 ## Settings
 
 The settings fill the screen in one column: first the grouped list of pages (large title, with the search
@@ -113,6 +118,23 @@ the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The cam
 `NSCameraUsageDescription` (set in `project.yml` and `nixe_iOS/Info.plist`); without it iOS ends the
 app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
 on a TestFlight build.
+
+### Document scanner
+
+*Scan document* (#1399, [capture.md](capture.md#photos-from-the-phone)) shows the document camera of
+VisionKit (`VNDocumentCameraViewController`). It is Swift, because VisionKit has no Rust binding and the
+Swift compiler checks the calls (ADR 0004, amendment of 2026-12-30): `Sources/nixe/DocumentScanner.swift`
+in the app target, listed by hand in the committed `nixe.xcodeproj` (xcodegen does not reproduce that
+project unchanged). It exports one C function, `nixe_scan_document(context, done)`, which the command
+`scan_document` (`src-tauri/src/document_scanner.rs`, iOS only) calls. Swift presents the camera over
+the top view controller and calls `done` exactly once: with a new temporary folder holding the pages as
+`01.png`, `02.png`, … and their count, with `0` for a cancel, or with the reason and `-1` for a failure
+(no document camera, the camera open already, a page not written). PNG keeps the page lossless, so the
+inbox conversion compresses it only once. The core saves each page with `save_to_inbox` as
+`Scan YYYYMMDDHHmmss – Seite 01.png`, which the conversion writes as `….jpg`, and removes the folder
+afterwards, also after a failure. Only one page is in memory at a time. The camera uses
+`NSCameraUsageDescription` too. Not covered: text recognition, scans from the share sheet, and an entry
+in the native photo menu of iOS, which cannot be extended.
 
 ## File tree
 
@@ -173,7 +195,7 @@ Behind `#[cfg(desktop)]` in `src-tauri/src/lib.rs`: `tauri-plugin-single-instanc
 
 The target `ShareExtension` (`src-tauri/gen/apple/ShareExtension/`, in `project.yml` and the
 committed `nixe.xcodeproj`) is embedded in the app and adds "Nixe" to the share sheet for one web
-URL. App and extension share the app group `group.dev.nixe.app` (`nixe_iOS.entitlements`,
+URL or up to 20 images (#1398); the app puts the images shrunk into the inbox. App and extension share the app group `group.dev.nixe.app` (`nixe_iOS.entitlements`,
 `ShareExtension.entitlements`); the owner registered it. Xcode's automatic signing with
 `APPLE_DEVELOPMENT_TEAM` creates the App ID `dev.nixe.app.share` and the development profiles of
 both targets; the team id stays out of the repository. Keep `CFBundleVersion` and
@@ -283,7 +305,7 @@ The owner does these steps once. Each step needs the access of the team of the A
    `security import` reads), and make two provisioning profiles of the type App Store Connect with it:
    "Nixe App Store" for `dev.nixe.app` and "Nixe Share App Store" for `dev.nixe.app.share`
    ([Re-signing](#re-signing-with-the-own-certificate)). The `.p12` (base64), its password and both
-   profiles (base64) go into the owner's 1Password item `Apple-App-Store-Nixe`. The certificate and
+   profiles (base64, fields `IOS_PROFILE_NIXE_BASE64` and `IOS_PROFILE_NIXE_SHARE_BASE64`) go into the owner's 1Password item `Apple-App-Store-iOS (GravionLabs)`, which also holds the API key for all iOS apps. The certificate and
    the profiles run out after a year: renew them there, then set the four secrets again.
 6. **Secrets.** Set the eight secrets of the table below in the environment `signing` of `GravionLabs/nixe` ([releasing.md](releasing.md#signing-environment)), with `gh secret set <NAME> --env signing --repo GravionLabs/nixe`, the values from the password manager and never from the shell history. The macOS secrets of `release.yml` are not used here ([releasing.md](releasing.md)).
 7. **First run.** Start the TestFlight workflow by hand (see below). The `upload` job first fails with the names of the secrets that are missing.

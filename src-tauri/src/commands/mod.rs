@@ -138,6 +138,7 @@ macro_rules! command_handler {
             commands::vault_ops::save_attachment,
             commands::vault_ops::import_attachment,
             commands::vault_ops::save_to_inbox,
+            document_scanner::scan_document,
             commands::files::is_utf8_file,
             commands::files::is_file,
             commands::files::is_dir,
@@ -200,7 +201,7 @@ macro_rules! command_handler {
             index::health_commands::vault_health,
             index::commands::check_dead_links,
             #[cfg(desktop)]
-            links::render::clip_link,
+            links::clip_command::clip_link,
             #[cfg(desktop)]
             links::queue::archive_link_again,
             commands::watch::watch_file,

@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // End-to-end check of the screenshot, the PDF and the DOM of a saved link (#1238, #1239, #1998)
-// with a debug build of the app (the screenshot on macOS only): a local page 3000 CSS pixels high
-// with a text that its script writes, rendered by `AppRenderer` in the real web view. Run by
-// pdf-export-e2e.mjs, or alone:
+// with a debug build of the app (the screenshot on macOS and Windows only): a local page 3000 CSS
+// pixels high with a text that its script writes, rendered by `AppRenderer` in the real web view.
+// Run by pdf-export-e2e.mjs, or alone. On Windows also: an address without a server and a download
+// give no copy (#2188).
 //
 //   pnpm tauri build --debug --no-bundle
 //   node scripts/link-archive-e2e.mjs src-tauri/target/debug/nixe [directory for the files]
 //
-// On Linux it needs a display (`xvfb-run -a node ...`). Windows has neither copy of a link yet.
+// On Linux it needs a display (`xvfb-run -a node ...`).
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { argv, env, exit, platform } from "node:process";
 import { pathToFileURL } from "node:url";
@@ -111,13 +112,41 @@ function render(binary, extra) {
   });
 }
 
-export async function main(binary, keep) {
-  if (platform === "win32") {
-    console.log("link archive: skipped, no copy of a link on Windows yet");
-    return;
+/** A port of `127.0.0.1` without a server: opened and closed again. */
+async function closedPort() {
+  const server = createServer();
+  await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
+  const { port } = server.address();
+  await new Promise((closed) => server.close(closed));
+  return port;
+}
+
+/** A render of `url` that has to fail and to write neither the PDF nor the DOM. */
+async function checkNoCopy(binary, extra, url, out) {
+  rmSync(out, { recursive: true, force: true });
+  const status = await render(binary, {
+    ...extra,
+    NIXE_RENDER_E2E: url,
+    NIXE_RENDER_E2E_OUT: out,
+  });
+  check(status === 1, `link archive ${url}: the render ended with ${status}, expected 1`);
+  for (const name of ["page.pdf", "page.html"]) {
+    check(!existsSync(join(out, name)), `link archive ${url}: ${name} was written`);
   }
+}
+
+export async function main(binary, keep) {
   const work = mkdtempSync(join(tmpdir(), "nixe-link-e2e-"));
-  const server = createServer((_request, response) => {
+  const download = `nixe-link-e2e-${process.pid}-${Date.now()}.bin`;
+  const server = createServer((request, response) => {
+    if (request.url === "/download") {
+      response.writeHead(200, {
+        "content-type": "application/octet-stream",
+        "content-disposition": `attachment; filename="${download}"`,
+      });
+      response.end("not a page");
+      return;
+    }
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(PAGE);
   });
@@ -125,20 +154,29 @@ export async function main(binary, keep) {
     await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
     const out = keep ? resolve(keep, "link-archive") : join(work, "out");
     rmSync(out, { recursive: true, force: true });
-    const status = await render(binary, {
-      NIXE_RENDER_E2E: `http://127.0.0.1:${server.address().port}/`,
-      NIXE_RENDER_E2E_OUT: out,
-      // The check must not touch the app data of whoever runs it, nor reach a printer (Linux).
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    // The check must not touch the app data of whoever runs it, nor reach a printer (Linux).
+    const isolated = {
       XDG_DATA_HOME: join(work, "data"),
       XDG_CONFIG_HOME: join(work, "config"),
       CUPS_SERVER: "127.0.0.1:1",
+    };
+    const status = await render(binary, {
+      ...isolated,
+      NIXE_RENDER_E2E: `${origin}/`,
+      NIXE_RENDER_E2E_OUT: out,
     });
     check(status === 0, `link archive: the render ended with ${status}`);
     // WebKitGTK makes no snapshot of the hidden window under Xvfb: no screenshot on Linux.
-    for (const name of platform === "darwin" ? ["page.png", "page-2.png"] : []) {
+    for (const name of platform === "linux" ? [] : ["page.png", "page-2.png"]) {
       const image = readPng(readFileSync(join(out, name)));
       const size = `${image.width} x ${image.height}`;
       console.log(`  link archive ${name}: ${size}`);
+      // macOS may write more pixels than points; Windows fixes the scale factor at 1.
+      check(
+        platform !== "win32" || image.width === 1280,
+        `link archive ${name}: ${size}, not 1280 wide`,
+      );
       check(image.height >= 2 * image.width, `link archive ${name}: ${size}, not the full page`);
       check(hasBottomBlock(image), `link archive ${name}: the block at the bottom is missing`);
     }
@@ -154,6 +192,15 @@ export async function main(binary, keep) {
       const dom = readFileSync(join(out, name), "utf8");
       console.log(`  link archive ${name}: ${dom.length} characters`);
       check(dom.includes(written), `link archive ${name}: the text of the script is missing`);
+    }
+    // Windows only: macOS waits 30 s for a failed load, and Linux behaves differently.
+    if (platform === "win32") {
+      const none = join(work, "none");
+      await checkNoCopy(binary, isolated, `http://127.0.0.1:${await closedPort()}/`, none);
+      await checkNoCopy(binary, isolated, `${origin}/download`, none);
+      const saved = join(homedir(), "Downloads", download);
+      check(!existsSync(saved), `link archive: the download was written to ${saved}`);
+      console.log("  link archive: no copy of a failed load or a download");
     }
     console.log("link archive: ok");
   } finally {

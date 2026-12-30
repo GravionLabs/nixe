@@ -924,6 +924,7 @@
     "clone.token.save": "Token speichern",
     "clone.gh.signIn": "Mit GitHub anmelden",
     "clone.gh.code": "Gib diesen Code im Browser ein: {$START_TAG_STRONG}{$INTERPOLATION}{$CLOSE_TAG_STRONG}",
+    "clone.gh.copied": "Der Code ist kopiert: Füge ihn im Browser ein: {$START_TAG_STRONG}{$INTERPOLATION}{$CLOSE_TAG_STRONG}",
     "clone.gh.waiting": "Warte auf GitHub…",
     "clone.gh.cancel": "Abbrechen",
     "clone.progress": "Klone… {$INTERPOLATION}%",
@@ -1456,6 +1457,7 @@
     "settings.token.signInGithub": "Mit GitHub anmelden",
     "settings.token.signInHost": "Bei {$INTERPOLATION} anmelden",
     "settings.token.code": "Gib diesen Code im Browser ein: {$START_TAG_STRONG}{$INTERPOLATION}{$CLOSE_TAG_STRONG}",
+    "settings.token.copied": "Der Code ist kopiert: Füge ihn im Browser ein: {$START_TAG_STRONG}{$INTERPOLATION}{$CLOSE_TAG_STRONG}",
     "settings.token.waiting": "Warte auf GitHub…",
     "settings.token.placeholder": "Persönliches Zugriffstoken",
     "settings.token.replaceToken": "Token ersetzen",
@@ -2486,6 +2488,11 @@
     "releaseNotes.source": "Diese Hinweise kommen von GitHub.",
     "releaseNotes.loading": "Wird von GitHub geladen …",
     "releaseNotes.failed": "Die Versionshinweise konnten nicht von GitHub gelesen werden. Ohne Netzwerk lies sie später auf der Release-Seite.",
-    "releaseNotes.empty": "Es gibt keine Versionshinweise zum Anzeigen."
+    "releaseNotes.empty": "Es gibt keine Versionshinweise zum Anzeigen.",
+    "command.scanDocument": "Dokument scannen",
+    "mobile.drawer.inbox": "Eingang",
+    "mobile.scan.failed": "Der Scan wurde nicht gespeichert: {$reason}",
+    "mobile.scan.saved.one": "{$count} Seite im Eingang gespeichert",
+    "mobile.scan.saved.other": "{$count} Seiten im Eingang gespeichert"
   }
 }

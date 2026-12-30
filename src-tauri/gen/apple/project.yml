@@ -62,7 +62,7 @@ targets:
         CFBundleVersion: "0.1.0"
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        NSCameraUsageDescription: Nixe takes photos for the inbox of your vault.
+        NSCameraUsageDescription: Nixe takes photos and scans documents for the inbox of your vault.
         NSLocalNetworkUsageDescription: Nixe connects to Git servers in your local network to sync your vault.
     entitlements:
       path: nixe_iOS/nixe_iOS.entitlements
@@ -123,6 +123,7 @@ targets:
           NSExtensionAttributes:
             NSExtensionActivationRule:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 20
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
     entitlements:

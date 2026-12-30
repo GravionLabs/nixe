@@ -16,7 +16,7 @@ pub const OUT_ENV: &str = "NIXE_RENDER_E2E_OUT";
 const FILES: [&str; 2] = ["page", "page-2"];
 /// The screenshot first: the PDF must not see what it did to the web view. Not on Linux, where
 /// WebKitGTK makes no snapshot of the hidden window under Xvfb.
-pub const FORMATS: &[Format] = if cfg!(target_os = "macos") {
+pub const FORMATS: &[Format] = if cfg!(any(target_os = "macos", windows)) {
     &[Format::Screenshot, Format::Pdf]
 } else {
     &[Format::Pdf]

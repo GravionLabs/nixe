@@ -188,6 +188,17 @@ session without the cookies or storage of the app. A format that the platform ca
 that does not load within 30 s or a file that cannot be written is logged and becomes
 `unavailable` with its reason; the note stays.
 
+On Windows the load event of WebView2 also comes for a navigation that failed, so after the 1.5 s
+the app asks for the address of the page (DevTools method `Page.getFrameTree`,
+`links/render/devtools.rs`, at most 60 s). A page that did not load (no server, a certificate or
+proxy error) gives no copy and no reader text from the page: each format is `unavailable` with a
+reason that names the address, the reader text stays as it is, and an older copy stays (**Archive
+again**). The same holds when the address itself is a download, with a reason that says so, and when
+the check fails. The render window cancels every download and writes no downloaded file; a download
+that a loaded page starts on its own is cancelled, and the copies of that page are still made. A
+page with an HTTP error status of its own (404) counts as loaded here; the fetch before the render
+handles it, as on the other systems.
+
 `nixe clip` has no webview: it saves the note (and the `html` copy) and prints
 `the screenshot and pdf archive is made by the desktop app only; skipped` as a warning.
 
@@ -195,7 +206,7 @@ that does not load within 30 s or a file that cannot be written is logged and be
 |---|---|---|---|
 | Linux | WebKitGTK | `webkit_web_view_get_snapshot`, full document | GTK print operation to a file |
 | macOS | WKWebView | `takeSnapshot` of the web view at the height of the page, in a window shown outside the screen without focus (a hidden one is drawn only one viewport high); a page higher than 16384 CSS pixels is cut there | the silent print of the [PDF export](export.md) into a temporary file: A4, 18 mm margins, no dialog |
-| Windows | WebView2 | not wired yet (`CapturePreview`) | not wired yet (`PrintToPdf`) |
+| Windows | WebView2 | `Page.captureScreenshot` of the DevTools protocol with a metrics override at 1280 pixels and the height of the page (the same at every display scale), in a window shown outside the screen without focus and without a taskbar entry; a page higher than 16384 CSS pixels is cut there | the silent print of the [PDF export](export.md) (`PrintToPdf`) into a temporary file: A4, 18 mm margins, no dialog |
 
 ### Archive queue (app)
 
@@ -216,7 +227,8 @@ files in `.archive/` and the change of the note.
   name, and no dialog: its formats are `unavailable`.
 - A page whose fetched HTML gives no reader text (its article is made by scripts) gets it from the
   rendered page: the worker reads `document.documentElement.outerHTML` in the same webview load as
-  screenshot and PDF (Linux and macOS; also without a format in `links.archive`), makes the reader
+  screenshot and PDF (also without a format in `links.archive`; on Windows with the DevTools method
+  `Runtime.evaluate`), makes the reader
   text from it and writes it into `## Archive` only while that section is empty or missing. A
   rendered document of more than 5 MiB, the limit of the fetched page, gives no reader text. A
   failure is logged and leaves the note as it is. `nixe clip` has no webview and behaves as before.
@@ -246,7 +258,7 @@ The state of every note and format is kept per device and vault in the app data 
       "queued": "2026-12-04T09:30:00+01:00",
       "formats": {
         "html": { "state": "done" },
-        "pdf": { "state": "unavailable", "reason": "pdf is not available on this platform yet" }
+        "screenshot": { "state": "unavailable", "reason": "screenshot is not available on this platform yet" }
       }
     }
   }
@@ -671,18 +683,21 @@ native host above.
 Android writes the same queue from its own share target
 ([android.md](android.md#share-to-nixe)); the entry format and the app's side below hold for both.
 
-On the iPhone, "Share → Nixe" in the share sheet of Safari or another app saves a link (#945).
+On the iPhone, "Share → Nixe" in the share sheet of Safari or another app saves a link (#945) or up
+to 20 images, which arrive shrunk in the inbox (#1398).
 Two processes take part: the share extension (`src-tauri/gen/apple/ShareExtension/`, bundle id
 `dev.nixe.app.share`) and the app. Both have the app group `group.dev.nixe.app` in their
 entitlements; the queue is the folder `share-queue/` in its container.
 
 - **Extension:** it takes the shared `http(s)` URL (a URL item, or a text that is one URL) and
   the title the sharing app gives (`attributedTitle`, else `attributedContentText`) and writes
-  one entry per URL as `<milliseconds>-<uuid>.json`, first under `.partial` and then renamed, so
+  one entry per URL as `<milliseconds>-<index>-<uuid>.json`, first under `.partial` and then renamed, so
   the app never reads half an entry. It shows no view and closes at once; the page is not
-  fetched there.
+  fetched there. A shared image (up to 20 per share, `NSExtensionActivationSupportsImageWithMaxCount`)
+  is copied as its file (`loadFileRepresentation`, never decoded: the extension has little memory)
+  to `<id>.image` and gets an `image` entry of version 2; an image over 50 MB is skipped.
 - **Entry, version 1:** `{"version": 1, "url": "…", "title": "…", "shared": "<RFC 3339>"}`;
-  `title` and `shared` may be missing. A link; the iOS extension writes only this.
+  `title` and `shared` may be missing. A link; the iOS extension writes it for links.
 - **Entry, version 2:** `{"version": 2, "kind": "…", …}`, for writers that share more than links.
   `shared` may be missing everywhere.
 
