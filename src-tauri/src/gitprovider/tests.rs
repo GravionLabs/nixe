@@ -1,5 +1,4 @@
 use super::*;
-use super::{offer_code, CodeShown};
 use crate::credentials::{MemoryStore, TokenStore};
 use std::cell::{Cell, RefCell};
 
