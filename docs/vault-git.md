@@ -231,6 +231,20 @@ transfer; that request is checked against the same hosts (`gitsync::Auth`).
 - A running operation keeps the hosts it started with.
 - Code without a running app uses the default: github.com only.
 
+## A token the server rejects
+
+When the server answers the stored token with 401 (libgit2 asks for the credentials a second time),
+`gitsync::with_auth` deletes the token of that host and the operation ends with `auth-failed:<host>`
+([#1492](https://github.com/GravionLabs/nixe/issues/1492)). The next sync then asks for a sign-in
+instead of failing the same way; the frontend reads the token state again, so the settings show no
+stored token. The log says `the server rejected the stored token of <host> (HTTP 401)` and whether the
+delete worked; the token itself is never logged.
+
+GitHub revokes a token of the OAuth app of Nixe when its user revokes it under *Settings >
+Applications*, and the oldest one when a user holds more than 10 tokens of the same app and scope:
+each sign-in, on any device, issues a new token. A sign-in stores the token and reads it back; a token
+that cannot be read back fails the sign-in (`the token for <host> was not stored`).
+
 ## A server that does not answer
 
 A server can accept the connection and then stay silent (network change, standby, captive portal).

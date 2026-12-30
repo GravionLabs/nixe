@@ -400,6 +400,8 @@ fn rejected_token_asks_again_without_leaking_it() {
     assert_eq!(error.code, ErrorCode::AuthFailed);
     assert_eq!(error.params["host"], "github.com");
     assert_eq!(error.detail, "auth-failed:github.com");
+    // The rejected token is gone, so the next sync asks for a sign-in (#1492).
+    assert_eq!(store.get("github.com").unwrap(), None);
 }
 
 #[test]
@@ -415,6 +417,8 @@ fn other_failures_keep_their_message() {
     });
     let error = result.unwrap_err();
     assert_eq!(error.detail, "network down");
+    // Only a rejection deletes the token.
+    assert_eq!(store.get("github.com").unwrap().as_deref(), Some("secret"));
     assert_eq!(
         error.code,
         ErrorCode::Unknown,

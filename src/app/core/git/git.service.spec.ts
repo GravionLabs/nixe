@@ -530,6 +530,18 @@ describe("GitService", () => {
       expect(git.tokenPrompt()).toBeNull();
     });
 
+    it("reads the token state again after a rejection, as the backend deleted the token", async () => {
+      vi.spyOn(backend, "gitTokenStatus").mockResolvedValue(false);
+      git.tokenStored.set(true);
+      const run = git.runRemote(() =>
+        Promise.reject(cmdError("auth-failed", { host: "github.com" })),
+      );
+      await vi.waitFor(() => expect(git.tokenStored()).toBe(false));
+      expect(backend.gitTokenStatus).toHaveBeenCalledWith("github.com");
+      git.cancelTokenPrompt();
+      await expect(run).rejects.toBeTruthy();
+    });
+
     it("asks again when the token is rejected", async () => {
       vi.spyOn(backend, "gitTokenSet").mockResolvedValue();
       const op = vi

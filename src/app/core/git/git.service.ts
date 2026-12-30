@@ -295,6 +295,8 @@ export class GitService {
       } catch (err) {
         const prompt = tokenPromptOf(err);
         if (!prompt) throw err;
+        // The backend deleted a rejected token (#1492): the settings show it as gone.
+        if (prompt.reason === "failed") void this.refreshToken();
         this.cancelTokenPrompt();
         this.tokenPrompt.set(prompt);
         const token = await new Promise<string | null>((resolve) => (this.promptResult = resolve));

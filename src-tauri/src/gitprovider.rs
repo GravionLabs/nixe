@@ -314,6 +314,10 @@ fn sign_in_steps(
         }
     };
     tokens.store.set(host, &token)?;
+    // A sign-in whose token cannot be read back is no success (#1492): the next sync would fail.
+    if tokens.store.get(host)?.as_deref() != Some(token.as_str()) {
+        return Err(format!("the token for {host} was not stored"));
+    }
     Ok(outcome)
 }
 
@@ -593,6 +597,28 @@ mod tests {
         let err =
             sign_in_with(&provider, &Failing, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
         assert!(!err.contains("s3cret"));
+    }
+
+    /// #1492: a store that accepts the token but keeps none (the item went to no readable place)
+    /// makes the sign-in fail, so the app never shows success for a token it cannot use.
+    #[test]
+    fn a_token_that_cannot_be_read_back_is_no_success() {
+        let fake = Fake::new(true, Some("s3cret"), Err("unused"));
+        struct Lost;
+        impl TokenStore for Lost {
+            fn get(&self, _: &str) -> Result<Option<String>, String> {
+                Ok(None)
+            }
+            fn set(&self, _: &str, _: &str) -> Result<(), String> {
+                Ok(())
+            }
+            fn delete(&self, _: &str) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let provider = GitHubCli::new("github.com", &fake);
+        let err = sign_in_with(&provider, &Lost, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
+        assert_eq!(err, "the token for github.com was not stored");
     }
 
     #[test]

@@ -331,12 +331,26 @@ pub fn with_auth<T>(
     let auth = Auth::new(token, tokens.hosts.clone());
     match op(Some(&auth)) {
         Ok(value) => Ok(value),
-        Err(_) if auth.rejected() => Err(auth_error(
-            ErrorCode::AuthFailed,
-            credentials::AUTH_FAILED,
-            &host,
-        )),
+        Err(_) if auth.rejected() => {
+            forget_rejected(tokens, &host);
+            Err(auth_error(
+                ErrorCode::AuthFailed,
+                credentials::AUTH_FAILED,
+                &host,
+            ))
+        }
         Err(e) => Err(err(e)),
+    }
+}
+
+/// The server answered the stored token with 401 (libgit2 asked for credentials again). The
+/// token is deleted, so the next operation asks for a sign-in instead of failing the same way
+/// (#1492); on iOS the delete takes the item of every access group.
+fn forget_rejected(tokens: Tokens<'_>, host: &str) {
+    log::warn!("the server rejected the stored token of {host} (HTTP 401)");
+    match tokens.store.delete(host) {
+        Ok(()) => log::info!("rejected token of {host} deleted"),
+        Err(e) => log::warn!("rejected token of {host} not deleted: {e}"),
     }
 }
 
