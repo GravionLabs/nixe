@@ -24,10 +24,6 @@ use crate::AppState;
 
 /// What the scanner reported.
 #[derive(Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(any(test, target_os = "ios")),
-    expect(dead_code, reason = "only the iOS scanner reports pages or a cancel")
-)]
 pub enum Scanned {
     /// The folder with `01.png` … and the number of pages.
     Pages(PathBuf, usize),
@@ -36,10 +32,6 @@ pub enum Scanned {
     Failed(String),
 }
 
-#[cfg_attr(
-    not(any(test, target_os = "ios")),
-    expect(dead_code, reason = "the callback of the iOS scanner")
-)]
 impl Scanned {
     /// The callback of `nixe_scan_document`: `text` is the folder, or the reason when `pages` is
     /// negative.
@@ -112,9 +104,10 @@ async fn scan() -> Scanned {
         .unwrap_or_else(|| Scanned::Failed("the document scanner did not answer".into()))
 }
 
+/// Elsewhere the scanner answers like a failed one (`-1` with the reason).
 #[cfg(not(target_os = "ios"))]
 async fn scan() -> Scanned {
-    Scanned::Failed("the document scanner exists on the iPhone only".into())
+    Scanned::from_callback("the document scanner exists on the iPhone only".into(), -1)
 }
 
 /// Scans pages into the inbox of the open vault; `None` when the scan was cancelled.
