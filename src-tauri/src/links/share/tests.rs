@@ -322,7 +322,15 @@ fn the_xcode_project_agrees_with_the_core() {
     assert!(swift.contains(&format!("appGroup = \"{APP_GROUP}\"")));
     assert!(swift.contains(&format!("queueDir = \"{DIR}\"")));
     assert!(swift.contains(&format!("version = {VERSION}\n")));
+    // Images (#1398): entries of the version that names the kind, up to 20 per share.
+    assert!(swift.contains(&format!("kindsVersion = {KINDS_VERSION}\n")));
+    assert!(swift.contains("maxImages = 20\n"));
+    let plist = read("ShareExtension/Info.plist");
+    assert!(plist.contains(
+        "<key>NSExtensionActivationSupportsImageWithMaxCount</key>\n\t\t\t\t<integer>20</integer>"
+    ));
     let project = read("project.yml");
+    assert!(project.contains("NSExtensionActivationSupportsImageWithMaxCount: 20"));
     assert_eq!(project.matches(APP_GROUP).count(), 2, "{project}");
     assert!(project.contains("- target: ShareExtension"));
 }

@@ -178,7 +178,7 @@ Behind `#[cfg(desktop)]` in `src-tauri/src/lib.rs`: `tauri-plugin-single-instanc
 
 The target `ShareExtension` (`src-tauri/gen/apple/ShareExtension/`, in `project.yml` and the
 committed `nixe.xcodeproj`) is embedded in the app and adds "Nixe" to the share sheet for one web
-URL. App and extension share the app group `group.dev.nixe.app` (`nixe_iOS.entitlements`,
+URL or up to 20 images (#1398); the app puts the images shrunk into the inbox. App and extension share the app group `group.dev.nixe.app` (`nixe_iOS.entitlements`,
 `ShareExtension.entitlements`); the owner registered it. Xcode's automatic signing with
 `APPLE_DEVELOPMENT_TEAM` creates the App ID `dev.nixe.app.share` and the development profiles of
 both targets; the team id stays out of the repository. Keep `CFBundleVersion` and
