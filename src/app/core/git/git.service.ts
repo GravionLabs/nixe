@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import type { GitStatus, RepoSize, SyncReport } from "../file/backend";
 import { GIT_PROVIDER_CODE_EVENT, backend } from "../file/backend";
+import type { SignInCode } from "../file/backend-git";
 import {
   commandErrorMessage,
   commandErrorOf,
@@ -119,7 +120,7 @@ export class GitService {
   /** Whether a sign-in is possible (`gh` or the device flow); the sign-in button shows only then. */
   readonly ghAvailable = signal(false);
   /** The one-time code of a running web login; null when none runs. */
-  readonly ghCode = signal<string | null>(null);
+  readonly ghCode = signal<SignInCode | null>(null);
   /** True while a sign-in runs. */
   readonly ghSigningIn = signal(false);
   /** Why the last sign-in did not work; empty after a success or a cancel. */
@@ -207,7 +208,9 @@ export class GitService {
     this.ghCode.set(null);
     let unlisten: (() => void) | undefined;
     try {
-      unlisten = await listen<string>(GIT_PROVIDER_CODE_EVENT, (e) => this.ghCode.set(e.payload));
+      unlisten = await listen<SignInCode>(GIT_PROVIDER_CODE_EVENT, (e) =>
+        this.ghCode.set(e.payload),
+      );
     } catch {
       // Without events the code is not shown; the login itself still works in the browser.
     }

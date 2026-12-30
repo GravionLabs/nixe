@@ -638,7 +638,7 @@ describe("GitService", () => {
     });
 
     it("shows the code while the login runs and clears it afterwards", async () => {
-      let onCode: ((e: { payload: string }) => void) | undefined;
+      let onCode: ((e: { payload: { code: string; copied: boolean } }) => void) | undefined;
       vi.mocked(listen).mockImplementation((async (_e: string, cb: typeof onCode) => {
         onCode = cb;
         return () => undefined;
@@ -648,8 +648,8 @@ describe("GitService", () => {
       vi.spyOn(backend, "gitTokenStatus").mockResolvedValue(true);
       const done = git.signInWithGh("github.com");
       await vi.waitFor(() => expect(onCode).toBeDefined());
-      onCode!({ payload: "ABCD-1234" });
-      expect(git.ghCode()).toBe("ABCD-1234");
+      onCode!({ payload: { code: "ABCD-1234", copied: true } });
+      expect(git.ghCode()).toEqual({ code: "ABCD-1234", copied: true });
       expect(git.ghSigningIn()).toBe(true);
       finish();
       await done;

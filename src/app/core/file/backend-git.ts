@@ -96,8 +96,14 @@ export interface RecentNote {
   message: string;
 }
 
-/** Emitted with the one-time code (a string) while the sign-in waits for the browser. */
+/** Emitted with a `SignInCode` while the sign-in waits for the browser. */
 export const GIT_PROVIDER_CODE_EVENT = "git-provider-code";
+
+/** The one-time code of a sign-in and whether the backend put it on the clipboard (#2198). */
+export interface SignInCode {
+  code: string;
+  copied: boolean;
+}
 
 /** Emitted with a `CloneProgress` while a vault is cloned. */
 export const CLONE_PROGRESS_EVENT = "git-clone-progress";

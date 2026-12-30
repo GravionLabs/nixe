@@ -321,6 +321,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("asset", asset::handle)
         .plugin(navigation::plugin())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .manage(access::Access::default())
@@ -337,7 +338,6 @@ pub fn run() {
             .manage(scripts::Scripts::default())
             .plugin(tauri_plugin_helix::init())
             .plugin(tauri_plugin_process::init())
-            .plugin(tauri_plugin_clipboard_manager::init())
             .plugin(capture_app::plugin());
     }
 

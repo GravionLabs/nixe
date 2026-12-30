@@ -3,6 +3,7 @@
 import type { TemplateRef } from "@angular/core";
 
 import type { Command } from "../commands/command-registry";
+import type { SignInCode } from "../file/backend-git";
 
 /** The templates of the rows with a component of their own, declared by the host of the settings view. */
 export interface SettingRowTemplates {
@@ -33,7 +34,7 @@ export interface GitTokenSetting {
   gh?: {
     available: () => boolean;
     /** The one-time code of a running web login. */
-    code: () => string | null;
+    code: () => SignInCode | null;
     busy: () => boolean;
     error: () => string;
     /** The result of the last sign-in, for a few seconds. */
