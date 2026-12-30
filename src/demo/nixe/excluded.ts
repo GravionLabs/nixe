@@ -52,6 +52,7 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   vault_init_git: DISK,
   save_attachment: DISK,
   save_to_inbox: DISK,
+  save_camera_photo: DISK,
   import_attachment: DISK,
   write_export_file: DISK,
   print_export_pdf: DISK,

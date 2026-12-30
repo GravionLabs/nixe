@@ -97,6 +97,7 @@ mod pdf_print;
 #[cfg(desktop)]
 mod periodic;
 mod photo;
+mod photo_library;
 mod piped;
 mod plugins;
 mod reading;

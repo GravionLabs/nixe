@@ -20,6 +20,8 @@
 	<string>0.1.0</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Nixe takes photos for the inbox of your vault.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Nixe keeps the original of a photo you take in your photo library.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Nixe connects to Git servers in your local network to sync your vault.</string>
 	<key>UIFileSharingEnabled</key>

@@ -111,6 +111,11 @@ tauri-plugin-process = "2"
 # accessibility of the item (#1457); macOS keeps `keyring` (below).
 [target.'cfg(target_os = "ios")'.dependencies]
 security-framework = "3"
+# The original of a camera photo goes to the photo library (#1397): PhotoKit, add only.
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSError", "NSString"] }
+objc2-photos = { version = "0.3.2", default-features = false, features = ["std", "block2", "dispatch2", "PHPhotoLibrary", "PHAssetCreationRequest", "PHAssetChangeRequest", "PHChangeRequest", "PhotosTypes"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

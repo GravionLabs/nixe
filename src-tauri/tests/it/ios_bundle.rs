@@ -286,19 +286,25 @@ fn the_app_answers_the_encryption_question() {
     );
 }
 
-/// iOS ends an app that opens the camera without saying why (#1396).
+/// iOS ends an app that opens the camera (#1396) or adds to the photo library (#1397) without
+/// saying why.
 #[test]
-fn the_app_says_why_it_uses_the_camera() {
+fn the_app_says_why_it_uses_the_camera_and_the_photo_library() {
     let info = plist("nixe_iOS/Info.plist");
-    let Plist::String(text) = info.get("NSCameraUsageDescription") else {
-        panic!("NSCameraUsageDescription is not a string");
-    };
-    assert!(!text.is_empty());
     let yml = project_yml();
-    let listed = yml["targets"]["nixe_iOS"]["info"]["properties"]["NSCameraUsageDescription"]
-        .as_str()
-        .expect("NSCameraUsageDescription in project.yml");
-    assert_eq!(listed, text);
+    for key in [
+        "NSCameraUsageDescription",
+        "NSPhotoLibraryAddUsageDescription",
+    ] {
+        let Plist::String(text) = info.get(key) else {
+            panic!("{key} is not a string");
+        };
+        assert!(!text.is_empty(), "{key}");
+        let listed = yml["targets"]["nixe_iOS"]["info"]["properties"][key]
+            .as_str()
+            .unwrap_or_else(|| panic!("{key} in project.yml"));
+        assert_eq!(listed, text, "{key}");
+    }
 }
 
 /// The first App Store build is for the iPhone only; the iPad follows once it is checked (#1626).

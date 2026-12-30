@@ -18,7 +18,8 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
  * with it, and the palette and the shortcuts open it in the desktop layout too.
  *
  * On Android the file chooser of the WebView opens the camera or the gallery, never both, so a sheet asks
- * which one first (#1538).
+ * which one first (#1538). On iOS the sheet asks too (#1397): a photo of *Take photo* keeps its original in
+ * the photo library before the inbox gets the shrunk copy.
  */
 @Component({
   selector: "app-photo-inbox",
@@ -45,9 +46,9 @@ export class PhotoInboxComponent {
 
   constructor() {
     const host = this.host;
-    // On iOS the picker offers the camera and the photo library.
+    // The phone asks for the camera or the library first; the desktop opens the file picker.
     const detach = this.photoInbox.attach(() => {
-      if (detectPlatform(navigator.userAgent) !== "android") return this.input()?.click();
+      if (!this.asks()) return this.input()?.click();
       // The sheet would open over the drawer the command can come from.
       this.drawer.close();
       this.photoInbox.choosing.set(true);
@@ -62,6 +63,15 @@ export class PhotoInboxComponent {
     });
   }
 
+  /** Whether the command asks for the camera or the library first: on Android and iOS. */
+  private asks(): boolean {
+    const platform = detectPlatform(navigator.userAgent);
+    return platform === "android" || platform === "ios";
+  }
+
+  /** The photos come from *Take photo* on iOS, so their original goes to the photo library first. */
+  private fromCamera = false;
+
   private input(): HTMLInputElement | null {
     return this.host.querySelector<HTMLInputElement>("input[type=file]");
   }
@@ -72,6 +82,7 @@ export class PhotoInboxComponent {
    */
   protected choose(source: "camera" | "gallery"): void {
     const input = this.input();
+    this.fromCamera = source === "camera" && detectPlatform(navigator.userAgent) === "ios";
     if (source === "camera") input?.setAttribute("capture", "environment");
     input?.click();
     input?.removeAttribute("capture");
@@ -94,11 +105,20 @@ export class PhotoInboxComponent {
    */
   protected async savePhotos(files: File[]): Promise<void> {
     this.drawer.close();
+    const fromCamera = this.fromCamera;
+    this.fromCamera = false;
     const saved: Attached[] = [];
+    let originalLost = false;
     for (const file of files) {
       try {
         const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
-        saved.push(await backend.saveToInbox(photoName(new Date()), bytes));
+        if (fromCamera) {
+          const photo = await backend.saveCameraPhoto(photoName(new Date()), bytes);
+          originalLost ||= !photo.originalKept;
+          saved.push(photo);
+        } else {
+          saved.push(await backend.saveToInbox(photoName(new Date()), bytes));
+        }
       } catch (err) {
         this.failed.emit(
           $localize`:@@mobile.photo.failed:${file.name}:name: was not saved: ${commandErrorMessage(err)}:reason:`,
@@ -106,6 +126,11 @@ export class PhotoInboxComponent {
       }
     }
     if (saved.length === 0) return;
+    if (originalLost) {
+      this.failed.emit(
+        $localize`:Shown when Nixe may not add to the photo library@@mobile.photo.originalLost:The original was not kept in the photo library. Allow Nixe to add photos in the iOS settings.`,
+      );
+    }
     for (const warning of collectAttached(saved).warnings) this.failed.emit(warning);
     const count = saved.length;
     this.warned.emit(

@@ -7,7 +7,8 @@ import { HxDrawer, HxFileUpload, HxListRow } from "@gravionlabs/helix-ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const saveToInbox = vi.hoisted(() => vi.fn());
-vi.mock("../../core/file/backend", () => ({ backend: { saveToInbox } }));
+const saveCameraPhoto = vi.hoisted(() => vi.fn());
+vi.mock("../../core/file/backend", () => ({ backend: { saveToInbox, saveCameraPhoto } }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
@@ -123,11 +124,53 @@ describe("PhotoInboxComponent", () => {
     r.fixture.destroy();
   });
 
-  it("opens the picker at once on iOS", () => {
+  it("asks first on iOS too, and keeps the original of a camera photo", async () => {
+    saveCameraPhoto.mockReset().mockResolvedValue({
+      paths: ["Inbox/p.jpg"],
+      warning: null,
+      originalKept: true,
+    });
+    saveToInbox.mockReset();
     const r = command(agents.ios);
+    expect(r.clicks).toEqual([]);
+    r.row("take-photo")!.click();
+    expect(r.clicks).toEqual(["environment"]);
+    r.pick(["IMG_1.jpg"]);
+    await vi.waitFor(() => expect(r.reloadTree).toHaveBeenCalled());
+    expect(saveCameraPhoto).toHaveBeenCalledOnce();
+    expect(saveToInbox).not.toHaveBeenCalled();
+    expect(r.failed).not.toHaveBeenCalled();
+    expect(r.warned).toHaveBeenCalledWith("1 photo saved to the inbox");
+    r.fixture.destroy();
+  });
+
+  it("says when the original of a camera photo was not kept", async () => {
+    saveCameraPhoto.mockReset().mockResolvedValue({
+      paths: ["Inbox/p.jpg"],
+      warning: null,
+      originalKept: false,
+    });
+    const r = command(agents.ios);
+    r.row("take-photo")!.click();
+    r.pick(["IMG_1.jpg"]);
+    await vi.waitFor(() => expect(r.reloadTree).toHaveBeenCalled());
+    expect(r.failed).toHaveBeenCalledWith(
+      "The original was not kept in the photo library. Allow Nixe to add photos in the iOS settings.",
+    );
+    expect(r.warned).toHaveBeenCalledWith("1 photo saved to the inbox");
+    r.fixture.destroy();
+  });
+
+  it("saves photos of the library on iOS as before, without the photo library", async () => {
+    saveToInbox.mockReset().mockResolvedValue({ paths: ["Inbox/p.jpg"], warning: null });
+    saveCameraPhoto.mockReset();
+    const r = command(agents.ios);
+    r.row("choose-photos")!.click();
     expect(r.clicks).toEqual([null]);
-    expect(r.row("take-photo")).toBeNull();
-    expect(r.service.choosing()).toBe(false);
+    r.pick(["IMG_1.jpg"]);
+    await vi.waitFor(() => expect(r.reloadTree).toHaveBeenCalled());
+    expect(saveToInbox).toHaveBeenCalledOnce();
+    expect(saveCameraPhoto).not.toHaveBeenCalled();
     r.fixture.destroy();
   });
 

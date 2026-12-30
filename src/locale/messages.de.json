@@ -1751,6 +1751,7 @@
     "mobile.photo.take": "Foto aufnehmen",
     "mobile.photo.choose": "Fotos auswählen",
     "mobile.photo.rejected": "{$name} wurde nicht gespeichert: Die Datei wird nicht als Bild erkannt.",
+    "mobile.photo.originalLost": "Das Original wurde nicht in der Fotomediathek behalten. Erlaube Nixe in den iOS-Einstellungen, Fotos hinzuzufügen.",
     "mobile.photo.failed": "{$name} wurde nicht gespeichert: {$reason}",
     "mobile.photo.saved.one": "{$count} Foto im Eingang gespeichert",
     "mobile.photo.saved.other": "{$count} Fotos im Eingang gespeichert",

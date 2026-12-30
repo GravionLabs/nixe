@@ -114,6 +114,13 @@ the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The cam
 app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
 on a TestFlight build.
 
+A sheet asks first: *Take photo* or *Choose photos* (#1397). A photo of *Take photo* keeps its
+original: the command `save_camera_photo` adds the full-size photo to the photo library through
+PhotoKit (`photo_library.rs`, add-only access, `NSPhotoLibraryAddUsageDescription`) and only then writes
+the shrunk copy into the inbox. Without the access the inbox still gets the copy and a toast says that
+the original was not kept. Photos of *Choose photos* are in the library already and go to the inbox
+only.
+
 ## File tree
 
 A long press (half a second) on an entry of the file tree opens its menu, the one a right click opens

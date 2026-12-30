@@ -230,3 +230,4 @@ device_vaults
 desktop terminal::terminal_is_enabled
 desktop terminal::terminal_set_enabled
 periodic_notes_config
+photo_library::save_camera_photo

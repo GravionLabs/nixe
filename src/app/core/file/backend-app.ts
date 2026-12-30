@@ -4,7 +4,7 @@ import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { ScriptReason } from "../scripts/script-reason";
 import type { CssFile } from "../appearance/appearance-core";
 import type { Period } from "../daily/period-core";
-import type { DailyNotesConfig } from "./backend-vault";
+import type { Attached, DailyNotesConfig } from "./backend-vault";
 
 /** A declared input of an agent script. */
 export interface ScriptInput {
@@ -443,4 +443,10 @@ export const appBackend = {
   reportExportNote: (report: ExportNoteReport) => invoke<void>("report_export_note", { ...report }),
   /** Ends a headless `nixe export`: the message goes to stdout (code 0) or stderr, then the process exits. */
   finishExport: (code: number, message: string) => invoke<void>("finish_export", { code, message }),
+  /**
+   * Saves a photo of *Take photo* (#1397): the original into the photo library of the device first (iOS),
+   * then into the inbox as `saveToInbox`; `originalKept` is false without the access or on another system.
+   */
+  saveCameraPhoto: (name: string, bytes: number[]) =>
+    invoke<Attached & { originalKept: boolean }>("save_camera_photo", { name, bytes }),
 };

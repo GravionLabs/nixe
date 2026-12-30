@@ -63,6 +63,7 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSCameraUsageDescription: Nixe takes photos for the inbox of your vault.
+        NSPhotoLibraryAddUsageDescription: Nixe keeps the original of a photo you take in your photo library.
         NSLocalNetworkUsageDescription: Nixe connects to Git servers in your local network to sync your vault.
     entitlements:
       path: nixe_iOS/nixe_iOS.entitlements
