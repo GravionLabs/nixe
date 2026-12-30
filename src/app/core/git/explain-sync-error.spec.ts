@@ -18,6 +18,17 @@ function cmdError(
 }
 
 describe("explainSyncError", () => {
+  it("names the proxy that did not let the sync through", () => {
+    const error = {
+      code: "proxy-failed",
+      params: { proxy: "http://proxy:8080" },
+      detail: "proxy-failed",
+    };
+    expect(explainSyncError(error)).toBe(
+      "The proxy http://proxy:8080 did not let the connection through",
+    );
+  });
+
   it("says what happened and what to do, without Git words", () => {
     expect(explainSyncError(cmdError("auth-failed", { host: "github.com" }))).toContain(
       "access token",
