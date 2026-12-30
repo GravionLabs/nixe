@@ -119,6 +119,23 @@ the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The cam
 app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
 on a TestFlight build.
 
+### Document scanner
+
+*Scan document* (#1399, [capture.md](capture.md#photos-from-the-phone)) shows the document camera of
+VisionKit (`VNDocumentCameraViewController`). It is Swift, because VisionKit has no Rust binding and the
+Swift compiler checks the calls (ADR 0004, amendment of 2026-12-30): `Sources/nixe/DocumentScanner.swift`
+in the app target, listed by hand in the committed `nixe.xcodeproj` (xcodegen does not reproduce that
+project unchanged). It exports one C function, `nixe_scan_document(context, done)`, which the command
+`scan_document` (`src-tauri/src/document_scanner.rs`, iOS only) calls. Swift presents the camera over
+the top view controller and calls `done` exactly once: with a new temporary folder holding the pages as
+`01.png`, `02.png`, … and their count, with `0` for a cancel, or with the reason and `-1` for a failure
+(no document camera, the camera open already, a page not written). PNG keeps the page lossless, so the
+inbox conversion compresses it only once. The core saves each page with `save_to_inbox` as
+`Scan YYYYMMDDHHmmss – Seite 01.png`, which the conversion writes as `….jpg`, and removes the folder
+afterwards, also after a failure. Only one page is in memory at a time. The camera uses
+`NSCameraUsageDescription` too. Not covered: text recognition, scans from the share sheet, and an entry
+in the native photo menu of iOS, which cannot be extended.
+
 ## File tree
 
 A long press (half a second) on an entry of the file tree opens its menu, the one a right click opens

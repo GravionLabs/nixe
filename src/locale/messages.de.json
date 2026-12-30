@@ -2488,6 +2488,11 @@
     "releaseNotes.source": "Diese Hinweise kommen von GitHub.",
     "releaseNotes.loading": "Wird von GitHub geladen …",
     "releaseNotes.failed": "Die Versionshinweise konnten nicht von GitHub gelesen werden. Ohne Netzwerk lies sie später auf der Release-Seite.",
-    "releaseNotes.empty": "Es gibt keine Versionshinweise zum Anzeigen."
+    "releaseNotes.empty": "Es gibt keine Versionshinweise zum Anzeigen.",
+    "command.scanDocument": "Dokument scannen",
+    "mobile.drawer.inbox": "Eingang",
+    "mobile.scan.failed": "Der Scan wurde nicht gespeichert: {$reason}",
+    "mobile.scan.saved.one": "{$count} Seite im Eingang gespeichert",
+    "mobile.scan.saved.other": "{$count} Seiten im Eingang gespeichert"
   }
 }

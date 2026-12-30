@@ -273,6 +273,30 @@ describe("MobileDrawerComponent", () => {
     expect(r.drawer.visible()).toBe(false);
   });
 
+  it("scans a document into the inbox from the footer on iOS and closes (#1399)", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    const r = render({ vaultRoot: "/docs/vault" });
+    const run = command("scan-to-inbox");
+    r.show();
+    expect(r.q(".scan")?.closest("[hxGroupedGroup]")?.getAttribute("aria-label")).toBe("Inbox");
+    expect(r.text(".scan")).toEqual(["Scan document"]);
+    r.click(".scan");
+    expect(run).toHaveBeenCalledOnce();
+    expect(r.drawer.visible()).toBe(false);
+  });
+
+  it("offers no scan outside iOS or outside a vault (#1399)", () => {
+    const desktop = render();
+    desktop.show();
+    expect(desktop.q(".settings")).not.toBeNull();
+    expect(desktop.q(".scan")).toBeNull();
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    const noVault = render({ vaultRoot: null });
+    noVault.show();
+    expect(noVault.q(".settings")).not.toBeNull();
+    expect(noVault.q(".scan")).toBeNull();
+  });
+
   it("syncs a vault with a repository from the footer and shows the result", () => {
     const r = render({ repository: true });
     r.show();

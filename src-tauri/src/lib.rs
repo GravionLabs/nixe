@@ -62,6 +62,7 @@ mod credentials;
 #[cfg(desktop)]
 mod daily;
 mod diacritics;
+mod document_scanner;
 mod epub;
 mod fileops;
 mod folds;

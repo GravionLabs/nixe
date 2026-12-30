@@ -6,8 +6,11 @@ import { HxGroupedGroup, HxGroupedIcon, HxGroupedList, HxGroupedRow } from "@gra
 import { HxDrawer, HxFileUpload, HxListRow } from "@gravionlabs/helix-ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const saveToInbox = vi.hoisted(() => vi.fn());
-vi.mock("../../core/file/backend", () => ({ backend: { saveToInbox } }));
+const { saveToInbox, scanDocument } = vi.hoisted(() => ({
+  saveToInbox: vi.fn(),
+  scanDocument: vi.fn(),
+}));
+vi.mock("../../core/file/backend", () => ({ backend: { saveToInbox, scanDocument } }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
@@ -217,5 +220,60 @@ describe("PhotoInboxComponent", () => {
     ]);
     expect(r.warned).not.toHaveBeenCalled();
     expect(r.reloadTree).not.toHaveBeenCalled();
+  });
+
+  it("scans pages into the inbox and says how many arrived", async () => {
+    scanDocument.mockReset().mockResolvedValue([
+      { paths: ["Inbox/Scan 1 – Page 01.jpg"], warning: null },
+      { paths: ["Inbox/Scan 1 – Page 02.jpg"], warning: null },
+    ]);
+    const r = render();
+    const drawer = TestBed.inject(MobileDrawerService);
+    drawer.open();
+    TestBed.inject(PhotoInboxService).scan();
+    await vi.waitFor(() => expect(r.reloadTree).toHaveBeenCalled());
+    expect(scanDocument).toHaveBeenCalledOnce();
+    expect(r.warned).toHaveBeenCalledWith("2 pages saved to the inbox");
+    expect(r.failed).not.toHaveBeenCalled();
+    expect(drawer.visible()).toBe(false);
+  });
+
+  it("says nothing when the scan is cancelled", async () => {
+    scanDocument.mockReset().mockResolvedValue(null);
+    const r = render();
+    TestBed.inject(PhotoInboxService).scan();
+    await vi.waitFor(() => expect(scanDocument).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(r.warned).not.toHaveBeenCalled();
+    expect(r.failed).not.toHaveBeenCalled();
+    expect(r.reloadTree).not.toHaveBeenCalled();
+  });
+
+  it("names a page that was kept as it is and says why a scan failed", async () => {
+    scanDocument
+      .mockReset()
+      .mockResolvedValueOnce([{ paths: ["Inbox/Scan 1 – Page 01.png"], warning: "too big" }])
+      .mockRejectedValueOnce(new Error("this device has no document camera"));
+    const r = render();
+    const service = TestBed.inject(PhotoInboxService);
+    service.scan();
+    await vi.waitFor(() => expect(r.warned).toHaveBeenCalledWith("1 page saved to the inbox"));
+    expect(r.failed).toHaveBeenCalledWith(
+      "Scan 1 – Page 01.png was not shrunk and is kept as it is: too big",
+    );
+    service.scan();
+    await vi.waitFor(() =>
+      expect(r.failed).toHaveBeenLastCalledWith(
+        "The scan was not saved: this device has no document camera",
+      ),
+    );
+  });
+
+  it("starts no scan once it is destroyed", () => {
+    scanDocument.mockReset();
+    const r = render();
+    r.fixture.destroy();
+    TestBed.inject(PhotoInboxService).scan();
+    expect(scanDocument).not.toHaveBeenCalled();
   });
 });

@@ -138,6 +138,7 @@ macro_rules! command_handler {
             commands::vault_ops::save_attachment,
             commands::vault_ops::import_attachment,
             commands::vault_ops::save_to_inbox,
+            document_scanner::scan_document,
             commands::files::is_utf8_file,
             commands::files::is_file,
             commands::files::is_dir,
