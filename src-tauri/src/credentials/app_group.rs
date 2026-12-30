@@ -44,16 +44,23 @@ impl<K: Keychain> AppGroupStore<K> {
 
 impl<K: Keychain> TokenStore for AppGroupStore<K> {
     fn get(&self, host: &str) -> Result<Option<String>, String> {
+        // Each read says where the token came from (#1492); the token itself never goes to the log.
         if let Some(token) = self.0.find(host, Some(ACCESS_GROUP))? {
+            log::info!("token of {host} read from the app group");
             return Ok(Some(token));
         }
         // Not in the app group, so a query without a group finds only an item of an earlier build.
         let Some(token) = self.0.find(host, None)? else {
+            log::info!("no token of {host} in the app group or of an earlier build");
             return Ok(None);
         };
         match self.move_old(host, &token) {
-            Ok(()) => log::info!("token of {host} moved to the app group"),
-            Err(e) => log::warn!("token of {host} not moved to the app group: {e}"),
+            Ok(()) => {
+                log::info!("token of {host} read from an earlier build, moved to the app group")
+            }
+            Err(e) => log::warn!(
+                "token of {host} read from an earlier build, not moved to the app group: {e}"
+            ),
         }
         Ok(Some(token))
     }
@@ -223,6 +230,24 @@ pub(crate) mod tests {
         store.0.fail_add.set(None);
         assert_eq!(store.get("github.com").unwrap().as_deref(), Some("ghp_old"));
         assert_eq!(store.0.groups("github.com"), vec![app_group()]);
+    }
+
+    /// #1492: an item of an earlier build with a revoked token and a newer one in the app group.
+    /// The app-group token is read; after a rejection nothing is left in any group.
+    #[test]
+    fn the_app_group_token_wins_and_a_delete_clears_every_group() {
+        let store = AppGroupStore(FakeKeychain::old("github.com", "ghp_revoked"));
+        store
+            .0
+            .add("github.com", "ghp_current", Some(ACCESS_GROUP))
+            .unwrap();
+        assert_eq!(
+            store.get("github.com").unwrap().as_deref(),
+            Some("ghp_current")
+        );
+        store.delete("github.com").unwrap();
+        assert!(store.0.groups("github.com").is_empty());
+        assert_eq!(store.get("github.com").unwrap(), None);
     }
 
     #[test]

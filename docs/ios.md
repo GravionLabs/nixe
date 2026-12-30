@@ -85,6 +85,11 @@ There is **no guaranteed background sync**. iOS gives a background app little ti
 in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
 Changes made on the phone reach the remote with the next sync that completes.
 
+Each read of the token logs where it came from: `read from the app group`, `read from an earlier build,
+moved to the app group` (or `not moved`) or none stored. When GitHub rejects the token, it is deleted in
+every access group and the next sync leads to *Sign in to GitHub*
+([vault-git.md](vault-git.md#a-token-the-server-rejects), #1492).
+
 ## Settings
 
 The settings fill the screen in one column: first the grouped list of pages (large title, with the search

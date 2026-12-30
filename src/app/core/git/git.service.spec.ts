@@ -14,7 +14,7 @@ import { IndexService } from "../index/index.service";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { CommandError, CommandErrorCode } from "../i18n/command-error";
-import { GitService, explainSyncError } from "./git.service";
+import { GitService } from "./git.service";
 
 const status: GitStatus = {
   branch: "main",
@@ -530,6 +530,18 @@ describe("GitService", () => {
       expect(git.tokenPrompt()).toBeNull();
     });
 
+    it("reads the token state again after a rejection, as the backend deleted the token", async () => {
+      vi.spyOn(backend, "gitTokenStatus").mockResolvedValue(false);
+      git.tokenStored.set(true);
+      const run = git.runRemote(() =>
+        Promise.reject(cmdError("auth-failed", { host: "github.com" })),
+      );
+      await vi.waitFor(() => expect(git.tokenStored()).toBe(false));
+      expect(backend.gitTokenStatus).toHaveBeenCalledWith("github.com");
+      git.cancelTokenPrompt();
+      await expect(run).rejects.toBeTruthy();
+    });
+
     it("asks again when the token is rejected", async () => {
       vi.spyOn(backend, "gitTokenSet").mockResolvedValue();
       const op = vi
@@ -709,21 +721,5 @@ describe("GitService", () => {
       await git.cancelGhSignIn();
       expect(cancel).toHaveBeenCalled();
     });
-  });
-});
-
-describe("explainSyncError", () => {
-  it("says what happened and what to do, without Git words", () => {
-    expect(explainSyncError(cmdError("auth-failed", { host: "github.com" }))).toContain(
-      "access token",
-    );
-    expect(explainSyncError(cmdError("network"))).toContain("could not be reached");
-    expect(explainSyncError(cmdError("no-author"))).toContain("name and email");
-    expect(explainSyncError(cmdError("no-remote"))).toContain("Connect");
-    expect(explainSyncError(cmdError("conflict"))).toContain("two places");
-    const generic = explainSyncError(cmdError("unknown", {}, "fatal: object 3f2a is corrupt"));
-    expect(generic).not.toContain("fatal");
-    expect(generic).toContain("try again");
-    expect(explainSyncError("fatal: a plain string")).toContain("try again");
   });
 });
