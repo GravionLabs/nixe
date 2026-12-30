@@ -526,10 +526,12 @@ mod tests {
         .result
         .unwrap_err();
         assert!(crate::logging::capture::contains("sign-in: device-flow"));
-        for secret in ["tok-t354", "dev-t354", "WXYZ-0354", GITHUB_CLIENT_ID] {
+        // The message names no secret: CodeQL counts a printed token as logged.
+        let secrets = ["tok-t354", "dev-t354", "WXYZ-0354", GITHUB_CLIENT_ID];
+        for (index, secret) in secrets.iter().enumerate() {
             assert!(
                 !crate::logging::capture::contains(secret),
-                "{secret} was logged"
+                "secret {index} was logged"
             );
         }
     }

@@ -192,10 +192,14 @@ fn the_sign_in_logs_its_steps_and_never_the_token() {
     .unwrap_err();
     assert!(crate::logging::capture::contains("sign-in: failed"));
 
-    for secret in ["tok-t410-taken", "tok-t410-login", "tok-t410-x"] {
+    // The message names no token: CodeQL counts a printed token as logged.
+    for (index, secret) in ["tok-t410-taken", "tok-t410-login", "tok-t410-x"]
+        .iter()
+        .enumerate()
+    {
         assert!(
             !crate::logging::capture::contains(secret),
-            "{secret} was logged"
+            "test token {index} was logged"
         );
     }
 }
