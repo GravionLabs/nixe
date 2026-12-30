@@ -201,6 +201,7 @@ Each command that may send a token (`git_vault_sync`, `git_clone_vault`, `git_re
 | `save_attachment` | `(note: String, name: String, bytes: Vec<u8>) -> Result<Attached, CommandError>` | `EditorComponent` | Saves pasted bytes in the attachment folder of `note`, converted when that is the inbox (#949); returns the vault-relative paths and a failed conversion. |
 | `import_attachment` | `(note: String, source: String) -> Result<Attached, CommandError>` | `EditorComponent` | Brings a dropped file into the vault: copied into the attachment folder of `note` unless it lies in the vault already. The source is only read. |
 | `save_to_inbox` | `(name: String, bytes: Vec<u8>) -> Result<Attached, CommandError>` | `PhotoInboxComponent` | Saves a picked photo into the inbox, converted while `inbox.convert` is on (#1396). |
+| `scan_document` | `() -> Result<Option<Vec<Attached>>, CommandError>` | `PhotoInboxComponent` | iOS: scans pages with the document camera into the inbox, one image per page; `None` when cancelled, an error elsewhere (#1399). |
 | `git_repo_size` | `(limit_mb: u64) -> Result<Option<RepoSize>, CommandError>` | `GitService` | The size of `.git` and, above `limit_mb`, the largest attachments; `null` without a repository (#760). |
 
 ## Workspaces and location variables
