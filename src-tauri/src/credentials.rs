@@ -296,16 +296,20 @@ mod tests {
         use app_group::{tests::FakeKeychain, AppGroupStore};
         let ios = AppGroupStore(FakeKeychain::old("moved.example.com", "ghp_t410moved"));
         assert!(status(&ios, "moved.example.com").unwrap());
+        assert!(status(&ios, "moved.example.com").unwrap());
         let ios = AppGroupStore(FakeKeychain::old("stuck.example.com", "ghp_t410stuck"));
         ios.0.fail_add.set(Some("errSecMissingEntitlement"));
         assert!(status(&ios, "stuck.example.com").unwrap());
         let e = replace(&ios, "stuck.example.com", "ghp_t410ios").unwrap_err();
         assert!(!e.contains("ghp_t410"), "{e}");
         assert!(capture::contains(
-            "token of moved.example.com moved to the app group"
+            "token of moved.example.com read from an earlier build, moved to the app group"
         ));
         assert!(capture::contains(
-            "token of stuck.example.com not moved to the app group: errSecMissingEntitlement"
+            "token of stuck.example.com read from an earlier build, not moved to the app group: errSecMissingEntitlement"
+        ));
+        assert!(capture::contains(
+            "token of moved.example.com read from the app group"
         ));
         assert!(capture::contains("token stored for tok.example.com"));
         assert!(capture::contains("token removed for tok.example.com"));
