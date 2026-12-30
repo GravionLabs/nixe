@@ -1,6 +1,7 @@
 use super::*;
 use crate::command_error::{CommandError, ErrorCode};
 use crate::credentials::TokenStore as _;
+use crate::gitprovider::Hosts;
 use crate::test_dir::TestDir;
 use std::fs;
 
@@ -363,8 +364,8 @@ fn github_remote_without_token_asks_for_one_and_skips_the_operation() {
 }
 
 /// A store with `token` for github.com.
-fn stored(token: &str) -> credentials::MemoryStore {
-    let store = credentials::MemoryStore::default();
+fn stored(token: &str) -> crate::credentials::MemoryStore {
+    let store = crate::credentials::MemoryStore::default();
     store.set("github.com", token).unwrap();
     store
 }
