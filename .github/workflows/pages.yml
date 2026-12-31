@@ -57,6 +57,9 @@ jobs:
           lockfile: site/pnpm-lock.yaml
           working-directory: site
       - run: pnpm install --frozen-lockfile
+      - name: Take the pictures
+        run: pnpm install --frozen-lockfile && pnpm screenshots
+        working-directory: .
       - run: pnpm test
       # Dead links fail this step.
       - run: pnpm run build
@@ -71,3 +74,5 @@ jobs:
     with:
       site-path: site
       package-manager: pnpm
+      # The site shows the app as it is now; the committed pictures are for the README.
+      pre-build: pnpm install --frozen-lockfile && pnpm screenshots
