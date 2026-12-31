@@ -32,7 +32,7 @@
     }
   },
   "button.hx-button.tab-close.active": {
-    "reason": "The close button of the active terminal tab: the \u00d7 identifies it; the fill and the underline, which the check does not measure, mark the tab.",
+    "reason": "The close button of the active terminal tab: the \u00d7 identifies it; the app's fill (--h-surface-hover) and underline (terminal-tabs.component.css), which the check does not measure, stay and mark the tab.",
     "found": {
       "terminal": [1, 1]
     }
@@ -59,38 +59,38 @@
     }
   },
   "button.hx-list-row.card.hx-list-row-current": {
-    "reason": "A row of a Helix list: its text identifies it, and the faint fill of Helix only marks the current one.",
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
     "found": {
       "git-review": [1, 1]
     }
   },
   "button.hx-list-row.entry.hx-list-row-current": {
-    "reason": "A row of a Helix list: its text identifies it, and the faint fill of Helix only marks the current one.",
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
     "found": {
       "epub": [1, 1]
     }
   },
   "button.hx-list-row.hx-list-row-current": {
-    "reason": "A row of a Helix list: its text identifies it, and the faint fill of Helix only marks the current one.",
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
     "found": {
       "git-review": [1, 1],
       "phone-tab-overview": [1, 1]
     }
   },
   "button.hx-list-row.label.hx-list-row-current": {
-    "reason": "A row of a Helix list: its text identifies it, and the faint fill of Helix only marks the current one.",
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
     "found": {
       "bookmarks": [1, 1]
     }
   },
   "button.hx-list-row.page.hx-list-row-current": {
-    "reason": "A row of the Links navigation: its text identifies it; the fill is the app's selected-row tint (STYLEGUIDE.md) and only marks the current page.",
+    "reason": "A row of the Links navigation: its text identifies it; the fill is the app's --nixe-selected-row-background (links-navigation.component.css), the fill of the selected row of the sidebar tree, and only marks the current page.",
     "found": {
       "links": [1, 1]
     }
   },
   "button.hx-list-row.row.hx-list-row-current": {
-    "reason": "A row of a Helix list: its text identifies it, and the faint fill of Helix only marks the current one.",
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
     "found": {
       "base-cards": [1, 1],
       "base-kanban": [1, 1],

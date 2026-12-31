@@ -196,7 +196,9 @@ selector the check names, without positions and generated numbers (`button.hx-li
 - `found`: per screen how often it is found, as `[light, dark]`.
 
 More findings than listed fail as new, fewer fail as stale, so the file only shrinks. A color the app
-sets on a control is removed, not listed. The same run as above checks it:
+sets on a control is removed, not listed. The exception is the marking of a current row or tab, which
+the lint rule does not cover: it may stay and be listed, and its `reason` names the token or the file
+where the app sets the color and why it stays. The same run as above checks it:
 `pnpm e2e e2e/a11y.e2e.ts`.
 
 ### The built app
