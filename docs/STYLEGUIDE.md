@@ -35,6 +35,8 @@ Binding for every UI change. Read the base guide named above first (`pnpm instal
 
 - Git, Changes, Review and History are built from `src/app/shared/panel/` (section, note row, status icon, empty state).
 - `pnpm lint` (helix-lint) rejects raw controls in templates and hex, rgb and hsl colors and off-scale font sizes in CSS; an exception is an entry with a reason in `scripts/lint/helix-allow.json`.
+- The colors of a control are Helix's: the app sets no background, border or text color token of one (`pnpm lint` rejects it).
+- The border or fill of a control has 3:1 against its surface in both themes. `pnpm e2e e2e/a11y.e2e.ts` checks it on every scanned screen with the check of Helix; a finding that stays is an entry of `e2e/contrast-baseline.json` with its reason ([demo.md](frontend/demo.md#contrast-of-controls)).
 
 ## Settings page
 

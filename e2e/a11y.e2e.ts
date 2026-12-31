@@ -1,13 +1,23 @@
 // The accessibility scan of the main screens (#1390): all rules in the project `light`, the contrast
-// again in the project `dark` (#1869), where the baseline key of a screen ends in ` (dark)`.
+// again in the project `dark` (#1869), where the baseline key of a screen ends in ` (dark)`. Both
+// projects run the control contrast check of Helix on every screen (#2213).
 import type { Page } from "@playwright/test";
-import { compareWithBaseline, scan, type Baseline } from "./a11y";
+import {
+  compareControls,
+  compareWithBaseline,
+  scan,
+  scanControls,
+  type Baseline,
+  type ContrastBaseline,
+} from "./a11y";
 import baselineJson from "./a11y-baseline.json" with { type: "json" };
+import contrastJson from "./contrast-baseline.json" with { type: "json" };
 import { CODE_NOTE, FAKE_VAULT } from "./fake-vault";
 import { test, expect } from "./fixtures";
 import { HOME_TITLE, openNote, openPalette, openSearch, ready, toggleBacklinks } from "./steps";
 
 const baseline: Baseline = baselineJson;
+const contrast = contrastJson as unknown as ContrastBaseline;
 
 const openView = (page: Page, id: string): Promise<void> =>
   page.locator(`hx-activity-bar:not(.panel-rail) [data-id="${id}"]`).click();
@@ -198,6 +208,11 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
     await expect(dialog.getByText("cannot be undone")).toBeVisible();
     await expect(dialog.getByText("both become one")).toBeVisible();
   },
+  "tag-menu": async (page) => {
+    await openView(page, "tags");
+    await page.getByRole("button", { name: "Actions for tag work" }).click();
+    await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeVisible();
+  },
   "base-table": openBase,
   "base-cards": async (page) => {
     await openBase(page);
@@ -295,16 +310,31 @@ for (const [name, open] of Object.entries(SCREENS)) {
     async ({ page }, testInfo) => {
       await ready(page);
       await open(page);
-      // Only the colors differ between the themes, so `dark` checks the contrast alone.
+      // Only the colors differ between the themes, so `dark` checks the contrast alone, of text and controls.
       const dark = testInfo.project.name === "dark";
       const violations = await scan(page, dark ? ["color-contrast"] : undefined);
-      expect(compareWithBaseline(dark ? name + DARK : name, violations, baseline)).toEqual([]);
+      const controls = await scanControls(page);
+      expect([
+        ...compareWithBaseline(dark ? name + DARK : name, violations, baseline),
+        ...compareControls(name, dark ? "dark" : "light", controls, contrast),
+      ]).toEqual([]);
     },
   );
 }
 
 test("the baseline names only scanned screens", () => {
   expect(Object.keys(baseline).filter((key) => !(key.replace(DARK, "") in SCREENS))).toEqual([]);
+});
+
+test("every contrast baseline entry has a reason and names only scanned screens", () => {
+  for (const [key, { reason, found }] of Object.entries(contrast)) {
+    expect(reason.trim(), `reason of ${key}`).not.toBe("");
+    expect(Object.keys(found).filter((screen) => !(screen in SCREENS))).toEqual([]);
+    expect(
+      Object.values(found).every(([light, dark]) => light + dark > 0),
+      `screens of ${key}`,
+    ).toBe(true);
+  }
 });
 
 const fixturePage = (body: string): string =>
@@ -344,3 +374,29 @@ test(
     expect(rules).toEqual(testInfo.project.name === "dark" ? ["color-contrast"] : []);
   },
 );
+
+// A color of a control set on purpose, as an app could: the border of an outlined button on its surface.
+const FAINT = `<style>button { background: transparent; color: #000; border: 1px solid #eee }
+body { background: #fff }</style><button class="faint">Save</button>`;
+
+test("the control check reports a control with a faint color", async ({ page }) => {
+  await page.setContent(fixturePage(FAINT));
+  const controls = await scanControls(page);
+  expect(controls.map((c) => c.key)).toEqual(["button.faint"]);
+  expect(compareControls("fixture", "light", controls, {})).toEqual([
+    expect.stringContaining('new faint control "button.faint" on "fixture" (light): 1 found'),
+  ]);
+});
+
+test("a baselined faint control passes and one that is gone fails as stale", async ({ page }) => {
+  const known: ContrastBaseline = {
+    "button.faint": { reason: "test", found: { fixture: [1, 0] } },
+  };
+  await page.setContent(fixturePage(FAINT));
+  expect(compareControls("fixture", "light", await scanControls(page), known)).toEqual([]);
+
+  await page.setContent(fixturePage(FAINT.replace("#eee", "#000")));
+  expect(compareControls("fixture", "light", await scanControls(page), known)).toEqual([
+    expect.stringContaining("stale entry in e2e/contrast-baseline.json"),
+  ]);
+});

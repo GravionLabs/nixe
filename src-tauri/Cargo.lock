@@ -5599,14 +5599,16 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-helix"
-version = "23.23.0"
-source = "git+https://github.com/GravionLabs/helix?tag=v23.23.0#4583251b5da255487a12021469105f3d2fbdaeb1"
+version = "23.24.0"
+source = "git+https://github.com/GravionLabs/helix?tag=v23.24.0#eafbd80e02a8314041fb2106cd30aca68493f42b"
 dependencies = [
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-updater",
+ "ureq",
 ]
 
 [[package]]

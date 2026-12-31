@@ -143,6 +143,7 @@ screens of the demo build:
 | `phone-drawer` | The drawer on a phone (393 px) with its sections. |
 | `tasks` | The Tasks view with the open tasks of the vault. |
 | `tags` | The Tags view with the tags of the vault. |
+| `tag-menu` | The Tags view with the menu of its actions open. |
 | `tag-rename` | The dialog that renames a tag, with the hints about a merge and the missing undo. The spec takes the scripted backend (`?backend=fake`) without Git for it. |
 | `base-table` | A base as a table. The spec adds two books and their base to the demo vault. |
 | `base-cards` | The same base as cards. |
@@ -175,6 +176,30 @@ scan fails, although the update is good. Finish the update in its own pull reque
 and from the table above, and commit that to the same pull request. The baseline cannot be pruned
 before: on the base branch the violations still occur. For the Renovate pull request this is a commit
 on its branch. The helix crate moves with the npm packages ([updater.md](../updater.md)).
+
+#### Contrast of controls
+
+axe does not measure the border of a control, so `e2e/a11y.e2e.ts` also runs `measureControlContrast`
+of `@gravionlabs/helix-lint/contrast` (#2213) on every screen above, in the projects `light` and `dark`,
+with the base theme. It reports each control whose border, or fill where it has no border, has less than
+3:1 against the surface behind it (WCAG 2.2, 1.4.11), and each control it cannot measure; what it looks
+at is in [the docs of the check](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md#contrast-of-controls).
+The page is measured at rest: without transitions and with the pointer in the corner. The screens hold
+forms (`settings`, `tag-rename`), open dialogs (`new-vault`, `script-trust`, `tag-rename`) and an open
+menu (`tag-menu`).
+
+A finding that stays is an entry of `e2e/contrast-baseline.json`. Its key is the last step of the
+selector the check names, without positions and generated numbers (`button.hx-list-row.hx-list-row-current`, with
+`not measured: ` before a control that could not be measured). It needs:
+
+- `reason`: why the control is still recognized, or whose matter the color is;
+- `found`: per screen how often it is found, as `[light, dark]`.
+
+More findings than listed fail as new, fewer fail as stale, so the file only shrinks. A color the app
+sets on a control is removed, not listed. The exception is the marking of a current row or tab, which
+the lint rule does not cover: it may stay and be listed, and its `reason` names the token or the file
+where the app sets the color and why it stays. The same run as above checks it:
+`pnpm e2e e2e/a11y.e2e.ts`.
 
 ### The built app
 
