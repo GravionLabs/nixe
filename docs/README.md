@@ -32,7 +32,6 @@ links and Mermaid rendering all at once.
 - [roadmap.md](roadmap.md) — the milestones of the vault app, shipped and next
 - [ai-review.md](ai-review.md) — reviewing the changes of an agent on its own branch
 - [ratchets.md](ratchets.md) — the debt that may only shrink: file size, skipped tests, lint suppressions, waits in specs
-- Rules for coding agents, read with [AGENTS.md](../AGENTS.md) when its condition applies: [gate script](agents-md-refs/gate.md), [issues and milestones](agents-md-refs/planning.md)
 - [releasing.md](releasing.md) — the release workflow, signing and notarization
 - [ios.md](ios.md) — the iPhone app: install through TestFlight, first start, sync, limits against the desktop, the share extension, the toolchain, the TestFlight workflow and the owner's setup at Apple
 - [app-store/README.md](app-store/README.md) — the texts of the App Store product page, one file per field, and which field of App Store Connect each one fills

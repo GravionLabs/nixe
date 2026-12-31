@@ -18,8 +18,6 @@ The gate runs no ESLint: after a change of an `.html` template run `pnpm lint`.
 - Before changing the architecture, read `docs/architecture.md` and the doc of its area in `docs/`.
 - Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md`, then `docs/STYLEGUIDE.md`.
 - Before raising a dependency, a tool version or an action pin, read `.github/renovate.json5`.
-- Before changing the gate script or running the gate against another base, read `docs/agents-md-refs/gate.md`.
-- Before writing an issue or changing a milestone, read `docs/agents-md-refs/planning.md`.
 - Before adding or changing a UI text, read the sections "Marking and extracting texts" and "German translation and the check" of `docs/frontend/i18n.md`.
 - Before adding or renaming an Angular file or class, read `docs/adr/0012-keep-the-role-suffixes-of-angular-classes.md`.
 - Before changing a vault, school or teach skill (`skills/vault/`, `skills/school/`, `skills/teach/`), read `docs/skills/vault.md`.
