@@ -8,9 +8,9 @@ argument-hint: '<URL | file | title> [--servings N]'
 
 Arguments: `$ARGUMENTS` (URL, file from the inbox, or a title for dictated text; optional `--servings N` to scale).
 
-Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints the `language`, every folder role (`path`, `description`, `exists`) and the template folder. Use only these paths, never a fixed folder name. See `../vault-inbox/references/vault-config.md`.
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. If no role fits or a tool asks for a permission, read `../vault-inbox/references/vault-config.md`.
 
-The recipes live in the own role `recipes`. When `folders` has no `recipes` entry, stop and tell the user to run `/vault-setup role recipes` (it creates the role with its description); never file into a guessed folder.
+The recipes live in the own role `recipes`. When `folders` has no `recipes` entry, stop and tell the user to run `/vault-setup role recipes <path> "<description>"` (it creates the role); never file into a guessed folder.
 
 ## Steps
 
@@ -25,4 +25,4 @@ The recipes live in the own role `recipes`. When `folders` has no `recipes` entr
 
 - Invent no ingredient, step or amount; a missing field stays empty and is reported.
 - Own tips go into "Notes" marked `> [!info] Added context (not from the source)`.
-- Write in the vault's `language` (a note's `lang` wins); a recipe in another language is translated, the original dish name stays in parentheses.
+- A recipe in another language is translated into the vault's `language`; the original dish name stays in parentheses.

@@ -79,13 +79,13 @@ describe("docs follow the code (#1663)", () => {
     expect(broken).toEqual([]);
   });
 
-  it("names every screenshot view in the docs index", () => {
+  it("names every screenshot view in the doc of the demo build", () => {
     const names = ["views.mjs", "phone-views.mjs"].flatMap((file) =>
       [...read(`scripts/screenshots/${file}`).matchAll(/^ {4}name: "([^"]+)"/gm)].map((m) => m[1]!),
     );
     expect(names).toContain("phone-editor");
-    const index = read("docs/README.md");
-    expect(names.filter((name) => !index.includes(`\`${name}\``))).toEqual([]);
+    const doc = read("docs/frontend/demo.md");
+    expect(names.filter((name) => !doc.includes(`\`${name}\``))).toEqual([]);
   });
 
   it("names every field of AppState in the backend README", () => {

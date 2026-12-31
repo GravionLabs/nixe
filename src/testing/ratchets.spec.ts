@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 /** #1388: each ratchet of `scripts/ratchets/` as a CLI on a fixture directory. */
 const root = resolve(__dirname, "../..");
-const helper = join(root, ".agents/skills/ratchet/scripts/baseline.mts");
+const helper = join(root, "scripts/ratchets/baseline.mts");
 const dirs: string[] = [];
 
 afterEach(() => {

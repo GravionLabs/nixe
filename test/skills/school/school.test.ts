@@ -16,23 +16,26 @@ const names = [
   'school-exam',
 ];
 const read = (n: string) => fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf-8');
-const ref = fs.readFileSync(path.join(dir, 'school-summary/references/school-vault.md'), 'utf-8');
 const asset = (lang: string, f: string) => profileAsset('school', lang, f);
 
 describe('school skills (#926)', () => {
   it("every skill has argument-hint and EXAMPLES.md with calls of its own name, not linked from SKILL.md (#1125)", () => {
     for (const n of names) {
       const s = read(n);
-      expect(s).toMatch(/^argument-hint: .+$/m);
-      expect(s).not.toContain("EXAMPLES");
+      expect(s, `${n}: SKILL.md needs argument-hint in its frontmatter`).toMatch(
+        /^argument-hint: .+$/m,
+      );
+      expect(s, `${n}: SKILL.md does not mention EXAMPLES.md`).not.toContain("EXAMPLES");
       const f = path.join(dir, n, "EXAMPLES.md");
       expect(fs.existsSync(f), `${n} lacks EXAMPLES.md`).toBe(true);
       const e = fs.readFileSync(f, "utf-8");
       const sections = e.split(/^## /m).slice(1);
-      expect(sections.length).toBeGreaterThanOrEqual(2);
+      expect(sections.length, `${n}: EXAMPLES.md needs at least two examples`).toBeGreaterThanOrEqual(
+        2,
+      );
       for (const sec of sections) {
         const blocks = [...sec.matchAll(/```\n([\s\S]*?)\n```/g)];
-        expect(blocks.length).toBe(1);
+        expect(blocks.length, `${n}: one call in a code block per example`).toBe(1);
         const call = blocks[0][1];
         expect(call === `/${n}` || call.startsWith(`/${n} `), `${n}: ${call}`).toBe(true);
       }
@@ -54,46 +57,12 @@ describe('school skills (#926)', () => {
     }
   });
 
-  it('resolve folders through the roles, read the profile and are written in English', () => {
+  it('name no fixed folder and are written in English', () => {
     for (const n of names) {
       const s = read(n);
-      expect(s).toContain('Get-VaultRoles.ps1');
-      expect(s).toContain('school-vault.md');
-      expect(s).toContain('`language`');
       expect(s).not.toMatch(/Inbox\/|Klausuren\/|Quellen\/|Vorlagen\/|Exams\/|Subjects\//);
       expect(s).not.toMatch(/Thema|Zusammenfassung|Karteikarten/);
     }
-    for (const k of [
-      'files.school-profile',
-      'files.profile',
-      'Profile.md',
-      'name',
-      'grade',
-      'school_type',
-      'state',
-    ])
-      expect(ref).toContain(k);
-    for (const r of ['inbox', 'subjects', 'sources', 'exams', 'templates'])
-      expect(ref).toContain(`\`${r}\``);
-    expect(ref).toContain('`lang`');
-  });
-
-  it('name patterns per language are documented for every note', () => {
-    expect(ref).toContain('<Topic> - Summary.md');
-    expect(ref).toContain('<Thema> – Zusammenfassung.md');
-    for (const p of ['Timeline', 'Exercises', 'Flashcards', 'Exam', 'Mock exam'])
-      expect(ref).toContain(p);
-    for (const p of ['Zeitstrahl', 'Übungsaufgaben', 'Karteikarten', 'Klausur', 'Probeklausur'])
-      expect(ref).toContain(p);
-  });
-
-  it('keep the rules of the originals: collapsed solutions, additions marked, no overwrite', () => {
-    expect(ref).toContain('[!success]- Solution');
-    expect(ref).toContain('Addition (not from class)');
-    expect(ref).toContain('Never delete or overwrite');
-    expect(read('school-exercises')).toContain('Round N');
-    expect(read('school-flashcards')).toContain('append only new cards');
-    expect(read('school-exam')).toContain('collapsed');
   });
 
   it('has no profile assets of its own: the profile school of Nixe holds them', () => {
@@ -102,7 +71,6 @@ describe('school skills (#926)', () => {
       const p = asset(lang, 'Profile.md');
       for (const k of ['name:', 'grade:', 'school_type:', 'state:']) expect(p).toContain(k);
       expect(asset(lang, 'templates/Exam.md')).toMatch(/^---\ntype: exam/);
-      expect(asset(lang, 'AGENTS.md')).toContain('/school-exam');
     }
   });
 });

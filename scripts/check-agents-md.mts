@@ -1,16 +1,17 @@
-// Keeps the rules for agents small (#2049): exits 1 when an AGENTS.md (root or nested) or a reference
-// file below docs/agents-md-refs/ has more than 8,000 characters, or when no AGENTS.md names a
-// reference file. The templates of the product (src-tauri/profiles/, skills/, fixtures/) are left out.
+// Keeps the rules for agents small (#2049): exits 1 when the root AGENTS.md has more than 8,000
+// characters, a nested one more than 2,000, or when a file below docs/agents-md-refs/ exists.
+// The templates of the product (src-tauri/profiles/, skills/, fixtures/) are left out.
 // `node scripts/check-agents-md.mts [folder]`; the folder defaults to this repository.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, posix, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const LIMIT = 8000;
+const ROOT_LIMIT = 8000;
+const NESTED_LIMIT = 2000;
 const TEMPLATES = /^(src-tauri\/profiles|skills|fixtures)\//;
 const AGENTS = /(^|\/)AGENTS\.md$/;
-const REFERENCE = /(^|\/)docs\/agents-md-refs\/.+\.md$/;
+const REFERENCE = /(^|\/)docs\/agents-md-refs\//;
 
 /** The problems of the files below `root`, each with what to do. */
 export function check(root: string): string[] {
@@ -25,27 +26,19 @@ export function check(root: string): string[] {
     .filter((f) => (AGENTS.test(f) || REFERENCE.test(f)) && !TEMPLATES.test(f))
     // A deleted file stays in the index until the deletion is staged.
     .filter((f) => existsSync(resolve(root, f)));
-  const texts = new Map(files.map((f) => [f, readFileSync(resolve(root, f), "utf8")]));
-  const agents = files.filter((f) => AGENTS.test(f));
   const problems: string[] = [];
-  for (const [file, text] of texts) {
-    const length = [...text].length;
-    if (length > LIMIT) {
-      const fix = AGENTS.test(file)
-        ? 'Move what only some tasks need to docs/agents-md-refs/<topic>.md and name that file with "Before changing X, read Y".'
-        : "Split it by topic, or remove what the code or a skill already says.";
-      problems.push(`${file}: ${length} characters, the limit is ${String(LIMIT)}. ${fix}`);
-    }
-    if (!REFERENCE.test(file)) continue;
-    // An AGENTS.md names a file by its path from the root or from its own folder.
-    const named = agents.some((a) => {
-      const paths = [file, posix.relative(posix.dirname(a), file)];
-      const words: string[] = texts.get(a)!.match(/[\w./-]+\.md/g) ?? [];
-      return paths.some((p) => words.includes(p));
-    });
-    if (!named)
+  for (const file of files) {
+    if (REFERENCE.test(file)) {
       problems.push(
-        `${file}: no AGENTS.md names this file. Add the line "Before changing X, read ${file}" to AGENTS.md, or delete the file.`,
+        `${file}: a reference file for agents. Delete it: a rule goes into the AGENTS.md of the folder it holds for.`,
+      );
+      continue;
+    }
+    const length = [...readFileSync(resolve(root, file), "utf8")].length;
+    const limit = file === "AGENTS.md" ? ROOT_LIMIT : NESTED_LIMIT;
+    if (length > limit)
+      problems.push(
+        `${file}: ${length} characters, the limit is ${String(limit)}. Remove what the code, a check or a skill already says.`,
       );
   }
   return problems;
@@ -56,5 +49,5 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const problems = check(root);
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);
-  console.log("AGENTS.md and its reference files are within the limit and named.");
+  console.log("Every AGENTS.md is within its limit.");
 }

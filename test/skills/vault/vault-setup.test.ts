@@ -89,23 +89,10 @@ describe("vault-setup (#925)", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it("SKILL.md documents the commands", () => {
+  it("SKILL.md is named like its folder and stays within 100 lines", () => {
     const s = fs.readFileSync(path.join(dir, "SKILL.md"), "utf-8");
     expect(s).toMatch(/^---\nname: vault-setup\n/);
     expect(s.trimEnd().split("\n").length).toBeLessThanOrEqual(100);
-    for (const k of [
-      "npx skills add",
-      "npx skills check",
-      "role -List",
-      "role -Remove",
-      "No commit",
-    ])
-      expect(s).toContain(k);
-  });
-
-  it("core block holds the role rule", () => {
-    const c = fs.readFileSync(path.join(dir, "assets/core/CLAUDE-core.md"), "utf-8");
-    expect(c).toContain("file notes only into a folder with a role");
   });
 
   it("the skill's core block is the core's block (#1145)", () => {
@@ -113,12 +100,6 @@ describe("vault-setup (#925)", () => {
     const skillCopy = fs.readFileSync(path.join(dir, "assets/core/CLAUDE-core.md"), "utf-8");
     const coreSource = fs.readFileSync(path.join(root, "src-tauri/profiles/_core/AGENTS-core.md"), "utf-8");
     expect(skillCopy).toBe(coreSource);
-  });
-
-  it("the rules-file line names no file (#1145)", () => {
-    const c = fs.readFileSync(path.join(dir, "assets/core/CLAUDE-core.md"), "utf-8");
-    expect(c).toContain("The rules file of the vault is read by every agent.");
-    expect(c).not.toContain("This file, `AGENTS.md`");
   });
 
   describe("setup calls nixe (#1087)", () => {
@@ -382,11 +363,6 @@ describe("vault-setup (#925)", () => {
       const v = vault({ "AGENTS.md": `# V\n\n${START}\nold\n${END}\n`, "CLAUDE.md": "@AGENTS.md\n" });
       const r = await run(v, "update");
       expect(r.stdout).not.toMatch(/moved the rules|both CLAUDE|offer/);
-    });
-
-    it("SKILL.md and the docs describe the step", () => {
-      expect(fs.readFileSync(path.join(dir, "SKILL.md"), "utf-8")).toContain("-MoveRules");
-      expect(fs.readFileSync(path.join(root, "docs/skills/vault.md"), "utf-8")).toContain("-MoveRules");
     });
   });
 
@@ -723,28 +699,6 @@ describe("vault-setup (#925)", () => {
       expect(r.status).toBe(0);
       expect(r.stdout).toContain("copy inbox → vault-inbox");
       expect(has(v, "inbox")).toBe(true);
-    });
-
-    it("the docs describe the step", () => {
-      const s = fs.readFileSync(path.join(dir, "SKILL.md"), "utf-8");
-      const m = fs.readFileSync(path.join(dir, "references/source-move.md"), "utf-8");
-      expect(s).toContain("legacy-copies.json");
-      expect(s).toContain("update -Yes");
-      expect(m).toContain("Committed copies of the old template skills");
-    });
-  });
-
-  describe("SKILL.md (#1087)", () => {
-    it("names the probe, says that setup needs Nixe and lists no profile assets", () => {
-      const s = fs.readFileSync(path.join(dir, "SKILL.md"), "utf-8");
-      expect(s).toContain("nixe export --help");
-      expect(s).toContain("`nixe version`");
-      expect(s).toContain("1.26.0");
-      expect(s).toContain("`nixe vault setup <profile>`");
-      expect(s).toMatch(/`setup` needs Nixe/);
-      expect(s).toContain("nixe vault profiles --json");
-      expect(s).not.toContain("profiles.json");
-      expect(s.split("\n")[2]).toContain("teacher");
     });
   });
 

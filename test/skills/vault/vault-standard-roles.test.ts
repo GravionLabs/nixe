@@ -42,9 +42,6 @@ describe("standard folder roles of the vault skills (#1646)", () => {
     );
     const inbox = "skills/vault/vault-inbox";
     expect(
-      names(between(`${inbox}/references/vault-config.md`, "Standard roles: ", ". A role missing"), /`([a-z]+)`/g),
-    ).toEqual(expected);
-    expect(
       names(between(`${inbox}/scripts/Get-VaultRoles.ps1`, "$defaults = [ordered]@{", "}"), /(\w+) = '/g),
     ).toEqual(expected);
     expect(

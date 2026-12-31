@@ -8,7 +8,7 @@ argument-hint: '<title> [<file with raw notes>]'
 
 Arguments: `$ARGUMENTS` (title, optionally a file with the raw notes). No raw material: ask for it.
 
-Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints the `language`, every folder role (`path`, `description`, `exists`) and the template folder. Use only these paths, never a fixed folder name. See `../vault-inbox/references/vault-config.md`.
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. If no role fits or a tool asks for a permission, read `../vault-inbox/references/vault-config.md`.
 
 ## Steps
 
@@ -23,5 +23,4 @@ Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault 
 - A distillation: topics and outcomes, not a transcript.
 - Every action item: `- [ ] Owner: task (due YYYY-MM-DD)`; owner or date not stated: `[?]`, never a guess.
 - Decisions are statements ("Use X for Y"), not discussion.
-- Frontmatter keys stay English (`type: meeting`, `date`, `project`).
-- Never overwrite an existing note.
+- Frontmatter: `type: meeting`, `date`, `project`.

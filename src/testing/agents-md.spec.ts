@@ -27,35 +27,30 @@ describe("check of the size of AGENTS.md", () => {
     return { status: result.status, errors: result.stderr };
   };
 
-  const ref = "docs/agents-md-refs/topic.md";
-  const named = `Before changing X, read \`${ref}\`.\n`;
-
-  it("passes files at the limit that are named, from the root or from their folder", () => {
-    const result = run({
-      "AGENTS.md": named.padEnd(8000, "a"),
-      [ref]: "ü".repeat(8000),
-      [`sub/${ref}`]: "rule",
-      "sub/AGENTS.md": named,
-    });
+  it("passes a root file of 8,000 characters and a nested one of 2,000", () => {
+    const result = run({ "AGENTS.md": "ü".repeat(8000), "sub/AGENTS.md": "a".repeat(2000) });
     expect(result).toEqual({ status: 0, errors: "" });
   });
 
-  it.each(["AGENTS.md", "sub/AGENTS.md", ref])("fails when %s is over the limit", (file) => {
-    const result = run({ "AGENTS.md": named, [ref]: "rule", [file]: named.padEnd(8001, "a") });
+  it.each([
+    ["AGENTS.md", 8000],
+    ["sub/AGENTS.md", 2000],
+  ])("fails when %s is over its limit of %i characters", (file, limit) => {
+    const result = run({ "AGENTS.md": "rule", [file]: "a".repeat(limit + 1) });
     expect(result.status).toBe(1);
-    expect(result.errors).toContain(`${file}: 8001 characters, the limit is 8000.`);
-    expect(result.errors).toContain(file === ref ? "Split it by topic" : "Move what only some");
+    expect(result.errors).toContain(
+      `${file}: ${String(limit + 1)} characters, the limit is ${String(limit)}.`,
+    );
   });
 
-  it("fails when AGENTS.md does not name a reference file", () => {
-    const result = run({
-      "AGENTS.md": "Read `old-docs/agents-md-refs/topic.md` before X.\n",
-      [ref]: "rule",
-    });
-    expect(result.status).toBe(1);
-    expect(result.errors).toContain(`${ref}: no AGENTS.md names this file.`);
-    expect(result.errors).toContain(`"Before changing X, read ${ref}"`);
-  });
+  it.each(["docs/agents-md-refs/topic.md", "sub/docs/agents-md-refs/topic.txt"])(
+    "fails when the reference file %s exists",
+    (file) => {
+      const result = run({ "AGENTS.md": "rule", [file]: "rule" });
+      expect(result.status).toBe(1);
+      expect(result.errors).toContain(`${file}: a reference file for agents. Delete it`);
+    },
+  );
 
   it("leaves the templates of the product out", () => {
     const long = "a".repeat(8001);

@@ -1,6 +1,6 @@
 ---
 name: vault-pdf
-description: 'Write notes of a vault as PDF files, one note or the notes of a folder, rendered by Nixe with diagrams and math. Use when notes should be printed, sent or handed in as PDF, e.g. the summaries and timelines of a school topic before an exam.'
+description: 'Write notes of a vault as PDF files, one note or the notes of a folder, rendered by Nixe with diagrams and math. Use when notes should be printed, sent or handed in as PDF.'
 argument-hint: '<note | folder | topic> [--out <folder>]'
 ---
 
@@ -8,18 +8,15 @@ argument-hint: '<note | folder | topic> [--out <folder>]'
 
 Arguments: `$ARGUMENTS` (a note, a folder, a school topic, or a unit or test of a teacher vault; optional `--out <folder>`).
 
-Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints the `language` and every folder role. Use only these paths. See `../vault-inbox/references/vault-config.md`.
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. If no role fits or a tool asks for a permission, read `../vault-inbox/references/vault-config.md`.
 
 ## Steps
 
 1. **Check Nixe.** Needs Nixe 1.16.0 or newer (`nixe`, the command line of GravionLabs/nixe); no browser. `nixe export --help` prints the usage (exit 2 is expected). `nixe` missing: say to install it and stop. No line `nixe export <folder> --format pdf` in the usage: the Nixe is too old; tell the user to update to 1.16.0 or newer and stop.
 2. **Pick the notes.**
    - A note or folder named by the user: that.
-   - A school topic (school profile): the topic folder below the `subjects` role, only the summary and the timeline, with these `--include` globs in the vault's language (`../school-summary/references/school-vault.md`): German `'* – Zusammenfassung.md'`, `'* – Zeitstrahl.md'`, English `'* - Summary.md'`, `'* - Timeline.md'`.
-   - A unit or a test (teacher profile, `files.teacher-profile`): two sets, never mixed. Names by language: `../../teach/teach-summary/references/teach-vault.md` (table "Language and file names"); the unit is `<teaching>/<Subject>/<Year>/<Unit>/`, tests lie in the `assessments` role.
-     - **For pupils:** worksheets (`<Unit> - Worksheet <n>.md`) and the test (`<date> <Subject> <Year> - Test.md`), the notes whose name has no solution suffix.
-     - **For the teacher:** `… - Solution.md` (German `– Lösung.md`) and the test's marking scheme and grade scale (`… - Test - Solution.md`, German `– Erwartungshorizont.md`), each its own PDF.
-     - Not printed unless named: sources, transcriptions, lesson plans, unit plan, subject analysis. A glob such as `* - Worksheet *.md` also matches the solutions, so list the notes by name, sort them into the two sets and print each with step 3.
+   - A school topic (school profile): the topic folder below the `subjects` role, only the summary and the timeline. Their `--include` globs are the file names of `../school-summary/references/school-vault.md` in the vault's language, with `*` for the topic.
+   - A unit or a test of a teacher vault (the role `teaching` has `exists: true`): read "Print (vault-pdf)" in `../teach-summary/references/teach-vault.md`.
    - Unclear what is meant: ask, do not print the whole vault.
 3. **Print one note.** `<note>` is its path below the vault root, `<file>` an absolute path: next to the note (`.pdf` instead of `.md`), with `--out` in that folder.
 
@@ -44,14 +41,9 @@ Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault 
 
    Notes with `publish: false` and files ignored by Git are skipped. stdout lists the written PDFs, stderr the progress; exit 1 means at least one note failed, the others are written. No path on stdout and exit 0: nothing matched. On Linux without a display run it under `xvfb-run`.
 
-5. **Keep PDFs out of Git.** They are generated. Check `.gitignore`; propose the entries and add them only after the user agrees:
-   - teacher vault: `**/* - Worksheet * - Solution.pdf`, `**/* - Test - Solution.pdf` and the pupil sheets as above (German: `– Lösung`, `– Erwartungshorizont`, `– Arbeitsblatt`, `– Klassenarbeit`)
-   - school vault (German): `**/* – Zusammenfassung.pdf` and `**/* – Zeitstrahl.pdf`; English: `**/* - Summary.pdf`, `**/* - Timeline.pdf`
-   - with `--out <folder>`: `<folder>/`
+5. **Keep PDFs out of Git.** They are generated. Check `.gitignore`; propose the entries and add them only after the user agrees: the `--include` globs of step 2 below `**/`, with `.pdf` instead of `.md` (a teacher vault: as its section says); with `--out <folder>` instead `<folder>/`. Never ignore `*.pdf` as a whole: PDFs in `attachments` and `sources` are originals.
 
-   Never ignore `*.pdf` as a whole: PDFs in `attachments` and `sources` are originals.
-
-6. **Report** the written PDFs (paths), the failed notes and what was skipped. A teacher vault: two lists, "for pupils" and "for the teacher", so a solution is not copied for the class by mistake. Where a task is cut across pages or a page break is missing, name it and propose the change to the note; a need for print styles in Nixe is an issue in GravionLabs/nixe, not a workaround.
+6. **Report** the written PDFs (paths), the failed notes and what was skipped. Where a task is cut across pages or a page break is missing, name it and propose the change to the note; a need for print styles in Nixe is an issue in GravionLabs/nixe, not a workaround.
 
 ## Rules
 

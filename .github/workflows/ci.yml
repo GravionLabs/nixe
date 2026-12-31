@@ -102,7 +102,7 @@ jobs:
           tests_skip='^(modified|changed) docs/|^(added|modified|changed|removed|renamed|copied) (site/|src-tauri/src/'
           tests_skip+='|src-tauri/tests/(it/)?[^/]+\.rs$|scripts/ratchets/baselines/)'
           tests_keep='^[a-z]+ (docs/(README\.md|STYLEGUIDE\.md|cutover\.md|theming\.md|releasing\.md|android\.md'
-          tests_keep+='|adr/0016-[^/]*|app-store/|backend/README\.md|skills/vault\.md)|site/(package\.json|pnpm-workspace\.yaml|tests/.*)$'
+          tests_keep+='|adr/0016-[^/]*|app-store/|backend/README\.md|frontend/demo\.md|skills/vault\.md|styleguide/deviations\.md)|site/(package\.json|pnpm-workspace\.yaml|tests/.*)$'
           tests_keep+='|src-tauri/src/((lib|command_error|native_host|plugins/code|scripts/reason)\.rs|terminal/run-skills\.cjs)$)'
           if [ "$EVENT" = pull_request ]; then
             ios=true
@@ -176,7 +176,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm check:temp-dirs
       - run: pnpm check:agents-md
-      - run: node .agents/skills/ratchet/scripts/run-ratchets.mts
+      - run: node scripts/ratchets/run-ratchets.mts
       # Fails (exit 1) when a text has no German translation or messages.json is out of date (#920).
       - run: pnpm i18n:check
 

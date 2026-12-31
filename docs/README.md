@@ -9,13 +9,6 @@ This folder is real documentation, and also doubles as a fixture: open it with
 **File → Open Folder…** to exercise the sidebar tree, nested folders, cross-file
 links and Mermaid rendering all at once.
 
-## Checks
-
-`pnpm check:changed` checks what a branch changed before the pull request: format, lint, types,
-related tests and the repository checks, with the Rust steps when `src-tauri/` or a file the crate
-embeds changed. CI also runs `pnpm lint`, `pnpm build`, `pnpm e2e`, the tests of
-`extension/` and the site.
-
 ## Map
 
 - [architecture.md](architecture.md) — process boundary, IPC, startup sequence
@@ -39,7 +32,6 @@ embeds changed. CI also runs `pnpm lint`, `pnpm build`, `pnpm e2e`, the tests of
 - [roadmap.md](roadmap.md) — the milestones of the vault app, shipped and next
 - [ai-review.md](ai-review.md) — reviewing the changes of an agent on its own branch
 - [ratchets.md](ratchets.md) — the debt that may only shrink: file size, skipped tests, lint suppressions, waits in specs
-- Rules for coding agents, read with [AGENTS.md](../AGENTS.md) when its condition applies: [dependencies](agents-md-refs/dependencies.md), [gate script](agents-md-refs/gate.md), [issues and milestones](agents-md-refs/planning.md). `pnpm check:agents-md` (the `checks` job of CI) keeps each of these files and `AGENTS.md` within 8,000 characters and fails for a reference file that no `AGENTS.md` names
 - [releasing.md](releasing.md) — the release workflow, signing and notarization
 - [ios.md](ios.md) — the iPhone app: install through TestFlight, first start, sync, limits against the desktop, the share extension, the toolchain, the TestFlight workflow and the owner's setup at Apple
 - [app-store/README.md](app-store/README.md) — the texts of the App Store product page, one file per field, and which field of App Store Connect each one fills
@@ -99,9 +91,8 @@ embeds changed. CI also runs `pnpm lint`, `pnpm build`, `pnpm e2e`, the tests of
 - [site.md](site.md) — the public site on GitHub Pages (`site/`): pages, screenshots, downloads, build and deployment
 - [theming.md](theming.md) — themes, CSS snippets and the CSS variables
 - [STYLEGUIDE.md](STYLEGUIDE.md) — UI rules of Nixe and its deviations from the Helix base guide
-- [skills/vault.md](skills/vault.md) — the agent skills of the group `vault` in `skills/vault/`, what each does, how they install and are tested
-- [skills/school.md](skills/school.md) — the agent skills of the group `school` in `skills/school/`, what each does, how they install and are tested; the evals in `evals/`
-- [skills/teach.md](skills/teach.md) — the agent skills of the group `teach` in `skills/teach/`, what each does, how they install and are tested
+  - [styleguide/deviations.md](styleguide/deviations.md) — where Nixe deviates from the base guide, each with its reason
+- [skills/vault.md](skills/vault.md) — the agent skills of the groups `vault`, `school` and `teach` in `skills/`: the design reasons, how they install and are tested; the evals in `evals/`
 
 ## System at a glance
 
@@ -137,15 +128,3 @@ flowchart LR
 ```
 
 See [architecture.md](architecture.md) for the details behind each box.
-
-## Demo build
-
-The full description, with how to add the answer for a new command and a test, is in [frontend/demo.md](frontend/demo.md).
-
-`pnpm start:demo` serves the app in a plain browser on port 1422 (`ng serve --configuration demo`). `tsconfig.demo.json` replaces every `@tauri-apps/*` module with a stand-in in `src/demo/tauri/`; the commands are answered by `DemoBackend` (`src/demo/kit/`) from an in-memory vault with fixed notes and a fixed clock (`src/demo/nixe/`), a seeded Git history with open changes and a branch to review (`git.ts`), in-memory workspaces and a terminal that echoes (it answers `ls` and `nixe tasks` from the demo vault, `src/demo/nixe/shell.ts`). `src/demo/nixe/demo.spec.ts` fails when a command of `core/file/backend-*.ts` or `core/terminal/terminal-backend.ts` is neither answered nor listed with a reason in `excluded.ts`; the specs in `src/demo/e2e/` call the typed wrappers of the app against the demo backend per area (Git view, History, Settings). A command nobody answered is listed in `window.__demoFailures`; every call is recorded in `window.__demoCalls`. With `?backend=fake` the page uses the scripted variant instead (`src/demo/kit/fake.ts`, `createFakeBackend(answers)`): it answers only what an init script sets in `window.__demoScript` or a test sets at runtime with `window.__demo.answer(command, value)`, fails every other command by name, pushes events with `window.__demo.emit(event, payload)` and lists the calls with `window.__demo.calls(command?)`. The production build excludes `src/demo`.
-
-`pnpm e2e` runs the Playwright tests in `e2e/` (`playwright.config.ts`) against the demo dev server (`webServer` starts `pnpm start:demo`, or reuses a running one locally), in Chromium, in a light and a dark project, with reduced motion; the light project runs every test, the dark one only the tests tagged `@theme` (those whose result depends on the theme), and before a release every test (`release.yml` sets `E2E_DARK_ALL` on a push to `main` and publishes nothing when they fail); `e2e/epub.e2e.ts` and `e2e/pdf.e2e.ts` run in a `webkit` project as well. `e2e/smoke.e2e.ts` runs on the demo variant, `e2e/interaction.e2e.ts` on the fake variant (`?backend=fake`, answers in `e2e/fake-vault.ts`) and asserts an action by its recorded call. `e2e/fixtures.ts` fails every test on a `pageerror`, a `console.error` or an entry of `window.__demoFailures`; `e2e/steps.ts` holds the steps (`ready`, `openNote`, `openPalette`, `takeCalls`, …) (`pnpm screenshots` keeps its own plain-JS step helpers in `scripts/screenshots/views.mjs`). Tests wait on conditions: the oxlint rule `nixe-e2e/no-wait-for-timeout` (`e2e/lint/plugin.mjs`, probe in `src/testing/lint-probe.spec.ts`) rejects `waitForTimeout`. `e2e/a11y.e2e.ts` scans the main screens, also on a phone, with axe and fails on a new serious or critical violation: all rules in the light project, the contrast in the dark one as well, and in both the contrast of the borders and fills of controls with the check of Helix ([frontend/demo.md](frontend/demo.md#accessibility-scan)). CI runs the tests in three parallel `e2e` jobs (Chromium 1/2, Chromium 2/2, WebKit), a required check for frontend changes (part of `ci`'s `needs`); a failed job uploads its report and traces. The first run needs `pnpm exec playwright install chromium webkit`.
-
-### Screenshots
-
-`pnpm screenshots [name...] [--out <dir>]` writes `<name>-light.png` and `<name>-dark.png` for the docs and the site (default folder `site/public/screenshots`). `scripts/browser/playwright.mjs` installs Chromium when it is missing, starts the demo server on port 1422 (or reuses the one that runs) and opens a page per theme with a fixed clock, no animation and a 1280×800 window (the `phone-*` views narrow it to 393×852), so two runs give the same images. `scripts/screenshots/views.mjs` lists the views (`start`, `editor`, `backlinks`, `settings-appearance`, `settings-toolbar`, `settings-locations`, `epub-reader`, `epub-highlight-menu`, `link-highlight-menu`, `pdf-reader`, `pdf-highlight-menu`, `clone`, `scripts`, `skills`, `script-trust`, `script-result`, `script-offered`, `links-dashboard`, `links-collection-menu`, `links-selected-collection`, `graph`, `new-vault`, `base-table`, `base-cards`, `base-kanban`, `git`, `git-compare`, `git-review`, `history`, `settings-sync`, `terminal`, `skill-tab`, `skill-run`, `new-vault-school`, `new-vault-teacher`, `graph-filters`, `mind-map`, `graph-local`, `graph-3d`, `graph-hover`, `daily-note`, `settings-shortcuts`, `settings-export`, `vault-config`, `search`, `tasks`, `tags`, `phone-editor`, `phone-reading`, `phone-note-sheet`, `phone-tab-overview`, `phone-drawer`, `phone-settings`; those of the phone layout are in `phone-views.mjs`, `tasks` and `tags` in `tag-views.mjs`) and the step helpers (`ready`, `openNote`, `searchFor`, …) that the e2e tests reuse. The server on port 1422 is reused when one answers, also one of another checkout. An unknown view name is an error (exit 2). A command the demo backend does not answer fails the run with its name; a view that fails leaves `tmp/shots/failed-<name>-<theme>.png` (git-ignored).

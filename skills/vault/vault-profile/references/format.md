@@ -5,7 +5,7 @@ A profile is a folder: `profile.json` and its assets in `assets/<language>/`. Th
 | Key | Content |
 | --- | --- |
 | `schemaVersion` | `1` |
-| `id` | `^[a-z][a-z0-9-]*$`, the folder name; not `para`, `school`, `teacher` |
+| `id` | the folder name |
 | `version` | `1` for a new profile |
 | `name`, `description` | a text per language, `en` required |
 | `languages` | language codes, `en` among them |

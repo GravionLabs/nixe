@@ -156,7 +156,7 @@ describe("ratchet e2e-flaky", () => {
       encoding: "utf8",
       env: {
         ...process.env,
-        RATCHET_BASELINE_HELPER: join(root, ".agents/skills/ratchet/scripts/baseline.mts"),
+        RATCHET_BASELINE_HELPER: join(root, "scripts/ratchets/baseline.mts"),
         RATCHET_BASE: base,
       },
     });

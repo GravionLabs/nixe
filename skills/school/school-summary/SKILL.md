@@ -8,7 +8,7 @@ argument-hint: '<topic>'
 
 Topic: `$ARGUMENTS`
 
-Resolve the vault first and read the profile: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints `language`, the roles and `files.school-profile`. Roles, profile fields, file name patterns and the rules every note follows: `../school-summary/references/school-vault.md` (read it).
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. Roles, profile fields, file name patterns and the rules every note follows: `../school-summary/references/school-vault.md` (read it).
 
 ## Steps
 
@@ -50,7 +50,6 @@ What the sources lack, what was illegible or contradictory.
 ## Rules
 
 - Length by grade: middle school about one screen per subtopic, upper school longer with classification and evaluation.
-- Explain in your own words, with an example where it helps understanding.
 - By subject:
   - **History/politics:** causes, course, consequences; actors and their interests; dates with meaning, not date lists.
   - **Maths/physics/chemistry:** definition, formula, conditions, worked example, typical mistakes.

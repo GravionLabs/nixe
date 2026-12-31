@@ -8,7 +8,7 @@ argument-hint: '<topic> [count|focus]'
 
 Topic and wishes: `$ARGUMENTS` (`<topic> [count|focus]`).
 
-Resolve the vault first and read the profile: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints `language`, the roles and `files.school-profile`. Roles, profile fields, file name patterns and the rules every note follows: `../school-summary/references/school-vault.md` (read it).
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. Roles, profile fields, file name patterns and the rules every note follows: `../school-summary/references/school-vault.md` (read it).
 
 ## Steps
 
@@ -40,7 +40,7 @@ Middle school: focus on I and II. Upper school: focus on II and III. Headings in
 ## Rules
 
 - Every task starts with an operator and is solvable without questions.
-- Solutions always collapsed; with full working for calculations, as bullet points of what a good answer contains for text tasks.
+- A solution holds the full working for calculations, and for text tasks bullet points of what a good answer contains.
 - Mix formats: short answer, matching, gap text, calculation, source work, reasoning.
 - Ask only what is in the sources.
-- Maths/science: choose numbers so the result is traceable and recompute every solution.
+- Maths/science: choose numbers so the result is traceable.
