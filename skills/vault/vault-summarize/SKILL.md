@@ -8,11 +8,11 @@ argument-hint: '<note | file | URL>'
 
 Source: `$ARGUMENTS` (note, file path or URL).
 
-Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints the `language`, every folder role (`path`, `description`, `exists`) and the template folder. Use only these paths, never a fixed folder name. See `../vault-inbox/references/vault-config.md`.
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. If no role fits or a tool asks for a permission, read `../vault-inbox/references/vault-config.md`.
 
 ## Steps
 
-1. Read the full source (notes and files with the file tools, URLs with a fetch tool). Not completely readable: say what is missing.
+1. Read the full source. Not completely readable: say what is missing.
 2. Search the vault for a note on this source or subject; extend it instead of duplicating.
 3. Write `<Title> – Summary.md` in the fitting folder (`resources` for reference material, the project or area folder when the source belongs to one; a summary of a clipping goes next to the topic, not into `clippings`), with the structure below. Link related notes.
 4. Report where it was saved and which parts of the source were unclear.
@@ -39,8 +39,6 @@ Figures, names, definitions, quotes (verbatim, with location in the source).
 
 Gaps, contradictions, things to verify.
 ```
-
-A callout is plain Markdown on other readers (a blockquote); that is fine.
 
 ## Rules
 

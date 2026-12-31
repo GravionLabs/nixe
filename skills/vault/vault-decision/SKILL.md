@@ -8,7 +8,7 @@ argument-hint: '<title> [<project>]'
 
 Arguments: `$ARGUMENTS` (title, optional project).
 
-Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints the `language`, every folder role (`path`, `description`, `exists`) and the template folder. Use only these paths, never a fixed folder name. See `../vault-inbox/references/vault-config.md`.
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. If no role fits or a tool asks for a permission, read `../vault-inbox/references/vault-config.md`.
 
 ## Steps
 
@@ -23,4 +23,4 @@ Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault 
 - Options include "do nothing" when realistic.
 - Record why alternatives were rejected; that is lost first.
 - A decision that replaces an earlier one links both and sets the old record's `status: archived`.
-- Frontmatter keys stay English (`type: decision`, `status`, `project`).
+- Frontmatter: `type: decision`, `status`, `project`.

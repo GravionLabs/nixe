@@ -8,10 +8,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 
 const BASELINE = path.resolve("scripts/ratchets/baselines/lint-suppressions.json");
-// Where the ratchet skill's baseline.mts is installed in this repository.
+// The baseline helper beside this script; RATCHET_BASELINE_HELPER names another one.
 const HELPER =
-  process.env.RATCHET_BASELINE_HELPER ??
-  path.resolve(".agents/skills/ratchet/scripts/baseline.mts");
+  process.env.RATCHET_BASELINE_HELPER ?? path.join(import.meta.dirname, "baseline.mts");
 const SOURCE = /\.(?:[cm]?[jt]sx?|vue|svelte|rs|cs|html|css|scss)$/;
 const EXCLUDE =
   /(?:^|\/)(?:node_modules|\.git|dist|build|out|coverage|bin|obj|target|vendor|\.next|\.angular)\//;

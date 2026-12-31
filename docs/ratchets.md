@@ -4,11 +4,11 @@ A ratchet counts one kind of debt against a baseline that can only shrink. `pnpm
 runs them (check `ratchets` of `.agents/config.json`); alone:
 
 ```sh
-node .agents/skills/ratchet/scripts/run-ratchets.mts [--only <name>] [--prune]
+node scripts/ratchets/run-ratchets.mts [--only <name>] [--prune]
 ```
 
-The runner and `baseline.mts` come from the installed `ratchet` skill; the checks are
-`scripts/ratchets/check-<name>-ratchet.mts`, their baselines `scripts/ratchets/baselines/`.
+The runner, its helper `baseline.mts` and the checks `check-<name>-ratchet.mts` are in
+`scripts/ratchets/`, the baselines in `scripts/ratchets/baselines/`.
 
 | Name | Counts per file |
 |---|---|

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 /** #1630: texts that are marked neither with `i18n` nor with `$localize`. */
 const root = resolve(__dirname, "../..");
 const script = join(root, "scripts/ratchets/check-i18n-unmarked-ratchet.mts");
-const helper = join(root, ".agents/skills/ratchet/scripts/baseline.mts");
+const helper = join(root, "scripts/ratchets/baseline.mts");
 
 interface Ratchet {
   countTemplate: (source: string) => number;

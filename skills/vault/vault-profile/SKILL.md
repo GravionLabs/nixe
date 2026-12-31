@@ -1,6 +1,6 @@
 ---
 name: vault-profile
-description: 'Write an own vault profile (a new vault type for "New vault" in Nixe: folder roles, templates, rules, welcome note) from a description. Use for "/vault-profile", "make a vault profile for a music school" or "I want my own vault type"; not to set up a vault from an existing profile (vault-setup).'
+description: 'Write an own vault profile, a new vault type for "New vault" in Nixe, from a description. Use for "/vault-profile" or "I want my own vault type"; to set up a vault from a profile use vault-setup.'
 argument-hint: '[<description of the vault>]'
 ---
 
@@ -14,7 +14,7 @@ Arguments: `$ARGUMENTS`, the kind of vault that is wanted. Writes a new profile 
 pwsh scripts/Invoke-VaultProfile.ps1 check
 ```
 
-Needs Nixe 1.28.0 or newer (own profiles and `nixe vault setup --dry-run`). The script probes without starting the app; below the minimum, or without `nixe`, it stops: relay its message and end. Else it prints the folder of own profiles and the ids that are taken.
+Needs Nixe 1.28.0 or newer. If the script stops, relay its message and end. Else it prints the folder of own profiles and the ids that are taken.
 
 ## 2. Ask
 
@@ -42,7 +42,7 @@ Write `profile.json` and `assets/<language>/…` (the rules section `AGENTS.md`,
 pwsh scripts/Invoke-VaultProfile.ps1 install <temporary folder>
 ```
 
-The script refuses the id of a built-in profile and an id that exists, copies the profile to `<app data>/profiles/<id>/`, checks that `nixe vault profiles` lists it and runs `nixe vault setup <id> --dry-run` on an empty folder in every language. On a fault it removes what it copied and names the fault with its field (`/roles/inbox/path`): fix the temporary folder and run `install` again. Never write into the profiles folder by hand.
+On a fault fix the temporary folder and run `install` again. Never write into the profiles folder by hand.
 
 ## 5. Report
 

@@ -1,6 +1,6 @@
 ---
 name: teach-exam
-description: 'Set a class test for a teacher: tasks with operator, requirement level and points, a marking scheme with partial points, a grade scale, and variants (A/B course, version B, adapted version). Use when a teacher says "set a 45 minute class test on linear functions for 8a" or "make a test with a marking scheme and a version B".'
+description: 'Set a class test for a teacher with marking scheme, grade scale and variants. Use when a teacher says "set a 45 minute class test on linear functions for 8a" or "make a test with a version B".'
 argument-hint: '<subject> <class or year> <units> [date|duration]'
 ---
 
@@ -8,7 +8,7 @@ argument-hint: '<subject> <class or year> <units> [date|duration]'
 
 `<subject> <class or year> <units> [date|duration]`: `$ARGUMENTS`
 
-Resolve the vault first and read the profile: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints `language`, the roles and `files.teacher-profile`. Roles, profile fields, file name patterns and the rules every note follows: `../teach-summary/references/teach-vault.md` (read it). Pupil data never goes into a note. Notes are written in the vault's `language`; this skill is in English.
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. Roles, profile fields, file name patterns and the rules every note follows: `../teach-summary/references/teach-vault.md` (read it).
 
 For a pupil's own mock exam with study plan use `school-exam`, not this skill.
 
@@ -22,8 +22,8 @@ For a pupil's own mock exam with study plan use `school-exam`, not this skill.
    - the marking scheme: per task the expected content and points, partial points, the table of levels.
    - the grade scale: points to grade, from the profile's scale, else the school's usual one.
 5. Check: the points of the tasks add up to the total; the table of levels matches the tasks; each task gets a time estimate and the sum fits the duration with time to read and check.
-6. Recompute every solution in maths and science before it is written; a task whose result does not come out is replaced.
-7. A preference the teacher shows a second time goes into the preferences section of the profile (append only). Say what was saved.
+6. Recompute every solution (`teach-vault.md`).
+7. Save a preference the teacher shows a second time (`teach-vault.md`).
 8. Report what the sources lack for these tasks and remind that the vault's remote must be private: a test not yet written must not leak.
 
 ## Variants
@@ -38,9 +38,7 @@ Each variant is a separate test note with its own marking scheme; the grade scal
 
 ## Rules
 
-- Use other tasks than the worksheets of the units. A textbook task is referenced (book, page, number), never copied; a new task is marked `> [!info] Addition (not from the sources)` in the marking scheme.
-- Every task starts with an operator (calculate, name, explain, justify, compare).
-- Maths and science: traceable numbers, units through the calculation.
+- Use other tasks than the worksheets of the units. A textbook task is referenced by book, page and number; a new task is marked as an addition in the marking scheme.
 - Notes of a test not yet written carry `status: draft` and the date of the test; the teacher removes `draft` after it.
-- No note is overwritten; a new round writes new notes.
-- Grading pupil work and grade lists are out of scope. Describe the class as a group only.
+- A new round writes new notes.
+- Grading pupil work and grade lists are out of scope.

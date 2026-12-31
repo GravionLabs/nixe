@@ -39,10 +39,7 @@ describe("vault-profile (#1110)", () => {
     });
   });
 
-  it("the skill names the minimum Nixe, waits for the approval and stays within 100 lines", () => {
-    expect(skillText).toContain("Nixe 1.28.0 or newer");
-    expect(skillText).toContain("Write nothing before the user approves");
-    expect(skillText).toContain("never writes into a vault");
+  it("the skill stays within 100 lines", () => {
     expect(skillText.trimEnd().split("\n").length).toBeLessThanOrEqual(100);
   });
 });

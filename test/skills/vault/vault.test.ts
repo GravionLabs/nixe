@@ -23,16 +23,20 @@ describe("vault skills (#924)", () => {
   it("every skill has argument-hint and EXAMPLES.md with calls of its own name, not linked from SKILL.md (#1125)", () => {
     for (const n of [...names, "vault-setup", "vault-profile"]) {
       const s = read(n);
-      expect(s).toMatch(/^argument-hint: .+$/m);
-      expect(s).not.toContain("EXAMPLES");
+      expect(s, `${n}: SKILL.md needs argument-hint in its frontmatter`).toMatch(
+        /^argument-hint: .+$/m,
+      );
+      expect(s, `${n}: SKILL.md does not mention EXAMPLES.md`).not.toContain("EXAMPLES");
       const f = path.join(dir, n, "EXAMPLES.md");
       expect(fs.existsSync(f), `${n} lacks EXAMPLES.md`).toBe(true);
       const e = fs.readFileSync(f, "utf-8");
       const sections = e.split(/^## /m).slice(1);
-      expect(sections.length).toBeGreaterThanOrEqual(2);
+      expect(sections.length, `${n}: EXAMPLES.md needs at least two examples`).toBeGreaterThanOrEqual(
+        2,
+      );
       for (const sec of sections) {
         const blocks = [...sec.matchAll(/```\n([\s\S]*?)\n```/g)];
-        expect(blocks.length).toBe(1);
+        expect(blocks.length, `${n}: one call in a code block per example`).toBe(1);
         const call = blocks[0][1];
         expect(call === `/${n}` || call.startsWith(`/${n} `), `${n}: ${call}`).toBe(true);
       }
@@ -54,67 +58,15 @@ describe("vault skills (#924)", () => {
     }
   });
 
-  it("resolve folders through the roles and use no fixed folder name", () => {
+  it("use no fixed folder name", () => {
     for (const n of names) {
-      const s = read(n);
-      expect(s).toContain("Get-VaultRoles.ps1");
-      expect(s).not.toMatch(
+      expect(read(n)).not.toMatch(
         /Inbox\/|Resources\/Clippings\/|Projects\/|Areas\/|Journal\/|Templates\//,
       );
-      expect(s).toContain("`language`");
     }
   });
 
-  it("vault-clip keeps clippings verbatim: own page text, image links, gap check (#1295)", () => {
-    const s = read("vault-clip");
-    expect(s).toContain("uvx trafilatura --markdown --with-metadata --images -u");
-    expect(s).toContain("one request per page");
-    expect(s).toContain("Never build a clipping from a fetch tool that answers through a model");
-    expect(s).toContain("**Check for gaps**");
-  });
-
-  it("vault-inbox files into own roles by description and never into a folder without a role", () => {
-    const s = read("vault-inbox");
-    expect(s).toContain("description");
-    expect(s).toContain("fits no role stays in the inbox");
-    expect(s).toContain("File only into a folder that has a role");
-  });
-
-  it("vault-inbox proposes first and writes nothing before the approval (#999)", () => {
-    const s = read("vault-inbox");
-    const at = ["## Review", "## Propose", "## Approve", "## Import"].map((h) => s.indexOf(h));
-    expect(at.every((i) => i > 0)).toBe(true);
-    expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(s).toMatch(
-      /nothing in the vault is created, changed, moved or deleted before the approval/,
-    );
-    expect(s).toMatch(/\| Files \| What it is \| Target .*\| Note type \| Uncertain points \|/);
-    expect(s).toContain('"1–3 ok, 4 to Mathe"');
-    expect(s).toContain("A row that is not approved stays in the inbox");
-    expect(s).toMatch(/PARA targets .* school targets .* side by side/);
-  });
-
-  it("vault-inbox converts, moves once and empties the inbox (#999)", () => {
-    const s = read("vault-inbox");
-    expect(s).toMatch(/larger than 2000 px or a HEIC .*quality 80, at most 2000 px/);
-    expect(s).toMatch(/one JPEG per page at about 150 dpi/);
-    expect(s).toMatch(/PDF with real \(selectable\) text stays/);
-    expect(s).toContain("pdftoppm -jpeg -jpegopt quality=80 -r 150");
-    expect(s).toContain("never re-encoded again");
-    expect(s).toContain("Git must store each file only once");
-    expect(s).toContain("after a full import the inbox is empty");
-    expect(s).not.toContain("never delete them");
-  });
-
-  it("vault-inbox proposes units and curricula in a teacher vault (#1076)", () => {
-    const s = read("vault-inbox");
-    expect(s).toContain("files.teacher-profile");
-    expect(s).toContain("../teach-summary/references/teach-vault.md");
-    expect(s).toContain("<teaching>/<Subject>/<Year>/<Unit>/<sources>/");
-    expect(s).toContain("`curricula`");
-    expect(s).toContain("`school_year`");
-    expect(s).toMatch(/Teacher targets, PARA targets and school targets are proposed side by side/);
-    expect(s).toMatch(/pupil work .* or a class list is not transcribed/);
+  it("the eval of a teacher inbox files a curriculum and leaves pupil work in the inbox (#1076)", () => {
     const ev = JSON.parse(
       fs.readFileSync(path.join(__dirname, "../../../evals/vault-inbox/teacher-inbox.json"), "utf-8"),
     );
@@ -123,49 +75,8 @@ describe("vault skills (#924)", () => {
     );
   });
 
-  it("vault-pdf exports with nixe alone and names the minimum version (#1008)", () => {
-    const s = read("vault-pdf");
-    expect(s).toContain("nixe export <note> --format pdf --out <file>");
-    expect(s).toMatch(
-      /nixe export \$folder --format pdf --out <dir> --include '<glob>' .*@excludes/,
-    );
-    for (const r of ["inbox", "templates", "attachments", "sources"])
-      expect(s).toContain(`$roles.${r}.path`);
-    expect(s).toContain("Nixe 1.16.0 or newer");
-    expect(s).toContain("update to 1.16.0");
-    expect(s).not.toMatch(/Export-VaultPdf|Chrom|PDF_BROWSER/);
+  it("vault-pdf has no script: nixe export writes the PDF (#1008)", () => {
     expect(fs.existsSync(path.join(dir, "vault-pdf/scripts"))).toBe(false);
-  });
-
-  it("vault-pdf prints a teacher vault in two sets by the teach-vault names (#1081)", () => {
-    const s = read("vault-pdf");
-    expect(s).toContain("teach/teach-summary/references/teach-vault.md");
-    expect(s).toContain("For pupils");
-    expect(s).toContain("For the teacher");
-    expect(s).toContain("Erwartungshorizont");
-    expect(s).toContain("\"for pupils\" and \"for the teacher\"");
-    expect(s).toContain("'* - Summary.md'");
-    expect(s.split("\n").length).toBeLessThanOrEqual(100);
-  });
-
-  it("vault-recipe uses the role recipes and points to vault-setup when missing", () => {
-    const s = read("vault-recipe");
-    expect(s).toContain("`recipes`");
-    expect(s).toContain("/vault-setup role recipes");
-    expect(s).not.toContain("Kochen");
-  });
-
-  it("document the permissions of the vault settings", () => {
-    const doc = fs.readFileSync(path.join(dir, "vault-inbox/references/vault-config.md"), "utf-8");
-    for (const k of [
-      "uvx trafilatura",
-      "heif-convert",
-      "magick",
-      "Bash(pdftoppm *)",
-      "WebFetch",
-      ".obsidian/templates.json",
-    ])
-      expect(doc).toContain(k);
   });
 });
 

@@ -371,7 +371,7 @@ describe("ci changes filter", () => {
         "pnpm test",
         "pnpm check:temp-dirs",
         "pnpm check:agents-md",
-        "node .agents/skills/ratchet/scripts/run-ratchets.mts",
+        "node scripts/ratchets/run-ratchets.mts",
         "pnpm i18n:check",
         "pnpm build",
         "pnpm --filter nixe-extension build",
