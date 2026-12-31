@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.64.1] — 2026-12-31
+
+### Documentation
+- **ios**: Keep the place of the signing values out of the docs (#2210)
+
+
 ## [1.64.0] — 2026-12-30
 
 ### Bug Fixes
