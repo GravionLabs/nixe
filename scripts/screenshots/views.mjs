@@ -337,7 +337,7 @@ export const VIEWS = [
     run: async (page) => {
       await ready(page);
       await openView(page, "links");
-      await page.getByRole("group", { name: "Recent Links" }).waitFor();
+      await page.getByRole("grid", { name: "Recent Links" }).waitFor();
     },
   },
   {
@@ -345,7 +345,7 @@ export const VIEWS = [
     run: async (page) => {
       await ready(page);
       await openView(page, "links");
-      await page.getByRole("group", { name: "Recent Links" }).waitFor();
+      await page.getByRole("grid", { name: "Recent Links" }).waitFor();
       await page.locator('button.collection[title="Recipes"]').click({ button: "right" });
       await page.getByRole("menuitem", { name: "Color" }).click();
       await page.getByRole("menuitem", { name: "Teal" }).waitFor();
@@ -356,7 +356,7 @@ export const VIEWS = [
     run: async (page) => {
       await ready(page);
       await openView(page, "links");
-      await page.getByRole("group", { name: "Recent Links" }).waitFor();
+      await page.getByRole("grid", { name: "Recent Links" }).waitFor();
       await page.locator('button.collection[title="Recipes"]').click();
       await page.locator('button.collection[title="Recipes"][aria-current="page"]').waitFor();
       // Helix's hover fill would cover the selected fill while the pointer stays on the row.

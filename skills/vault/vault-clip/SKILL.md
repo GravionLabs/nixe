@@ -8,7 +8,7 @@ argument-hint: '<URL> [<URL> ...] [--summary]'
 
 Arguments: `$ARGUMENTS` (one or more URLs; `--summary` also writes a `vault-summarize` note).
 
-Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints the `language`, every folder role (`path`, `description`, `exists`) and the template folder. Use only these paths, never a fixed folder name. See `../vault-inbox/references/vault-config.md`.
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. If no role fits or a tool asks for a permission, read `../vault-inbox/references/vault-config.md`.
 
 ## Steps
 
@@ -26,6 +26,6 @@ Without a template: frontmatter, `# <Title>`, the text, `## Related`.
 ## Rules
 
 - A clipping is a verbatim copy. Own text goes only into a `> [!info] Added context (not from the source)` callout after the body, in the vault's `language`.
-- Mark unreadable passages `[illegible]`; never fill gaps from memory.
+- Never fill gaps from memory.
 - File name: the page title in title case, no site name, unique in the vault.
 - Never delete or overwrite a clipping; a refresh writes `<Title> (YYYY-MM-DD).md`.

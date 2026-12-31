@@ -7,10 +7,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 
 const BASELINE = path.resolve("scripts/ratchets/baselines/test-waits.json");
-// Where the ratchet skill's baseline.mts is installed in this repository.
+// The baseline helper beside this script; RATCHET_BASELINE_HELPER names another one.
 const HELPER =
-  process.env.RATCHET_BASELINE_HELPER ??
-  path.resolve(".agents/skills/ratchet/scripts/baseline.mts");
+  process.env.RATCHET_BASELINE_HELPER ?? path.join(import.meta.dirname, "baseline.mts");
 const ROOTS = ["src", "extension"];
 const EXCLUDE = /^(?:node_modules|dist)$/;
 const WAIT = /\bset(?:Timeout|Interval)\s*\(|\bnew\s+Promise\s*\(\s*set(?:Timeout|Interval)\b/g;

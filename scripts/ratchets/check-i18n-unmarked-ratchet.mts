@@ -12,10 +12,9 @@ import { Element, HtmlParser, type Node, Text, Block, Expansion } from "@angular
 import ts from "typescript";
 
 const BASELINE = path.resolve("scripts/ratchets/baselines/i18n-unmarked.json");
-// Where the ratchet skill's baseline.mts is installed in this repository.
+// The baseline helper beside this script; RATCHET_BASELINE_HELPER names another one.
 const HELPER =
-  process.env.RATCHET_BASELINE_HELPER ??
-  path.resolve(".agents/skills/ratchet/scripts/baseline.mts");
+  process.env.RATCHET_BASELINE_HELPER ?? path.join(import.meta.dirname, "baseline.mts");
 const ROOT = "src/app";
 
 const TEMPLATE_ATTRIBUTES = new Set(["title", "aria-label", "placeholder"]);

@@ -1,0 +1,135 @@
+{
+  "button.hx-activity-bar-item.hx-activity-bar-active": {
+    "reason": "The fill of Helix marks the current view. The entry is recognized by its icon, and the current one also by the icon's color.",
+    "found": {
+      "backlinks": [2, 2],
+      "base-cards": [1, 1],
+      "base-kanban": [1, 1],
+      "base-list": [1, 1],
+      "base-table": [1, 1],
+      "bookmarks": [1, 1],
+      "code-block": [1, 1],
+      "command-palette": [1, 1],
+      "editor": [1, 1],
+      "epub": [1, 1],
+      "git-review": [1, 1],
+      "graph": [1, 1],
+      "history": [1, 1],
+      "links": [1, 1],
+      "mind-map": [1, 1],
+      "new-vault": [1, 1],
+      "pdf": [1, 1],
+      "script-trust": [1, 1],
+      "search": [1, 1],
+      "settings": [1, 1],
+      "start": [1, 1],
+      "tag-menu": [1, 1],
+      "tag-rename": [1, 1],
+      "tags": [1, 1],
+      "tasks": [1, 1],
+      "terminal": [1, 1],
+      "vault-health": [1, 1]
+    }
+  },
+  "button.hx-button.tab-close.active": {
+    "reason": "The close button of the active terminal tab: the \u00d7 identifies it; the app's fill (--h-surface-hover) and underline (terminal-tabs.component.css), which the check does not measure, stay and mark the tab.",
+    "found": {
+      "terminal": [1, 1]
+    }
+  },
+  "button.hx-grouped-row.hx-list-row.settings": {
+    "reason": "A row of a Helix grouped list in the phone drawer: its text and icon identify it; the fill only groups it.",
+    "found": {
+      "phone-drawer": [1, 1],
+      "phone-drawer-tags": [1, 1]
+    }
+  },
+  "button.hx-grouped-row.hx-list-row.sync": {
+    "reason": "A row of a Helix grouped list in the phone drawer: its text and icon identify it; the fill only groups it.",
+    "found": {
+      "phone-drawer": [1, 1],
+      "phone-drawer-tags": [1, 1]
+    }
+  },
+  "button.hx-grouped-row.hx-list-row.vault-name": {
+    "reason": "A row of a Helix grouped list in the phone drawer: its text and icon identify it; the fill only groups it.",
+    "found": {
+      "phone-drawer": [1, 1],
+      "phone-drawer-tags": [1, 1]
+    }
+  },
+  "button.hx-list-row.card.hx-list-row-current": {
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
+    "found": {
+      "git-review": [1, 1]
+    }
+  },
+  "button.hx-list-row.entry.hx-list-row-current": {
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
+    "found": {
+      "epub": [1, 1]
+    }
+  },
+  "button.hx-list-row.hx-list-row-current": {
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
+    "found": {
+      "git-review": [1, 1],
+      "phone-tab-overview": [1, 1]
+    }
+  },
+  "button.hx-list-row.label.hx-list-row-current": {
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
+    "found": {
+      "bookmarks": [1, 1]
+    }
+  },
+  "button.hx-list-row.page.hx-list-row-current": {
+    "reason": "A row of the Links navigation: its text identifies it; the fill is the app's --nixe-selected-row-background (links-navigation.component.css), the fill of the selected row of the sidebar tree, and only marks the current page.",
+    "found": {
+      "links": [1, 1]
+    }
+  },
+  "button.hx-list-row.row.hx-list-row-current": {
+    "reason": "A row of a Helix list: its text identifies it. The fill of the current one is the app's --nixe-active-background (src/styles.scss) and stays: with the accent bar at the leading edge, which the check does not measure, it marks the current entry alike in the lists.",
+    "found": {
+      "base-cards": [1, 1],
+      "base-kanban": [1, 1],
+      "base-list": [1, 1],
+      "base-table": [1, 1]
+    }
+  },
+  "div.cm-editor": {
+    "reason": "The surface of the note editor fills its pane: its text and caret show the field, and the panes around it frame it.",
+    "found": {
+      "backlinks": [1, 1],
+      "bookmarks": [1, 1],
+      "code-block": [1, 1],
+      "command-palette": [1, 1],
+      "editor": [1, 1],
+      "new-vault": [1, 1],
+      "phone-drawer": [1, 1],
+      "phone-drawer-tags": [1, 1],
+      "phone-tab-overview": [1, 1],
+      "script-trust": [1, 1],
+      "search": [1, 1],
+      "tag-menu": [1, 1],
+      "tag-rename": [1, 1],
+      "tags": [1, 1],
+      "tasks": [1, 1],
+      "terminal": [1, 1]
+    }
+  },
+  "div.cm-editor.cm-focused": {
+    "reason": "The surface of the note editor fills its pane: its text and caret show the field, and the panes around it frame it.",
+    "found": {
+      "phone-note": [1, 1],
+      "start": [1, 1]
+    }
+  },
+  "not measured: button.hx-button.fit.hx-button-secondary": {
+    "reason": "The Fit button lies on the canvas of the graph, which has no single color; its label identifies it.",
+    "found": {
+      "graph": [1, 1]
+    }
+  }
+}

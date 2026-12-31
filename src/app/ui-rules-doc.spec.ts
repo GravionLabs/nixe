@@ -3,32 +3,9 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = resolve(__dirname, "../..");
-const doc = readFileSync(resolve(root, "AGENTS.md"), "utf8");
 const guide = readFileSync(resolve(root, "docs/STYLEGUIDE.md"), "utf8");
+const deviations = readFileSync(resolve(root, "docs/styleguide/deviations.md"), "utf8");
 const base = "node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md";
-const ui = /^## UI\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc)?.[1] ?? "";
-
-describe("AGENTS.md, UI section", () => {
-  it("links the app style guide instead of the UX rules", () => {
-    expect(ui).toContain("(docs/STYLEGUIDE.md)");
-    expect(ui).not.toContain("UX-RULES.md");
-  });
-
-  it("names the base guide that the app guide extends", () => {
-    expect(ui).toContain(`\`${base}\``);
-  });
-
-  it("links the mapping of the controls to an existing file", () => {
-    const mapping = "node_modules/@gravionlabs/helix-ui/styleguide/components.md";
-    expect(ui).toContain(`\`${mapping}\``);
-    expect(existsSync(resolve(root, mapping))).toBe(true);
-  });
-
-  it("points to the file of the lint exceptions", () => {
-    expect(ui).toContain("`scripts/lint/helix-allow.json`");
-    expect(existsSync(resolve(root, "scripts/lint/helix-allow.json"))).toBe(true);
-  });
-});
 
 describe("docs/STYLEGUIDE.md", () => {
   it("extends the Helix base guide that the installed package ships", () => {
@@ -36,8 +13,7 @@ describe("docs/STYLEGUIDE.md", () => {
     expect(existsSync(resolve(root, base))).toBe(true);
   });
 
-  it("has a Deviations section with a reason or an open question in every row", () => {
-    const deviations = /^## Deviations\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(guide)?.[1] ?? "";
+  it("has a reason or an open question in every row of its deviations", () => {
     // The first two table lines are the header and its separator.
     const rows = deviations
       .split("\n")

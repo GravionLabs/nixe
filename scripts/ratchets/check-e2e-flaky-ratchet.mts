@@ -8,10 +8,9 @@ import * as path from "node:path";
 import { KNOWN_LIST, parseKnown } from "../report-flaky-e2e.mts";
 
 const BASELINE = path.resolve(KNOWN_LIST);
-// Where the ratchet skill's baseline.mts is installed in this repository.
+// The baseline helper beside this script; RATCHET_BASELINE_HELPER names another one.
 const HELPER =
-  process.env.RATCHET_BASELINE_HELPER ??
-  path.resolve(".agents/skills/ratchet/scripts/baseline.mts");
+  process.env.RATCHET_BASELINE_HELPER ?? path.join(import.meta.dirname, "baseline.mts");
 
 const text = existsSync(BASELINE) ? readFileSync(BASELINE, "utf8") : "";
 const { invalid } = parseKnown(text);

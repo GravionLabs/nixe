@@ -7,14 +7,12 @@
     { "name": "agents-md", "command": "pnpm check:agents-md", "fast": true },
     {
       "name": "ratchets",
-      "command": "node .agents/skills/ratchet/scripts/run-ratchets.mts",
+      "command": "node scripts/ratchets/run-ratchets.mts",
       "fast": true
     },
     { "name": "rust", "command": "node scripts/check-rust-changed.mts" }
   ],
   "deliver": {
-    "base": "release/next",
-    "mergeProtected": true,
-    "requireReady": true
+    "base": "release/next"
   }
 }

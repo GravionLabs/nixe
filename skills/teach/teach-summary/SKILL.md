@@ -1,6 +1,6 @@
 ---
 name: teach-summary
-description: 'Write the subject analysis of a topic for a teacher from the transcriptions of its sources: content, terms, prerequisites, typical pupil errors. Use when a teacher says "analyse the topic" or "prepare the subject analysis" for a class.'
+description: 'Write the subject analysis of a topic for a teacher from the transcriptions of its sources. Use when a teacher says "analyse the topic" or "prepare the subject analysis" for a class.'
 argument-hint: '<unit|topic>'
 ---
 
@@ -8,7 +8,7 @@ argument-hint: '<unit|topic>'
 
 Unit or topic: `$ARGUMENTS`
 
-Resolve the vault first and read the profile: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints `language`, the roles and `files.teacher-profile`. Roles, profile fields, file name patterns and the rules every note follows: `references/teach-vault.md` (read it). Pupil data never goes into a note.
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. Roles, profile fields, file name patterns and the rules every note follows: `references/teach-vault.md` (read it).
 
 ## Steps
 
@@ -55,9 +55,6 @@ What the sources lack, what was illegible or contradictory.
 ## Rules
 
 - Write for the teacher: precise, subject-level, no study tips for pupils.
-- Describe the class as a group only (level, what it has covered), never single pupils.
-- Cite a textbook page (book, page); do not reproduce it.
-- Additions beyond the sources are marked `> [!info] Addition (not from the sources)`.
 - By subject:
   - **Maths/science:** definition, conditions, worked example, typical mistakes in the calculation.
   - **Languages/literature:** content, motifs, stylistic devices with quotes from the sources.

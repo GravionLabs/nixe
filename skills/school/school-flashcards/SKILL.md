@@ -8,7 +8,7 @@ argument-hint: '<topic>'
 
 Topic: `$ARGUMENTS`
 
-Resolve the vault first and read the profile: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints `language`, the roles and `files.school-profile`. Roles, profile fields, file name patterns and the rules every note follows: `../school-summary/references/school-vault.md` (read it).
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. Roles, profile fields, file name patterns and the rules every note follows: `../school-summary/references/school-vault.md` (read it).
 
 ## Steps
 
@@ -37,7 +37,7 @@ la maison:::the house
 
 ## Rules
 
-- One card, one fact. Three small cards beat one overloaded card.
+- One card, one fact.
 - Ask so that exactly one answer is right.
 - Guide value 15-30 cards per topic; comprehension questions belong in `school-exercises`.
-- A blank line between cards. Formulas as LaTeX.
+- A blank line between cards.

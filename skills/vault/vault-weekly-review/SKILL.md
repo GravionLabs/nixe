@@ -8,7 +8,7 @@ argument-hint: '[YYYY-Www]'
 
 Optional argument: `$ARGUMENTS` (ISO week `YYYY-Www`, default the current week).
 
-Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` prints the `language`, every folder role (`path`, `description`, `exists`) and the template folder. Use only these paths, never a fixed folder name. See `../vault-inbox/references/vault-config.md`.
+Run `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault <vault root>` and use only its paths. If no role fits or a tool asks for a permission, read `../vault-inbox/references/vault-config.md`.
 
 ## Steps
 
@@ -24,4 +24,3 @@ Resolve the vault first: `pwsh ../vault-inbox/scripts/Get-VaultRoles.ps1 -Vault 
 
 - Report only what the notes show; invent no progress.
 - One screen; details live in the linked notes.
-- Never overwrite an existing review.

@@ -26,6 +26,8 @@
     "pnpm-lock.yaml",
     "skills-lock.json",
     "skills",
-    "scripts/check-changed.mts"
+    "scripts/check-changed.mts",
+    "scripts/ratchets/baseline.mts",
+    "scripts/ratchets/run-ratchets.mts"
   ]
 }

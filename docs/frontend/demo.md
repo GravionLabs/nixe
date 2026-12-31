@@ -143,6 +143,7 @@ screens of the demo build:
 | `phone-drawer` | The drawer on a phone (393 px) with its sections. |
 | `tasks` | The Tasks view with the open tasks of the vault. |
 | `tags` | The Tags view with the tags of the vault. |
+| `tag-menu` | The Tags view with the menu of its actions open. |
 | `tag-rename` | The dialog that renames a tag, with the hints about a merge and the missing undo. The spec takes the scripted backend (`?backend=fake`) without Git for it. |
 | `base-table` | A base as a table. The spec adds two books and their base to the demo vault. |
 | `base-cards` | The same base as cards. |
@@ -176,6 +177,30 @@ and from the table above, and commit that to the same pull request. The baseline
 before: on the base branch the violations still occur. For the Renovate pull request this is a commit
 on its branch. The helix crate moves with the npm packages ([updater.md](../updater.md)).
 
+#### Contrast of controls
+
+axe does not measure the border of a control, so `e2e/a11y.e2e.ts` also runs `measureControlContrast`
+of `@gravionlabs/helix-lint/contrast` (#2213) on every screen above, in the projects `light` and `dark`,
+with the base theme. It reports each control whose border, or fill where it has no border, has less than
+3:1 against the surface behind it (WCAG 2.2, 1.4.11), and each control it cannot measure; what it looks
+at is in [the docs of the check](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md#contrast-of-controls).
+The page is measured at rest: without transitions and with the pointer in the corner. The screens hold
+forms (`settings`, `tag-rename`), open dialogs (`new-vault`, `script-trust`, `tag-rename`) and an open
+menu (`tag-menu`).
+
+A finding that stays is an entry of `e2e/contrast-baseline.json`. Its key is the last step of the
+selector the check names, without positions and generated numbers (`button.hx-list-row.hx-list-row-current`, with
+`not measured: ` before a control that could not be measured). It needs:
+
+- `reason`: why the control is still recognized, or whose matter the color is;
+- `found`: per screen how often it is found, as `[light, dark]`.
+
+More findings than listed fail as new, fewer fail as stale, so the file only shrinks. A color the app
+sets on a control is removed, not listed. The exception is the marking of a current row or tab, which
+the lint rule does not cover: it may stay and be listed, and its `reason` names the token or the file
+where the app sets the color and why it stays. The same run as above checks it:
+`pnpm e2e e2e/a11y.e2e.ts`.
+
 ### The built app
 
 The tests here run the frontend in a browser, without the core and without the CSP of the app. Whether the built app
@@ -190,8 +215,7 @@ under `dbus-run-session -- xvfb-run -a`).
 (default folder `site/public/screenshots`). `scripts/browser/playwright.mjs` installs Chromium when
 it is missing, starts the demo server (or reuses the running one) and opens a page per theme with a
 fixed clock, no animation and a 1280×800 window (the `phone-*` views narrow it to 393×852), so two runs give the same images.
-`scripts/screenshots/views.mjs` lists the views (`editor`, `backlinks`, `settings-appearance`, `settings-toolbar`, `settings-locations`, `epub-reader`, `epub-highlight-menu`, `link-highlight-menu`, `pdf-reader`, `pdf-highlight-menu`, `clone`,
-`links-dashboard`, `links-collection-menu`, `links-selected-collection`, `graph`, `search`, `new-vault`, `base-table`, `base-cards`, `git`, `git-compare`, `git-review`, `history`, `settings-sync`, `terminal`, `skill-tab`, `skill-run`, `new-vault-school`, `new-vault-teacher`, `graph-filters`, `graph-local`, `graph-3d`, `graph-hover`, `mind-map`, `daily-note`, `settings-shortcuts`, `settings-export`, `vault-config`, `phone-editor`, `phone-reading`) and has its own
+`scripts/screenshots/views.mjs` lists the views (`start`, `editor`, `backlinks`, `settings-appearance`, `settings-toolbar`, `settings-locations`, `epub-reader`, `epub-highlight-menu`, `link-highlight-menu`, `pdf-reader`, `pdf-highlight-menu`, `clone`, `scripts`, `skills`, `script-trust`, `script-result`, `script-offered`, `links-dashboard`, `links-collection-menu`, `links-selected-collection`, `graph`, `new-vault`, `base-table`, `base-cards`, `base-kanban`, `git`, `git-compare`, `git-review`, `history`, `settings-sync`, `terminal`, `skill-tab`, `skill-run`, `new-vault-school`, `new-vault-teacher`, `graph-filters`, `mind-map`, `graph-local`, `graph-3d`, `graph-hover`, `daily-note`, `settings-shortcuts`, `settings-export`, `vault-config`, `search`, `tasks`, `tags`, `phone-editor`, `phone-reading`, `phone-note-sheet`, `phone-tab-overview`, `phone-drawer`, `phone-settings`; those of the phone layout are in `phone-views.mjs`, `tasks` and `tags` in `tag-views.mjs`) and has its own
 step helpers in plain JavaScript; they are not the TypeScript steps of `e2e/steps.ts`, so a renamed
 label is fixed in both places. To add a view, add an entry there with the steps a user would take.
 An unknown view name is an error (exit 2); a command the demo does not answer fails the run with its

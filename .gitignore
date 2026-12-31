@@ -50,3 +50,7 @@ Thumbs.db
 # Browser extension (#499)
 /extension/dist
 /extension/node_modules
+
+# Skills of GravionLabs/skills are installed on each machine, not committed
+/.agents/skills/
+/.claude/skills/

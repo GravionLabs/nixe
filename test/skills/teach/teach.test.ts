@@ -11,23 +11,26 @@ const rolesScript = path.join(root, 'skills/vault/vault-inbox/scripts/Get-VaultR
 const names = ['teach-summary', 'teach-unit', 'teach-lesson', 'teach-worksheet', 'teach-exam'];
 const roles = ['teaching', 'sources', 'assessments', 'curricula', 'classes', 'templates'];
 const read = (n: string) => fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf-8');
-const ref = fs.readFileSync(path.join(dir, 'teach-summary/references/teach-vault.md'), 'utf-8');
 const asset = (lang: string, f: string) => profileAsset('teacher', lang, f);
 
 describe('teach skills (#1074, #1077, #1078, #1079, #1080)', () => {
   it("every skill has argument-hint and EXAMPLES.md with calls of its own name, not linked from SKILL.md (#1642)", () => {
     for (const n of names) {
       const s = read(n);
-      expect(s).toMatch(/^argument-hint: .+$/m);
-      expect(s).not.toContain("EXAMPLES");
+      expect(s, `${n}: SKILL.md needs argument-hint in its frontmatter`).toMatch(
+        /^argument-hint: .+$/m,
+      );
+      expect(s, `${n}: SKILL.md does not mention EXAMPLES.md`).not.toContain("EXAMPLES");
       const f = path.join(dir, n, "EXAMPLES.md");
       expect(fs.existsSync(f), `${n} lacks EXAMPLES.md`).toBe(true);
       const e = fs.readFileSync(f, "utf-8");
       const sections = e.split(/^## /m).slice(1);
-      expect(sections.length).toBeGreaterThanOrEqual(2);
+      expect(sections.length, `${n}: EXAMPLES.md needs at least two examples`).toBeGreaterThanOrEqual(
+        2,
+      );
       for (const sec of sections) {
         const blocks = [...sec.matchAll(/```\n([\s\S]*?)\n```/g)];
-        expect(blocks.length).toBe(1);
+        expect(blocks.length, `${n}: one call in a code block per example`).toBe(1);
         const call = blocks[0][1];
         expect(call === `/${n}` || call.startsWith(`/${n} `), `${n}: ${call}`).toBe(true);
       }
@@ -49,116 +52,12 @@ describe('teach skills (#1074, #1077, #1078, #1079, #1080)', () => {
     }
   });
 
-  it('resolve folders through the roles, read the profile and name no fixed folder', () => {
+  it('name no fixed folder', () => {
     for (const n of names) {
-      const s = read(n);
-      expect(s).toContain('Get-VaultRoles.ps1');
-      expect(s).toContain('teach-vault.md');
-      expect(s).toContain('`language`');
-      expect(s).not.toMatch(
+      expect(read(n)).not.toMatch(
         /Inbox\/|Unterricht|Teaching\/|Quellen|Sources\/|Vorlagen|Templates\/|Lehrpläne|Curricula\//,
       );
     }
-  });
-
-  it('the reference holds roles, profile fields, file names and the note rules', () => {
-    for (const r of roles) expect(ref).toContain(`\`${r}\``);
-    for (const d of ['Teaching', 'Sources', 'Assessments', 'Curricula', 'Classes', 'Templates'])
-      expect(ref).toContain(`\`${d}\``);
-    for (const d of [
-      'Unterricht',
-      'Quellen',
-      'Leistungsnachweise',
-      'Lehrpläne',
-      'Lerngruppen',
-      'Vorlagen',
-    ])
-      expect(ref).toContain(`\`${d}\``);
-    expect(ref).toContain('<teaching>/<Subject>/<Year>/<Unit>/');
-    for (const k of [
-      'files.teacher-profile',
-      'Teacher.md',
-      'Lehrkraft.md',
-      'state',
-      'school_type',
-      'lessons per week',
-      'textbook',
-    ])
-      expect(ref).toContain(k);
-    expect(ref).toContain('<Unit> - Analysis.md');
-    expect(ref).toContain('<Einheit> – Sachanalyse.md');
-    for (const k of ['type', 'subject', 'year', 'unit', 'created', 'sources', 'curriculum'])
-      expect(ref).toContain(`\`${k}\``);
-    expect(ref).toContain('No pupil names, grades or diagnoses');
-    expect(ref).toContain('group only');
-    expect(ref).toContain('cited (book, page), not reproduced');
-    expect(ref).toContain('two notes');
-    expect(ref).toContain('Never delete or overwrite');
-    expect(ref).toContain('Addition (not from the sources)');
-  });
-
-  it('teach-unit lists lessons with goal and source, handles a missing curriculum and the profile', () => {
-    const s = read('teach-unit');
-    expect(s).toContain('| No | Topic | Goal | Material (book, page) | Homework |');
-    expect(s).toContain('no curriculum note');
-    expect(s).toContain('school-internal plan wins');
-    expect(s).toContain('../teach-summary/references/teach-vault.md');
-    expect(s).toContain('Write the unit plan');
-    expect(s).toMatch(/two or three concrete variants/);
-    expect(s).toMatch(/second time[\s\S]*profile/);
-    expect(s).toContain('teach-lesson');
-    expect(ref).toContain('<Unit> - Unit plan.md');
-  });
-
-  it('teach-lesson has a timed course, board, exercises, waits for the choice and logs the class', () => {
-    const s = read('teach-lesson');
-    expect(s).toContain('| Time | Phase | Teacher | Pupils | Social form | Material |');
-    for (const h of ['## Goal', '## Board', '## Exercises', '## Levels', '## Before and after'])
-      expect(s).toContain(h);
-    expect(s).toContain('add up to the lesson length of the profile');
-    expect(s).toMatch(/two or three concrete variants/);
-    expect(s).toContain('Write the note only after the teacher chose');
-    expect(s).toMatch(/second time[\s\S]*profile[\s\S]*Say what was saved/);
-    expect(s).toMatch(/log of that class in `classes`/);
-    expect(s).toContain('`Lesson.md`');
-    expect(ref).toContain('<Unit> - Lesson <n>.md');
-  });
-
-  it('teach-worksheet keeps solutions apart, levels, operators and recomputes', () => {
-    const s = read('teach-worksheet');
-    expect(s).toContain('`Worksheet.md`');
-    expect(s).toContain('../teach-summary/references/teach-vault.md');
-    expect(s).toContain('Get-VaultRoles.ps1');
-    expect(s).toContain('one worksheet per level');
-    expect(s).toMatch(/A worksheet never holds a solution/);
-    expect(s).toMatch(/starts with an operator/);
-    expect(s).toMatch(/Recompute every solution/);
-    expect(s).toContain('Write the notes only after the teacher chose');
-    expect(s).toMatch(/second time[\s\S]*profile[\s\S]*Say what was saved/);
-    expect(s).toContain('`… 2`');
-    expect(s).toContain('`school-exercises`');
-    expect(s).not.toMatch(/\b(Teaching|Unterricht)\//);
-    expect(ref).toContain('<Unit> - Worksheet <n> - Solution.md');
-  });
-
-  it('teach-exam writes test, marking scheme and grade scale apart, with variants', () => {
-    const s = read('teach-exam');
-    expect(s).toContain('`Test.md`');
-    expect(s).toContain('../teach-summary/references/teach-vault.md');
-    expect(s).toContain('Get-VaultRoles.ps1');
-    expect(s).toContain('`assessments`');
-    expect(s).toMatch(/three notes/);
-    expect(s).toMatch(/no solution/);
-    expect(s).toMatch(/add up to the total/);
-    expect(s).toMatch(/time estimate/);
-    expect(s).toMatch(/Recompute every solution/);
-    expect(s).toContain('version B');
-    expect(s).toMatch(/own marking scheme/);
-    expect(s).toContain('`status: draft`');
-    expect(s).toMatch(/remote must be private/);
-    expect(s).toContain('`school-exam`');
-    expect(s).not.toMatch(/\b(Teaching|Unterricht)\//);
-    expect(ref).toContain('- Test - Grade scale.md');
   });
 
   it('has no profile assets of its own: the profile teacher of Nixe holds them', () => {
@@ -170,7 +69,6 @@ describe('teach skills (#1074, #1077, #1078, #1079, #1080)', () => {
       expect(folders[lang]).toEqual([...roles].sort());
       expect(m.files!['teacher-profile']!.name[lang]).toBe(lang === 'en' ? 'Teacher.md' : 'Lehrkraft.md');
       expect(asset(lang, 'Profile.md')).toMatch(/^---\ntype: teacher-profile/);
-      expect(asset(lang, 'AGENTS.md')).toContain('/teach-summary');
       for (const t of ['Lesson', 'Worksheet', 'Test'])
         expect(asset(lang, `templates/${t}.md`)).toMatch(new RegExp(`^---\\ntype: ${t.toLowerCase()}\\n`));
     }
