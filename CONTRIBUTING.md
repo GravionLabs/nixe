@@ -29,8 +29,8 @@ To run the gate on your machine:
 pnpm check:changed
 ```
 
-It does not run everything. [AGENTS.md](AGENTS.md#checks) lists the checks that apply to some
-changes only, such as `pnpm lint`, `pnpm build` and `pnpm e2e`.
+It does not run everything: CI also runs `pnpm lint`, `pnpm build`, `pnpm e2e`, the tests of
+`extension/` and the site.
 
 ## Pull requests
 

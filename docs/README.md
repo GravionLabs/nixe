@@ -13,7 +13,8 @@ links and Mermaid rendering all at once.
 
 `pnpm check:changed` checks what a branch changed before the pull request: format, lint, types,
 related tests and the repository checks, with the Rust steps when `src-tauri/` or a file the crate
-embeds changed. What it does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
+embeds changed. CI also runs `pnpm lint`, `pnpm build`, `pnpm e2e`, the tests of
+`extension/` and the site.
 
 ## Map
 
