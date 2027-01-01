@@ -46,20 +46,23 @@ command palette. Never at startup and never on a timer.
 
 ## Release notes
 
-*What's new* and the release notes (#1990), on every platform.
+*What's new* and the release notes (#1990), on every platform, with the view of Helix (`HxReleaseNotesService`,
+#2212). `core/updater/release-notes-options.ts` holds its texts, the releases page and how a link is opened.
 
 - At the first start with a newer version than the one stored in `lastSeenVersion` of `settings.json`, a notice names
-  the new version and offers **What's new (from GitHub)**. It shows once per update. A first install, and the first
-  start of a version with this feature, stores the version and shows nothing; so does a downgrade. A headless
-  `nixe export` neither shows it nor stores the version (`ReleaseNotesService`, `core/updater/`).
-- **What's new** opens a read-only dialog with the notes of every release after the version seen before, newest first.
+  the new version and offers **What's new (from GitHub)**. It shows once per update. A first install stores the version
+  and shows nothing; so does a downgrade. A headless `nixe export` neither shows it nor stores the version. The view
+  reads and writes the setting through `lastSeenVersionStorage`.
+- **What's new** opens the dialog *Release notes (from GitHub)* with the notes of every release after the version seen
+  before, newest first.
 - The command **Show release notes** (from GitHub), also a button under Settings → General → About, opens the same dialog
   with the recent releases.
-- No request is made before the dialog is opened. Then the command `release_notes` reads the newest 30 releases from
+- No request is made before the dialog is opened. Then `release_notes` of `tauri-plugin-helix` (permission
+  `helix:allow-release-notes`, the repository is named in `lib.rs`) reads the newest 30 releases from
   `https://api.github.com/repos/GravionLabs/nixe/releases?per_page=30`, without drafts and pre-releases; older ones are
   on the releases page, which the dialog links to. Without a network the dialog says so.
-- The notes are the release bodies git-cliff wrote, so `chore` entries are left out, as in `CHANGELOG.md`. They are
-  rendered by the sanitizing Markdown renderer, their links open in the system browser, and they stay English.
+- The notes are the release bodies git-cliff wrote, so `chore` entries are left out, as in `CHANGELOG.md`. Helix renders
+  and sanitizes them, their links open in the system browser, and they stay English.
 
 ## Configuration
 

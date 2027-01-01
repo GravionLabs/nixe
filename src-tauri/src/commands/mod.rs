@@ -26,7 +26,6 @@ macro_rules! command_handler {
             commands::access::open_file,
             commands::access::reveal_path,
             commands::release::android_release_check,
-            commands::release::release_notes,
             commands::export::take_pending_file,
             #[cfg(desktop)]
             commands::export::take_pending_export,

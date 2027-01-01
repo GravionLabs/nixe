@@ -61,12 +61,6 @@
   }
 }
 
-@if (releaseNotes.view()) {
-  @defer (on immediate) {
-    <app-release-notes-dialog />
-  }
-}
-
 <hx-command-palette
   appPaletteOverlay
   #paletteOverlay="appPaletteOverlay"

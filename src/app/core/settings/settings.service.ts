@@ -159,7 +159,7 @@ export class SettingsService {
 
   /** A single click opens a note in the preview tab, a double click in its own tab (#416). */
   readonly previewTabs = signal<boolean>(this.stored.previewTabs);
-  /** Written by `ReleaseNotesService` (#1990). */
+  /** Written by the release notes, through `lastSeenVersionStorage` (#1990). */
   readonly lastSeenVersion = signal<string>(this.stored.lastSeenVersion);
 
   /** The mode a new tab shows its note in: live preview, source or reading view (#377). */

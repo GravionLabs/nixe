@@ -4,6 +4,7 @@ import {
   HxSettingsRegistry,
   getHxPlatform,
   getHxPlatformKind,
+  HxReleaseNotesService,
 } from "@gravionlabs/helix-app";
 
 import { detectAppOs } from "../appearance/app-os";
@@ -27,7 +28,6 @@ import { TerminalService } from "../terminal/terminal.service";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { HxUpdateService } from "@gravionlabs/helix-app";
 import { LicensesService } from "./licenses.service";
-import { ReleaseNotesService } from "../updater/release-notes.service";
 import { LocationsService } from "./locations.service";
 import type { SettingRowTemplates } from "./setting-rows";
 import { RETIRED_PAGES, builtinSettings } from "./builtin-sections";
@@ -71,7 +71,7 @@ export class SettingsPageService {
     const locations = inject(LocationsService);
     this.locations = locations;
     const licenses = inject(LicensesService);
-    const releaseNotes = inject(ReleaseNotesService);
+    const releaseNotes = inject(HxReleaseNotesService);
     const settings = inject(SettingsService);
     const addPlugin = {
       available: () => this.plugins.vault() !== null,

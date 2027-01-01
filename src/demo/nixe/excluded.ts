@@ -61,7 +61,6 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   scan_document: "called on iOS only, where the demo does not run",
   "plugin:system-bars|setStyle": "called on Android only, where the demo does not run",
   android_release_check: "called on Android only, where the demo does not run",
-  release_notes: NETWORK,
   git_clone_vault: NETWORK,
   git_clone_cancel: NETWORK,
   git_provider_login: NETWORK,

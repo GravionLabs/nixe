@@ -324,20 +324,19 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
+        // Release notes (#2212) and, on the desktop, the updater.
+        .plugin(commands::release::helix_plugin())
         .manage(AppState::default())
         .manage(access::Access::default())
         .manage(index::commands::IndexState::default());
 
-    // The code of the confirmed plugins (ADR 0023): the phones run no plugin. The helix plugin
-    // registers the updater itself (twice is an error). It checks only when the user asks (frontend
-    // `check()`); nothing runs at startup.
+    // The code of the confirmed plugins (ADR 0023): the phones run no plugin.
     #[cfg(desktop)]
     {
         builder = builder
             .register_asynchronous_uri_scheme_protocol(plugins::code::SCHEME, plugins::code::handle)
             .manage(terminal::Sessions::default())
             .manage(scripts::Scripts::default())
-            .plugin(tauri_plugin_helix::init())
             .plugin(tauri_plugin_process::init())
             .plugin(capture_app::plugin());
     }
