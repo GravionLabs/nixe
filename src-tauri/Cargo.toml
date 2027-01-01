@@ -86,6 +86,9 @@ jsonschema = { version = "0.63", default-features = false }
 # The SHA-256 that the trust of a script file (desktop) and the confirmation of a plugin (#1617)
 # are keyed by; the version the script runner uses.
 sha2 = "0.11"
+# The release notes (#2212) on every platform and, on the desktop, the update commands (#1194); there it sets
+# `tauri-plugin-updater` up itself. Same version as `@gravionlabs/helix-tauri`.
+tauri-plugin-helix = { git = "https://github.com/GravionLabs/helix", tag = "v23.24.0" }
 
 [dev-dependencies]
 tempfile = "3"
