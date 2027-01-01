@@ -27,4 +27,11 @@ test("the phone drawer has no frame around its content", async ({ page }) => {
   // The slide-in moves the sheet as a whole, so the gaps do not depend on it.
   expect(look.gapLeft).toBeLessThanOrEqual(1);
   expect(look.gapRight).toBeLessThanOrEqual(1);
+
+  const footer = drawer.locator(".footer .hx-list-row");
+  const boxes = await footer.evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect()));
+  expect(boxes.length).toBeGreaterThan(1);
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i].top - boxes[i - 1].bottom, `gap above row ${i}`).toBeLessThanOrEqual(9);
+  }
 });
