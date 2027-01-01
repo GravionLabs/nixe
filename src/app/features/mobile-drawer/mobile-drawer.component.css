@@ -54,6 +54,11 @@
   border-top: 1px solid var(--h-content-border-color);
 }
 
+/* The rows of the footer belong together: the gap between the groups of a settings page is too wide here. */
+.footer hx-grouped-list {
+  gap: var(--h-space-2);
+}
+
 .sync-result {
   overflow-wrap: anywhere;
 }

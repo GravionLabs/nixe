@@ -9,6 +9,7 @@
     "core:window:allow-destroy",
     "dialog:default",
     "opener:allow-open-url",
-    "opener:allow-default-urls"
+    "opener:allow-default-urls",
+    "helix:allow-release-notes"
   ]
 }

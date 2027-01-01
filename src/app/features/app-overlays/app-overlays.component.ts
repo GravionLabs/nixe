@@ -13,7 +13,6 @@ import { ScriptTriggersService } from "../../core/scripts/script-triggers.servic
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
 import { LicensesService } from "../../core/settings/licenses.service";
-import { ReleaseNotesService } from "../../core/updater/release-notes.service";
 import { SkillsService } from "../../core/skills/skills.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { NewVaultService } from "../../core/workspace/new-vault.service";
@@ -31,7 +30,6 @@ import { NewVaultComponent } from "../new-vault/new-vault.component";
 import { PaletteOverlayDirective } from "../palette/palette-overlay.directive";
 import { PhotoInboxComponent } from "../photo-inbox/photo-inbox.component";
 import { PluginModalComponent } from "../plugin-modal/plugin-modal.component";
-import { ReleaseNotesDialogComponent } from "../release-notes/release-notes-dialog.component";
 import { ScriptInputsDialogComponent } from "../scripts/script-inputs-dialog.component";
 import { ScriptNameDialogComponent } from "../scripts/script-name-dialog.component";
 import { ScriptOfferedDialogComponent } from "../scripts/script-offered-dialog.component";
@@ -63,7 +61,6 @@ import { RootChoiceComponent } from "../workspace/root-choice.component";
     PaletteOverlayDirective,
     PhotoInboxComponent,
     PluginModalComponent,
-    ReleaseNotesDialogComponent,
     RootChoiceComponent,
     SaveVaultProfileComponent,
     ScriptInputsDialogComponent,
@@ -90,7 +87,6 @@ export class AppOverlaysComponent {
   protected readonly highlights = inject(HighlightsService);
   protected readonly skills = inject(SkillsService);
   protected readonly licenses = inject(LicensesService);
-  protected readonly releaseNotes = inject(ReleaseNotesService);
   protected readonly pluginModals = inject(PluginModals);
 
   constructor() {
