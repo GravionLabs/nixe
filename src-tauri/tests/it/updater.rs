@@ -77,3 +77,16 @@ fn the_updater_is_on_in_every_build() {
         .as_array()
         .is_some_and(|e| !e.is_empty()));
 }
+
+/// The plugin is registered and granted on the phones too (the release notes), so a target table
+/// would break their builds, which no desktop check sees.
+#[test]
+fn the_helix_plugin_is_a_dependency_on_every_platform() {
+    let manifest = read("Cargo.toml");
+    let section = manifest
+        .lines()
+        .take_while(|l| !l.starts_with("tauri-plugin-helix ="))
+        .filter(|l| l.starts_with('['))
+        .last();
+    assert_eq!(section, Some("[dependencies]"));
+}
