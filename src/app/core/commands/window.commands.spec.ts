@@ -1,19 +1,20 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { HxReleaseNotesService } from "@gravionlabs/helix-app";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DocumentService } from "../file/document.service";
 import { LogActionsService } from "../log/log-actions.service";
 import { SettingsService } from "../settings/settings.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { TabsService } from "../tabs/tabs.service";
-import { ReleaseNotesService } from "../updater/release-notes.service";
 import { PaletteService } from "./palette.service";
 import { windowCommands } from "./window.commands";
 
 describe("the window commands", () => {
   const width = window.innerWidth;
+  const show = vi.fn();
 
   beforeEach(() => {
     TestBed.resetTestingModule();
@@ -26,13 +27,22 @@ describe("the window commands", () => {
         SettingsService,
         LogActionsService,
         AppActionsService,
-        ReleaseNotesService,
-      ].map((token) => ({ provide: token, useValue: {} })),
+      ]
+        .map((token): { provide: unknown; useValue: object } => ({ provide: token, useValue: {} }))
+        .concat({ provide: HxReleaseNotesService, useValue: { show } }),
     });
   });
 
   afterEach(() => {
     window.innerWidth = width;
+  });
+
+  it("opens the release notes with Show release notes (#2212)", () => {
+    const command = TestBed.runInInjectionContext(windowCommands).find(
+      (c) => c.id === "show-release-notes",
+    )!;
+    void command.run();
+    expect(show).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("offers Reveal log folder on the desktop only (#2013)", () => {

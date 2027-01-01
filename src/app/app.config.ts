@@ -12,7 +12,7 @@ import {
   HX_UPDATE_BEFORE_INSTALL,
   provideHxSettings,
 } from "@gravionlabs/helix-app";
-import { providePlatform } from "@gravionlabs/helix-tauri";
+import { providePlatform, provideTauriReleaseNotes } from "@gravionlabs/helix-tauri";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
 
 import { AppearanceService } from "./core/appearance/appearance.service";
@@ -26,6 +26,7 @@ import { HX_SETTINGS_OPTIONS } from "./core/settings/settings-options";
 import { PDF_OPENER } from "./core/tabs/pdf-opener";
 import { ACTIVE_TAB_PROVIDERS } from "./core/tabs/tabs.service";
 import { updateBackend } from "./core/updater/android-update";
+import { provideReleaseNotes } from "./core/updater/release-notes-options";
 import { saveBeforeInstall } from "./core/updater/save-before-install";
 
 export const appConfig: ApplicationConfig = {
@@ -52,6 +53,9 @@ export const appConfig: ApplicationConfig = {
     { provide: HX_UPDATE_BACKEND, useFactory: updateBackend },
     // The open note is saved before an update is installed; the app version is provided in `main.ts`.
     { provide: HX_UPDATE_BEFORE_INSTALL, useFactory: saveBeforeInstall },
+    // The release notes of helix; GitHub is reached only when they are opened.
+    provideReleaseNotes(),
+    provideTauriReleaseNotes(),
     // The demo build and `ng serve` (never the release build) offer the e2e tests and the
     // screenshots a way to open a book or a PDF without a link.
     provideAppInitializer(() => {

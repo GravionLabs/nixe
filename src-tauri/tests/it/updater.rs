@@ -40,7 +40,10 @@ fn the_desktop_capability_grants_only_the_update_commands() {
 #[test]
 fn nixe_registers_the_helix_plugin_and_not_the_updater() {
     let lib = read("src/lib.rs");
-    assert!(lib.contains(".plugin(tauri_plugin_helix::init())"));
+    let registration = ".plugin(commands::release::helix_plugin())";
+    assert_eq!(lib.matches(registration).count(), 1);
+    assert!(!lib.contains("tauri_plugin_helix::"));
+    assert!(read("src/commands/release.rs").contains("tauri_plugin_helix::Builder::default()"));
     assert!(!lib.contains("tauri_plugin_updater::"));
 }
 

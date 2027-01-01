@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
+import { HxReleaseNotesService } from "@gravionlabs/helix-app";
 import { listen } from "@tauri-apps/api/event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,7 +26,6 @@ import { SettingsService } from "../settings/settings.service";
 import { SkillsService } from "../skills/skills.service";
 import { TabsService } from "../tabs/tabs.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
-import { ReleaseNotesService } from "../updater/release-notes.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppActionsService } from "./app-actions.service";
@@ -73,7 +73,7 @@ describe("AppEventsService", () => {
         stub(EditorService),
         stub(SettingsService),
         stub(RecentPickerService),
-        stub(ReleaseNotesService, { announce }),
+        stub(HxReleaseNotesService, { announce }),
       ],
     });
     vi.spyOn(console, "warn").mockImplementation(() => undefined);

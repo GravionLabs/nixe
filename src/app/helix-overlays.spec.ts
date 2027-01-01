@@ -80,7 +80,6 @@ describe("helix overlays", () => {
     "app/features/links/new-link.component.html": "md",
     "app/features/note-bar/note-bar.component.html": "md",
     "app/features/plugin-modal/plugin-modal.component.html": "md",
-    "app/features/release-notes/release-notes-dialog.component.html": "lg",
     "app/features/scripts/script-inputs-dialog.component.html": "md",
     "app/features/scripts/script-name-dialog.component.html": "md",
     "app/features/scripts/script-offered-dialog.component.html": "lg",
