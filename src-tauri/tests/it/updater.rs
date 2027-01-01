@@ -64,6 +64,24 @@ fn the_helix_crate_has_the_version_of_the_npm_packages() {
     );
 }
 
+/// The plugin and `helix:allow-release-notes` are on every platform, so a crate of one target only
+/// breaks the build of the phone apps (#2226), which a pull request may skip.
+#[test]
+fn the_helix_crate_is_a_dependency_of_every_platform() {
+    let manifest = read("Cargo.toml");
+    let every_platform = manifest
+        .lines()
+        .skip_while(|l| *l != "[dependencies]")
+        .skip(1)
+        .take_while(|l| !l.starts_with('['));
+    assert_eq!(
+        every_platform
+            .filter(|l| l.starts_with("tauri-plugin-helix ="))
+            .count(),
+        1
+    );
+}
+
 /// The crate turns the updater off for an identifier that ends in `.rc`, and an RC build of Nixe
 /// keeps the manual check; without the config every check fails.
 #[test]
