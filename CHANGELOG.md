@@ -5,6 +5,19 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.65.0] — 2027-01-01
+
+### Bug Fixes
+- **ui**: No frame around the content of the phone drawer (#2221)
+- **android**: The helix plugin is a dependency on every platform (#2227)
+- The phone builds have the Helix plugin for the release notes
+- The Helix plugin is listed once in Cargo.toml (#2230)
+
+
+### Features
+- The release notes use the view of Helix (#2225)
+
+
 ## [1.64.1] — 2026-12-31
 
 ### Documentation
