@@ -15,4 +15,4 @@ overrides:
   css-what: ^8.1.0
   # Dependabot alerts 47, 54 and 57 (GHSA-qx47-vpjg-465w, GHSA-pvqx-4ghw-x6gp, GHSA-42h4-gpjh-8xhf, fixed in
   # domutils 4.1.0): css-select 6 of svgo asks for domutils 3. Remove when svgo asks for css-select 7.
-  "css-select@6>domutils": ^4.1.0
+  "css-select@6>domutils": ^4.1.2
