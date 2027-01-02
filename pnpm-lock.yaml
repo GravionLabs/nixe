@@ -163,7 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@vscode/markdown-it-katex>katex': ^0.18.9
+  '@vscode/markdown-it-katex>katex': ^0.19.2
 
 patchedDependencies:
   foliate-js@1.0.1: fd8527445c57972eff9e190294e1e7c3ccdc1abb33c8443e9ab7e32296c85f02
@@ -267,7 +267,7 @@ importers:
         version: 3.0.6
       dompurify:
         specifier: ^3.5.0
-        version: 3.5.0
+        version: 3.5.2
       foliate-js:
         specifier: ^1.0.1
         version: 1.0.1(patch_hash=fd8527445c57972eff9e190294e1e7c3ccdc1abb33c8443e9ab7e32296c85f02)
@@ -278,8 +278,8 @@ importers:
         specifier: ^11.12.0
         version: 11.12.0
       katex:
-        specifier: ^0.18.9
-        version: 0.18.9
+        specifier: ^0.19.2
+        version: 0.19.2
       lucide:
         specifier: ^1.94.0
         version: 1.94.0
@@ -308,8 +308,8 @@ importers:
         specifier: ~7.8.2
         version: 7.8.2
       three:
-        specifier: ^0.187.0
-        version: 0.187.0
+        specifier: ^0.188.0
+        version: 0.188.0
       tslib:
         specifier: ^2.8.1
         version: 2.8.1
@@ -345,8 +345,8 @@ importers:
         specifier: ~2.13.1
         version: 2.13.1
       '@types/three':
-        specifier: ^0.187.0
-        version: 0.187.0
+        specifier: ^0.188.0
+        version: 0.188.0
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -768,8 +768,8 @@ packages:
     peerDependencies:
       postcss-selector-parser: ^7.1.1
 
-  '@dimforge/rapier3d-compat@0.12.0':
-    resolution: {integrity: sha512-uekIGetywIgopfD97oDL5PfeezkFpNhwlzlaEYNOA0N6ghdsOvh/HYjSMek5Q2O1PYvRSDFcqFVJl4r4ZBwOow==}
+  '@dimforge/rapier3d-compat@0.21.0':
+    resolution: {integrity: sha512-tCl1HPGwOhn5aCQbgqWbOH+Nx/5fnr3IPAnzQuR7zIhC/raqi2yxC6LhvZqjdI2El5hQgY5RDAwDrAjAi2FdPA==}
 
   '@emnapi/core@2.0.0-alpha.6':
     resolution: {integrity: sha512-MNVvMV7WtEJMgqaWJMvCyupK7Oi8sZctUIgPRZTsiS3cVvefk8DXPflOU3MSBddtj/rrYHygpYgpHDgwXnI3+w==}
@@ -2615,8 +2615,8 @@ packages:
   '@types/stats.js@0.17.4':
     resolution: {integrity: sha512-jIBvWWShCvlBqBNIZt0KAshWpvSjhkwkEu4ZUcASoAvhmrgAUI2t1dXrjSL4xXVLB4FznPrIsX3nKXFl/Dt4vA==}
 
-  '@types/three@0.187.0':
-    resolution: {integrity: sha512-v+vKNarUtk4n2QRZ4+CN5ygMM0ARUjXjIQl0R/unMUfmStFeVqGbgqarbrpoGTXRZoulSH16ePrVJVxPJEbMUA==}
+  '@types/three@0.188.0':
+    resolution: {integrity: sha512-3X6QHg/isN1e9lCVKr2nrKGTSYQ20j2qRn1YMDOJi1RK2fIpGarD6X6T5+s+o4Tr7Dl6Y4GG6fLKzS70UQTJzw==}
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
@@ -2989,10 +2989,6 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  dom-serializer@3.1.1:
-    resolution: {integrity: sha512-4MEa38/QexBob6gFNwu+EGdWvhJ1OKuNwdYY3Y3NyeWDQfnGeDYQUDfIRzWu5B5gsv03so2Uxd28YC6zrsx3Lw==}
-    engines: {node: '>=20.19.0'}
-
   dom-serializer@3.2.0:
     resolution: {integrity: sha512-qSwy2wBIDAEcElArdIvo2TIarfWJuyKrtmNFPQ43l3ADeEdvXxTcmjFKb+Xw+1ryolATMQLCsecVnypTnFeHKg==}
     engines: {node: '>=20.19.0'}
@@ -3004,9 +3000,6 @@ packages:
   domhandler@6.0.1:
     resolution: {integrity: sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==}
     engines: {node: '>=20.19.0'}
-
-  dompurify@3.5.0:
-    resolution: {integrity: sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==}
 
   dompurify@3.5.2:
     resolution: {integrity: sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg==}
@@ -3330,8 +3323,8 @@ packages:
   jsonc-parser@3.3.1:
     resolution: {integrity: sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ==}
 
-  katex@0.18.9:
-    resolution: {integrity: sha512-8ad9RyoKsb/g8/yLFE+KAlP+DhbCTRUNi/V9XGsxn0R+trJJltNwzcDNo0q/DEkOy5fQUQTAQyCXCYSE+OakTQ==}
+  katex@0.19.2:
+    resolution: {integrity: sha512-4r4PIvWU9ocypqm5oshBhZlpaXLcZe0Xij7w8bdryFC0XPpa2iBt6RrojtnrcpeWMQeMKTjscLRzsMnj6LMl3g==}
     hasBin: true
 
   keyv@5.6.0:
@@ -3983,8 +3976,8 @@ packages:
     resolution: {integrity: sha512-gAQ9qrUN/UCypHtGFbbe7Rc/f9bzO88IwrG8TDo/aMKAApKyD6E3W4Cm0EfhfBb6Z6SKt59tTCTfD+n1xmAvMg==}
     engines: {node: '>=16.0.0'}
 
-  three@0.187.0:
-    resolution: {integrity: sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==}
+  three@0.188.0:
+    resolution: {integrity: sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg==}
 
   tinybench@6.2.5:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
@@ -4737,7 +4730,7 @@ snapshots:
     dependencies:
       postcss-selector-parser: 7.2.1
 
-  '@dimforge/rapier3d-compat@0.12.0': {}
+  '@dimforge/rapier3d-compat@0.21.0': {}
 
   '@emnapi/core@2.0.0-alpha.6':
     dependencies:
@@ -5946,9 +5939,9 @@ snapshots:
 
   '@types/stats.js@0.17.4': {}
 
-  '@types/three@0.187.0':
+  '@types/three@0.188.0':
     dependencies:
-      '@dimforge/rapier3d-compat': 0.12.0
+      '@dimforge/rapier3d-compat': 0.21.0
       '@tweenjs/tween.js': 23.1.3
       '@types/stats.js': 0.17.4
       '@types/webxr': 0.5.24
@@ -6072,7 +6065,7 @@ snapshots:
 
   '@vscode/markdown-it-katex@1.1.2':
     dependencies:
-      katex: 0.18.9
+      katex: 0.19.2
 
   '@xterm/addon-fit@0.11.0': {}
 
@@ -6181,7 +6174,7 @@ snapshots:
     dependencies:
       css-select: 7.0.0
       css-what: 8.1.0
-      dom-serializer: 3.1.1
+      dom-serializer: 3.2.0
       domhandler: 6.0.1
       htmlparser2: 12.0.0
       picocolors: 1.1.1
@@ -6325,12 +6318,6 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  dom-serializer@3.1.1:
-    dependencies:
-      domelementtype: 3.0.0
-      domhandler: 6.0.1
-      entities: 8.1.0
-
   dom-serializer@3.2.0:
     dependencies:
       domelementtype: 3.0.0
@@ -6342,10 +6329,6 @@ snapshots:
   domhandler@6.0.1:
     dependencies:
       domelementtype: 3.0.0
-
-  dompurify@3.5.0:
-    optionalDependencies:
-      '@types/trusted-types': 2.0.7
 
   dompurify@3.5.2:
     optionalDependencies:
@@ -6668,7 +6651,7 @@ snapshots:
 
   jsonc-parser@3.3.1: {}
 
-  katex@0.18.9:
+  katex@0.19.2:
     dependencies:
       commander: 15.0.0
 
@@ -7379,7 +7362,7 @@ snapshots:
 
   sync-message-port@1.2.0: {}
 
-  three@0.187.0: {}
+  three@0.188.0: {}
 
   tinybench@6.2.5: {}
 

@@ -17,4 +17,4 @@ overrides:
   # Dependabot alert 3 (GHSA-238p-pmpm-9mq7, fixed in katex 0.18.2): @vscode/markdown-it-katex 1.1.2 (latest)
   # asks for katex 0.16; it gets the version of the direct dependency (#1449).
   # Remove when it asks for 0.18.
-  "@vscode/markdown-it-katex>katex": ^0.18.9
+  "@vscode/markdown-it-katex>katex": ^0.19.2
